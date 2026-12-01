@@ -73,6 +73,23 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -c requirements-ci.txt yfinance requests pandas
 
+      # Tables on D1 (docs/d1_migration_plan.md), named by repository variables, for
+      # the steps below; set after any test step, which must not inherit them.
+      - name: Route tables to D1
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+        run: |
+          {
+            echo "TABLE_BACKEND_DUAL=${{ vars.TABLE_BACKEND_DUAL }}"
+            echo "TABLE_BACKEND_D1=${{ vars.TABLE_BACKEND_D1 }}"
+            echo "D1_ACCOUNT_ID=${{ vars.D1_ACCOUNT_ID }}"
+            echo "D1_API_TOKEN=${D1_API_TOKEN}"
+            echo "D1_DATABASE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_CORE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_EVIDENCE_ID=${{ vars.D1_EVIDENCE_ID }}"
+            echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
+          } >> "$GITHUB_ENV"
+
       - name: Refresh quotes
         env:
           # R2 objects the Cloudflare dashboard will read (docs/d1_migration_plan.md);

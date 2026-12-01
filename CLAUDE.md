@@ -687,8 +687,15 @@ the scheduled workflows set the same flag.
   `D1_API_TOKEN`, `D1_DATABASE_ID`, `D1_TABLE_DATABASES`). An upsert that changes
   nothing but `updated_at` writes nothing, in D1 and, through
   `storage/skip_unchanged_writes.sql` (applied by hand), in Supabase's
-  `concall_feed` and `valuation_basis`. An embedded resource, a JSON path and the
-  two RPCs have no D1 form yet and are refused, never guessed. Writes stop at
+  `concall_feed` and `valuation_basis`. Each table's database is the layout's
+  (`storage/d1_layout.py`, by `D1_CORE_ID` / `D1_EVIDENCE_ID` / `D1_HISTORY_ID`); a
+  snapshot row's other columns are packed into `extra` and read back by name, history
+  keeps its D1 columns only, deleting a run deletes its snapshot rows, and
+  `prune_screener_snapshots` is SQL in the backend. Every workflow job that uses the
+  repositories reads the `TABLE_BACKEND_DUAL` / `TABLE_BACKEND_D1` repository variables
+  (a "Route tables to D1" step after its tests). An embedded resource, a JSON path and
+  `pending_transcripts_for_analysis` have no D1 form yet and are refused, never guessed
+  (so the transcript tables stay on Supabase for now). Writes stop at
   `D1_MAX_ROWS_WRITTEN` per run (default 90k): the Free plan allows 100k a day.
 - **The dashboard reads moved tables through one seam, steered by its own `TABLE_BACKEND`**
   (a Worker variable: unset/`supabase`, `d1`, or a comma list of tables). `dashboard/lib/db/market-repository.ts`

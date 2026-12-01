@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS "market_events" (
     "baseline" INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY ("id")
 ) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS "market_events_natural_key" ON "market_events" ("market", "kind", "symbol", "event_key");
 
 CREATE TABLE IF NOT EXISTS "new_listings" (
     "market" TEXT NOT NULL DEFAULT 'NSE',

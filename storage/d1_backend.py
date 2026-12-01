@@ -35,6 +35,8 @@ from urllib.parse import parse_qsl, urlsplit
 
 import requests
 
+from storage.d1_layout import COLUMNS, EXTRA_COLUMN, SKIPPED_COLUMNS, TABLES, packed, real_columns, to_d1
+
 logger = logging.getLogger(__name__)
 
 BACKENDS = ("supabase", "dual", "d1")
@@ -49,6 +51,11 @@ MIRROR_TIMEOUT_SECONDS = 15
 MIRROR_FAILURES_BEFORE_OFF = 3
 # A column the writer stamps on every run; a row equal in all else is unchanged.
 STAMP_COLUMN = "updated_at"
+# A table whose key is a counter Postgres fills in (a sequence); D1 counts on from the largest.
+COUNTER_KEYS = {"market_events": "id"}
+# Postgres deletes a run's snapshot rows with the run (a foreign key); D1 has no such key.
+CASCADES = {"screener_runs": ("screener_snapshot",)}
+PRUNE_RPC = "prune_screener_snapshots"
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 _COMPARISONS = {"eq": "=", "neq": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
 
@@ -122,6 +129,14 @@ def _name(value: str) -> str:
     return f'"{value}"'
 
 
+def _column(table: str, column: str) -> str:
+    """A column as SQL: a packed table's overflow column is read out of its JSON "extra"."""
+    name = _name(column)
+    if packed(table) and column not in real_columns(table):
+        return f"json_extract({EXTRA_COLUMN}, '$.\"{column}\"')"
+    return name
+
+
 def _in_list(value: str) -> list[str]:
     inner = value.strip()
     if not (inner.startswith("(") and inner.endswith(")")):
@@ -129,15 +144,19 @@ def _in_list(value: str) -> list[str]:
     return next(csv.reader([inner[1:-1]], skipinitialspace=True), [])
 
 
-def _condition(column: str, expression: str) -> Statement:
+def _condition(table: str, column: str, expression: str) -> Statement:
     negate = expression.startswith("not.")
     if negate:
         expression = expression[4:]
     op, _, value = expression.partition(".")
-    target = _name(column)
+    target = _column(table, column)
     if op in _COMPARISONS:
         # D1 stores a boolean as 0/1; PostgREST spells it true/false.
         bound = {"true": 1, "false": 0}.get(value, value) if op in ("eq", "neq") else value
+        if target.startswith("json_extract") and isinstance(bound, str):
+            # A JSON value has no column affinity: "10" would compare as text, above every number.
+            with contextlib.suppress(ValueError):
+                bound = float(bound)
         sql, args = f"{target} {_COMPARISONS[op]} ?", [bound]
     elif op == "like":
         sql, args = f"{target} LIKE ?", [value.replace("*", "%")]
@@ -154,32 +173,41 @@ def _condition(column: str, expression: str) -> Statement:
     return (f"NOT ({sql})" if negate else sql), args
 
 
-def _where(filters: list[tuple[str, str]]) -> Statement:
+def _where(table: str, filters: list[tuple[str, str]]) -> Statement:
     parts, args = [], []
     for column, expression in filters:
-        sql, values = _condition(column, expression)
+        sql, values = _condition(table, column, expression)
         parts.append(sql)
         args.extend(values)
     return (" WHERE " + " AND ".join(parts) if parts else ""), args
 
 
-def _order(value: str) -> str:
+def _order(table: str, value: str) -> str:
     terms = []
     for term in value.split(","):
         column, *modifiers = term.strip().split(".")
         descending = "desc" in modifiers
         # PostgREST's defaults: nulls last ascending, first descending.
         nulls = "FIRST" if "nullsfirst" in modifiers or (descending and "nullslast" not in modifiers) else "LAST"
-        terms.append(f"{_name(column)} {'DESC' if descending else 'ASC'} NULLS {nulls}")
+        terms.append(f"{_column(table, column)} {'DESC' if descending else 'ASC'} NULLS {nulls}")
     return ", ".join(terms)
 
 
-def _select(value: str | None) -> str:
+def _select(table: str, value: str | None) -> str:
     if not value or value.strip() == "*":
         return "*"
     if "(" in value or "->" in value or ":" in value:
         raise UnsupportedQuery(f"select {value!r}: embedded resources, aliases and JSON paths have no D1 form yet")
-    return ", ".join(_name(column.strip()) for column in value.split(","))
+    columns = [column.strip() for column in value.split(",")]
+    if not packed(table):
+        return ", ".join(_name(column) for column in columns)
+    skipped = SKIPPED_COLUMNS.get(table, set())
+    return ", ".join(
+        f"NULL AS {_name(column)}" if column in skipped
+        else _name(column) if column in real_columns(table)
+        else f"{_column(table, column)} AS {_name(column)}"
+        for column in columns
+    )
 
 
 def _rows_body(body: Any) -> list[dict[str, Any]]:
@@ -193,9 +221,14 @@ def _insert(
     table: str, rows: list[dict[str, Any]], resolution: str | None, conflict: str | None, *, returning: bool = False
 ) -> Statement:
     columns = list(dict.fromkeys(key for row in rows for key in row))
+    values = [f"json_extract(value, '$.\"{column}\"')" for column in columns]
+    counter = COUNTER_KEYS.get(table)
+    if counter and counter not in columns:
+        # One statement, so the largest key is read once: each row takes the next number.
+        columns.append(counter)
+        values.append(f"(SELECT coalesce(max({_name(counter)}), 0) FROM {_name(table)}) + json_each.key + 1")
     names = ", ".join(_name(column) for column in columns)
-    values = ", ".join(f"json_extract(value, '$.\"{column}\"')" for column in columns)
-    sql = f"INSERT INTO {_name(table)} ({names}) SELECT {values} FROM json_each(?) WHERE true"
+    sql = f"INSERT INTO {_name(table)} ({names}) SELECT {', '.join(values)} FROM json_each(?) WHERE true"
     if resolution == "ignore-duplicates":
         sql += " ON CONFLICT DO NOTHING"
     elif resolution == "merge-duplicates":
@@ -204,15 +237,22 @@ def _insert(
         keys = [key.strip() for key in conflict.split(",")]
         rest = [column for column in columns if column not in keys]
         target = f"{_name(table)}."
+        # A packed row's overflow columns are merged into the stored ones, so a row
+        # written with a few columns (logo domains) keeps the rest.
+        merged = {
+            column: f"json_patch(coalesce({target}{_name(column)}, '{{}}'), excluded.{_name(column)})"
+            for column in rest if column == EXTRA_COLUMN and packed(table)
+        }
+        new = {column: merged.get(column, f"excluded.{_name(column)}") for column in rest}
         if rest and returning:
             # PostgREST returns the row even when nothing changed, and callers read it.
-            sets = ", ".join(f"{_name(column)} = excluded.{_name(column)}" for column in rest)
+            sets = ", ".join(f"{_name(column)} = {new[column]}" for column in rest)
             sql += f" ON CONFLICT ({', '.join(_name(key) for key in keys)}) DO UPDATE SET {sets}"
         elif rest:
             changes = " OR ".join(
-                f"{target}{_name(column)} IS NOT excluded.{_name(column)}" for column in rest if column != STAMP_COLUMN
+                f"{target}{_name(column)} IS NOT {new[column]}" for column in rest if column != STAMP_COLUMN
             ) or "0"
-            sets = ", ".join(f"{_name(column)} = excluded.{_name(column)}" for column in rest)
+            sets = ", ".join(f"{_name(column)} = {new[column]}" for column in rest)
             sql += f" ON CONFLICT ({', '.join(_name(key) for key in keys)}) DO UPDATE SET {sets} WHERE {changes}"
         else:
             sql += " ON CONFLICT DO NOTHING"
@@ -231,29 +271,38 @@ def translate(method: str, url: str, params: Mapping[str, Any] | None, body: Any
     filters = [(key, str(value)) for key, value in query if key not in controls]
     returning = " RETURNING *" if "return=representation" in prefer else ""
     if method == "GET":
-        where, args = _where(filters)
-        sql = f"SELECT {_select(controls.get('select'))} FROM {table}{where}"
+        where, args = _where(path, filters)
+        sql = f"SELECT {_select(path, controls.get('select'))} FROM {table}{where}"
         if "order" in controls:
-            sql += f" ORDER BY {_order(controls['order'])}"
+            sql += f" ORDER BY {_order(path, controls['order'])}"
         if "limit" in controls or "offset" in controls:
             sql += " LIMIT ? OFFSET ?"
             args += [int(controls.get("limit", -1)), int(controls.get("offset", 0))]
         return sql, args
     if method == "POST":
         resolution = next((part.split("=", 1)[1] for part in prefer.split(",") if part.strip().startswith("resolution=")), None)
+        rows = [to_d1(path, row) for row in _rows_body(body)]
         sql, args = _insert(
-            path, _rows_body(body), resolution and resolution.strip(), controls.get("on_conflict"), returning=bool(returning)
+            path, rows, resolution and resolution.strip(), controls.get("on_conflict"), returning=bool(returning)
         )
         return sql + returning, args
     if method == "PATCH":
         if not isinstance(body, dict) or not body:
             raise UnsupportedQuery("PATCH needs an object body")
-        where, args = _where(filters)
-        sets = ", ".join(f"{_name(column)} = ?" for column in body)
+        where, args = _where(path, filters)
+        body = {key: value for key, value in body.items() if path not in COLUMNS or key in COLUMNS[path]}
+        loose = {key: body.pop(key) for key in list(body) if packed(path) and key not in real_columns(path)}
+        loose = {key: value for key, value in loose.items() if key not in SKIPPED_COLUMNS.get(path, set())}
+        sets = [f"{_name(column)} = ?" for column in body]
         values = [json.dumps(value) if isinstance(value, (dict, list)) else value for value in body.values()]
-        return f"UPDATE {table} SET {sets}{where}{returning}", values + args
+        if loose:
+            sets.append(f"{EXTRA_COLUMN} = json_patch(coalesce({EXTRA_COLUMN}, '{{}}'), ?)")
+            values.append(json.dumps(loose, default=str))
+        if not sets:
+            raise UnsupportedQuery(f"PATCH on {path} names no column D1 keeps")
+        return f"UPDATE {table} SET {', '.join(sets)}{where}{returning}", values + args
     if method == "DELETE":
-        where, args = _where(filters)
+        where, args = _where(path, filters)
         if not where:
             raise UnsupportedQuery(f"refusing an unfiltered DELETE on {path}")
         return f"DELETE FROM {table}{where}{returning}", args
@@ -273,7 +322,7 @@ def _split(rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return [*groups, group] if group else groups
 
 
-def _decoded(row: dict[str, Any]) -> dict[str, Any]:
+def _decoded(table: str, row: dict[str, Any]) -> dict[str, Any]:
     # shortcut: any text holding a JSON object or array is read back as JSON, since D1
     # stores jsonb as text; upgrade to the column types once storage/d1/*.sql exists.
     out = {}
@@ -282,6 +331,9 @@ def _decoded(row: dict[str, Any]) -> dict[str, Any]:
             with contextlib.suppress(ValueError):
                 value = json.loads(value)
         out[key] = value
+    if packed(table) and EXTRA_COLUMN in out:
+        extra = out.pop(EXTRA_COLUMN)
+        out = {**(extra if isinstance(extra, dict) else {}), **out}  # a real column wins
     return out
 
 
@@ -316,18 +368,40 @@ class D1Session:
                     f"D1 write ceiling reached: {self.rows_written} rows written by this run "
                     f"(D1_MAX_ROWS_WRITTEN={self.max_rows_written})"
                 )
+            if table == PRUNE_RPC:
+                return _response(200, self._prune(json or {}))
+            if method == "DELETE":
+                for child in CASCADES.get(table, ()):
+                    self._run(child, *translate(method, url.replace(f"/{table}", f"/{child}"), params, None))
             bodies = _split(_rows_body(json)) if method == "POST" else [json]
             found: list[dict[str, Any]] = []
             for body in bodies:
                 sql, args = translate(method, url, params, body, prefer)
-                rows, written = self.execute(table, sql, args)
-                self.rows_written += written
-                found.extend(_decoded(row) for row in rows)
+                found.extend(_decoded(table, row) for row in self._run(table, sql, args))
         except UnsupportedQuery as exc:
             return _response(400, text=f"D1 backend: {exc}")
         if method == "GET" or "return=representation" in prefer:
             return _response(200, found)
         return _response(201 if method == "POST" else 204)
+
+    def _run(self, table: str, sql: str, args: list[Any]) -> list[dict[str, Any]]:
+        rows, written = self.execute(table, sql, args)
+        self.rows_written += written
+        return rows
+
+    def _prune(self, body: Mapping[str, Any]) -> int:
+        """``prune_screener_snapshots``: all but each market's newest ``keep_runs`` runs, rows first."""
+        doomed = (
+            "SELECT market, run_date FROM (SELECT market, run_date, row_number() OVER "
+            "(PARTITION BY market ORDER BY run_date DESC) AS position FROM screener_runs "
+            "WHERE ? IS NULL OR market = ?) WHERE position > max(1, ?)"
+        )
+        args = [body.get("p_market"), body.get("p_market"), int(body.get("keep_runs") or 2)]
+        self._run("screener_snapshot", f"DELETE FROM screener_snapshot WHERE (market, run_date) IN ({doomed})", args)
+        removed = self._run(
+            "screener_runs", f"DELETE FROM screener_runs WHERE (market, run_date) IN ({doomed}) RETURNING 1", args
+        )
+        return len(removed)
 
 
 class DualSession:
@@ -397,7 +471,14 @@ def rest_executor(env: Mapping[str, str], timeout: int = 60) -> Executor:
     if not (account and token and default):
         raise ValueError("TABLE_BACKEND=d1|dual needs D1_ACCOUNT_ID, D1_API_TOKEN and D1_DATABASE_ID")
     # "table:id,table:id" for a table kept in another database (history, evidence).
-    per_table = dict(
+    # Each table's database from the layout (D1_CORE_ID, D1_EVIDENCE_ID, D1_HISTORY_ID);
+    # D1_TABLE_DATABASES ("table:id,...") still wins where a step names it.
+    per_table = {
+        table: env[f"D1_{database.upper()}_ID"]
+        for table, database in TABLES.items()
+        if env.get(f"D1_{database.upper()}_ID")
+    }
+    per_table.update(
         item.split(":", 1) for item in str(env.get("D1_TABLE_DATABASES") or "").split(",") if ":" in item
     )
     http = requests.Session()

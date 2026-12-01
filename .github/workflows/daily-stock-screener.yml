@@ -255,6 +255,23 @@ jobs:
           TRANSCRIPT_ENABLE_FINBERT: "false"
         run: python -m unittest discover -s tests
 
+      # Tables on D1 (docs/d1_migration_plan.md), named by repository variables, for
+      # the steps below; set after any test step, which must not inherit them.
+      - name: Route tables to D1
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+        run: |
+          {
+            echo "TABLE_BACKEND_DUAL=${{ vars.TABLE_BACKEND_DUAL }}"
+            echo "TABLE_BACKEND_D1=${{ vars.TABLE_BACKEND_D1 }}"
+            echo "D1_ACCOUNT_ID=${{ vars.D1_ACCOUNT_ID }}"
+            echo "D1_API_TOKEN=${D1_API_TOKEN}"
+            echo "D1_DATABASE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_CORE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_EVIDENCE_ID=${{ vars.D1_EVIDENCE_ID }}"
+            echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
+          } >> "$GITHUB_ENV"
+
       - name: Check whether completed NSE session is already published
         id: session-guard
         if: steps.schedule-dedupe.outputs.skip != 'true' && (github.event_name == 'schedule' || inputs.scheduled)

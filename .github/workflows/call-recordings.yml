@@ -79,6 +79,23 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-ci.txt -r requirements-speech.txt
 
+      # Tables on D1 (docs/d1_migration_plan.md), named by repository variables, for
+      # the steps below; set after any test step, which must not inherit them.
+      - name: Route tables to D1
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+        run: |
+          {
+            echo "TABLE_BACKEND_DUAL=${{ vars.TABLE_BACKEND_DUAL }}"
+            echo "TABLE_BACKEND_D1=${{ vars.TABLE_BACKEND_D1 }}"
+            echo "D1_ACCOUNT_ID=${{ vars.D1_ACCOUNT_ID }}"
+            echo "D1_API_TOKEN=${D1_API_TOKEN}"
+            echo "D1_DATABASE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_CORE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_EVIDENCE_ID=${{ vars.D1_EVIDENCE_ID }}"
+            echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
+          } >> "$GITHUB_ENV"
+
       - name: Find new recordings and cut them
         id: plan
         run: python -m workers.call_recordings plan --out call-recordings
@@ -208,6 +225,23 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
 
+      # Tables on D1 (docs/d1_migration_plan.md), named by repository variables, for
+      # the steps below; set after any test step, which must not inherit them.
+      - name: Route tables to D1
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+        run: |
+          {
+            echo "TABLE_BACKEND_DUAL=${{ vars.TABLE_BACKEND_DUAL }}"
+            echo "TABLE_BACKEND_D1=${{ vars.TABLE_BACKEND_D1 }}"
+            echo "D1_ACCOUNT_ID=${{ vars.D1_ACCOUNT_ID }}"
+            echo "D1_API_TOKEN=${D1_API_TOKEN}"
+            echo "D1_DATABASE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_CORE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_EVIDENCE_ID=${{ vars.D1_EVIDENCE_ID }}"
+            echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
+          } >> "$GITHUB_ENV"
+
       # Read, never written: the transcript-sentiment workflow owns this entry.
       - name: Restore Hugging Face models
         uses: actions/cache/restore@v6
@@ -251,7 +285,7 @@ jobs:
       - name: Publish the concall feed
         env:
           # concall_feed is D1's alone (TABLE_BACKEND_D1); Supabase's copy is frozen.
-          TABLE_BACKEND_D1: concall_feed
+          TABLE_BACKEND_D1: concall_feed,${{ vars.TABLE_BACKEND_D1 }}
           D1_ACCOUNT_ID: ${{ vars.D1_ACCOUNT_ID }}
           D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
           D1_DATABASE_ID: ${{ vars.D1_CORE_ID }}
