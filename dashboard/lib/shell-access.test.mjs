@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { objectKey, serveObject } from "./object-gate.mjs";
-import { loginPath, shellAccess } from "./shell-access.mjs";
+import { loginPath, shellAccess, tokenClaims } from "./shell-access.mjs";
 
 const NOW = 1_800_000_000;
 const claims = (extra = {}) => ({
@@ -83,4 +83,14 @@ test("an unlisted name is refused before the token is read; a missing object is 
   assert.equal((await serveObject(request("market=NSE&name=quotes", "good"), bucket, spy)).status, 400);
   assert.equal(asked, false);
   assert.equal((await serveObject(request("market=NSE&name=fii-dii-flows", "good"), bucket, verify)).status, 404);
+});
+
+test("a token's claims are read locally, and anything unreadable is null", () => {
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const payload = { sub: "u1", email: "ä@b.in", plan: "admin" };
+  assert.deepEqual(tokenClaims(`${encode({ alg: "ES256" })}.${encode(payload)}.sig`), payload);
+  assert.equal(shellAccess(tokenClaims(`h.${encode(claims({ plan: "admin" }))}.s`), "/ind", NOW).kind, "viewer");
+  for (const bad of [null, undefined, "", "one-part", "h.%%%.s", `h.${encode("text")}.s`]) {
+    assert.equal(tokenClaims(bad), null);
+  }
 });

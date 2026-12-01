@@ -3,6 +3,7 @@
 import type { FormEvent, ReactNode } from "react";
 
 import { authCookieNames, expireCookie } from "@/lib/auth-cookies.mjs";
+import { clearPageCache } from "@/lib/page-cache.mjs";
 import { lazyClient } from "@/lib/supabase/lazy-client";
 
 /**
@@ -25,6 +26,8 @@ export function SignOutForm({ className, children }: { className?: string; child
     } catch {
       expireSession();
     } finally {
+      // The next viewer on this browser must not see this one's kept pages.
+      await clearPageCache();
       // A full load, not router.push: the client router cache still holds signed-in pages.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/login");

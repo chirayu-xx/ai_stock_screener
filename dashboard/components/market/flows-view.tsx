@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-
+import { useShellViewer } from "@/components/browser-shell";
 import { MarketDayNotice } from "@/components/market-day-notice";
 import { useMarket } from "@/components/market-provider";
 import { FiiDiiFlows } from "@/components/market/fii-dii-flows";
@@ -11,6 +10,8 @@ import { PageHeadingSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { readObject } from "@/lib/browser-objects";
 import { foreignDeals, sectorFlows } from "@/lib/fpi-flows.mjs";
+import { pageKey } from "@/lib/page-cache.mjs";
+import { usePageData } from "@/lib/use-page-data";
 
 type Rows = { rows?: Record<string, unknown>[] } & Record<string, unknown>;
 type Loaded = { flows: Rows | null; fpi: Rows | null; directory: { sectors?: { slug: string }[] } | null };
@@ -36,23 +37,17 @@ export function FlowsSkeleton() {
  */
 export function FlowsView() {
   const market = useMarket();
-  const [data, setData] = useState<Loaded | null>(null);
+  const viewer = useShellViewer();
   const nse = market.code === "NSE";
-
-  useEffect(() => {
-    if (!nse) return;
-    let current = true;
-    Promise.all([
+  const data = usePageData<Loaded>(nse && viewer ? pageKey(viewer.id, market.code, "flows") : null, async () => {
+    const [flows, fpi, directory] = await Promise.all([
       readObject<Rows>(market.code, "fii-dii-flows"),
       readObject<Rows>(market.code, "fpi-flows"),
       readObject<Loaded["directory"]>(market.code, "sector-directory"),
-    ]).then(([flows, fpi, directory]) => {
-      if (current) setData({ flows, fpi, directory });
-    });
-    return () => {
-      current = false;
-    };
-  }, [market.code, nse]);
+    ]);
+    // Every read failed: keep what is drawn rather than replace it with nothing.
+    return flows || fpi || directory ? { flows, fpi, directory } : null;
+  });
 
   if (!nse) {
     return (
