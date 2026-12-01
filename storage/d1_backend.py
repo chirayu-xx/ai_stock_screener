@@ -53,6 +53,8 @@ MIRROR_FAILURES_BEFORE_OFF = 3
 STAMP_COLUMN = "updated_at"
 # A table whose key is a counter Postgres fills in (a sequence); D1 counts on from the largest.
 COUNTER_KEYS = {"market_events": "id"}
+# Its rows' identity in D1, where the counter is D1's own: a copy from Supabase is matched on it.
+NATURAL_KEYS = {"market_events": ("market", "kind", "symbol", "event_key")}
 # Postgres deletes a run's snapshot rows with the run (a foreign key); D1 has no such key.
 CASCADES = {"screener_runs": ("screener_snapshot",)}
 PRUNE_RPC = "prune_screener_snapshots"
@@ -223,7 +225,8 @@ def _insert(
     columns = list(dict.fromkeys(key for row in rows for key in row))
     values = [f"json_extract(value, '$.\"{column}\"')" for column in columns]
     counter = COUNTER_KEYS.get(table)
-    if counter and counter not in columns:
+    generated = bool(counter) and counter not in columns
+    if generated:
         # One statement, so the largest key is read once: each row takes the next number.
         columns.append(counter)
         values.append(f"(SELECT coalesce(max({_name(counter)}), 0) FROM {_name(table)}) + json_each.key + 1")
@@ -235,7 +238,8 @@ def _insert(
         if not conflict:
             raise UnsupportedQuery(f"an upsert into {table} needs on_conflict")
         keys = [key.strip() for key in conflict.split(",")]
-        rest = [column for column in columns if column not in keys]
+        # A stored row keeps its number: a generated one is for a new row only.
+        rest = [column for column in columns if column not in keys and not (generated and column == counter)]
         target = f"{_name(table)}."
         # A packed row's overflow columns are merged into the stored ones, so a row
         # written with a few columns (logo domains) keeps the rest.

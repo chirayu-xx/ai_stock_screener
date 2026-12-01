@@ -34,7 +34,7 @@ from typing import Any
 
 import requests
 
-from storage.d1_backend import D1Session, WriteCeilingReached, rest_executor
+from storage.d1_backend import COUNTER_KEYS, NATURAL_KEYS, D1Session, WriteCeilingReached, rest_executor
 from storage.d1_layout import (  # noqa: F401 - re-exported: the layout moved to storage
     COLUMNS,
     EXTRA_COLUMN,
@@ -325,11 +325,14 @@ def backfill(
             while not progress["done"]:
                 page = fetch(table, keys, progress.get("after"), columns)
                 rows = [to_d1(table, row) for row in page]
+                if table in NATURAL_KEYS:
+                    # D1 numbers these itself (dual writes do), so Supabase's id would clash.
+                    rows = [{k: v for k, v in row.items() if k != COUNTER_KEYS[table]} for row in rows]
                 before = session.rows_written
                 if rows:
                     session.request(
                         "POST",
-                        f"https://d1/rest/v1/{table}?on_conflict={','.join(keys)}",
+                        f"https://d1/rest/v1/{table}?on_conflict={','.join(NATURAL_KEYS.get(table, keys))}",
                         json=rows,
                         headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
                     ).raise_for_status()
