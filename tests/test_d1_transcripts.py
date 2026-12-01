@@ -119,6 +119,41 @@ class TranscriptDualWriteTests(unittest.TestCase):
         self.assertEqual(len(rows(self.d1_db, "transcript_sentiments")), 1)
 
 
+class UnchangedFilingTests(unittest.TestCase):
+    """The workers send every filing they see on every run; only a change is written."""
+
+    FILING = {"exchange": "NSE", "seq_id": "7", "symbol": "TCS", "company_name": "Tata Consultancy",
+              "announcement_date": "2026-11-30T18:05:00", "attachment_url": "https://x/a.pdf", "description": "call"}
+
+    def setUp(self):
+        self.repo, self.supabase_db, self.d1_db = supabase_and_d1()
+        self.first = self.repo.upsert_filing(self.FILING)
+        self.supabase, self.d1 = self.repo.session.primary, self.repo.session.mirror
+
+    def written(self):
+        return self.supabase.rows_written, self.d1.rows_written
+
+    def test_an_unchanged_filing_is_returned_and_not_written(self):
+        # Postgres hands the timestamp back with its zone.
+        self.supabase_db.execute("UPDATE transcript_filings SET announcement_date = '2026-11-30T18:05:00+00:00', status = 'failed'")
+        self.supabase_db.commit()
+        before = self.written()
+        again = self.repo.upsert_filing(dict(self.FILING))
+        self.assertEqual(self.written(), before)
+        self.assertEqual((again["id"], again["status"]), (self.first["id"], "failed"))
+
+    def test_a_changed_filing_is_written_to_both(self):
+        before = self.written()
+        self.repo.upsert_filing({**self.FILING, "attachment_url": "https://x/b.pdf"})
+        self.assertEqual(self.written(), (before[0] + 1, before[1] + 1))
+        self.assertEqual(rows(self.d1_db, "transcript_filings"), rows(self.supabase_db, "transcript_filings"))
+
+    def test_a_different_moment_is_a_change(self):
+        before = self.written()
+        self.repo.upsert_filing({**self.FILING, "announcement_date": "2026-11-30T18:06:00"})
+        self.assertEqual(self.written()[0], before[0] + 1)
+
+
 class ReadTests(unittest.TestCase):
     EMBEDDED = {"select": "document_id,transcript_filings(company_name)", "document_id": "in.(a)"}
 
