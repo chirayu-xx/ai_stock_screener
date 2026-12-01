@@ -37,8 +37,8 @@ Before naming them in `TABLE_BACKEND_DUAL`:
    Re-copy that table (clear it in D1, reset its `d1_backfill_state` progress).
 2. Then name the six tables. The `dual` session is shared, so three transcript
    copy failures in a row switch the copy off for every dual table in that run.
-3. No workflow passes `TABLE_BACKEND_DUAL_D1` to its jobs yet, only
-   `TABLE_BACKEND_DUAL` and `TABLE_BACKEND_D1`.
+3. Every workflow's "Route tables to D1" step now passes `TABLE_BACKEND_DUAL_D1`
+   too, so a table can be moved to `dual_d1` by that variable alone.
 
 ## What D1 still lacks
 

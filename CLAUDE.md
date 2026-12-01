@@ -699,7 +699,7 @@ the scheduled workflows set the same flag.
   snapshot row's other columns are packed into `extra` and read back by name, history
   keeps its D1 columns only, deleting a run deletes its snapshot rows, and
   `prune_screener_snapshots` is SQL in the backend. Every workflow job that uses the
-  repositories reads the `TABLE_BACKEND_DUAL` / `TABLE_BACKEND_D1` repository variables
+  repositories reads the `TABLE_BACKEND_DUAL` / `TABLE_BACKEND_DUAL_D1` / `TABLE_BACKEND_D1` repository variables
   (a "Route tables to D1" step after its tests). An embedded resource, a JSON path and
   `pending_transcripts_for_analysis` have no D1 form yet and are refused, never guessed;
   under `dual_d1` such a read goes to Supabase. The six transcript tables' ids are
