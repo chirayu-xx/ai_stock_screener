@@ -22,6 +22,17 @@ PREVIOUS_CALL_MIN_GAP_DAYS = 45
 RED_FLAG_HISTORY_RETENTION_DAYS = 90
 
 
+def _same_value(stored: Any, sent: Any) -> bool:
+    """Equal as stored: a timestamp sent without a zone is UTC, as Postgres reads it."""
+    if stored == sent:
+        return True
+    try:
+        times = [datetime.fromisoformat(str(value)) for value in (stored, sent)]
+    except ValueError:
+        return False
+    return times[0].replace(tzinfo=times[0].tzinfo or UTC) == times[1].replace(tzinfo=times[1].tzinfo or UTC)
+
+
 def _days_between(earlier: Any, later: Any) -> int:
     """Whole days from ``earlier`` to ``later``; -1 when either is not a date."""
     try:
@@ -90,6 +101,16 @@ class SupabaseRepository:
         return response.json()
 
     def upsert_filing(self, filing: dict[str, Any]) -> dict[str, Any]:
+        # The workers send every filing they see on every run (172,740 updates for
+        # 4,956 rows by 1 Dec 2026), almost all unchanged: a stored row equal in
+        # what is sent is returned as it is, and only a new or changed one is written.
+        stored = self._request(
+            "GET",
+            "transcript_filings",
+            params={"exchange": f"eq.{filing['exchange']}", "seq_id": f"eq.{filing['seq_id']}", "limit": "1"},
+        )
+        if stored and all(_same_value(stored[0].get(key), value) for key, value in filing.items()):
+            return stored[0]
         rows = self._request(
             "POST",
             "transcript_filings?on_conflict=exchange,seq_id",

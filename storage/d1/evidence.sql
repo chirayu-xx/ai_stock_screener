@@ -81,6 +81,32 @@ CREATE TABLE IF NOT EXISTS "transcript_documents" (
     "created_at" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
     PRIMARY KEY ("id")
 ) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS "transcript_documents_natural_key" ON "transcript_documents" ("sha256");
+
+CREATE TABLE IF NOT EXISTS "transcript_filing_documents" (
+    "filing_id" TEXT NOT NULL,
+    "document_id" TEXT NOT NULL,
+    "created_at" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    PRIMARY KEY ("filing_id")
+) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS "transcript_filings" (
+    "id" TEXT NOT NULL,
+    "exchange" TEXT NOT NULL,
+    "seq_id" TEXT NOT NULL,
+    "symbol" TEXT NOT NULL,
+    "company_name" TEXT,
+    "announcement_date" TEXT,
+    "attachment_url" TEXT,
+    "description" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'discovered',
+    "attempt_count" INTEGER NOT NULL DEFAULT 0,
+    "last_error" TEXT,
+    "created_at" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    "updated_at" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
+    PRIMARY KEY ("id")
+) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS "transcript_filings_natural_key" ON "transcript_filings" ("exchange", "seq_id");
 
 CREATE TABLE IF NOT EXISTS "transcript_outlooks" (
     "id" TEXT NOT NULL,
@@ -100,6 +126,7 @@ CREATE TABLE IF NOT EXISTS "transcript_outlooks" (
     "created_at" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
     PRIMARY KEY ("id")
 ) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS "transcript_outlooks_natural_key" ON "transcript_outlooks" ("transcript_id", "model_name", "analysis_version");
 
 CREATE TABLE IF NOT EXISTS "transcript_sentiments" (
     "id" TEXT NOT NULL,
@@ -120,6 +147,7 @@ CREATE TABLE IF NOT EXISTS "transcript_sentiments" (
     "created_at" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
     PRIMARY KEY ("id")
 ) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS "transcript_sentiments_natural_key" ON "transcript_sentiments" ("transcript_id", "model_name", "analysis_version");
 
 CREATE TABLE IF NOT EXISTS "transcripts" (
     "id" TEXT NOT NULL,
@@ -134,3 +162,4 @@ CREATE TABLE IF NOT EXISTS "transcripts" (
     "market" TEXT NOT NULL DEFAULT 'NSE',
     PRIMARY KEY ("id")
 ) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS "transcripts_natural_key" ON "transcripts" ("document_id");

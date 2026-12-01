@@ -76,6 +76,23 @@ class BackendChoiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             table_session({"TABLE_BACKEND_DUAL": "a", "TABLE_BACKEND_D1": "a"})
 
+    def test_every_step_that_routes_tables_passes_every_list(self):
+        # A list a step leaves out is a mode the owner can set and no job ever sees.
+        from pathlib import Path
+
+        from storage.d1_backend import TABLE_MODE_LISTS
+
+        routing = [
+            (path.name, script)
+            for path in sorted(Path(".github/workflows").glob("*.yml"))
+            for script in path.read_text().split("run: |")
+            if 'echo "TABLE_BACKEND_' in script
+        ]
+        self.assertTrue(routing)
+        for name, script in routing:
+            for variable in TABLE_MODE_LISTS:
+                self.assertIn(f'echo "{variable}=${{{{ vars.{variable} }}}}"', script, name)
+
 
 class WriteTests(unittest.TestCase):
     def setUp(self):

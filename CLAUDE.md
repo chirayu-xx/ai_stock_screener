@@ -699,10 +699,12 @@ the scheduled workflows set the same flag.
   snapshot row's other columns are packed into `extra` and read back by name, history
   keeps its D1 columns only, deleting a run deletes its snapshot rows, and
   `prune_screener_snapshots` is SQL in the backend. Every workflow job that uses the
-  repositories reads the `TABLE_BACKEND_DUAL` / `TABLE_BACKEND_D1` repository variables
+  repositories reads the `TABLE_BACKEND_DUAL` / `TABLE_BACKEND_DUAL_D1` / `TABLE_BACKEND_D1` repository variables
   (a "Route tables to D1" step after its tests). An embedded resource, a JSON path and
-  `pending_transcripts_for_analysis` have no D1 form yet and are refused, never guessed
-  (so the transcript tables stay on Supabase for now). Writes stop at
+  `pending_transcripts_for_analysis` have no D1 form yet and are refused, never guessed;
+  under `dual_d1` such a read goes to Supabase. The six transcript tables' ids are
+  Supabase's, so `dual` writes them asking for the rows back and upserts those into D1
+  (`RETURNED_ROW_KEYS`). Writes stop at
   `D1_MAX_ROWS_WRITTEN` per run (default 90k): the Free plan allows 100k a day.
 - **The dashboard reads moved tables through one seam, steered by its own `TABLE_BACKEND`**
   (a Worker variable: unset/`supabase`, `d1`, or a comma list of tables). `dashboard/lib/db/market-repository.ts`

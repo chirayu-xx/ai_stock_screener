@@ -263,6 +263,7 @@ jobs:
         run: |
           {
             echo "TABLE_BACKEND_DUAL=${{ vars.TABLE_BACKEND_DUAL }}"
+            echo "TABLE_BACKEND_DUAL_D1=${{ vars.TABLE_BACKEND_DUAL_D1 }}"
             echo "TABLE_BACKEND_D1=${{ vars.TABLE_BACKEND_D1 }}"
             echo "D1_ACCOUNT_ID=${{ vars.D1_ACCOUNT_ID }}"
             echo "D1_API_TOKEN=${D1_API_TOKEN}"

@@ -69,6 +69,8 @@ KEY_ORDER: dict[str, tuple[str, ...]] = {
     "screener_snapshot": ("market", "run_date", "symbol"),
     "shareholding_patterns": ("market", "symbol", "period_end"),
     "transcript_documents": ("id",),
+    "transcript_filing_documents": ("filing_id",),
+    "transcript_filings": ("id",),
     "transcript_outlooks": ("id",),
     "transcript_sentiments": ("id",),
     "transcripts": ("id",),
@@ -89,6 +91,18 @@ INDEXES: dict[str, tuple[str, ...]] = {
         'CREATE INDEX IF NOT EXISTS "screener_history_symbol_idx" '
         'ON "screener_history" ("market", "symbol", "observed_on");',
     ),
+    # The transcript writers upsert on these (Supabase's own unique constraints), behind an id
+    # Supabase generates; they also keep the writers' lookups (by sha256, document) off a scan.
+    **{
+        table: (f'CREATE UNIQUE INDEX IF NOT EXISTS "{table}_natural_key" ON "{table}" ({columns});',)
+        for table, columns in {
+            "transcript_documents": '"sha256"',
+            "transcript_filings": '"exchange", "seq_id"',
+            "transcript_outlooks": '"transcript_id", "model_name", "analysis_version"',
+            "transcript_sentiments": '"transcript_id", "model_name", "analysis_version"',
+            "transcripts": '"document_id"',
+        }.items()
+    },
 }
 
 PAGE = 500
@@ -194,7 +208,15 @@ def apply_schema(execute) -> None:
         files = [SCHEMA_DIR / f"{database}.sql", *(path for table, path in HAND_LAID.items() if TABLES[table] == database)]
         for path in files:
             for statement in statements(path.read_text()):
-                execute(route, statement, [])
+                try:
+                    execute(route, statement, [])
+                except RuntimeError as exc:
+                    # A copy taken before its table was dual-written can hold a row Supabase has
+                    # since deleted and re-made under a new id: that index waits for a re-copy,
+                    # and every other table's backfill goes on.
+                    if not statement.startswith("CREATE UNIQUE INDEX"):
+                        raise
+                    print(f"::warning::not built, D1 holds duplicates: {statement} ({exc})", file=sys.stderr)
 
 
 def _literal(value: Any) -> str:
@@ -274,7 +296,8 @@ ORDER = (
     "quarterly_filings", "financial_statements", "upcoming_events", "market_events",
     "new_listings", "universe_index", "market_breadth",
     "shareholding_patterns", "company_documents", "transcripts", "transcript_documents",
-    "transcript_sentiments", "transcript_outlooks", "estimate_history", "red_flag_snapshots",
+    "transcript_sentiments", "transcript_outlooks", "transcript_filings", "transcript_filing_documents",
+    "estimate_history", "red_flag_snapshots",
     "screener_runs", "screener_snapshot", "screener_history",
 )
 #: A table re-read from the start when D1 ends up short of Supabase (a row added

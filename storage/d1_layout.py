@@ -25,7 +25,7 @@ TABLES: dict[str, str] = {
         (
             "bulk_block_deals", "shareholding_patterns", "company_documents", "transcripts",
             "transcript_documents", "transcript_sentiments", "transcript_outlooks",
-            "estimate_history", "red_flag_snapshots", "fii_dii_flows", "ipo_issues",
+            "transcript_filings", "transcript_filing_documents", "estimate_history", "red_flag_snapshots", "fii_dii_flows", "ipo_issues",
         ),
         "evidence",
     ),
