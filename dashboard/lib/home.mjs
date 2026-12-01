@@ -1,3 +1,5 @@
+import { localDay } from "./market-calendar.mjs";
+
 /**
  * Which cards the Home page offers, by market and by whether the viewer
  * watches anything. Plain data, so the rule is tested and the page only
@@ -119,4 +121,32 @@ export function tickerRows(live, today) {
   const first = live.indices?.[0];
   if (!first) return { index: null, rows: [] };
   return { index: first.name, rows: [...first.gainers.slice(0, TICKER_SIDE), ...first.losers.slice(0, TICKER_SIDE)] };
+}
+
+/**
+ * Today on the market's own clock, "YYYY-MM-DD": what "this week" is measured from.
+ * @param {{ timezone: string }} market
+ */
+export function marketToday(market) {
+  return localDay(Date.now(), market.timezone);
+}
+
+/**
+ * `day` plus `days`, as "YYYY-MM-DD" (dates are calendar days, so UTC arithmetic is exact).
+ * @param {string} day
+ * @param {number} days
+ */
+export function addDays(day, days) {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Whether a fresh Home read may replace the one drawn: only when some market-wide card read
+ * (an offline or refused pass reads none, and must not wipe the kept page).
+ * @param {{ pulse: unknown[], live: unknown, breadth: unknown }} home
+ */
+export function homeWasRead(home) {
+  return home.pulse.length > 0 || Boolean(home.live) || Boolean(home.breadth);
 }

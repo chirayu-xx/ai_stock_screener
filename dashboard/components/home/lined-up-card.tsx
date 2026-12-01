@@ -4,16 +4,14 @@ import { CountUp } from "@/components/motion";
 import { HomeCard } from "@/components/home/home-card";
 import { StockIdentity } from "@/components/stock-identity";
 import { formatDate, formatInteger } from "@/lib/format";
-import { marketToday } from "@/lib/home";
-import { getLinedUp } from "@/lib/home-market";
+import type { LinedUp } from "@/lib/home-data";
 import { marketPath, type Market } from "@/lib/markets";
 
 /**
  * Results due in the next seven days: the count, the next five companies to
  * report with their dates, and a way into the Results page's full list.
  */
-export async function LinedUpCard({ market }: { market: Market }) {
-  const lined = await getLinedUp(market.code, marketToday(market));
+export function LinedUpCard({ market, lined }: { market: Market; lined: LinedUp | null }) {
   if (!lined) return null;
 
   return (

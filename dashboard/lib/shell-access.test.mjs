@@ -58,6 +58,15 @@ test("only the listed objects have keys", () => {
   assert.equal(objectKey(null, null), null);
 });
 
+test("a price series is keyed by a plain exchange symbol, never a path", () => {
+  assert.equal(objectKey("NSE", "price-series", "M&M"), "price-series/NSE/symbols/M&M.json.gz");
+  assert.equal(objectKey("NSE", "price-series", "500325.BO"), "price-series/NSE/symbols/500325.BO.json.gz");
+  assert.equal(objectKey("NSE", "price-series", "../calendar"), null);
+  assert.equal(objectKey("NSE", "price-series", "tcs/x"), null);
+  assert.equal(objectKey("NSE", "price-series"), null);
+  assert.equal(objectKey("US", "price-calendar"), "price-series/US/calendar.json.gz");
+});
+
 const bucket = { get: async (key) => (key === "live/NSE/fpi-flows.json" ? { body: '{"rows":[]}' } : null) };
 const verify = async (token) => (token === "good" ? claims({ plan: "allowlist" }) : null);
 const request = (query, token) =>

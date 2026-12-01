@@ -617,6 +617,13 @@ the scheduled workflows set the same flag.
     wrangler configs (so `html_handling` is `"none"`; the build fails if a page is missing there), and
     `worker.mjs` answers the router's `rsc: 1` request from those files, never loading Next. Until the
     access check lands, `BrowserShell` draws the whole frame with the account zone holding its place.
+    **Home is the second (1 Dec 2026).** `app/(static)/[market]/layout.tsx` mounts the shell once;
+    `usePageData` draws the copy kept from the last visit, then the fresh read. A moved market table is
+    read in the browser through `/api/d1` (`lib/d1-gate.mjs`, in `worker.mjs`), which compiles the
+    browser's query plan with the server's own code (`lib/db/d1-sources.mjs`) and nulls ratings for a
+    non-admin; the Worker's `TABLE_BACKEND` reaches the browser in the `cupel-tables` cookie. A page's
+    readers live in a `*-reads.ts` module any client can call (`lib/result-reads.ts`); the server
+    module wraps it in its caches. Status and what is left: `docs/static_pages_plan.md`.
   - Before a production deploy, burst ~30 signed-in loads at `cupel-preview`
     with `npx wrangler tail --format json` and count `exceededCpu` against
     `main`. Rollback: `npx wrangler rollback <version> -y`.

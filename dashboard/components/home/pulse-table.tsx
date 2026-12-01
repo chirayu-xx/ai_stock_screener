@@ -12,7 +12,7 @@ import { indexSlug } from "@/lib/indices.mjs";
 import { dayBase, intradayFor, marketDate, withLivePoint } from "@/lib/intraday.mjs";
 import { inSession, liveOverlay } from "@/lib/live-quotes.mjs";
 import { marketPath } from "@/lib/markets";
-import type { PulseIndex } from "@/lib/home-market";
+import type { PulseIndex } from "@/lib/home-data";
 import { useIntraday } from "@/lib/use-intraday";
 import { useLiveQuotes, useNow } from "@/lib/use-live-quotes";
 import { cn } from "@/lib/utils";

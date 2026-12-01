@@ -7,14 +7,17 @@ import { createClient } from "@/lib/supabase/client";
  * in the browser with the viewer's token; null when it is absent or the read fails,
  * so a page drops that section rather than failing.
  */
-export async function readObject<T>(market: MarketCode, name: string): Promise<T | null> {
+export async function readObject<T>(market: MarketCode, name: string, symbol?: string): Promise<T | null> {
   try {
     const { data } = await createClient().auth.getSession();
     const token = data.session?.access_token;
     if (!token) return null;
-    const query = new URLSearchParams({ market, name });
+    const query = new URLSearchParams({ market, name, ...(symbol ? { symbol: symbol.toUpperCase() } : {}) });
     const response = await fetch(`${OBJECTS_PATH}?${query}`, { headers: { authorization: `Bearer ${token}` } });
-    return response.ok ? ((await response.json()) as T) : null;
+    if (!response.ok) return null;
+    // The price series are stored gzipped and passed through as stored.
+    if (response.headers.get("content-type") !== "application/gzip" || !response.body) return (await response.json()) as T;
+    return (await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).json()) as T;
   } catch {
     return null;
   }

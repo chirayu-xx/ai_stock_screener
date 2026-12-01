@@ -8,7 +8,7 @@ import { ScrollFade } from "@/components/scroll-fade";
 import { SegmentedControl } from "@/components/segmented-control";
 import { StockListRow } from "@/components/stock-identity";
 import { formatPercent } from "@/lib/format";
-import type { MonthlyMovers } from "@/lib/home-market";
+import type { MonthlyMovers } from "@/lib/home-data";
 import { LIVE_MOVERS_LIMIT, type LiveMarket } from "@/lib/live-market";
 import type { Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";

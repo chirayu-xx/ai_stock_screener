@@ -87,3 +87,59 @@ production), burst test with `wrangler tail` before the production deploy.
   (no rating field in any object a non-admin can read; an admin object is a separate name).
 - Absent data drops its section, never the page.
 - No explainer copy; empty and error states say what happened.
+
+## Status (1 Dec 2026, branch `feat/static-shell`, preview alias `static-shell`)
+
+Done:
+
+- **Shell and page cache.** `app/(static)/[market]/layout.tsx` mounts `BrowserShell` once; its first
+  frame comes from the stored session's claims and the header kept in localStorage. `usePageData`
+  draws the value kept from the last visit (memory, then IndexedDB) and replaces it with the fresh
+  read. Sign-out clears it.
+- **`/api/d1`** (`lib/d1-gate.mjs`, answered in `worker.mjs` before Next). The browser's Supabase
+  client sends a moved table's query plan there (`lib/db/browser-tables.mjs`); the gate checks the
+  token, compiles the plan with the server's own code (`lib/db/d1-sources.mjs`), nulls ratings for a
+  non-admin and the verdict for everyone. Reads in one tick are one request and one D1 batch. The
+  Worker tells the browser its `TABLE_BACKEND` in the `cupel-tables` cookie on each page load.
+  Today `TABLE_BACKEND` is unset in production, so every browser read still goes to Supabase.
+- **Flows** and **Home** are static. Home reads in `lib/home-data.ts`; the results and upcoming
+  reads moved to `lib/result-reads.ts` and `lib/upcoming-reads.ts`, which the server modules wrap.
+  `/api/objects` also serves the gzipped price series and calendar.
+
+Measured on the preview alias (one load at a time, India, Supabase reads):
+
+| Page | First visit (nothing kept) | Return visit |
+|---|---|---|
+| Flows | readable 2.38 s | 1.44 s |
+| Home | readable 3.0 s (1.5 s of it a cold Worker's first byte); 7.4 s before the reads stopped waiting on each other | every card drawn from the kept copy before any read returned (hydrated 0.68 s) |
+
+## Pending, in order
+
+1. **Production deploy of this branch.** Burst ~30 signed-in loads at the alias with
+   `wrangler tail` (count `exceededCpu`), then deploy. `/ind` and `/us` are now served from assets.
+2. **Cold first visit.** `worker.mjs` imports the whole OpenNext bundle at the top, so a static
+   page's first request in a new isolate pays to evaluate Next (TTFB 1.3-1.5 s). Load it lazily
+   (`import()` on the first Next request) and drop the `export *` of its Durable Object classes
+   (none is bound).
+3. **Fewer reads on a first visit.** Home makes 43 Supabase reads; on a slow minute each took ~5 s
+   (Free plan pooler). Market-wide cards (pulse, breadth, season, lined-up, movers) are the same for
+   every viewer: publish them as one R2 object per market from the evening run, read through
+   `/api/objects`. The `live_market` RPC alone takes 2.3 s: read the live object instead.
+4. **Screener** (`/[market]/screener`): `lib/queries.ts getSnapshotPage` and its filters to a
+   browser reader over `screener_snapshot_visible` (or the search-index object for the grid),
+   paged at `PAGE_SIZE`; saved views already read in the browser.
+5. **Stock page** (`/[market]/stocks/[symbol]`): one static shell for every symbol, answered by
+   `worker.mjs` for `/*/stocks/*`, the symbol read from the URL; the snapshot payload object,
+   financials, filings, shareholding, price series through `/api/objects` and `/api/d1`.
+6. Results, Concalls, Market, Breadth, Sectors, Indices, IPOs; then Notifications, Watchlists,
+   Health, Returns (admin), Account. Each page's readers move to a `*-reads.ts` module the
+   server wraps until its last server caller goes.
+7. Delete the `(app)` pages and the server readers nothing calls any more; the Worker keeps only
+   billing, webhook, cron and admin.
+8. **D1 cut-over for the dashboard.** After the backfill catches up and counts match, set the
+   Worker's `TABLE_BACKEND` (`wrangler secret put` or the dashboard variable); the static pages
+   follow it through the cookie with no deploy.
+
+Known gaps: `lib/site-routes.test.mjs` fails locally only, on an empty untracked
+`dashboard/app/.claude/` folder (not in git). The live movers keep `liveFromR2={false}` in the
+static shell (a shortcut noted in `browser-shell.tsx`).

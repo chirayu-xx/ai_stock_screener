@@ -94,15 +94,19 @@ export async function countUnread(
   return count ?? 0;
 }
 
+/** Every symbol on any of the viewer's lists in this market, read straight from one client. */
+export async function readWatchedSymbols(db: SupabaseClient, market: MarketCode): Promise<string[]> {
+  const { data, error } = await db.from("watchlists").select("watchlist_items(symbol)").eq("market", market);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as unknown as { watchlist_items: { symbol: string }[] | null }[];
+  return [...new Set(rows.flatMap((row) => (row.watchlist_items ?? []).map((item) => item.symbol)))];
+}
+
 /** The bell's state read straight from one client (the browser shell); every read degrades to nothing. */
 export function readBellState(db: SupabaseClient, market: MarketCode): Promise<BellState> {
   return bellState({
     seenAt: () => querySeenAt(db, market),
-    watched: async () => {
-      const { data } = await db.from("watchlists").select("watchlist_items(symbol)").eq("market", market);
-      const rows = (data ?? []) as unknown as { watchlist_items: { symbol: string }[] | null }[];
-      return [...new Set(rows.flatMap((row) => (row.watchlist_items ?? []).map((item) => item.symbol)))];
-    },
+    watched: () => readWatchedSymbols(db, market),
     events: async (query) => (await queryEvents(db, market, query)).rows,
     unread: (seenAt, symbols) => countUnread(db, market, seenAt, symbols),
   }).catch((): BellState => ({ events: [], unread: 0, seenAt: null, watching: false })) as Promise<BellState>;

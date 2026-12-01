@@ -5,7 +5,7 @@ import { QuickWatch } from "@/components/home/quick-watch";
 import { StockIdentity } from "@/components/stock-identity";
 import { formatPercent } from "@/lib/format";
 import { marketPath, type Market } from "@/lib/markets";
-import { getLiveMarket } from "@/lib/queries";
+import type { LiveMarket } from "@/lib/live-market";
 import { cn } from "@/lib/utils";
 
 const SHOWN = 5;
@@ -16,8 +16,7 @@ const SHOWN = 5;
  * make Home personal start from somewhere. Falls back to a plain invitation
  * when there are no live movers to offer.
  */
-export async function StartWatchingCard({ market }: { market: Market }) {
-  const { live } = await getLiveMarket(market.code);
+export function StartWatchingCard({ market, live }: { market: Market; live: LiveMarket | null }) {
   const movers = live?.indices[0]?.gainers.slice(0, SHOWN) ?? [];
 
   return (

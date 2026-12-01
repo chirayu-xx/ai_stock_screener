@@ -5,13 +5,11 @@ import { DivBar } from "@/components/home/bar";
 import { HomeCard } from "@/components/home/home-card";
 import { StockIdentity } from "@/components/stock-identity";
 import { Change } from "@/components/home/change";
-import { addDays, marketToday } from "@/lib/home";
 import { barScale } from "@/lib/home.mjs";
-import { getRecentResults, getResultFilings } from "@/lib/home-watch";
 import { resultGrowth } from "@/lib/home-watch.mjs";
 import { formatDate } from "@/lib/format";
 import { marketPath, type Market } from "@/lib/markets";
-import { getWatchedSymbols } from "@/lib/notifications";
+import type { QuarterFiling, ResultFeedEntry } from "@/lib/result-reads";
 import { resultCard } from "@/lib/results.mjs";
 
 /**
@@ -19,11 +17,8 @@ import { resultCard } from "@/lib/results.mjs";
  * against the year-ago quarter, each linking to its Results card. Growth is
  * the Results page's own (`resultCard`), so a figure here is that card's.
  */
-export async function ResultsInCard({ market }: { market: Market }) {
-  const since = addDays(marketToday(market), -7);
-  const entries = await getRecentResults(market.code, await getWatchedSymbols(market.code), since);
+export function ResultsInCard({ market, entries, filings }: { market: Market; entries: ResultFeedEntry[]; filings: QuarterFiling[] }) {
   if (!entries.length) return null;
-  const filings = await getResultFilings(market.code, entries);
 
   const rows = entries.map((entry) => ({
     entry,

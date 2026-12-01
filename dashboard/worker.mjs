@@ -11,6 +11,7 @@
 import openNext from "./.open-next/worker.js";
 // @ts-expect-error: written by scripts/static-pages.mjs after the build.
 import STATIC_PAGES from "./.open-next/static-pages.json";
+import { D1_PATH, serveD1, tablesCookie } from "./lib/d1-gate.mjs";
 import { OBJECTS_PATH, serveObject, tokenVerifier } from "./lib/object-gate.mjs";
 import { RSC_VARY, rscAsset } from "./lib/static-pages.mjs";
 
@@ -23,14 +24,25 @@ let verify;
 const worker = {
   fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
-    if (Object.hasOwn(STATIC_PAGES, pathname)) return serveStatic(request, env.ASSETS, pathname, STATIC_PAGES[pathname]);
-    if (pathname === OBJECTS_PATH) {
+    const setting = typeof env.TABLE_BACKEND === "string" ? env.TABLE_BACKEND.trim() : "";
+    if (pathname === OBJECTS_PATH || pathname === D1_PATH) {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-      return serveObject(request, env.MARKET_DATA, verify);
+      return pathname === D1_PATH ? serveD1(request, env, verify, setting) : serveObject(request, env.MARKET_DATA, verify);
     }
-    return openNext.fetch(request, env, ctx);
+    const served = Object.hasOwn(STATIC_PAGES, pathname)
+      ? serveStatic(request, env.ASSETS, pathname, STATIC_PAGES[pathname])
+      : openNext.fetch(request, env, ctx);
+    // A page load tells the browser where the market tables are (lib/db/browser-tables.mjs).
+    const cookie = request.headers.get("sec-fetch-dest") === "document" ? tablesCookie(setting, request.headers.get("cookie")) : null;
+    return cookie ? Promise.resolve(served).then((response) => withCookie(response, cookie)) : served;
   },
 };
+
+function withCookie(response, cookie) {
+  const out = new Response(response.body, response);
+  out.headers.append("set-cookie", cookie);
+  return out;
+}
 
 async function serveStatic(request, assets, page, headers) {
   const target = rscAsset(page, request.headers.get("rsc"), request.headers.get("next-router-segment-prefetch"));

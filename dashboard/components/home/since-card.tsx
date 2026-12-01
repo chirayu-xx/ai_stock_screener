@@ -3,7 +3,7 @@ import { FileText, MessageSquareText, type LucideIcon } from "lucide-react";
 
 import { HomeCard } from "@/components/home/home-card";
 import { StockIdentity } from "@/components/stock-identity";
-import { getBellState, type MarketEvent } from "@/lib/notifications";
+import type { BellState, MarketEvent } from "@/lib/bell-reads";
 import { describeEvent, groupBySymbol, quarterLabel } from "@/lib/notifications.mjs";
 import { marketPath, type Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";
@@ -41,8 +41,8 @@ function Chip({ event, market, unread }: { event: MarketEvent; market: Market; u
  * state (`getBellState`, cached per request), so the count here is the number
  * on the bell and costs no extra read.
  */
-export async function SinceCard({ market }: { market: Market }) {
-  const { events, unread, seenAt } = await getBellState(market.code);
+export function SinceCard({ market, bell }: { market: Market; bell: BellState }) {
+  const { events, unread, seenAt } = bell;
   if (!events.length) return null;
   const seen = seenAt ? Date.parse(seenAt) : 0;
   const groups = groupBySymbol(events);
