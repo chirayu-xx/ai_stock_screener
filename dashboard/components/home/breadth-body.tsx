@@ -6,7 +6,7 @@ import { Sparkline } from "@/components/home/sparkline";
 import { Gauge } from "@/components/home/gauge";
 import { TickFlash } from "@/components/tick-flash";
 import { useMarket } from "@/components/market-provider";
-import type { BreadthNow } from "@/lib/home-market";
+import type { BreadthNow } from "@/lib/home-data";
 import { marketPath } from "@/lib/markets";
 import { LIVE_DENOMINATORS, useLiveBreadth } from "@/lib/use-live-breadth";
 

@@ -2,12 +2,11 @@ import { Bar } from "@/components/home/bar";
 import { HomeCard } from "@/components/home/home-card";
 import { StockIdentity } from "@/components/stock-identity";
 import { formatDate, formatMoneyCompact } from "@/lib/format";
-import { marketToday } from "@/lib/home";
+import { marketToday } from "@/lib/home.mjs";
+import type { WatchedDeal } from "@/lib/home-data";
 import { barScale } from "@/lib/home.mjs";
-import { getRecentDeals } from "@/lib/home-watch";
 import { dealValue, dealsLag } from "@/lib/home-watch.mjs";
 import type { Market } from "@/lib/markets";
-import { getWatchedSymbols } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 
 const SHOWN = 6;
@@ -17,9 +16,8 @@ const SHOWN = 6;
  * The exchange's deal history is loaded by a worker and can run behind, so a
  * late feed says so in the note rather than passing as a quiet week. NSE only.
  */
-export async function DealsCard({ market }: { market: Market }) {
+export function DealsCard({ market, deals, newest }: { market: Market; deals: WatchedDeal[]; newest: string | null }) {
   const today = marketToday(market);
-  const { deals, newest } = await getRecentDeals(market.code, await getWatchedSymbols(market.code), today);
   if (!deals.length) return null;
   const lag = dealsLag(newest, today);
   const top = [...deals].sort((a, b) => dealValue(b) - dealValue(a)).slice(0, SHOWN);

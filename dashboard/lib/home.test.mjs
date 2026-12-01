@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { TICKER_SIDE, cardsFor, isScreenerQuery, screenerRedirect, tickerRows } from "./home.mjs";
+import { TICKER_SIDE, addDays, cardsFor, homeWasRead, isScreenerQuery, screenerRedirect, tickerRows } from "./home.mjs";
 
 test("a viewer with no watchlist sees the market cards only", () => {
   assert.deepEqual(cardsFor("NSE", false), ["pulse", "movers", "breadth", "results-season", "lined-up"]);
@@ -57,4 +57,15 @@ test("yesterday's movers, or none, leave the ticker empty", () => {
   assert.deepEqual(tickerRows(live, "2026-11-26").rows, []);
   assert.deepEqual(tickerRows(null, "2026-11-26").rows, []);
   assert.deepEqual(tickerRows({ session: "2026-11-26", indices: [] }, "2026-11-26").rows, []);
+});
+
+test("a fresh Home read replaces the kept one only when a market card read", () => {
+  assert.equal(homeWasRead({ pulse: [], live: null, breadth: null }), false);
+  assert.equal(homeWasRead({ pulse: [{}], live: null, breadth: null }), true);
+  assert.equal(homeWasRead({ pulse: [], live: { indices: [] }, breadth: null }), true);
+});
+
+test("addDays crosses month and year ends", () => {
+  assert.equal(addDays("2026-12-30", 3), "2027-01-02");
+  assert.equal(addDays("2026-03-01", -1), "2026-02-28");
 });

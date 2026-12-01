@@ -36,13 +36,18 @@ const OBJECTS = {
   // Today's five-minute line of each headline index (workers/live_quotes.py publish_intraday).
   intraday: (market) => `live/${market}/intraday.json`,
   "sector-directory": (market) => `sectors/${market}/directory.json`,
+  // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
+  "price-calendar": (market) => `price-series/${market}/calendar.json.gz`,
+  "price-series": (market, symbol) => (symbol ? `price-series/${market}/symbols/${symbol}.json.gz` : null),
 };
 const MARKETS = new Set(["NSE", "US"]);
+// An exchange symbol as the publisher names its file: M&M, BAJAJ-AUTO, 500325.BO.
+const SYMBOL = /^[A-Z0-9][A-Z0-9&._-]{0,29}$/;
 
 /** The R2 key for a named object, or null for anything not on the list. */
-export function objectKey(market, name) {
+export function objectKey(market, name, symbol = null) {
   if (!MARKETS.has(market) || !Object.hasOwn(OBJECTS, name ?? "")) return null;
-  return OBJECTS[name](market);
+  return OBJECTS[name](market, symbol && SYMBOL.test(symbol) ? symbol : null);
 }
 
 function refuse(status, error) {
@@ -59,7 +64,7 @@ function refuse(status, error) {
  */
 export async function serveObject(request, bucket, verify) {
   const params = new URL(request.url).searchParams;
-  const key = objectKey(params.get("market"), params.get("name"));
+  const key = objectKey(params.get("market"), params.get("name"), params.get("symbol"));
   if (!key) return refuse(400, "bad request");
   const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
   const claims = token ? await verify(token).catch(() => null) : null;
@@ -69,6 +74,6 @@ export async function serveObject(request, bucket, verify) {
   if (!object) return refuse(404, "not published");
   // private: per viewer; the objects are rewritten at most every few minutes.
   return new Response(object.body, {
-    headers: { "content-type": "application/json", "cache-control": "private, max-age=60" },
+    headers: { "content-type": key.endsWith(".gz") ? "application/gzip" : "application/json", "cache-control": "private, max-age=60" },
   });
 }

@@ -6,9 +6,9 @@ import { HomeCard } from "@/components/home/home-card";
 import { QuickWatch } from "@/components/home/quick-watch";
 import { StockIdentity } from "@/components/stock-identity";
 import { formatDate, formatInteger, formatPercent } from "@/lib/format";
-import { marketToday } from "@/lib/home";
+import { marketToday } from "@/lib/home.mjs";
 import { barScale } from "@/lib/home.mjs";
-import { getResultsSeason, type SeasonMover } from "@/lib/home-market";
+import type { ResultsSeason, SeasonMover } from "@/lib/home-data";
 import { marketPath, type Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";
 
@@ -44,9 +44,8 @@ function Movers({ title, rows, scale }: { title: string; rows: SeasonMover[]; sc
  * and the largest year-on-year net profit rises and falls among them, from the
  * same stored filings as the Results page.
  */
-export async function ResultsSeasonCard({ market }: { market: Market }) {
+export function ResultsSeasonCard({ market, season }: { market: Market; season: ResultsSeason | null }) {
   const today = marketToday(market);
-  const season = await getResultsSeason(market.code, today, market.timezone);
   if (!season) return null;
   // One outlier rate (a tiny base) must not flatten the rest: bars cap at 300%,
   // and a company that fell into loss has no rate, so its bar is full.

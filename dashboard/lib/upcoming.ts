@@ -6,6 +6,14 @@ import { sharedRead } from "@/lib/home-cache";
 import { createClient } from "@/lib/supabase/server";
 import { runCompanyNames } from "@/lib/results";
 import { eventsFromRows } from "@/lib/upcoming.mjs";
+import {
+  MISSING_TABLE,
+  readUpcoming,
+  UpcomingTableMissing,
+  type UpcomingEvent,
+  type UpcomingKind,
+  type UpcomingRow,
+} from "@/lib/upcoming-reads";
 
 /**
  * Reads for the Upcoming lists on Results and Concalls.
@@ -21,31 +29,7 @@ import { eventsFromRows } from "@/lib/upcoming.mjs";
  * developing the UI.
  */
 
-export type UpcomingKind = "results" | "call";
-
-export type UpcomingEvent = {
-  kind: UpcomingKind;
-  symbol: string;
-  company: string | null;
-  /** The company's own calendar day, YYYY-MM-DD. */
-  event_date: string;
-  /** ISO with the IST offset; null for a result, and for a call whose notice named no time. */
-  event_time: string | null;
-};
-
-const COLUMNS = "symbol, next_result_date, next_call_at, next_call_date";
-/** PostgREST returns at most this many rows per request; a peak week holds about 900 stocks. */
-const READ_WINDOW = 1000;
-
-/** PostgREST and Postgres codes for a table that is not there yet: nothing to log until it is applied. */
-const MISSING_TABLE = new Set(["PGRST205", "42P01"]);
-
-type UpcomingRow = {
-  symbol: string;
-  next_result_date: string | null;
-  next_call_at: string | null;
-  next_call_date: string | null;
-};
+export type { UpcomingEvent, UpcomingKind } from "@/lib/upcoming-reads";
 
 /** Events of one kind from `today` on, soonest first; null when they cannot be read. */
 export async function getUpcoming(
@@ -73,27 +57,15 @@ async function readUpcomingRows(
   today: string,
   db?: Awaited<ReturnType<typeof createClient>>,
 ): Promise<UpcomingRow[] | null> {
-  const supabase = db ?? (await createClient());
-  const rows: UpcomingRow[] = [];
-  for (let from = 0; ; from += READ_WINDOW) {
-    const query = supabase.from("upcoming_events").select(COLUMNS).eq("market", market);
-    // A call's day is India's: its timestamp is compared from that day's start.
-    const { data, error } = await (kind === "results"
-      ? query.gte("next_result_date", today)
-      : query.or(`next_call_at.gte.${today}T00:00:00+05:30,next_call_date.gte.${today}`)
-    )
-      .order("symbol", { ascending: true })
-      .range(from, from + READ_WINDOW - 1);
-    if (error) {
-      // A missing table is a stable answer worth keeping; any other failure must not be cached.
-      if (db && !MISSING_TABLE.has(error.code)) throw new Error(error.message);
-      if (!MISSING_TABLE.has(error.code)) console.error("getUpcoming failed", error.message);
-      return null;
-    }
-    rows.push(...(data as UpcomingRow[]));
-    if (data.length < READ_WINDOW) break;
+  try {
+    return await readUpcoming(db ?? (await createClient()), market, kind, today);
+  } catch (error) {
+    // A missing table is a stable answer worth keeping; any other failure must not be cached.
+    const missing = error instanceof UpcomingTableMissing;
+    if (db && !missing) throw error;
+    if (!missing) console.error("getUpcoming failed", error instanceof Error ? error.message : error);
+    return null;
   }
-  return rows;
 }
 
 /** The date of this company's coming results, or null. */

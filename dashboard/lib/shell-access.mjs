@@ -11,6 +11,26 @@
 import { accessFromClaims, isEntitled } from "./billing.mjs";
 import { isSessionExpired } from "./session-policy.mjs";
 
+/**
+ * A session token's payload, read without verifying it: what the browser shell decides its
+ * first frame from, before the verified claims arrive. Never a gate for data -- every read is
+ * checked where the data is -- so a forged token only draws an empty frame. Null when unreadable.
+ * @param {string | null | undefined} token
+ * @returns {Record<string, unknown> | null}
+ */
+export function tokenClaims(token) {
+  const part = typeof token === "string" ? token.split(".")[1] : undefined;
+  if (!part) return null;
+  try {
+    const base64 = part.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(part.length / 4) * 4, "=");
+    const json = new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)));
+    const claims = JSON.parse(json);
+    return claims && typeof claims === "object" ? claims : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The login page, keeping the destination as the proxy does. */
 export function loginPath(next, expired = false) {
   const query = new URLSearchParams({ next });

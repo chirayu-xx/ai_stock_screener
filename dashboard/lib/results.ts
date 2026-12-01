@@ -10,8 +10,19 @@ import { getLatestRun, getSearchIndex } from "@/lib/queries";
 import { cachedOr, digest, sharedRead } from "@/lib/home-cache";
 import { sharedMemo } from "@/lib/shared-memo.mjs";
 import { createClient } from "@/lib/supabase/server";
-import { bucketOf, halfYearResults, quarterWindow } from "@/lib/results.mjs";
-import { PUSH_DOWN_MAX, readForSymbols } from "@/lib/symbol-scope.mjs";
+import {
+  readDeclaredSymbols,
+  readLatestResultQuarter,
+  readQuarterFilings as readFilings,
+  readQuarterLines,
+  readResultFeed,
+  type QuarterFiling,
+  type Reader,
+  type ResultFeedEntry,
+  type ResultFeedQuery,
+} from "@/lib/result-reads";
+import { halfYearResults } from "@/lib/results.mjs";
+import { PUSH_DOWN_MAX } from "@/lib/symbol-scope.mjs";
 
 /**
  * Reads for the Results page.
@@ -25,96 +36,20 @@ import { PUSH_DOWN_MAX, readForSymbols } from "@/lib/symbol-scope.mjs";
  * not been re-applied with the read policy and the view.
  */
 
-export type ResultFeedEntry = {
-  symbol: string;
-  period_end: string;
-  /** When the company first announced the quarter, on either basis. */
-  announced_at: string | null;
-  company: string | null;
-  has_consolidated: boolean;
-  has_standalone: boolean;
-};
+export type { QuarterFiling, Reader, ResultFeedEntry, ResultFeedQuery } from "@/lib/result-reads";
+export { readQuarterLines } from "@/lib/result-reads";
 
-export type QuarterFiling = {
-  symbol: string;
-  period_end: string;
-  is_consolidated: boolean;
-  filed_at: string | null;
-  viewer_url?: string | null;
-  document_url: string | null;
-  lines: Record<string, number | null | Record<string, number | null>>;
-};
+const failed = (name: string, error: unknown) => console.error(`${name} failed`, error instanceof Error ? error.message : error);
 
-/** PostgREST returns at most this many rows per request. */
-const READ_WINDOW = 1000;
-
-const FEED_COLUMNS =
-  "symbol, period_end, announced_at, company, has_consolidated, has_standalone";
-// viewer_url arrived after the table first shipped; see getQuarterFilings.
-const FILING_COLUMNS = "symbol, period_end, is_consolidated, filed_at, document_url, lines";
-
-type Filterable<T> = {
-  eq(column: string, value: string): T;
-  in(column: string, values: string[]): T;
-  or(filters: string): T;
-};
-
-/**
- * Narrow a read to the calendar quarters `ends`. NSE companies all end a
- * quarter on the same dates, so it is those dates; a US company's fiscal
- * quarter ends in any month, so it is every quarter ending within the window
- * around each (`quarterWindow`).
- */
-function inQuarters<T>(query: T, market: MarketCode, ends: string[]): T {
-  const built = query as unknown as Filterable<T>;
-  if (market !== "US") return ends.length === 1 ? built.eq("period_end", ends[0]) : built.in("period_end", ends);
-  return built.or(
-    ends
-      .map((end) => {
-        const { after, through } = quarterWindow(end);
-        return `and(period_end.gt.${after},period_end.lte.${through})`;
-      })
-      .join(","),
-  );
-}
-
-/** The newest of `offered` that anyone has filed for, or null. */
-export async function getLatestResultQuarter(
-  market: MarketCode,
-  offered: string[],
-  db?: Reader,
-): Promise<string | null> {
-  const supabase = db ?? (await createClient());
-  if (market === "US") {
-    const { data, error } = await supabase
-      .from("quarterly_filings")
-      .select("period_end")
-      .eq("market", market)
-      .lte("period_end", quarterWindow(offered[0]).through)
-      .order("period_end", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) {
-      if (db) throw new Error(error.message);
-      console.error("getLatestResultQuarter failed", error.message);
-      return null;
-    }
-    return data ? bucketOf(data.period_end as string, offered) : null;
-  }
-  const { data, error } = await supabase
-    .from("quarterly_filings")
-    .select("period_end")
-    .eq("market", market)
-    .in("period_end", offered)
-    .order("period_end", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) {
-    if (db) throw new Error(error.message);
-    console.error("getLatestResultQuarter failed", error.message);
+/** The newest of `offered` that anyone has filed for, or null (a failed read too, unless `db` is given: then it throws). */
+export async function getLatestResultQuarter(market: MarketCode, offered: string[], db?: Reader): Promise<string | null> {
+  try {
+    return await readLatestResultQuarter(db ?? (await createClient()), market, offered);
+  } catch (error) {
+    if (db) throw error;
+    failed("getLatestResultQuarter", error);
     return null;
   }
-  return (data?.period_end as string | undefined) ?? null;
 }
 
 /** The latest run's company names, by symbol. */
@@ -128,116 +63,38 @@ export async function runCompanyNames(market: MarketCode): Promise<Map<string, s
   return names;
 }
 
-/** A Supabase client: the viewer's, or the service role for the cached non-viewer reads. */
-export type Reader = Awaited<ReturnType<typeof createClient>>;
-
-export type ResultFeedQuery = {
-  quarter: string;
-  /** Restrict to these symbols; null for the whole market, empty for nothing. */
-  symbols?: string[] | null;
-  /** Symbol or company containing this text, already through `searchTerm`. */
-  search?: string;
-  limit?: number;
-  /** Order by the quarter's end first: for a US season whose announcement times are not known. */
-  byPeriodEnd?: boolean;
-};
-
-/**
- * One quarter's results, newest announcement first, with how many there are
- * in all -- or null for the count when the symbol filter is too large to send
- * and the feed was read in windows instead (`readForSymbols`).
- */
+/** One quarter's results (lib/result-reads.ts readResultFeed); nothing on a failed read, unless `db` is given: then it throws. */
 export async function getResultFeed(
   market: MarketCode,
-  { quarter, symbols = null, search = "", limit = 30, byPeriodEnd = false }: ResultFeedQuery,
+  query: ResultFeedQuery,
   db?: Reader,
 ): Promise<{ entries: ResultFeedEntry[]; total: number | null }> {
-  if (symbols && symbols.length === 0) return { entries: [], total: 0 };
-  const supabase = db ?? (await createClient());
-
-  // A filing stored before the company's name was kept with it has none of
-  // its own, so a search by name also asks for the symbols the run names so.
   let named: string[] = [];
-  if (search) {
-    const term = search.toLowerCase();
+  if (query.search) {
+    const term = query.search.toLowerCase();
     named = [...(await runCompanyNames(market))]
       .filter(([, name]) => name.toLowerCase().includes(term))
       .map(([symbol]) => symbol)
       .slice(0, PUSH_DOWN_MAX);
   }
-
-  const query = (count: boolean) => {
-    let built = inQuarters(
-      supabase
-        .from("quarterly_result_feed")
-        .select(FEED_COLUMNS, count ? { count: "exact" } : undefined)
-        .eq("market", market),
-      market,
-      [quarter],
-    );
-    if (search) {
-      const clauses = [`symbol.ilike.*${search}*`, `company.ilike.*${search}*`];
-      if (named.length) clauses.push(`symbol.in.(${named.map((s) => `"${s}"`).join(",")})`);
-      built = built.or(clauses.join(","));
-    }
-    if (byPeriodEnd) built = built.order("period_end", { ascending: false });
-    return built
-      .order("announced_at", { ascending: false, nullsFirst: false })
-      .order("symbol", { ascending: true });
-  };
-
-  if (!symbols || symbols.length <= PUSH_DOWN_MAX) {
-    // One request returns at most READ_WINDOW rows; a longer read goes by windows.
-    const entries: ResultFeedEntry[] = [];
-    let total: number | null = null;
-    for (let from = 0; from < limit; from += READ_WINDOW) {
-      let built = query(true);
-      if (symbols) built = built.in("symbol", symbols);
-      const { data, error, count } = await built.range(from, Math.min(from + READ_WINDOW, limit) - 1);
-      if (error) {
-        if (db) throw new Error(error.message);
-        console.error("getResultFeed failed", error.message);
-        return from === 0 ? { entries: [], total: 0 } : { entries, total };
-      }
-      const page = (data ?? []) as unknown as ResultFeedEntry[];
-      entries.push(...page);
-      total = count ?? null;
-      if (page.length < READ_WINDOW) break;
-    }
-    return { entries, total };
+  try {
+    return await readResultFeed(db ?? (await createClient()), market, query, named);
+  } catch (error) {
+    if (db) throw error;
+    failed("getResultFeed", error);
+    return { entries: [], total: 0 };
   }
-
-  const { rows, error } = await readForSymbols<ResultFeedEntry>(symbols, limit, (_pushed, from, to) =>
-    query(false).range(from, to),
-  );
-  if (error) {
-    if (db) throw new Error(String(error));
-    console.error("getResultFeed failed", error);
-  }
-  return { entries: rows, total: null };
 }
 
-/** The companies that have filed for a quarter: "declared so far", and not "lined up" any more. */
+/** The companies that have filed for a quarter; null on a failed read, unless `db` is given: then it throws. */
 export async function getDeclaredSymbols(market: MarketCode, quarter: string, db?: Reader): Promise<Set<string> | null> {
-  const supabase = db ?? (await createClient());
-  const symbols = new Set<string>();
-  for (let from = 0; ; from += READ_WINDOW) {
-    const { data, error } = await inQuarters(
-      supabase.from("quarterly_result_feed").select("symbol").eq("market", market),
-      market,
-      [quarter],
-    )
-      .order("symbol", { ascending: true })
-      .range(from, from + READ_WINDOW - 1);
-    if (error) {
-      if (db) throw new Error(error.message);
-      console.error("getDeclaredSymbols failed", error.message);
-      return null;
-    }
-    for (const row of data) symbols.add(row.symbol as string);
-    if (data.length < READ_WINDOW) break;
+  try {
+    return await readDeclaredSymbols(db ?? (await createClient()), market, quarter);
+  } catch (error) {
+    if (db) throw error;
+    failed("getDeclaredSymbols", error);
+    return null;
   }
-  return symbols;
 }
 
 /**
@@ -304,23 +161,13 @@ export async function getQuarterFilings(
 const QUARTER_FILINGS_REVALIDATE = 300;
 
 async function readQuarterFilings(market: MarketCode, symbols: string[], periods: string[], db?: Reader): Promise<QuarterFiling[]> {
-  const supabase = db ?? (await createClient());
-  const read = (columns: string) =>
-    inQuarters(supabase.from("quarterly_filings").select(columns).eq("market", market).in("symbol", symbols), market, periods)
-      // Two bases for each quarter of each company, well inside one response.
-      .limit(symbols.length * periods.length * 2);
-  let { data, error } = await read(`${FILING_COLUMNS}, viewer_url`);
-  if (error) {
-    // A table without the readable link still has every figure; the card
-    // links the machine-readable document instead.
-    ({ data, error } = await read(FILING_COLUMNS));
-  }
-  if (error) {
-    if (db) throw new Error(error.message);
-    console.error("getQuarterFilings failed", error.message);
+  try {
+    return await readFilings(db ?? (await createClient()), market, symbols, periods);
+  } catch (error) {
+    if (db) throw error;
+    failed("getQuarterFilings", error);
     return [];
   }
-  return (data ?? []) as unknown as QuarterFiling[];
 }
 
 /** Company names from the latest run, for results stored without one. */
@@ -337,76 +184,6 @@ export async function getCompanyNames(
 /** Tag on the cached whole-market read; `revalidateTag` it to drop it early. */
 export const QUARTER_LINES_TAG = "quarterly-filings";
 const QUARTER_LINES_REVALIDATE = 600;
-
-type LineRow = Omit<QuarterFiling, "lines"> & {
-  revenue: number | null;
-  operating_profit: number | null;
-  net_profit: number | null;
-  period_days: number | null;
-  half_revenue: number | null;
-  half_operating_profit: number | null;
-  half_net_profit: number | null;
-  half_eps: number | null;
-};
-
-// A half year (period_days over 100) carries its figures as filed under
-// `cumulative`, its quarter keys null; a quarter has neither (lib/results.mjs isHalfYear).
-const toFiling = ({
-  revenue, operating_profit, net_profit, period_days,
-  half_revenue, half_operating_profit, half_net_profit, half_eps, ...rest
-}: LineRow): QuarterFiling => ({
-  ...rest,
-  lines: {
-    revenue, operating_profit, net_profit,
-    ...(period_days
-      ? { period_days, cumulative: { revenue: half_revenue, operating_profit: half_operating_profit, net_profit: half_net_profit, eps: half_eps } }
-      : {}),
-  },
-});
-
-
-/** Every window of the filings' three lines for `periods`, narrowed to `symbols` when given. */
-export async function readQuarterLines(
-  supabase: Reader,
-  market: MarketCode,
-  periods: string[],
-  symbols: string[] | null,
-): Promise<QuarterFiling[]> {
-  const window = (from: number) => {
-    let built = inQuarters(
-      supabase
-        .from("quarterly_filings")
-        .select(
-          "symbol, period_end, is_consolidated, revenue:lines->revenue, operating_profit:lines->operating_profit, net_profit:lines->net_profit, period_days:lines->period_days, half_revenue:lines->cumulative->revenue, half_operating_profit:lines->cumulative->operating_profit, half_net_profit:lines->cumulative->net_profit, half_eps:lines->cumulative->eps",
-          { count: "exact" },
-        )
-        .eq("market", market),
-      market,
-      periods,
-    );
-    if (symbols) built = built.in("symbol", symbols);
-    return built
-      .order("symbol", { ascending: true })
-      .order("period_end", { ascending: true })
-      .order("is_consolidated", { ascending: true })
-      .range(from, from + READ_WINDOW - 1);
-  };
-  const first = await window(0);
-  // Throws rather than returning a short read, so the cache never keeps one.
-  if (first.error) throw new Error(first.error.message);
-  const rows = ((first.data ?? []) as unknown as LineRow[]).map(toFiling);
-  const rest = await Promise.all(
-    Array.from({ length: Math.max(0, Math.ceil((first.count ?? 0) / READ_WINDOW) - 1) }, (_, index) =>
-      window((index + 1) * READ_WINDOW),
-    ),
-  );
-  for (const page of rest) {
-    // A short read would silently drop companies from the result.
-    if (page.error) throw new Error(page.error.message);
-    rows.push(...((page.data ?? []) as unknown as LineRow[]).map(toFiling));
-  }
-  return rows;
-}
 
 /** The whole market's lines, from the cache when it holds them; see `getQuarterLines`. */
 async function readWholeMarket(supabase: Reader, market: MarketCode, periods: string[]) {

@@ -4,13 +4,10 @@ import { DivBar } from "@/components/home/bar";
 import { Change } from "@/components/home/change";
 import { HomeCard } from "@/components/home/home-card";
 import { StockIdentity } from "@/components/stock-identity";
-import { marketToday } from "@/lib/home";
 import { barScale } from "@/lib/home.mjs";
-import { getRecentShareholding } from "@/lib/home-watch";
+import type { ShareholdingFiling } from "@/lib/home-data";
 import { shareholdingMoves } from "@/lib/home-watch.mjs";
 import { periodLabel } from "@/lib/financials.mjs";
-import type { Market } from "@/lib/markets";
-import { getWatchedSymbols } from "@/lib/notifications";
 
 const SHOWN = 6;
 const GROUPS = [
@@ -20,8 +17,7 @@ const GROUPS = [
 ] as const;
 
 /** Watched stocks whose promoter, FII or DII stake moved against the previous quarter. NSE only. */
-export async function ShareholdingCard({ market }: { market: Market }) {
-  const rows = await getRecentShareholding(market.code, await getWatchedSymbols(market.code), marketToday(market));
+export function ShareholdingCard({ rows }: { rows: ShareholdingFiling[] }) {
   const moves = shareholdingMoves(rows).slice(0, SHOWN);
   if (!moves.length) return null;
 

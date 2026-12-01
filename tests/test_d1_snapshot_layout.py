@@ -41,7 +41,7 @@ class SnapshotLayoutTest(unittest.TestCase):
         # Every literal select on the snapshot (search, facts, Not rated, stage breaks, movers, Returns)
         # and the "Your score" run read; the stock page and CSV export read `extra` and are not here.
         wanted: set[str] = set()
-        for name in ("queries.ts", "home-market.ts", "returns-data.ts"):
+        for name in ("queries.ts", "home-data.ts", "returns-data.ts"):
             text = (LIB / name).read_text()
             selects = re.findall(r'screener_snapshot(?:_visible)?"\)\s*\.select\(\s*"([^"]*)', text)
             selects += re.findall(r"\.select\(`(symbol, industry[^`]*)", text)  # company facts: from(table)

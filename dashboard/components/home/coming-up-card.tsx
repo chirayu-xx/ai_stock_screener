@@ -1,9 +1,8 @@
 import { StockIdentity } from "@/components/stock-identity";
-import { addDays, marketToday } from "@/lib/home";
+import { addDays, marketToday } from "@/lib/home.mjs";
 import { groupEventsByDate } from "@/lib/home.mjs";
 import type { Market } from "@/lib/markets";
-import { getWatchedSymbols } from "@/lib/notifications";
-import { getUpcoming, type UpcomingEvent } from "@/lib/upcoming";
+import type { UpcomingEvent } from "@/lib/upcoming-reads";
 import { callTime } from "@/lib/upcoming.mjs";
 
 const WINDOW_DAYS = 14;
@@ -13,17 +12,12 @@ const WINDOW_DAYS = 14;
  * viewer watches. Reads the same `upcoming_events` rows as the Results page's
  * list; a card with nothing in the window renders nothing.
  */
-export async function ComingUpCard({ market }: { market: Market }) {
+export function ComingUpCard({ market, upcoming }: { market: Market; upcoming: UpcomingEvent[] }) {
   const today = marketToday(market);
   const until = addDays(today, WINDOW_DAYS);
-  const [watched, results, calls] = await Promise.all([
-    getWatchedSymbols(market.code),
-    getUpcoming(market.code, "results", today),
-    getUpcoming(market.code, "call", today),
-  ]);
-  const mine = new Set(watched);
-  const events: UpcomingEvent[] = [...(results ?? []), ...(calls ?? [])]
-    .filter((event) => mine.has(event.symbol) && event.event_date <= until)
+  // Already narrowed to the viewer's stocks (lib/home-data.ts).
+  const events: UpcomingEvent[] = upcoming
+    .filter((event) => event.event_date <= until)
     .sort((a, b) => a.event_date.localeCompare(b.event_date) || a.symbol.localeCompare(b.symbol));
   if (!events.length) return null;
 
