@@ -55,8 +55,23 @@ STAMP_COLUMN = "updated_at"
 COUNTER_KEYS = {"market_events": "id"}
 # Its rows' identity in D1, where the counter is D1's own: a copy from Supabase is matched on it.
 NATURAL_KEYS = {"market_events": ("market", "kind", "symbol", "event_key")}
-# Postgres deletes a run's snapshot rows with the run (a foreign key); D1 has no such key.
-CASCADES = {"screener_runs": ("screener_snapshot",)}
+# Postgres deletes these children with their parent (a foreign key); D1 has no such key.
+# parent: ((child, child's columns, the parent's columns they hold), ...), in one database.
+CASCADES = {
+    "screener_runs": (("screener_snapshot", ("market", "run_date"), ("market", "run_date")),),
+    "transcripts": (
+        ("transcript_sentiments", ("transcript_id",), ("id",)),
+        ("transcript_outlooks", ("transcript_id",), ("id",)),
+    ),
+}
+# Supabase fills in these tables' ids, defaults and (transcript_filings) updated_at, so a copy of
+# the request would reach D1 without them: D1 gets the rows Supabase returns, upserted on the
+# writer's own on_conflict or else on the key named here.
+RETURNED_ROW_KEYS = {
+    "transcript_filings": "id", "transcript_filing_documents": "filing_id", "transcript_documents": "id",
+    "transcripts": "id", "transcript_sentiments": "id", "transcript_outlooks": "id",
+}
+REFUSED = "D1 backend: "  # how a D1 session's refusal (UnsupportedQuery) begins
 PRUNE_RPC = "prune_screener_snapshots"
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 _COMPARISONS = {"eq": "=", "neq": "<>", "gt": ">", "gte": ">=", "lt": "<", "lte": "<="}
@@ -313,6 +328,12 @@ def translate(method: str, url: str, params: Mapping[str, Any] | None, body: Any
     raise UnsupportedQuery(f"method {method}")
 
 
+def _cascade(url: str, params: Mapping[str, Any] | None, child: str, columns: tuple[str, ...], held: tuple[str, ...]) -> Statement:
+    """Delete the child rows of the parent rows a DELETE names, read before the parent goes."""
+    parents, args = translate("GET", url, {**(params or {}), "select": ",".join(held)}, None)
+    return f"DELETE FROM {_name(child)} WHERE ({', '.join(map(_name, columns))}) IN ({parents})", args
+
+
 def _split(rows: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     """Rows in groups whose JSON stays under D1's string limit."""
     groups, group, size = [], [], 0
@@ -375,15 +396,16 @@ class D1Session:
             if table == PRUNE_RPC:
                 return _response(200, self._prune(json or {}))
             if method == "DELETE":
-                for child in CASCADES.get(table, ()):
-                    self._run(child, *translate(method, url.replace(f"/{table}", f"/{child}"), params, None))
+                translate(method, url, params, None)  # an unfiltered delete is refused before any child goes
+                for child, columns, held in CASCADES.get(table, ()):
+                    self._run(child, *_cascade(url, params, child, columns, held))
             bodies = _split(_rows_body(json)) if method == "POST" else [json]
             found: list[dict[str, Any]] = []
             for body in bodies:
                 sql, args = translate(method, url, params, body, prefer)
                 found.extend(_decoded(table, row) for row in self._run(table, sql, args))
         except UnsupportedQuery as exc:
-            return _response(400, text=f"D1 backend: {exc}")
+            return _response(400, text=f"{REFUSED}{exc}")
         if method == "GET" or "return=representation" in prefer:
             return _response(200, found)
         return _response(201 if method == "POST" else 204)
@@ -420,11 +442,39 @@ class DualSession:
 
     def request(self, method: str, url: str, **kwargs: Any) -> requests.Response:
         if self.read_mirror and method.upper() not in WRITE_METHODS:
-            return self.mirror.request(method, url, **kwargs)
+            response = self.mirror.request(method, url, **kwargs)
+            if response.status_code != 400 or not response.text.startswith(REFUSED):
+                return response
+            # An embedded resource has no D1 form yet: Supabase answers it, D1 never guesses.
+            logger.info("D1 cannot answer %s %s; read from Supabase", method, urlsplit(url).path)
+        elif table_of(url) in RETURNED_ROW_KEYS and method.upper() in ("POST", "PATCH"):
+            return self._write_returned(method, url, kwargs)
         response = self.primary.request(method, url, **kwargs)
         if self.mirroring and method.upper() in WRITE_METHODS and response.ok:
             self._copy(method, url, kwargs)
         return response
+
+    def _write_returned(self, method: str, url: str, kwargs: dict[str, Any]) -> requests.Response:
+        """Write Supabase asking for the rows back, and upsert those rows into D1."""
+        headers = dict(kwargs.get("headers") or {})
+        prefer = [part.strip() for part in str(headers.get("Prefer", "")).split(",") if part.strip()]
+        asked = "return=representation" in prefer
+        headers["Prefer"] = ",".join([*(part for part in prefer if not part.startswith("return=")), "return=representation"])
+        response = self.primary.request(method, url, **{**kwargs, "headers": headers})
+        if not response.ok:
+            return response
+        rows = response.json() if response.content else []
+        if self.mirroring and rows:
+            parts = urlsplit(url)
+            query = dict([*parse_qsl(parts.query), *((kwargs.get("params") or {}).items())])
+            key = (method.upper() == "POST" and query.get("on_conflict")) or RETURNED_ROW_KEYS[table_of(url)]
+            self._copy(
+                "POST",
+                f"{parts.scheme}://{parts.netloc}{parts.path}?on_conflict={key}",
+                {"json": rows, "headers": {"Prefer": "resolution=merge-duplicates,return=minimal"}},
+            )
+        # The caller asked for no rows (return=minimal): it gets none, as from Supabase.
+        return response if asked else _response(201 if method.upper() == "POST" else 204)
 
     def _stop_reading_mirror(self) -> None:
         """A missed copy leaves D1 stale: dual_d1 reads Supabase for the rest of the run."""

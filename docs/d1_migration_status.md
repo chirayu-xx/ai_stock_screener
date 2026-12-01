@@ -21,12 +21,24 @@ query, writes included, until 00:00 UTC (05:30 IST).
 |---|---|---|
 | 16 tables in `TABLE_BACKEND_DUAL` | Supabase, then D1 | Supabase |
 | `concall_feed`, `fii_dii_flows`, `ipo_issues` | D1 only | D1 |
-| Transcript tables (6, incl. `transcript_filings`, `transcript_filing_documents`) | Supabase only | Supabase |
+| Transcript tables (6, incl. `transcript_filings`, `transcript_filing_documents`) | Supabase only until named in `TABLE_BACKEND_DUAL` (ready) | Supabase |
 
-Transcripts are the gap. Supabase generates their row ids, so a copy of the
-request would reach D1 without them. Fix: mirror the rows Supabase returns
-(`return=representation`) to D1, and add the two filings tables to the D1 layout
-(`storage/d1_layout.py`), with tests. Not done yet.
+Transcripts can now be dual-written. Supabase generates their row ids, so `dual`
+writes them with `return=representation` and upserts the rows Supabase returns
+into D1 (`RETURNED_ROW_KEYS` in `storage/d1_backend.py`); deleting a transcript
+deletes its sentiments and outlooks in D1 too. The two filings tables are in the
+layout and the backfill, and each table has its natural-key unique index.
+
+Before naming them in `TABLE_BACKEND_DUAL`:
+
+1. Let the backfill's `apply` create the two tables and five indexes. A unique
+   index D1 refuses is a `::warning::` in the run: the D1 copy holds a row
+   Supabase deleted after the backfill copied it (no delete reached D1 then).
+   Re-copy that table (clear it in D1, reset its `d1_backfill_state` progress).
+2. Then name the six tables. The `dual` session is shared, so three transcript
+   copy failures in a row switch the copy off for every dual table in that run.
+3. No workflow passes `TABLE_BACKEND_DUAL_D1` to its jobs yet, only
+   `TABLE_BACKEND_DUAL` and `TABLE_BACKEND_D1`.
 
 ## What D1 still lacks
 
@@ -63,6 +75,6 @@ every D1 query until 00:00 UTC.
 
 1. After 00:00 UTC: reset backfill progress, let the run copy the gap, recount
    (one scalar-subquery query per database, to spare reads).
-2. Transcript dual-writes (above).
+2. Transcript dual-writes: code ready; the steps above, then the variable.
 3. Make a failed D1 mirror visible in the run summary, not only in the log.
 4. Keep counts and checks off full-table scans; the read limit is account-wide.
