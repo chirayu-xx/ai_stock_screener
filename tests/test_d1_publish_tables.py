@@ -95,6 +95,22 @@ class HistoryAndEventsTests(unittest.TestCase):
         self.assertEqual(sorted(ids), ["A", "B", "C"])
         self.assertLess(ids["B"], ids["C"])
 
+    def test_a_copied_event_matches_the_stored_one_and_keeps_its_number(self):
+        event = {"market": "NSE", "symbol": "A", "kind": "results", "event_key": "Q2",
+                 "occurred_at": "2026-12-01", "detail": "{}"}
+        self.repo.insert_market_events([{k: v for k, v in event.items() if k != "market"}])
+        stored = self.db.execute("select id from market_events").fetchone()[0]
+        # The backfill's form: no id, upserted on the natural key, twice (a re-read).
+        for _ in range(2):
+            self.repo.session.request(
+                "POST", "https://d1/rest/v1/market_events?on_conflict=market,kind,symbol,event_key",
+                json=[event, {**event, "symbol": "B"}],
+                headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+            ).raise_for_status()
+        ids = dict(self.db.execute("select symbol, id from market_events").fetchall())
+        self.assertEqual(ids["A"], stored)
+        self.assertEqual(sorted(ids), ["A", "B"])
+
 
 if __name__ == "__main__":
     unittest.main()
