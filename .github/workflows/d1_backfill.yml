@@ -25,6 +25,11 @@ on:
         required: false
         default: ""
         type: string
+      verify:
+        description: Count every table in Supabase and D1 afterwards (each count reads the whole table, ~750k D1 rows)
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -88,7 +93,8 @@ jobs:
           exit "$status"
 
       - name: Copied and remaining per table
-        if: always()
+        # D1 bills every row a count(*) scans; run daily, this alone spent ~15% of the 5M-row read cap.
+        if: always() && inputs.verify
         env:
           D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
