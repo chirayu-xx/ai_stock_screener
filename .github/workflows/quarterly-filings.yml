@@ -88,6 +88,23 @@ jobs:
       - name: Install dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r requirements-ci.txt
 
+      # Tables on D1 (docs/d1_migration_plan.md), named by repository variables, for
+      # the steps below; set after any test step, which must not inherit them.
+      - name: Route tables to D1
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+        run: |
+          {
+            echo "TABLE_BACKEND_DUAL=${{ vars.TABLE_BACKEND_DUAL }}"
+            echo "TABLE_BACKEND_D1=${{ vars.TABLE_BACKEND_D1 }}"
+            echo "D1_ACCOUNT_ID=${{ vars.D1_ACCOUNT_ID }}"
+            echo "D1_API_TOKEN=${D1_API_TOKEN}"
+            echo "D1_DATABASE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_CORE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_EVIDENCE_ID=${{ vars.D1_EVIDENCE_ID }}"
+            echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
+          } >> "$GITHUB_ENV"
+
       # The screener publish the valuation basis was last refreshed after: the
       # whole window is refreshed once per publish, not every run. A miss (an
       # evicted cache) costs one extra window refresh, nothing else.
@@ -157,7 +174,7 @@ jobs:
         if: ${{ !cancelled() && vars.MARKET_FLOWS_ENABLED == 'true' }}
         timeout-minutes: 3
         env:
-          TABLE_BACKEND_D1: fii_dii_flows
+          TABLE_BACKEND_D1: fii_dii_flows,${{ vars.TABLE_BACKEND_D1 }}
           D1_ACCOUNT_ID: ${{ vars.D1_ACCOUNT_ID }}
           D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
           D1_DATABASE_ID: ${{ vars.D1_CORE_ID }}
@@ -208,7 +225,7 @@ jobs:
         if: ${{ !cancelled() && vars.IPO_CENTRE_ENABLED == 'true' }}
         timeout-minutes: 6
         env:
-          TABLE_BACKEND_D1: ipo_issues
+          TABLE_BACKEND_D1: ipo_issues,${{ vars.TABLE_BACKEND_D1 }}
           D1_ACCOUNT_ID: ${{ vars.D1_ACCOUNT_ID }}
           D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
           D1_DATABASE_ID: ${{ vars.D1_CORE_ID }}

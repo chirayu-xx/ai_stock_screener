@@ -35,27 +35,17 @@ from typing import Any
 import requests
 
 from storage.d1_backend import D1Session, WriteCeilingReached, rest_executor
-
-#: Table -> D1 database, as docs/d1_migration_plan.md section 6 groups them.
-TABLES: dict[str, str] = {
-    **dict.fromkeys(
-        (
-            "concall_feed", "valuation_basis", "quarterly_filings", "financial_statements",
-            "upcoming_events", "market_events", "new_listings", "universe_index",
-            "market_breadth", "screener_runs", "screener_snapshot",
-        ),
-        "core",
-    ),
-    **dict.fromkeys(
-        (
-            "bulk_block_deals", "shareholding_patterns", "company_documents", "transcripts",
-            "transcript_documents", "transcript_sentiments", "transcript_outlooks",
-            "estimate_history", "red_flag_snapshots", "fii_dii_flows", "ipo_issues",
-        ),
-        "evidence",
-    ),
-    "screener_history": "history",
-}
+from storage.d1_layout import (  # noqa: F401 - re-exported: the layout moved to storage
+    COLUMNS,
+    EXTRA_COLUMN,
+    HAND_LAID,
+    HISTORY_COLUMNS,
+    SCHEMA_DIR,
+    SKIPPED_COLUMNS,
+    TABLES,
+    real_columns,
+    to_d1,
+)
 
 D1_MAX_COLUMNS = 100
 
@@ -90,34 +80,17 @@ KEY_ORDER: dict[str, tuple[str, ...]] = {
 #: Secondary indexes, each one more row written per row: only where a reader
 #: needs a range the key cannot give. One stock's history, newest first.
 INDEXES: dict[str, tuple[str, ...]] = {
+    # The writer records an event once, on its natural key (market_events' id is a counter).
+    "market_events": (
+        'CREATE UNIQUE INDEX IF NOT EXISTS "market_events_natural_key" '
+        'ON "market_events" ("market", "kind", "symbol", "event_key");',
+    ),
     "screener_history": (
         'CREATE INDEX IF NOT EXISTS "screener_history_symbol_idx" '
         'ON "screener_history" ("market", "symbol", "observed_on");',
     ),
 }
 
-#: Laid out by hand (Dwight, 14 Nov 2026): 156 columns pass D1's 100. Its real
-#: columns are the file's; every other column goes into the "extra" JSON object,
-#: and "payload" (in Storage since Oct 2026) is not carried.
-HAND_LAID = {
-    "screener_snapshot": Path("storage/d1/screener_snapshot.sql"),
-    # D1 only: written there by its worker, never copied from Supabase (not in ORDER).
-    "fii_dii_flows": Path("storage/d1/market_flows.sql"),
-    "ipo_issues": Path("storage/d1/ipo_issues.sql"),
-}
-EXTRA_COLUMN = "extra"
-SKIPPED_COLUMNS = {"screener_snapshot": {"payload"}}
-
-#: D1 keeps only what the pages read of history; the full rows are archived in R2
-#: (human, 14 Nov 2026: option a).
-HISTORY_COLUMNS = (
-    "market", "observed_on", "symbol", "company", "current_price", "volume", "stage",
-    "investment_rank", "rating", "decision_score", "final_score", "fundamental_score",
-    "technical_score", "advance_age_days", "market_cap",  # the Returns page's pick filters
-)
-COLUMNS: dict[str, tuple[str, ...]] = {"screener_history": HISTORY_COLUMNS}
-
-SCHEMA_DIR = Path("storage/d1")
 PAGE = 500
 DEFAULT_MAX_ROWS_WRITTEN = 75_000
 
@@ -162,22 +135,6 @@ def primary_key(table: str, definition: dict[str, Any]) -> list[str]:
     if not described or set(keys) != described:
         raise ValueError(f"{table}: key {sorted(described)} in Supabase, {keys} in KEY_ORDER")
     return keys
-
-
-def real_columns(table: str) -> list[str]:
-    """A hand-laid table's real columns, read from its CREATE TABLE."""
-    body = HAND_LAID[table].read_text().split("CREATE TABLE", 1)[1].split(") WITHOUT ROWID", 1)[0]
-    return [line.split('"')[1] for line in body.splitlines() if line.startswith('    "')]
-
-
-def to_d1(table: str, row: dict[str, Any]) -> dict[str, Any]:
-    """A Supabase row as its D1 table holds it."""
-    if table not in HAND_LAID:
-        return row
-    real = set(real_columns(table)) - {EXTRA_COLUMN}
-    skipped = SKIPPED_COLUMNS.get(table, set())
-    extra = {key: value for key, value in row.items() if key not in real and key not in skipped}
-    return {**{key: row[key] for key in real if key in row}, EXTRA_COLUMN: json.dumps(extra, separators=(",", ":"))}
 
 
 def table_ddl(table: str, definition: dict[str, Any]) -> str:
