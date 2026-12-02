@@ -540,6 +540,29 @@ class DashboardRepository:
                 return rows
             offset += page
 
+    def _keyed(self, path: str, params: dict[str, Any], key: str = "symbol", page: int = 1000) -> list[dict[str, Any]]:
+        """``_paged`` by key, not offset: each page starts where the last one stopped.
+
+        D1 counts every row an OFFSET skips as read, so offset paging reads a table
+        about pages/2 times over; this reads each row about once, on Supabase and D1
+        alike. The key need not be unique: a full page's last key is read again, whole,
+        by the next page. Rows come in key order only.
+        """
+        rows: list[dict[str, Any]] = []
+        start = None
+        while True:
+            query = {**params, "order": f"{key}.asc", "limit": str(page)}
+            if start is not None:
+                query[key] = f"gte.{start}"
+            batch = self._request("GET", path, params=self._scoped(query)) or []
+            if len(batch) < page:
+                return rows + batch
+            start = batch[-1][key]
+            whole = [row for row in batch if row[key] != start]
+            if not whole:
+                raise RuntimeError(f"{path}: one {key} fills a page of {page} rows")
+            rows += whole
+
     def latest_publish_time(self) -> str | None:
         """When the newest published run was generated: one field, not the run's manifest."""
         rows = self._request(
@@ -568,10 +591,7 @@ class DashboardRepository:
 
     def financial_statement_state(self) -> dict[str, dict[str, Any]]:
         """Per-symbol refresh state: when it was fetched, its latest quarter and whether it had data."""
-        rows = self._paged(
-            "financial_statements",
-            {"select": "symbol,fetched_at,latest_quarter,has_data", "order": "symbol.asc"},
-        )
+        rows = self._keyed("financial_statements", {"select": "symbol,fetched_at,latest_quarter,has_data"})
         return {str(row["symbol"]): row for row in rows}
 
     def upsert_financial_statements(
@@ -621,9 +641,9 @@ class DashboardRepository:
     def _paged_for_symbols(
         self, path: str, params: dict[str, Any], symbols: Iterable[str] | None, chunk_size: int = 100
     ) -> list[dict[str, Any]]:
-        """``_paged`` over every row, or, given symbols, over theirs alone (in URL-sized chunks)."""
+        """Every row (paged by symbol), or, given symbols, theirs alone (in URL-sized chunks)."""
         if symbols is None:
-            return self._paged(path, params)
+            return self._keyed(path, params)
         rows: list[dict[str, Any]] = []
         for chunk in chunked(list(dict.fromkeys(symbols)), chunk_size):
             symbols_csv = ",".join(f'"{symbol}"' for symbol in chunk)
@@ -806,8 +826,10 @@ class DashboardRepository:
         return self._cloudflare_put("nse-sectors", rows)
 
     def bulk_block_deals_since(self, since: str) -> list[dict[str, Any]]:
+        # Both kinds named, so D1 reaches the dates through the primary key
+        # (market, kind, deal_date, ...) rather than reading every deal ever stored.
         return self._paged("bulk_block_deals", self._scoped({
-            "select": "deal_date,symbol,client_name,side,quantity,price",
+            "select": "deal_date,symbol,client_name,side,quantity,price", "kind": "in.(bulk,block)",
             "deal_date": f"gte.{since}", "order": "deal_date.asc,symbol.asc"}))
 
     def company_names(self, symbols: list[str]) -> dict[str, str]:
@@ -1351,7 +1373,8 @@ class DashboardRepository:
         """Each symbol's latest recorded event key of ``kind``, baselines included."""
         rows = self._paged(
             "market_events",
-            {"select": "symbol,event_key", "kind": f"eq.{kind}", "order": "id.asc"},
+            # The natural key's order: D1 pages through its index, with no sort per page.
+            {"select": "symbol,event_key", "kind": f"eq.{kind}", "order": "symbol.asc,event_key.asc"},
         )
         latest: dict[str, str] = {}
         for row in rows:
@@ -1441,7 +1464,7 @@ class DashboardRepository:
 
     def upcoming_events(self) -> dict[str, dict[str, Any]]:
         """Every stored upcoming-events row, by symbol."""
-        rows = self._paged("upcoming_events", {"select": "*", "order": "symbol.asc"})
+        rows = self._keyed("upcoming_events", {"select": "*"})
         return {str(row["symbol"]): row for row in rows}
 
     def upsert_upcoming_events(self, rows: list[dict[str, Any]], chunk_size: int = 200) -> int:

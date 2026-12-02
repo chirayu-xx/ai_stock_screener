@@ -2,6 +2,7 @@
 
 import sqlite3
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import requests
@@ -24,11 +25,14 @@ create table bulk_block_deals (market text, kind text, deal_date text, symbol te
     client_name text, side text, quantity integer, price real, remarks text,
     primary key (market, kind, deal_date, symbol, client_name, side, quantity, price));
 """
+# Production's own tables, for what their keys and NOT NULLs let SQLite's planner do.
+D1_SCHEMA = "".join((Path(__file__).resolve().parents[1] / "storage" / "d1" / name).read_text()
+                    for name in ("core.sql", "evidence.sql"))
 
 
-def sqlite_session():
+def sqlite_session(schema=SCHEMA):
     db = sqlite3.connect(":memory:")
-    db.executescript(SCHEMA)
+    db.executescript(schema)
 
     def execute(table, sql, args):
         before = db.total_changes
@@ -36,9 +40,14 @@ def sqlite_session():
         columns = [c[0] for c in cursor.description or ()]
         rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
         db.commit()
+        if sql.lstrip().upper().startswith("SELECT"):
+            selects.append((sql, args))
         return rows, db.total_changes - before
 
-    return D1Session(execute), db
+    selects: list = []
+    session = D1Session(execute)
+    session.selects = selects  # what was read, to check its query plan
+    return session, db
 
 
 def repository(session):
@@ -156,6 +165,85 @@ class WriteTests(unittest.TestCase):
     def test_a_long_in_list_binds_one_parameter(self):
         sql, args = translate("GET", "https://x/rest/v1/t", {"symbol": "in.(" + ",".join(f"S{i}" for i in range(500)) + ")"}, None)
         self.assertEqual(len(args), 1)
+
+
+class ReadCostTests(unittest.TestCase):
+    """D1 bills every row a statement steps over, those an OFFSET skips included."""
+
+    def setUp(self):
+        self.session, self.db = sqlite_session(D1_SCHEMA)
+        self.repo = repository(self.session)
+
+    def plans(self):
+        return [
+            " | ".join(row[3] for row in self.db.execute("EXPLAIN QUERY PLAN " + sql, args))
+            for sql, args in self.session.selects
+        ]
+
+    def test_whole_table_reads_page_by_key_and_read_each_row_once(self):
+        self.db.executemany(
+            "insert into upcoming_events (market, symbol, next_result_date) values ('NSE', ?, '2026-12-10')",
+            [(f"S{i:04d}",) for i in range(2500)],
+        )
+        self.db.executemany(
+            "insert into financial_statements (market, symbol, statements, currency, source, latest_quarter)"
+            " values ('NSE', ?, '{}', 'INR', 'yahoo', '2026-09-30')",
+            [(f"S{i:04d}",) for i in range(2500)],
+        )
+        self.db.execute("insert into upcoming_events (market, symbol) values ('US', 'S0001')")
+        self.assertEqual(len(self.repo.upcoming_events()), 2500)
+        self.assertEqual(len(self.repo.financial_statement_state()), 2500)
+        self.assertEqual(len(self.session.selects), 6)  # three pages each
+        for (_, args), plan in zip(self.session.selects, self.plans(), strict=True):
+            self.assertEqual(args[-1], 0)  # the OFFSET: no page re-reads the rows before it
+            self.assertIn("(market=?", plan)
+            self.assertNotIn("TEMP B-TREE", plan)
+
+    def test_a_key_shared_by_rows_pages_whole_groups(self):
+        self.db.executemany(
+            "insert into quarterly_filings (market, symbol, period_end, is_consolidated, seq_id, filed_at,"
+            " taxonomy, document_url, lines, parser_version) values ('NSE', ?, ?, ?, '1', '', '', '', '{}', 4)",
+            [(f"S{i:03d}", quarter, basis) for i in range(600)
+             for quarter in ("2026-06-30", "2026-09-30") for basis in (0, 1)],
+        )
+        state = self.repo.quarterly_filing_state(keys_only=True)
+        self.assertEqual(len(state), 2400)  # each row once, though pages end mid-symbol
+        self.assertEqual(len(self.session.selects), 3)
+        for (_, args), plan in zip(self.session.selects, self.plans(), strict=True):
+            self.assertEqual(args[-1], 0)
+            self.assertNotIn("TEMP B-TREE FOR ORDER BY", plan)
+
+    def test_a_key_that_fills_a_page_is_refused_not_looped(self):
+        self.db.executemany(
+            "insert into upcoming_events (market, symbol) values ('NSE', ?)", [("A",), ("B",)]
+        )
+        with self.assertRaises(RuntimeError):
+            self.repo._keyed("upcoming_events", {"select": "market"}, key="market", page=2)
+
+    def test_recent_deals_are_reached_through_the_primary_key(self):
+        self.repo.upsert_bulk_block_deals([
+            {"kind": kind, "deal_date": day, "symbol": "A", "client_name": "X", "side": "BUY",
+             "quantity": 100, "price": 10.0, "remarks": None}
+            for kind in ("bulk", "block") for day in ("2025-01-02", "2026-11-20")
+        ])
+        self.session.selects.clear()
+        deals = self.repo.bulk_block_deals_since("2026-11-01")
+        self.assertEqual([d["deal_date"] for d in deals], ["2026-11-20", "2026-11-20"])
+        (plan,) = self.plans()
+        self.assertIn("(market=? AND kind=? AND deal_date>?)", plan)
+
+    def test_recorded_keys_page_in_index_order_without_a_sort(self):
+        self.db.executemany(
+            "insert into market_events (id, market, kind, symbol, event_key, occurred_at, detail)"
+            " values (?, ?, 'results', ?, ?, '', '{}')",
+            [(1, "NSE", "A", "2026-06-30"), (2, "NSE", "A", "2026-09-30"), (3, "NSE", "B", "2026-09-30"),
+             (4, "US", "A", "2027-01-01")],
+        )
+        self.assertEqual(self.repo.recorded_event_keys("results"), {"A": "2026-09-30", "B": "2026-09-30"})
+        (plan,) = self.plans()
+        self.assertIn("market_events_natural_key", plan)
+        # A sort of one symbol's few keys reads nothing more; a sort of the whole kind would.
+        self.assertNotIn("TEMP B-TREE FOR ORDER BY", plan)
 
 
 class TranslateTests(unittest.TestCase):
