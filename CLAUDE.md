@@ -258,7 +258,8 @@ the scheduled workflows set the same flag.
   dropped.
 - **Notifications are events derived from data other jobs already collect.**
   `workers/market_events.py` (a step in the Quarterly filings and Financial
-  statements workflows)
+  statements workflows; the frequent runs pass `--no-statements`, leaving
+  statement events and the prune to Financial statements)
   writes `market_events`, one row per `(market, kind, symbol, event_key)`,
   written once: a `results` event from the stored NSE filings (so the bell
   never announces a quarter the page cannot show), or in the US from

@@ -7,10 +7,12 @@ company the first time it is looked at.
 
 import unittest
 from datetime import UTC, datetime
+from unittest import mock
 
 from workers.market_events import (
     KIND_RESULTS,
     filed_results_events,
+    main,
     run,
     statement_results_events,
     transcript_events,
@@ -210,6 +212,27 @@ class RunTests(unittest.TestCase):
         run(repo, now=NOW)
         vendor = [e for e in repo.inserted if e["detail"].get("source") == "vendor"]
         self.assertEqual([(e["symbol"], e["baseline"]) for e in vendor], [("BSEONLY.BO", False)])
+
+    def test_the_frequent_runs_read_no_statements_and_prune_nothing(self):
+        repo = FakeRepository("NSE", filings=self.filings)
+        # Whole tables, each read of them billed by D1: these must not be asked.
+        repo.recorded_event_keys = repo.financial_statement_state = None
+        counts = run(repo, now=NOW, statements=False)
+        self.assertEqual(
+            sorted((e["kind"], e["symbol"]) for e in repo.inserted),
+            [("results", "AAA"), ("results", "NEW"), ("transcript", "BBB")],
+        )
+        self.assertEqual(counts["written"], 3)
+        self.assertIsNone(repo.pruned_before)
+
+    def test_no_statements_on_the_command_line_reaches_the_run(self):
+        with mock.patch("workers.market_events.run") as ran, mock.patch(
+            "storage.dashboard_repository.DashboardRepository.from_environment"
+        ):
+            main(["--market", "NSE", "--no-statements"])
+            self.assertFalse(ran.call_args.kwargs["statements"])
+            main(["--market", "NSE"])
+            self.assertTrue(ran.call_args.kwargs["statements"])
 
     def test_unreadable_filings_still_record_the_other_kinds(self):
         repo = FakeRepository("NSE", filings_error=RuntimeError("relation does not exist"))

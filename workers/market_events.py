@@ -197,22 +197,31 @@ def run(
     *,
     now: datetime | None = None,
     dry_run: bool = False,
+    statements: bool = True,
 ) -> dict[str, int]:
+    """Record new events. ``statements=False`` leaves out the statement events and the prune.
+
+    Statements change only in the Financial statements workflow, which records
+    them; the runs every 15-30 minutes skip reading the stored statements and the
+    recorded keys, whole tables each time.
+    """
     profile = resolve_market(repo.market)
     now = now or datetime.now(UTC)
     since = now - timedelta(days=RECENT_DAYS)
     counts = {"results": 0, "transcript": 0, "baseline": 0, "written": 0}
 
-    try:
-        recorded = repo.recorded_event_keys(KIND_RESULTS)
-    except Exception as exc:
-        logger.warning(
-            "%s events not recorded: market_events is unreadable (%s). Apply "
-            "storage/notifications_schema.sql.",
-            profile.code,
-            exc,
-        )
-        return counts
+    recorded: dict[str, str] = {}
+    if statements:
+        try:
+            recorded = repo.recorded_event_keys(KIND_RESULTS)
+        except Exception as exc:
+            logger.warning(
+                "%s events not recorded: market_events is unreadable (%s). Apply "
+                "storage/notifications_schema.sql.",
+                profile.code,
+                exc,
+            )
+            return counts
 
     companies = repo.snapshot_companies()
     events: list[dict[str, Any]] = []
@@ -230,15 +239,16 @@ def run(
         events += filed_results_events(
             filed, _universe(repo, companies), companies, since=since
         )
-        # A company listed on BSE alone files nowhere the index reaches, so its
-        # result is the vendor's statements gaining a quarter, as in the US.
-        bse_only = {
-            symbol: row
-            for symbol, row in repo.financial_statement_state().items()
-            if is_bse_only(symbol)
-        }
-        events += statement_results_events(bse_only, recorded, companies)
-    else:
+        if statements:
+            # A company listed on BSE alone files nowhere the index reaches, so its
+            # result is the vendor's statements gaining a quarter, as in the US.
+            bse_only = {
+                symbol: row
+                for symbol, row in repo.financial_statement_state().items()
+                if is_bse_only(symbol)
+            }
+            events += statement_results_events(bse_only, recorded, companies)
+    elif statements:
         events += statement_results_events(
             repo.financial_statement_state(), recorded, companies
         )
@@ -254,6 +264,7 @@ def run(
         counts["baseline" if event["baseline"] else event["kind"]] += 1
     if events and not dry_run:
         counts["written"] = repo.insert_market_events(events)
+    if events and not dry_run and statements:
         repo.prune_market_events(
             (now - timedelta(days=RETENTION_DAYS)).isoformat(timespec="seconds")
         )
@@ -268,12 +279,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--market", default=None, help="NSE or US (default: $MARKET)")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--no-statements", dest="statements", action="store_false",
+        help="filed results and transcripts only: no statement events, no prune",
+    )
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from storage.dashboard_repository import DashboardRepository
 
-    run(DashboardRepository.from_environment(args.market), dry_run=args.dry_run)
+    run(DashboardRepository.from_environment(args.market), dry_run=args.dry_run, statements=args.statements)
     return 0
 
 

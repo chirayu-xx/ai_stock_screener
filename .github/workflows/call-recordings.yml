@@ -299,4 +299,5 @@ jobs:
       # idempotent, so the two never announce one call twice.
       - name: Record events for notifications
         if: ${{ !cancelled() }}
-        run: python -m workers.market_events --market "${MARKET}"
+        # --no-statements: statement events are the Financial statements workflow's.
+        run: python -m workers.market_events --market "${MARKET}" --no-statements

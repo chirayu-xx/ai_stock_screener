@@ -260,7 +260,9 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
-        run: python -m workers.market_events --market NSE ${DRY_RUN}
+        # --no-statements: the Financial statements workflow records statement events
+        # and prunes; every 15 minutes here that would read two whole tables (D1 reads).
+        run: python -m workers.market_events --market NSE --no-statements ${DRY_RUN}
 
       # Who reports next and who has announced an earnings call
       # (workers/upcoming_events.py, storage/upcoming_events_schema.sql).
