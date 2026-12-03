@@ -203,6 +203,36 @@ def normalise_bhavcopy(frame, trade_date, series=DEFAULT_SERIES):
     )
 
 
+def bhavcopy_url(trade_date):
+    """The session's file on NSE's archive host, in the layout of its day."""
+    from screener.nse_archive import ARCHIVE
+
+    trade_date = _as_date(trade_date)
+    if is_udiff_date(trade_date):
+        return f"{ARCHIVE}/content/cm/BhavCopy_NSE_CM_0_0_0_{trade_date:%Y%m%d}_F_0000.csv.zip"
+    stamp = trade_date.strftime("%d%b%Y").upper()
+    return f"{ARCHIVE}/content/historical/EQUITIES/{trade_date.year}/{stamp[2:5]}/cm{stamp}bhav.csv.zip"
+
+
+class _ArchiveBhavcopy:
+    """``nse``'s ``equityBhavcopy`` without the client's session request to www,
+    which NSE refuses since 3 Dec 2026; the file itself is on the archive host."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def equityBhavcopy(self, date):
+        from screener.nse_archive import download
+
+        return download(bhavcopy_url(date), self.folder, timeout=90)
+
+
 class BhavcopyStore:
     """Fetch, cache and serve normalised daily bhavcopy panels.
 
@@ -249,9 +279,7 @@ class BhavcopyStore:
     def _make_nse(self, download_folder):
         if self._nse_factory is not None:
             return self._nse_factory(download_folder)
-        from screener.nse_client import NSE
-
-        return NSE(download_folder=download_folder, timeout=90, server=False)
+        return _ArchiveBhavcopy(download_folder)
 
     def fetch_day(self, trade_date):
         """Download, normalise and cache one session.
