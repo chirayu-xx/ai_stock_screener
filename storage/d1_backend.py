@@ -442,11 +442,15 @@ class DualSession:
 
     def request(self, method: str, url: str, **kwargs: Any) -> requests.Response:
         if self.read_mirror and method.upper() not in WRITE_METHODS:
-            response = self.mirror.request(method, url, **kwargs)
-            if response.status_code != 400 or not response.text.startswith(REFUSED):
-                return response
-            # An embedded resource has no D1 form yet: Supabase answers it, D1 never guesses.
-            logger.info("D1 cannot answer %s %s; read from Supabase", method, urlsplit(url).path)
+            try:
+                response = self.mirror.request(method, url, **kwargs)
+            except Exception as exc:  # D1 down, or past its daily limit: Supabase holds every row
+                logger.warning("D1 read failed for %s (%s); read from Supabase", urlsplit(url).path, exc)
+            else:
+                if response.status_code != 400 or not response.text.startswith(REFUSED):
+                    return response
+                # An embedded resource has no D1 form yet: Supabase answers it, D1 never guesses.
+                logger.info("D1 cannot answer %s %s; read from Supabase", method, urlsplit(url).path)
         elif table_of(url) in RETURNED_ROW_KEYS and method.upper() in ("POST", "PATCH"):
             return self._write_returned(method, url, kwargs)
         response = self.primary.request(method, url, **kwargs)
