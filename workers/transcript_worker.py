@@ -126,7 +126,12 @@ class TranscriptWorker:
         except Exception as exc:  # noqa: BLE001 - the per-filing check still holds
             logger.warning("Stored filings unreadable (%s); checking each filing instead", exc)
             return set()
-        return {str(row.get("seq_id")) for row in rows if row.get("status") in FINISHED_STATUSES}
+        # A filing found in the archive feed is keyed by its attachment's address
+        # (it carries no seq_id); one stored from the API is known by that address too.
+        return {
+            str(key) for row in rows if row.get("status") in FINISHED_STATUSES
+            for key in (row.get("seq_id"), row.get("attachment_url")) if key
+        }
 
     def _process_filing(self, record: dict, download_directory: Path) -> bool:
         filing = filing_payload(record)
@@ -329,10 +334,9 @@ class TranscriptWorker:
         return summary
 
     def _download_pdf(self, attachment_url: str, download_directory: Path) -> Path:
-        from screener.nse_client import NSE
+        from screener.nse_archive import download
 
-        with NSE(download_folder=download_directory, server=False, timeout=60) as nse:
-            downloaded_path = Path(nse.download_document(attachment_url))
+        downloaded_path = download(attachment_url, download_directory)
         if not downloaded_path.is_file() or downloaded_path.stat().st_size == 0:
             raise ValueError("NSE download returned no file")
         if downloaded_path.read_bytes()[:5] != b"%PDF-":

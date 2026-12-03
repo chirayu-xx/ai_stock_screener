@@ -137,7 +137,7 @@ class SupabaseRepository:
                 "transcript_filings",
                 params={
                     "exchange": f"eq.{exchange}",
-                    "select": "id,seq_id,symbol,status,attempt_count",
+                    "select": "id,seq_id,symbol,status,attempt_count,attachment_url",
                     "order": "seq_id.asc",
                     "limit": str(page),
                     "offset": str(offset),

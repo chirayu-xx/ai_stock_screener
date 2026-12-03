@@ -152,10 +152,9 @@ def pdf_links(path: Path) -> list[str]:
 
 
 def download_notice(attachment_url: str, folder: Path) -> Path:
-    from screener.nse_client import NSE
+    from screener.nse_archive import download
 
-    with NSE(download_folder=folder, server=False, timeout=60) as nse:
-        path = Path(nse.download_document(attachment_url))
+    path = download(attachment_url, folder)
     if not path.is_file() or path.read_bytes()[:5] != b"%PDF-":
         raise ValueError("NSE attachment is not a valid PDF")
     return path

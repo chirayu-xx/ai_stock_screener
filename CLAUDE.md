@@ -118,9 +118,14 @@ the scheduled workflows set the same flag.
   host's results feed (`--source archive`, the default; `--source api` for the old
   index and `--full`). A feed holds only its latest 20 items, so `workers/nse_feeds.py`
   (the NSE feeds workflow, dispatch-only, cron-job.org every 5 minutes, every day; the
-  workers run it too) keeps each feed in R2 (`live/NSE/feed-{results,shareholding}.json`,
-  10 days), reading each new document once for its symbol (the document's, renamed by
-  `symbolchange.csv`), quarter and basis (`screener/nse_archive.py`). Its ids are
+  workers run it too) keeps each feed in R2 (`live/NSE/feed-{results,shareholding,announcements,board-meetings}.json`,
+  14 days), reading each new document once for its symbol (the document's, renamed by
+  `symbolchange.csv`), quarter and basis (`screener/nse_archive.py`). Announcements and
+  board meetings link PDFs, so their company's name is looked up in EQUITY_L and the SME
+  list (`company_symbols`; a fund, trust or debt issuer is not kept); every announcement
+  reader (transcripts, call recordings, upcoming events, company documents) takes its
+  records from there, with the attachment address as `seq_id`, and fetches PDFs from the
+  archive (`nse_archive.download`). A results filing's id is
   `if:<document number>`, so a filing stored from the API is read once more. It parses each filing once into `quarterly_filings` (one row
   per symbol, quarter and basis; a revision replaces the row; a
   `PARSER_VERSION` bump re-reads them all) and redraws the Financials tab
@@ -405,8 +410,9 @@ the scheduled workflows set the same flag.
   notice's text names a conference or earnings call and ties it to results;
   a time is kept only in India time. The worker clears a passed date, reads
   a notice once (`updated_at` is when it last looked at the stock), and
-  skips BSE-only names. NSE Emerge's board meetings and announcements are read beside
-  the mainboard's (`quarterly_results.read_boards`). Display evidence; the table is in
+  skips BSE-only names. Both feeds are the archive's, kept by `workers/nse_feeds.py`
+  (both boards in one feed); it holds two weeks of intimations, not every meeting ahead,
+  so it only sets result dates and a stock it does not name keeps its date. Display evidence; the table is in
   `storage/upcoming_events_schema.sql`, applied by hand.
 - **Company documents are links to the exchange's archive, one row each.**
   `workers/company_documents.py` writes `company_documents` (NSE): investor

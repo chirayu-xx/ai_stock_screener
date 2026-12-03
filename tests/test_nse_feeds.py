@@ -3,8 +3,13 @@
 The items and document lines are NSE's own, from 3 Dec 2026.
 """
 
+import io
+import tempfile
 import unittest
+import zipfile
 from datetime import date
+from pathlib import Path
+from unittest.mock import patch
 
 from screener import nse_archive, quarterly_results
 from screener.shareholding import quarter_filings
@@ -103,6 +108,69 @@ class RecordTest(unittest.TestCase):
         self.assertNotIn("OLDCO", changes)
 
 
+EQUITY_L = ("SYMBOL,NAME OF COMPANY, SERIES\n"
+            "CRYSTALCP,Crystal Crop Protection Limited,EQ\n"
+            "UPL,UPL Limited,EQ\nUPL-DVR,UPL Limited,EQ\n"
+            "NAVKAR9,Navkar Urbanstructure Ltd.,EQ\n")
+SME_L = "SYMBOL,NAME_OF_COMPANY,SERIES\nWATRANA,Watrana Rentals Limited,SM\n"
+ARCHIVE = "https://nsearchives.nseindia.com/corporate/"
+MEETINGS_FEED = feed(
+    item("Crystal Crop Protection Limited", ARCHIVE + "alcrop_03122026134931_Board_meeting_Intimation.pdf",
+         "Financial Results |Meeting Date: 08-Dec-2026", "03-Dec-2026 13:49:31"),
+    item("Watrana Rentals Limited", ARCHIVE + "122026175621_Watrana_Intimation_of_BM_08122026.pdf",
+         "Watrana Rentrals Limited has informed the Exchange about Board Meeting", "03-Dec-2026 17:56:21"),
+    item("UPL Limited", ARCHIVE + "122026084429_Prior_Board_Meeting_Intimation_vf.pdf",
+         "Fund Raising |Meeting Date: 08-Dec-2026", "03-Dec-2026 08:44:29"),
+    item("Some Mutual Fund", ARCHIVE + "NAV_03122026.pdf", "NAV |Meeting Date: 08-Dec-2026", "03-Dec-2026 08:00:00"),
+)
+
+
+class NamedRecordTest(unittest.TestCase):
+    symbols = nse_archive.company_symbols(EQUITY_L, SME_L)
+
+    def test_company_names_map_to_symbols_on_both_boards(self):
+        self.assertEqual(self.symbols["CRYSTAL CROP PROTECTION LIMITED"], "CRYSTALCP")
+        self.assertEqual(self.symbols["WATRANA RENTALS LIMITED"], "WATRANA")
+        # "Ltd." is "Limited"; a name two symbols share (a DVR) maps to neither.
+        self.assertEqual(self.symbols["NAVKAR URBANSTRUCTURE LIMITED"], "NAVKAR9")
+        self.assertNotIn("UPL LIMITED", self.symbols)
+
+    def test_an_item_is_placed_by_its_name_else_its_file_name(self):
+        by_file = {"title": "Navkar Urban Structure", "link": ARCHIVE + "NAVKAR9_03122026165432_BM_Intimation.pdf"}
+        self.assertEqual(nse_archive.symbol_for(by_file, self.symbols), "NAVKAR9")
+        fund = {"title": "Some Mutual Fund", "link": ARCHIVE + "NAV_03122026.pdf"}
+        self.assertIsNone(nse_archive.symbol_for(fund, self.symbols))
+
+    def test_an_announcement_item_is_the_apis_record(self):
+        entry = {"title": "UPL Limited", "link": ARCHIVE + "x.pdf", "published": "03-Dec-2026 18:42:22",
+                 "description": "Schedule of analyst meet |SUBJECT: Analysts/Institutional Investor Meet/Con. Call Updates"}
+        record = nse_archive.announcement_record(entry, "UPL")
+        self.assertEqual((record["desc"], record["attchmntText"], record["seq_id"]),
+                         ("Analysts/Institutional Investor Meet/Con. Call Updates", "Schedule of analyst meet",
+                          ARCHIVE + "x.pdf"))
+        bare = nse_archive.announcement_record({**entry, "description": "Outcome of board meeting"}, "UPL")
+        self.assertEqual((bare["desc"], bare["attchmntText"]), ("", "Outcome of board meeting"))
+
+    def test_a_meeting_item_is_the_apis_record_when_it_names_a_date(self):
+        first, watrana, *_ = nse_archive.parse_feed(MEETINGS_FEED)
+        self.assertEqual(
+            nse_archive.meeting_record(first, "CRYSTALCP"),
+            {"bm_symbol": "CRYSTALCP", "bm_date": "08-Dec-2026", "bm_purpose": "Financial Results",
+             "bm_timestamp": "03-Dec-2026 13:49:31", "sm_name": "Crystal Crop Protection Limited"},
+        )
+        self.assertIsNone(nse_archive.meeting_record(watrana, "WATRANA"))
+
+    def test_a_zip_is_saved_as_the_file_inside_it(self):
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as archive:
+            archive.writestr("notice.pdf", b"%PDF-")
+        answer = type("Answer", (), {"content": packed.getvalue(), "raise_for_status": lambda self: None})()
+        with tempfile.TemporaryDirectory() as folder, patch("requests.get", return_value=answer):
+            path = nse_archive.download(ARCHIVE + "notice.zip", Path(folder))
+            self.assertEqual((path.name, path.read_bytes(), sorted(p.name for p in Path(folder).iterdir())),
+                             ("notice.pdf", b"%PDF-", ["notice.pdf"]))
+
+
 class FakeRepository:
     def __init__(self, held=None):
         self.held = held
@@ -194,6 +262,19 @@ class CollectTest(unittest.TestCase):
         repo = FakeRepository(held=[kept])
         rows = nse_feeds.collect(repo, "results", today=self.TODAY, fetch=broken, fetcher=FakeFetcher({}))
         self.assertEqual(rows, [kept])
+
+    def test_a_named_feed_keeps_the_items_a_company_list_places_and_reads_no_document(self):
+        repo = FakeRepository(held=[])
+        fetcher = FakeFetcher({})
+        rows = nse_feeds.collect(
+            repo, "board-meetings", today=self.TODAY, fetcher=fetcher,
+            fetch=fetch({nse_archive.FEEDS["board-meetings"]: MEETINGS_FEED}),
+            symbols=nse_archive.company_symbols(EQUITY_L, SME_L),
+        )
+        # Watrana names no date; UPL's name is shared by its DVR; the fund is not listed.
+        self.assertEqual([row["record"]["bm_symbol"] for row in rows], ["CRYSTALCP"])
+        self.assertEqual(set(rows[0]), {"link", "published", "record"})
+        self.assertEqual((fetcher.asked, len(repo.written)), ([], 1))
 
     def test_the_loader_gives_the_records_published_in_the_window(self):
         repo = FakeRepository(held=[])

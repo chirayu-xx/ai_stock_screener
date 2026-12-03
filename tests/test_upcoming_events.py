@@ -6,9 +6,10 @@ a passed date is cleared, and a notice already read is not fetched again.
 """
 
 import unittest
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
+from workers import upcoming_events
 from workers.upcoming_events import (
     call_schedule,
     is_call_notice,
@@ -181,10 +182,10 @@ class MergeTests(unittest.TestCase):
         self.assertNotIn("AAA", rows)
         self.assertIsNone(rows["BBB"]["next_result_date"])
 
-    def test_a_result_date_that_left_the_feed_is_cleared(self):
+    def test_a_stock_the_feed_does_not_name_keeps_its_result_date(self):
+        # The kept feed holds two weeks of intimations, not every meeting ahead.
         stored = {"AAA": call_row(next_result_date="2026-11-03", result_purpose="Financial Results")}
-        (row,) = self.merged(stored, {}, {})
-        self.assertIsNone(row["next_result_date"])
+        self.assertEqual(self.merged(stored, {}, {}), [])
 
 
 def notice(symbol, filed, url=None):
@@ -272,52 +273,39 @@ class FakeRepo:
 CALL_PDF = b"%PDF-"
 
 
-class FakeNSE:
-    """One exchange session: the feeds a run reads and the PDF download."""
+class FakeFeeds:
+    """The kept archive feeds a run reads, and the PDF download."""
 
-    sessions = 0
+    def __init__(self, meetings=(), notices=(), fail_meetings=False, call=(date(2026, 11, 5), time(12, 0))):
+        self.meetings, self.notices, self.fail_meetings, self.call = list(meetings), list(notices), fail_meetings, call
+        self.windows, self.downloads = {}, []
 
-    def __init__(self, meetings=None, notices=(), fail_meetings=False, call=(date(2026, 11, 5), time(12, 0)),
-                 sme_meetings=(), sme_notices=()):
-        self.meetings, self.notices, self.fail_meetings, self.call = meetings, list(notices), fail_meetings, call
-        self.sme_meetings, self.sme_notices = list(sme_meetings), list(sme_notices)
-        self.downloads = []
+    def __call__(self, name):
+        def load(start, end):
+            self.windows[name] = (start, end)
+            if name == "board-meetings" and self.fail_meetings:
+                raise TimeoutError("archive")
+            return self.meetings if name == "board-meetings" else self.notices
+        return load
 
-    def __enter__(self):
-        type(self).sessions += 1
-        return self
-
-    def __exit__(self, *_):
-        return False
-
-    def boardMeetings(self, index="equities", **kwargs):
-        if self.fail_meetings:
-            raise TimeoutError("nse")
-        return self.sme_meetings if index == "sme" else self.meetings or []
-
-    def announcements(self, index="equities", **kwargs):
-        return self.sme_notices if index == "sme" else self.notices
-
-    def download_document(self, url):
+    def download(self, url, folder):
         self.downloads.append(url)
         return Path(url)
 
 
 class RunTests(unittest.TestCase):
-    def run_with(self, repo, nse, **kwargs):
+    def run_with(self, repo, feeds, **kwargs):
         from unittest.mock import patch
 
         def fake_read(record, fetch, *, filed):
             fetch(record["attchmntFile"])
-            return nse.call
+            return feeds.call
 
-        FakeNSE.sessions = 0
         with (
-            patch("workers.upcoming_events.open_session", return_value=nse),
             patch("workers.upcoming_events.read_notice", fake_read),
             patch("workers.upcoming_events.NOTICE_PAUSE_SECONDS", 0),
         ):
-            return run(repo, now=NOW, **kwargs)
+            return run(repo, now=NOW, feeds=feeds, download=feeds.download, **kwargs)
 
     def call_notices(self, count):
         return [
@@ -326,34 +314,27 @@ class RunTests(unittest.TestCase):
             for n in range(count)
         ]
 
-    def test_the_sme_board_gives_result_dates_and_call_notices_beside_the_mainboard(self):
-        repo = FakeRepo()
-        nse = FakeNSE(
-            [meeting("AAA", "03-Nov-2026")], sme_meetings=[meeting("SMEONE", "04-Nov-2026")],
-            sme_notices=self.call_notices(2),
-        )
-        counts = self.run_with(repo, nse)
-        self.assertEqual(counts["results"], 2)
-        self.assertEqual(counts["read"], 2)
+    def test_the_feeds_give_result_dates_and_call_notices(self):
+        feeds = FakeFeeds([meeting("AAA", "03-Nov-2026"), meeting("SMEONE", "04-Nov-2026")], self.call_notices(2))
+        counts = self.run_with(FakeRepo(), feeds)
+        self.assertEqual((counts["results"], counts["read"]), (2, 2))
+        self.assertEqual(len(feeds.downloads), 2)
+        self.assertEqual(feeds.windows["announcements"][1] - feeds.windows["announcements"][0],
+                         timedelta(days=upcoming_events.NOTICE_LOOKBACK_DAYS))
 
     def test_a_dry_run_writes_nothing(self):
         repo = FakeRepo()
-        counts = self.run_with(repo, FakeNSE([meeting("AAA", "03-Nov-2026")]), dry_run=True)
+        counts = self.run_with(repo, FakeFeeds([meeting("AAA", "03-Nov-2026")]), dry_run=True)
         self.assertEqual((counts["results"], counts["written"], repo.written), (1, 0, []))
 
     def test_rows_are_written(self):
         repo = FakeRepo()
-        self.assertEqual(self.run_with(repo, FakeNSE([meeting("AAA", "03-Nov-2026")]))["written"], 1)
+        self.assertEqual(self.run_with(repo, FakeFeeds([meeting("AAA", "03-Nov-2026")]))["written"], 1)
         self.assertEqual(repo.written[0][0]["next_result_date"], "2026-11-03")
-
-    def test_one_exchange_session_serves_the_feeds_and_every_pdf(self):
-        nse = FakeNSE([meeting("AAA", "03-Nov-2026")], self.call_notices(3))
-        self.run_with(FakeRepo(), nse)
-        self.assertEqual((FakeNSE.sessions, len(nse.downloads)), (1, 3))
 
     def test_progress_is_written_in_batches_so_a_run_cut_short_keeps_it(self):
         repo = FakeRepo()
-        counts = self.run_with(repo, FakeNSE([meeting("AAA", "03-Nov-2026")], self.call_notices(25)))
+        counts = self.run_with(repo, FakeFeeds([meeting("AAA", "03-Nov-2026")], self.call_notices(25)))
         # the result dates first, then 10 + 10 + 5 stocks
         self.assertEqual([len(rows) for rows in repo.written], [1, 10, 10, 5])
         self.assertEqual((counts["read"], counts["calls"]), (25, 25))
@@ -361,28 +342,17 @@ class RunTests(unittest.TestCase):
     def test_a_failed_board_meeting_read_warns_and_keeps_the_dates(self):
         repo = FakeRepo({"AAA": call_row(next_result_date="2026-11-03", result_purpose="Financial Results")})
         with self.assertLogs("workers.upcoming_events", "WARNING"):
-            counts = self.run_with(repo, FakeNSE(fail_meetings=True))
+            counts = self.run_with(repo, FakeFeeds(fail_meetings=True))
         self.assertEqual((counts["written"], repo.written), (0, []))
 
     def test_an_empty_board_meeting_feed_clears_nothing(self):
         repo = FakeRepo({"AAA": call_row(next_result_date="2026-11-03", result_purpose="Financial Results")})
-        self.run_with(repo, FakeNSE([]))
+        self.run_with(repo, FakeFeeds([]))
         self.assertEqual(repo.written, [])
-
-    def test_a_refused_session_warns_and_the_step_still_succeeds(self):
-        from unittest.mock import patch
-
-        repo = FakeRepo()
-        with (
-            patch("workers.upcoming_events.open_session", side_effect=ConnectionError("403")),
-            self.assertLogs("workers.upcoming_events", "WARNING"),
-        ):
-            counts = run(repo, now=NOW)
-        self.assertEqual((counts["written"], repo.written), (0, []))
 
     def test_a_missing_table_is_a_warning_not_a_failure(self):
         with self.assertLogs("workers.upcoming_events", "WARNING"):
-            self.assertEqual(self.run_with(FakeRepo(unreadable=True), FakeNSE())["written"], 0)
+            self.assertEqual(self.run_with(FakeRepo(unreadable=True), FakeFeeds())["written"], 0)
 
 
 if __name__ == "__main__":

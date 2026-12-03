@@ -1,9 +1,6 @@
-import sys
 import unittest
-from types import SimpleNamespace
-from unittest.mock import patch
 
-from transcripts.collector import discover_nse_transcripts, filing_payload, is_earnings_transcript
+from transcripts.collector import discover_nse_announcements, filing_payload, is_earnings_transcript
 
 
 class TranscriptCollectorTests(unittest.TestCase):
@@ -16,53 +13,20 @@ class TranscriptCollectorTests(unittest.TestCase):
     def test_rejects_non_transcript(self):
         self.assertFalse(is_earnings_transcript({"desc": "Investor presentation", "attchmntText": ""}))
 
-    def test_discovery_provides_required_nse_download_folder(self):
-        class FakeNSE:
-            init_kwargs = None
+    def test_discovery_keeps_the_window_newest_first(self):
+        asked = []
 
-            def __init__(self, **kwargs):
-                type(self).init_kwargs = kwargs
+        def loader(start, end):
+            asked.append((end - start).days)
+            return [
+                {"desc": "Earnings call transcript", "attchmntText": "", "an_dt": "02-Dec-2026 10:00:00"},
+                {"desc": "Earnings call transcript", "attchmntText": "", "an_dt": "03-Dec-2026 10:00:00"},
+                {"desc": "Outcome of Board Meeting", "attchmntText": "", "an_dt": "03-Dec-2026 11:00:00"},
+            ]
 
-            def __enter__(self):
-                return self
-
-            def __exit__(self, exc_type, exc_value, traceback):
-                return False
-
-            def announcements(self, **kwargs):
-                return [{"desc": "Earnings call transcript", "attchmntText": ""}]
-
-        with patch.dict(sys.modules, {"screener.nse_client": SimpleNamespace(NSE=FakeNSE)}):
-            records = discover_nse_transcripts(7)
-
-        self.assertEqual(len(records), 1)
-        self.assertTrue(FakeNSE.init_kwargs["download_folder"])
-        self.assertEqual(FakeNSE.init_kwargs["timeout"], 60)
-
-    def test_discovery_retries_a_transient_nse_failure(self):
-        class FlakyNSE:
-            calls = 0
-
-            def __init__(self, **kwargs):
-                pass
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, exc_type, exc_value, traceback):
-                return False
-
-            def announcements(self, **kwargs):
-                type(self).calls += 1
-                if type(self).calls == 1:
-                    raise TimeoutError("temporary NSE timeout")
-                return [{"desc": "Earnings call transcript", "attchmntText": ""}]
-
-        with patch.dict(sys.modules, {"screener.nse_client": SimpleNamespace(NSE=FlakyNSE)}):
-            records = discover_nse_transcripts(120, attempts=2, retry_delay_seconds=0)
-
-        self.assertEqual(len(records), 1)
-        self.assertEqual(FlakyNSE.calls, 2)
+        records = discover_nse_announcements(7, is_earnings_transcript, loader=loader)
+        self.assertEqual([r["an_dt"] for r in records], ["03-Dec-2026 10:00:00", "02-Dec-2026 10:00:00"])
+        self.assertEqual(asked, [7])
 
     def test_filing_payload_preserves_iso_announcement_datetime(self):
         payload = filing_payload({
