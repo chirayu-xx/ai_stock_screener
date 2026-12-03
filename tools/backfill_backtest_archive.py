@@ -123,7 +123,11 @@ def run_actions(root, start, end):
 
     paths = _paths(root)
     store = ActionStore(paths["actions"])
-    frame = store.fetch(start, end)
+    try:
+        frame = store.fetch(start, end)
+    except Exception as exc:  # noqa: BLE001 -- NSE's API refuses scripts (3 Dec 2026); the stored ledger stands
+        logger.warning("Corporate-action feed not read for %s..%s; keeping the stored ledger: %s", start, end, exc)
+        return None
     if frame.empty:
         logger.warning("Corporate-action feed returned nothing for %s..%s", start, end)
         return frame
