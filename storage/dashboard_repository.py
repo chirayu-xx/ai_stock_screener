@@ -828,7 +828,7 @@ class DashboardRepository:
         # so these cannot page by date.)
         order = "deal_date.asc,symbol.asc,client_name.asc,side.asc,quantity.asc,price.asc"
         return [
-            row
+            {**row, "kind": kind}  # so a trade both lists carry is counted once (fpi_flows.unique_deals)
             for kind in ("bulk", "block")
             for row in self._paged("bulk_block_deals", {
                 "select": "deal_date,symbol,client_name,side,quantity,price", "kind": f"eq.{kind}",
@@ -1219,6 +1219,15 @@ class DashboardRepository:
         """Every symbol in any of this market's tracked indices."""
         rows = self._paged("index_members", {"select": "symbol", "order": "symbol.asc"})
         return sorted({str(row["symbol"]) for row in rows if row.get("symbol")})
+
+    def index_member_rows(self) -> list[dict[str, Any]]:
+        """Each tracked index's constituents: index_name, position, symbol, company."""
+        return self._paged("index_members", {
+            "select": "index_name,position,symbol,company", "order": "position.asc,symbol.asc"})
+
+    def put_period_movers_object(self, rows: list[dict[str, Any]], session: str) -> bool:
+        """The Movers page's week, month, year and YTD lists (workers/period_movers.py): R2 only."""
+        return self._cloudflare_put("period-movers", rows, session=session)
 
     def replace_index_members(self, rows: list[dict[str, Any]], chunk_size: int = 1000) -> int:
         """Make this market's constituent lists exactly ``rows``.

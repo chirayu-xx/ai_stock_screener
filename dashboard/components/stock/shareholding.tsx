@@ -4,7 +4,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 import { SegmentedControl } from "@/components/segmented-control";
-import { formatDate, MISSING } from "@/lib/format";
+import { netByDate, netSide } from "@/lib/deals.mjs";
+import { formatDate, formatMoneyCompact, MISSING } from "@/lib/format";
 import { buildHolders, buildPattern } from "@/lib/shareholding.mjs";
 import type { Market } from "@/lib/markets";
 import type { BulkBlockDealRow, Shareholding as ShareholdingData } from "@/lib/queries";
@@ -29,6 +30,13 @@ const GROUP_LABEL: Record<string, string> = { fii: "FII", dii: "DII", public: "P
 
 const HEAD = "border-b border-border bg-[color-mix(in_oklab,var(--muted)_55%,var(--card))] px-4 py-2.5 text-xs whitespace-nowrap";
 const CELL = "tabular border-b border-border/60 px-4 py-2.5 text-right whitespace-nowrap transition-colors group-hover:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))]";
+// A day's heading row in the deals table: its date, and what it netted to.
+const DAY = "border-b border-border/60 bg-[color-mix(in_oklab,var(--muted)_28%,var(--card))] px-4 py-2 text-xs whitespace-nowrap";
+const DAY_SIDE = {
+  buy: { label: "Net buy", ink: "text-positive" },
+  sell: { label: "Net sell", ink: "text-negative" },
+  even: { label: "Even", ink: "text-muted-foreground" },
+} as const;
 const ROW_HEAD = "sticky left-0 z-10 border-b border-border/60 bg-card px-4 py-2.5 text-left font-medium transition-colors group-hover:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))]";
 
 function formatValue(value: number | null | undefined, percent: boolean, locale: string) {
@@ -146,35 +154,50 @@ function DealsTable({ deals, market }: { deals: BulkBlockDealRow[]; market: Mark
   return (
     <div className="overflow-x-auto rounded-row border border-(--panel-edge)">
       <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
-        <caption className="sr-only">Bulk and block deals, newest first</caption>
+        <caption className="sr-only">Bulk and block deals by day, newest first, each day with its net</caption>
         <thead>
           <tr>
-            {["Date", "Deal", "Client", "Side", "Quantity", `Price (${market.currencySymbol})`, `Value (${market.currencySymbol} Cr)`].map(
+            {["Deal", "Client", "Side", "Quantity", `Price (${market.currencySymbol})`, `Value (${market.currencySymbol} Cr)`].map(
               (label, index) => (
-                <th key={label} scope="col" className={cn(HEAD, "font-medium text-muted-foreground", index >= 4 ? "text-right" : "text-left")}>
+                <th key={label} scope="col" className={cn(HEAD, "font-medium text-muted-foreground", index >= 3 ? "text-right" : "text-left")}>
                   {label}
                 </th>
               ),
             )}
           </tr>
         </thead>
-        <tbody>
-          {deals.map((deal, index) => (
-            <tr key={`${deal.deal_date}-${deal.kind}-${deal.client_name}-${index}`} className="group">
-              <td className={cn(CELL, "text-left")}>{formatDate(deal.deal_date)}</td>
-              <td className={cn(CELL, "text-left capitalize")}>{deal.kind}</td>
-              <td className={cn(CELL, "max-w-[22rem] truncate text-left")} title={deal.client_name}>
-                {deal.client_name}
-              </td>
-              <td className={cn(CELL, "text-left font-medium", deal.side === "BUY" ? "text-positive" : "text-negative")}>
-                {deal.side === "BUY" ? "Buy" : "Sell"}
-              </td>
-              <td className={CELL}>{number(deal.quantity, 0)}</td>
-              <td className={CELL}>{number(deal.price, 2)}</td>
-              <td className={CELL}>{number((deal.quantity * deal.price) / 1e7, 2)}</td>
-            </tr>
-          ))}
-        </tbody>
+        {netByDate(deals).map((day) => {
+          const side = DAY_SIDE[netSide(day.net) as keyof typeof DAY_SIDE];
+          return (
+            <tbody key={day.date}>
+              <tr>
+                {/* One left-aligned cell, so the day's net stays in view when the table scrolls sideways. */}
+                <th scope="rowgroup" colSpan={6} className={cn(DAY, "tabular text-left font-normal")}>
+                  <span className="font-semibold">{formatDate(day.date)}</span>
+                  <span className={cn("ml-3 font-medium", side.ink)}>
+                    {side.label}
+                    {side.label === "Even" ? null : ` ${formatMoneyCompact(Math.abs(day.net), market)}`}
+                  </span>
+                  <span className="text-muted-foreground"> · {formatMoneyCompact(day.traded, market)} traded</span>
+                </th>
+              </tr>
+              {day.deals.map((deal, index) => (
+                <tr key={`${deal.kind}-${deal.client_name}-${deal.side}-${deal.quantity}-${index}`} className="group">
+                  <td className={cn(CELL, "text-left capitalize")}>{deal.kind}</td>
+                  <td className={cn(CELL, "max-w-[22rem] truncate text-left")} title={deal.client_name}>
+                    {deal.client_name}
+                  </td>
+                  <td className={cn(CELL, "text-left font-medium", deal.side === "BUY" ? "text-positive" : "text-negative")}>
+                    {deal.side === "BUY" ? "Buy" : "Sell"}
+                  </td>
+                  <td className={CELL}>{number(deal.quantity, 0)}</td>
+                  <td className={CELL}>{number(deal.price, 2)}</td>
+                  <td className={CELL}>{number((deal.quantity * deal.price) / 1e7, 2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          );
+        })}
       </table>
     </div>
   );

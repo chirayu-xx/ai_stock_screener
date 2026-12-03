@@ -82,7 +82,7 @@ export function FlowsView() {
         </div>
       )}
 
-      {data.fpi ? <ForeignDeals market={market} deals={deals} /> : null}
+      {deals ? <ForeignDeals market={market} windows={deals} /> : null}
     </div>
   );
 }

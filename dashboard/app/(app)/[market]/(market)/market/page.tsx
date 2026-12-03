@@ -8,15 +8,16 @@ import { toSearchParams } from "@/lib/filters";
 import { marketFromSlug, marketPath, type Market } from "@/lib/markets";
 import { getLiveMarket } from "@/lib/queries";
 
-export const metadata: Metadata = { title: "Today’s movers" };
+export const metadata: Metadata = { title: "Movers" };
 export const dynamic = "force-dynamic";
 
 /** Query keys that belonged to the breadth charts when they shared this page. */
 const BREADTH_KEYS = ["sector", "industry", "list", "range", "unit"];
 
 /**
- * The Market tab's first page: today's movers within each index, from the
- * five-minute quotes (components/market/live-movers.tsx). Sectors and breadth
+ * The Market tab's first page: each index's movers, today's from the
+ * five-minute quotes and the week's to the year's from the close
+ * (components/market/live-movers.tsx). Sectors and breadth
  * are the tab's other pages ((market)/layout.tsx).
  */
 export default async function MarketPage({ params, searchParams }: PageProps<"/[market]/market">) {

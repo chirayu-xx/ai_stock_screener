@@ -35,6 +35,8 @@ const OBJECTS = {
   "fpi-flows": (market) => `live/${market}/fpi-flows.json`,
   // Today's five-minute line of each headline index (workers/live_quotes.py publish_intraday).
   intraday: (market) => `live/${market}/intraday.json`,
+  // Each index's week, month, year and YTD movers at the close (workers/period_movers.py).
+  "period-movers": (market) => `live/${market}/period-movers.json`,
   "sector-directory": (market) => `sectors/${market}/directory.json`,
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
   "price-calendar": (market) => `price-series/${market}/calendar.json.gz`,

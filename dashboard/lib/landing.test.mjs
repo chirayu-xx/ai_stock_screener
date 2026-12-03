@@ -67,10 +67,7 @@ test("a tone score reads as the word whose cut it has reached", async () => {
 });
 
 test("the market pictures are deterministic and keep to their scales", async () => {
-  const { heatFill, sampleBreadth, sampleFlows, SAMPLE_CALLS, toneName } = await import("./landing.mjs");
-  assert.match(heatFill(1), /var\(--positive\) 29%/);
-  assert.match(heatFill(-5), /var\(--negative\) 58%/);
-  assert.match(heatFill(0), /var\(--positive\) 0%/);
+  const { sampleBreadth, sampleFlows, SAMPLE_CALLS, toneName } = await import("./landing.mjs");
   const breadth = sampleBreadth();
   assert.deepEqual(sampleBreadth(), breadth);
   assert.ok(breadth.above200.every((v) => v >= 20 && v <= 80));

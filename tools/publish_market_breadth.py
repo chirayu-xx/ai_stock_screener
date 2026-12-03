@@ -367,7 +367,28 @@ def main(argv=None):
         )
         written_levels = repository.replace_breadth_levels(levels)
         logger.info("Published live-breadth levels for %d stocks", written_levels)
+        publish_period_movers(repository, observations, sessions, market_row["last_session"], classification)
     return 1 if stale else 0
+
+
+def publish_period_movers(repository, observations, sessions, last_session, classification):
+    """The Movers page's week, month, year and YTD lists, as of the breadth charts' last session.
+
+    R2 only, like the sector pages: a failure is logged and never costs the breadth publish.
+    """
+    from workers.period_movers import period_movers
+
+    try:
+        members = repository.index_member_rows()
+        upto = [day for day in sessions if day.isoformat() <= last_session]
+        names = repository.company_names(sorted({row["symbol"] for row in members}))
+        rows = period_movers(observations, upto, members, names=names, rated=set(classification))
+        if repository.put_period_movers_object(rows, session=last_session):
+            logger.info("Published period movers for %d indices", len(rows))
+        else:
+            logger.warning("No R2 secrets: period movers not published")
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Period movers failed: %s", exc)
 
 
 def build_sector_pages(repository, observations, sessions, market):

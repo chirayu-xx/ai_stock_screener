@@ -10,7 +10,7 @@ import { Activity, ArrowLeftRight, ArrowUpDown, Grid3x3, type LucideIcon } from 
  * component and needs the array, not a client reference.
  */
 export const MARKET_PAGES: readonly { path: string; label: string; icon: LucideIcon; adminOnly?: boolean }[] = [
-  { path: "/market", label: "Today’s movers", icon: ArrowUpDown },
+  { path: "/market", label: "Movers", icon: ArrowUpDown },
   { path: "/sectors", label: "Sectors", icon: Grid3x3 },
   { path: "/breadth", label: "Breadth", icon: Activity },
   { path: "/flows", label: "Flows", icon: ArrowLeftRight },
