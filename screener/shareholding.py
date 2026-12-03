@@ -13,6 +13,13 @@ nothing scores them.
   exchange's history export, whose CSV form is complete where its JSON form
   stops at 70 rows.
 
+Both have a second source, the exchange's archive host, which answers a script
+where ``www.nseindia.com/api`` has refused every one since 3 Dec 2026:
+``fetch_archive_index_records`` reads its shareholding RSS feed (recent filings
+only, named by company, so the name is looked up in NSE's equity lists) and
+``fetch_archive_deals`` the latest session's bulk and block files. Neither holds
+history, so a backfill still needs the API.
+
 The groups are the exchange's own subtotals, not a sum of named holders: FII
 is "Institutions (Foreign)", DII "Institutions (Domestic)", and public what is
 left after those and the promoter -- so employee trusts and the government
@@ -27,17 +34,23 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import re
 import xml.etree.ElementTree as ET
 from datetime import date, datetime
 
 from screener.numeric import round_half_up, safe_float
 from screener.quarterly_results import INDEX_MAINBOARD, REQUEST_HEADERS
+from screener.universe import NSE_EQUITY_L_URL, NSE_SME_URL
 
 logger = logging.getLogger(__name__)
 
 INDEX_URL = "https://www.nseindia.com/api/corporate-share-holdings-master"
 DEALS_URL = "https://www.nseindia.com/api/historicalOR/bulk-block-short-deals"
 DEAL_KINDS = {"bulk": "bulk_deals", "block": "block_deals"}
+ARCHIVE_INDEX_URL = "https://nsearchives.nseindia.com/content/RSS/Shareholding_Pattern.xml"
+ARCHIVE_DEALS_URL = "https://nsearchives.nseindia.com/content/equities/{kind}.csv"
+_AS_ON = re.compile(r"AS ON DATE\s*:\s*(\d{1,2}-[A-Za-z]{3}-\d{4})")
+_DOCUMENT_NUMBER = re.compile(r"SHP_(\d+)_")
 
 # Bump to have every stored pattern read again.
 PARSER_VERSION = 1
@@ -99,6 +112,74 @@ def fetch_index_records(
     response.raise_for_status()
     payload = response.json()
     return payload if isinstance(payload, list) else payload.get("data") or []
+
+
+def _text(session, url: str, timeout) -> str:
+    response = session.get(url, timeout=timeout)
+    response.raise_for_status()
+    return response.content.decode("utf-8-sig", "replace")
+
+
+def _company_key(name) -> str:
+    words = re.sub(r"[^A-Z0-9]+", " ", str(name or "").upper()).split()
+    return " ".join("LIMITED" if word == "LTD" else word for word in words)
+
+
+def company_symbols(*lists: str) -> dict[str, str]:
+    """Company name to symbol, from NSE's equity lists (mainboard and SME headers alike).
+
+    A name two symbols share -- a company and its DVR shares -- maps to neither.
+    """
+    found: dict[str, set[str]] = {}
+    for text in lists:
+        for raw in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
+            record = {(k or "").strip().replace("_", " "): (v or "").strip() for k, v in raw.items()}
+            key, symbol = _company_key(record.get("NAME OF COMPANY")), record.get("SYMBOL", "").upper()
+            if key and symbol:
+                found.setdefault(key, set()).add(symbol)
+    return {key: symbols.pop() for key, symbols in found.items() if len(symbols) == 1}
+
+
+def parse_archive_index(feed: str, symbols: dict[str, str]) -> list[dict]:
+    """The archive's shareholding RSS items as index records, the shape ``quarter_filings`` reads.
+
+    The record id is the document's own number, prefixed so it never equals an
+    API ``recordId``: a filing first stored from the API is fetched once more.
+    """
+    records, unnamed = [], []
+    for item in ET.fromstring(feed).iter("item"):
+        name = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        as_on = _AS_ON.search(item.findtext("description") or "")
+        number = _DOCUMENT_NUMBER.search(link)
+        symbol = symbols.get(_company_key(name))
+        if not (as_on and number):
+            continue
+        if not symbol:
+            unnamed.append(name)
+            continue
+        records.append({
+            "symbol": symbol,
+            "date": as_on.group(1),
+            "broadcastDate": (item.findtext("pubDate") or "").strip(),
+            "xbrl": link,
+            "recordId": f"shp:{number.group(1)}",
+            "name": name,
+        })
+    if unnamed:
+        logger.info("Shareholding feed: %d filing(s) of companies NSE's lists do not name: %s",
+                    len(unnamed), ", ".join(unnamed[:5]))
+    return records
+
+
+def fetch_archive_index_records(start: date, end: date, *, session=None, timeout=60) -> list[dict]:
+    """The archive feed's filings broadcast between two dates, both boards."""
+    session = _session(session)
+    symbols = company_symbols(*(_text(session, url, timeout) for url in (NSE_EQUITY_L_URL, NSE_SME_URL)))
+    return [
+        record for record in parse_archive_index(_text(session, ARCHIVE_INDEX_URL, timeout), symbols)
+        if (stamp := _parse_stamp(record["broadcastDate"])) and start <= stamp.date() <= end
+    ]
 
 
 def _parse_date(value) -> date | None:
@@ -277,7 +358,8 @@ def parse_deals(text: str, kind: str) -> list[dict]:
             "deal_date": deal_date.isoformat(),
             "symbol": symbol,
             "client_name": record.get("Client Name", ""),
-            "side": record.get("Buy / Sell", "").upper(),
+            # The history export prints "Buy / Sell", the archive's daily file "Buy/Sell".
+            "side": (record.get("Buy / Sell") or record.get("Buy/Sell", "")).upper(),
             "quantity": int(quantity),
             "price": price,
             "remarks": None if record.get("Remarks", "-") in ("", "-") else record["Remarks"],
@@ -300,3 +382,9 @@ def fetch_deals(kind: str, start: date, end: date, *, session=None, timeout=180)
     # An empty window is a header and status 200; anything else failed.
     response.raise_for_status()
     return parse_deals(response.content.decode("utf-8-sig", "replace"), kind)
+
+
+def fetch_archive_deals(kind: str, start: date, end: date, *, session=None, timeout=60) -> list[dict]:
+    """The archive's bulk or block file, which holds the latest session alone, kept to two dates."""
+    text = _text(_session(session), ARCHIVE_DEALS_URL.format(kind=kind), timeout)
+    return [row for row in parse_deals(text, kind) if start.isoformat() <= row["deal_date"] <= end.isoformat()]
