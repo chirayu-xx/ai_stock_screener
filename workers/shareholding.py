@@ -14,7 +14,10 @@ The stock page's Shareholding tab reads two tables this job writes
 
 A run reads the last ``--lookback-days``; ``--full`` (or an empty patterns
 table) reads back to ``FULL_LOOKBACK_DAYS``, which is how the tables are first
-built. Display evidence only: nothing scores it.
+built. Both come from the exchange's archive host by default (``--source
+archive``): the API refuses scripts since 3 Dec 2026. The archive holds no
+history, so ``--full`` means something only with ``--source api``. Display
+evidence only: nothing scores it.
 """
 
 from __future__ import annotations
@@ -50,6 +53,10 @@ BATCH_SIZE = 60
 # repo uses throttles every request to 3 a second; documents are fetched one
 # at a time at that rate.
 REQUESTS_PER_SECOND = 3
+SOURCES = {
+    "archive": (shareholding.fetch_archive_index_records, shareholding.fetch_archive_deals),
+    "api": (partial(read_boards, shareholding.fetch_index_records), shareholding.fetch_deals),
+}
 
 
 class PacedFetcher:
@@ -213,13 +220,17 @@ def run(
     time_budget_seconds: float | None = None,
     clock=time.monotonic,
     dry_run: bool = False,
+    source: str = "archive",
 ) -> dict[str, int]:
     profile = resolve_market(repo.market)
     if profile.code != "NSE":
         logger.info("%s discloses no shareholding pattern; nothing to store", profile.code)
         return {}
     today = today or datetime.now(ZoneInfo(profile.timezone)).date()
-    full = full or not repo.has_rows("shareholding_patterns")
+    # The archive holds recent filings alone: a full sweep of it reads nothing
+    # more, and would read every stored key for nothing.
+    full = source == "api" and (full or not repo.has_rows("shareholding_patterns"))
+    default_index, default_deals = SOURCES[source]
     start = today - timedelta(days=FULL_LOOKBACK_DAYS if full else lookback_days)
 
     counts = store_patterns(
@@ -228,8 +239,7 @@ def run(
         start=start,
         end=today,
         timezone=profile.timezone,
-        index_loader=index_loader
-        or partial(read_boards, shareholding.fetch_index_records),
+        index_loader=index_loader or default_index,
         fetcher=fetcher or PacedFetcher(),
         time_budget_seconds=time_budget_seconds,
         clock=clock,
@@ -239,7 +249,7 @@ def run(
         repo,
         start=start,
         end=today,
-        deals_loader=deals_loader or shareholding.fetch_deals,
+        deals_loader=deals_loader or default_deals,
         dry_run=dry_run,
     )
     logger.info(
@@ -264,6 +274,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="stop fetching patterns once this much time is spent",
     )
+    parser.add_argument("--source", choices=sorted(SOURCES), default="archive")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -278,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
             args.time_budget_minutes * 60 if args.time_budget_minutes else None
         ),
         dry_run=args.dry_run,
+        source=args.source,
     )
     return 0
 

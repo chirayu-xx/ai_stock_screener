@@ -374,7 +374,12 @@ the scheduled workflows set the same flag.
   Screener print it; a group nobody is in is 0, since a complete filing omits
   its subtotal. Filings before September 2022 have no such split, so the
   sweep starts there. The deals export's JSON stops at 70 rows; its CSV form
-  (`csv=true`) is complete. The tables are in `storage/shareholding_schema.sql`
+  (`csv=true`) is complete. Since NSE's API refused scripts (3 Dec 2026) the worker
+  reads the archive host by default (`--source archive`): the shareholding RSS feed,
+  whose items name the company, not the symbol (looked up in EQUITY_L and the SME
+  list; a name two symbols share is skipped), keyed `shp:<document number>`; and
+  the day's `bulk.csv` / `block.csv`. Neither holds history (the tables already do),
+  so `--full` means something only with `--source api`. The tables are in `storage/shareholding_schema.sql`
   and must be applied by hand.
 - **The US Results page reads the same `quarterly_filings` table, filled from the
   statements.** `workers/us_results.py` (a step of the US Financial statements
