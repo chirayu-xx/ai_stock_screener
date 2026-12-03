@@ -5,11 +5,13 @@ import unittest
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import pandas as pd
 
 from backtest.bhavcopy import (
     BhavcopyStore,
+    bhavcopy_url,
     candidate_sessions,
     detect_format,
     is_udiff_date,
@@ -209,6 +211,36 @@ class StoreTests(unittest.TestCase):
         self.store.fetch_day(date(2026, 8, 11))
         loaded = self.store.load_day(date(2026, 8, 11))
         self.assertEqual(loaded["ISIN"].iloc[0], "INE001A01036")
+
+
+class ArchiveFetchTests(unittest.TestCase):
+    """The default store reads the archive host alone: NSE refuses www's session request (3 Dec 2026)."""
+
+    def test_urls_follow_the_layout_of_the_day(self):
+        self.assertEqual(
+            bhavcopy_url(date(2026, 12, 3)),
+            "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_20261203_F_0000.csv.zip",
+        )
+        self.assertEqual(
+            bhavcopy_url(date(2024, 1, 10)),
+            "https://nsearchives.nseindia.com/content/historical/EQUITIES/2024/JAN/cm10JAN2024bhav.csv.zip",
+        )
+
+    def test_default_store_downloads_from_the_archive_without_an_nse_session(self):
+        asked = []
+
+        def download(url, folder, *, timeout):
+            asked.append(url)
+            path = Path(folder) / "day.csv"
+            udiff_frame().to_csv(path, index=False)
+            return path
+
+        with TemporaryDirectory() as root, \
+                patch("screener.nse_archive.download", download), \
+                patch("screener.nse_client.NSE", side_effect=AssertionError("www session opened")):
+            frame = BhavcopyStore(root).fetch_day(date(2026, 8, 11))
+        self.assertEqual(asked, [bhavcopy_url(date(2026, 8, 11))])
+        self.assertIn("ALPHA", set(frame["Symbol"]))
 
 
 class CandidateSessionTests(unittest.TestCase):
