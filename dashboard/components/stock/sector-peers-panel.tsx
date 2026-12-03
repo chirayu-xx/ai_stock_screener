@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { ChevronRight, Grid3x3 } from "lucide-react";
 
+import { LiveRatio, formatRatio } from "@/components/live-quote";
 import { MembersMap } from "@/components/sectors/sector-views";
-import { formatDate, formatNumber, formatPercent } from "@/lib/format";
+import { formatDate, formatPercent } from "@/lib/format";
 import { listing } from "@/lib/listing.mjs";
 import { marketPath, type Market } from "@/lib/markets";
 import type { SectorMember, SectorObject } from "@/lib/sector-objects";
@@ -24,8 +25,6 @@ export type PeerSlice = { peers: SectorMember[]; own: SectorMember; capRank: num
 const pct = (value: number | null | undefined) => formatPercent(value ?? null, 2, true);
 const tone = (value: number | null | undefined) =>
   value === null || value === undefined ? "text-muted-foreground" : value >= 0 ? "text-positive" : "text-negative";
-const times = (value: number | null | undefined) =>
-  value !== null && value !== undefined && value > 0 ? `${formatNumber(value, 1)}×` : "—";
 
 function ordinal(n: number) {
   const tail = n % 100 >= 11 && n % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
@@ -35,17 +34,23 @@ function ordinal(n: number) {
 /**
  * The body of SectorPeers (./sector-peers.tsx), in the browser so that
  * during the session the 1D figures are live, as on the sector page.
+ * The stock's P/E is the stock page's own (`pe`, `barDate`) through
+ * LiveRatio, not the sector object's, which is frozen at its close.
  */
 export function SectorPeersPanel({
   market,
   sector,
   slice,
   symbol,
+  pe,
+  barDate,
 }: {
   market: Market;
   sector: PeerSector;
   slice: PeerSlice;
   symbol: string;
+  pe: number | null;
+  barDate: string | null;
 }) {
   const symbols = useMemo(() => slice.peers.map((member) => member.s), [slice.peers]);
   const quote = useLiveQuotes(market.code, symbols);
@@ -117,8 +122,10 @@ export function SectorPeersPanel({
             <div className="bg-muted/40 px-3 py-2.5">
               <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">P/E vs median</dt>
               <dd className="tabular mt-0.5 font-semibold">
-                {times(own.pe)}
-                <span className="ml-1 text-xs font-normal text-muted-foreground">/ {times(sector.median_pe)}</span>
+                <LiveRatio symbol={symbol} barDate={barDate} metric="pe_ratio" close={pe} format="times1" />
+                <span className="ml-1 text-xs font-normal text-muted-foreground">
+                  / {formatRatio(sector.median_pe, "times1", market)}
+                </span>
               </dd>
             </div>
           </dl>
