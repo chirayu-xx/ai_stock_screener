@@ -723,10 +723,7 @@ class DashboardRepository:
 
     def result_first_seen(self) -> dict[tuple[str, str], str]:
         """When the bell first recorded each (symbol, quarter end) result, baselines included."""
-        rows = self._paged(
-            "market_events",
-            {"select": "symbol,event_key,occurred_at", "kind": "eq.results", "order": "id.asc"},
-        )
+        rows = self._keyed("market_events", {"select": "symbol,event_key,occurred_at", "kind": "eq.results"})
         return {(str(row["symbol"]), str(row["event_key"])[:10]): str(row["occurred_at"]) for row in rows}
 
     # -- shareholding ---------------------------------------------------------
@@ -826,11 +823,17 @@ class DashboardRepository:
         return self._cloudflare_put("nse-sectors", rows)
 
     def bulk_block_deals_since(self, since: str) -> list[dict[str, Any]]:
-        # Both kinds named, so D1 reaches the dates through the primary key
-        # (market, kind, deal_date, ...) rather than reading every deal ever stored.
-        return self._paged("bulk_block_deals", self._scoped({
-            "select": "deal_date,symbol,client_name,side,quantity,price", "kind": "in.(bulk,block)",
-            "deal_date": f"gte.{since}", "order": "deal_date.asc,symbol.asc"}))
+        # One kind at a time, in primary-key order: D1 walks the key from the date on,
+        # with no sort of every match per page. (A day can hold over 1,000 block deals,
+        # so these cannot page by date.)
+        order = "deal_date.asc,symbol.asc,client_name.asc,side.asc,quantity.asc,price.asc"
+        return [
+            row
+            for kind in ("bulk", "block")
+            for row in self._paged("bulk_block_deals", {
+                "select": "deal_date,symbol,client_name,side,quantity,price", "kind": f"eq.{kind}",
+                "deal_date": f"gte.{since}", "order": order})
+        ]
 
     def company_names(self, symbols: list[str]) -> dict[str, str]:
         """Each symbol's company name from its latest snapshot row."""
@@ -1371,11 +1374,7 @@ class DashboardRepository:
 
     def recorded_event_keys(self, kind: str) -> dict[str, str]:
         """Each symbol's latest recorded event key of ``kind``, baselines included."""
-        rows = self._paged(
-            "market_events",
-            # The natural key's order: D1 pages through its index, with no sort per page.
-            {"select": "symbol,event_key", "kind": f"eq.{kind}", "order": "symbol.asc,event_key.asc"},
-        )
+        rows = self._keyed("market_events", {"select": "symbol,event_key", "kind": f"eq.{kind}"})
         latest: dict[str, str] = {}
         for row in rows:
             symbol, key = str(row["symbol"]), str(row["event_key"])

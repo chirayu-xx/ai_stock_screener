@@ -229,10 +229,11 @@ class ReadCostTests(unittest.TestCase):
         self.session.selects.clear()
         deals = self.repo.bulk_block_deals_since("2026-11-01")
         self.assertEqual([d["deal_date"] for d in deals], ["2026-11-20", "2026-11-20"])
-        (plan,) = self.plans()
-        self.assertIn("(market=? AND kind=? AND deal_date>?)", plan)
+        for plan in self.plans():  # one per kind; a day's deals are sorted, never the whole match
+            self.assertIn("(market=? AND kind=? AND deal_date>?)", plan)
+            self.assertNotIn("TEMP B-TREE FOR ORDER BY", plan)
 
-    def test_recorded_keys_page_in_index_order_without_a_sort(self):
+    def test_event_reads_page_by_symbol_without_a_sort(self):
         self.db.executemany(
             "insert into market_events (id, market, kind, symbol, event_key, occurred_at, detail)"
             " values (?, ?, 'results', ?, ?, '', '{}')",
@@ -240,10 +241,10 @@ class ReadCostTests(unittest.TestCase):
              (4, "US", "A", "2027-01-01")],
         )
         self.assertEqual(self.repo.recorded_event_keys("results"), {"A": "2026-09-30", "B": "2026-09-30"})
-        (plan,) = self.plans()
-        self.assertIn("market_events_natural_key", plan)
-        # A sort of one symbol's few keys reads nothing more; a sort of the whole kind would.
-        self.assertNotIn("TEMP B-TREE FOR ORDER BY", plan)
+        self.assertEqual(set(self.repo.result_first_seen()), {("A", "2026-06-30"), ("A", "2026-09-30"), ("B", "2026-09-30")})
+        for plan in self.plans():
+            self.assertIn("market_events_natural_key", plan)
+            self.assertNotIn("TEMP B-TREE", plan)
 
 
 class TranslateTests(unittest.TestCase):
@@ -306,6 +307,14 @@ class DualTests(unittest.TestCase):
         session.request("POST", "https://x/rest/v1/valuation_basis", json=[{}])
         primary.request.assert_called_once()
         self.assertEqual(mirror.request.call_count, 2)
+
+    def test_a_failed_d1_read_is_answered_by_supabase(self):
+        # Past D1's daily read limit every query fails until 00:00 UTC; the run must not.
+        primary, mirror = mock.Mock(), mock.Mock()
+        mirror.request.side_effect = RuntimeError("D1 429: daily limit")
+        primary.request.return_value = mock.Mock(ok=True, status_code=200)
+        session = DualSession(primary, mirror, read_mirror=True)
+        self.assertIs(session.request("GET", "https://x/rest/v1/valuation_basis"), primary.request.return_value)
 
     def test_dual_d1_reads_supabase_once_a_copy_is_missed(self):
         for failure in (WriteCeilingReached("ceiling"), RuntimeError("D1 down")):
