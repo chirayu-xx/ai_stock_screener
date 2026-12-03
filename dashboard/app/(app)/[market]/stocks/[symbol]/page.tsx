@@ -1001,7 +1001,9 @@ export default async function StockPage({
           on every tab: the sector heatmap was a page readers never found
           from here.
         */}
-        {sector ? <SectorPeers market={market} sector={sector} symbol={row.symbol} /> : null}
+        {sector ? (
+          <SectorPeers market={market} sector={sector} symbol={row.symbol} pe={row.pe_ratio} barDate={row.price_bar_as_of} />
+        ) : null}
 
         {/*
           The page's depth lives behind three tabs rather than one long scroll.

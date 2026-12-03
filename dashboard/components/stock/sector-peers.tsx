@@ -15,7 +15,19 @@ const PEERS = 24;
  * evidence, no rating. The slice is cut here so that only the tiles shown,
  * not every member and the level series, are sent to the browser.
  */
-export function SectorPeers({ market, sector, symbol }: { market: Market; sector: SectorObject; symbol: string }) {
+export function SectorPeers({
+  market,
+  sector,
+  symbol,
+  pe,
+  barDate,
+}: {
+  market: Market;
+  sector: SectorObject;
+  symbol: string;
+  pe: number | null;
+  barDate: string | null;
+}) {
   const slice: Omit<PeerSlice, "own"> & { own: PeerSlice["own"] | null } = peerSlice(sector.members, symbol, PEERS);
   if (!slice.own) return null;
   const { name, slug, count, last_session, d1, y1 } = sector;
@@ -25,6 +37,8 @@ export function SectorPeers({ market, sector, symbol }: { market: Market; sector
       sector={{ name, slug, count, last_session, d1, y1, median_pe: sector.summary.median_pe }}
       slice={{ ...slice, own: slice.own }}
       symbol={symbol}
+      pe={pe}
+      barDate={barDate}
     />
   );
 }

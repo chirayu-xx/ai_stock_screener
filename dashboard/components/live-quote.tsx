@@ -73,12 +73,15 @@ export function LiveChange({
   );
 }
 
-/** How a ratio is written: to one or two places, a P/E that hides a loss, or money. */
-export type RatioFormat = "number1" | "number2" | "positive1" | "money";
+/** How a ratio is written: to one or two places, a P/E that hides a loss (bare or as a multiple), or money. */
+export type RatioFormat = "number1" | "number2" | "positive1" | "times1" | "money";
 
-function formatRatio(value: number | null, format: RatioFormat, market: ReturnType<typeof useMarket>) {
+export function formatRatio(value: number | null, format: RatioFormat, market: ReturnType<typeof useMarket>) {
   if (format === "money") return formatMoneyCompact(value, market);
-  if (format === "positive1") return value === null || value <= 0 ? MISSING : value.toFixed(1);
+  if (format === "positive1" || format === "times1") {
+    if (value === null || value <= 0) return MISSING;
+    return format === "times1" ? `${formatNumber(value, 1)}×` : value.toFixed(1);
+  }
   return formatNumber(value, format === "number2" ? 2 : 1);
 }
 
