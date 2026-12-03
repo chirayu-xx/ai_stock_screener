@@ -1,0 +1,55 @@
+name: NSE feeds
+
+# Keeps what NSE's archive feeds list (workers/nse_feeds.py) in R2, where the
+# Quarterly filings workers read their index. A feed holds a fixed number of
+# items -- results 20, some 15 minutes of filings at the November 2026 peak --
+# so this runs every 5 minutes, every day (a Saturday can be a peak).
+# Dispatch-only: cron-job.org calls it, as it does every frequent workflow
+# here; do not add a `schedule:`. No table is read or written, so no D1 cost.
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Read the feeds without writing to R2
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nse-feeds
+  cancel-in-progress: false
+
+jobs:
+  keep:
+    name: NSE
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      MARKET: NSE
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+
+      - name: Install dependencies
+        run: python -m pip install -c requirements-ci.txt requests pandas
+
+      - name: Keep the feeds
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m workers.nse_feeds --market NSE ${DRY_RUN}

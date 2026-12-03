@@ -15,7 +15,8 @@ The stock page's Shareholding tab reads two tables this job writes
 A run reads the last ``--lookback-days``; ``--full`` (or an empty patterns
 table) reads back to ``FULL_LOOKBACK_DAYS``, which is how the tables are first
 built. Both come from the exchange's archive host by default (``--source
-archive``): the API refuses scripts since 3 Dec 2026. The archive holds no
+archive``, the shareholding feed kept by ``workers.nse_feeds``): the API
+refuses scripts since 3 Dec 2026. The archive holds no
 history, so ``--full`` means something only with ``--source api``. Display
 evidence only: nothing scores it.
 """
@@ -33,7 +34,9 @@ from zoneinfo import ZoneInfo
 
 from screener import shareholding
 from screener.markets import resolve as resolve_market
-from screener.quarterly_results import REQUEST_HEADERS, DocumentFetcher, read_boards
+from screener.quarterly_results import REQUEST_HEADERS, read_boards
+from workers import nse_feeds
+from workers.nse_feeds import PacedFetcher
 
 logger = logging.getLogger(__name__)
 
@@ -48,37 +51,7 @@ FULL_LOOKBACK_DAYS = 1480
 INDEX_WINDOW_DAYS = 365
 DEALS_WINDOW_DAYS = 90
 BATCH_SIZE = 60
-# The archive's CDN answers "Access Denied" to a hosted runner fetching at
-# ~12 documents a second (18 Oct 2026). The `nse` package the rest of the
-# repo uses throttles every request to 3 a second; documents are fetched one
-# at a time at that rate.
-REQUESTS_PER_SECOND = 3
-SOURCES = {
-    "archive": (shareholding.fetch_archive_index_records, shareholding.fetch_archive_deals),
-    "api": (partial(read_boards, shareholding.fetch_index_records), shareholding.fetch_deals),
-}
-
-
-class PacedFetcher:
-    """Documents one at a time, no faster than ``rate`` a second."""
-
-    def __init__(self, rate: float = REQUESTS_PER_SECOND, *, fetcher=None,
-                 clock=time.monotonic, sleep=time.sleep):
-        self.interval = 1.0 / rate
-        self.fetcher = fetcher or DocumentFetcher(workers=1)
-        self.clock = clock
-        self.sleep = sleep
-        self._next = 0.0
-
-    def fetch_many(self, urls: list[str]) -> list[str | None]:
-        texts = []
-        for url in urls:
-            wait = self._next - self.clock()
-            if wait > 0:
-                self.sleep(wait)
-            self._next = self.clock() + self.interval
-            texts.append(self.fetcher.fetch_one(url))
-        return texts
+SOURCES = ("archive", "api")
 
 
 def _windows(start: date, end: date, days: int):
@@ -230,7 +203,12 @@ def run(
     # The archive holds recent filings alone: a full sweep of it reads nothing
     # more, and would read every stored key for nothing.
     full = source == "api" and (full or not repo.has_rows("shareholding_patterns"))
-    default_index, default_deals = SOURCES[source]
+    if source == "archive":
+        default_index = nse_feeds.index_loader(repo, "shareholding", today=today, dry_run=dry_run)
+        default_deals = shareholding.fetch_archive_deals
+    else:
+        default_index = partial(read_boards, shareholding.fetch_index_records)
+        default_deals = shareholding.fetch_deals
     start = today - timedelta(days=FULL_LOOKBACK_DAYS if full else lookback_days)
 
     counts = store_patterns(
@@ -274,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="stop fetching patterns once this much time is spent",
     )
-    parser.add_argument("--source", choices=sorted(SOURCES), default="archive")
+    parser.add_argument("--source", choices=SOURCES, default="archive")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 

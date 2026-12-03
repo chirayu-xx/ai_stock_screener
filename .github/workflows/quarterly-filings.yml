@@ -118,6 +118,11 @@ jobs:
 
       - name: Store new filings
         env:
+          # The archive feeds are kept in R2 (workers/nse_feeds.py).
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           FILING_ATTEMPTS_PATH: ${{ runner.temp }}/filing-attempts.json
           BASIS_MARKER_PATH: reports_advanced/basis-marker
           FULL: ${{ inputs.full && '--full' || '' }}
@@ -159,6 +164,11 @@ jobs:
       - name: Store shareholding patterns and deals
         if: ${{ !cancelled() }}
         env:
+          # The archive feeds are kept in R2 (workers/nse_feeds.py).
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           FULL: ${{ inputs.full && '--full' || '' }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: |
