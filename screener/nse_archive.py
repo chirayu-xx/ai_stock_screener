@@ -17,16 +17,23 @@ import html
 import io
 import re
 import xml.etree.ElementTree as ET
+import zipfile
 from datetime import date, datetime
+from pathlib import Path
 
 ARCHIVE = "https://nsearchives.nseindia.com"
 FEEDS = {
     "results": f"{ARCHIVE}/content/RSS/Integrated_Filing_Financials.xml",
     "shareholding": f"{ARCHIVE}/content/RSS/Shareholding_Pattern.xml",
+    # Announcements hold the whole day; board meetings the latest 10.
+    "announcements": f"{ARCHIVE}/content/RSS/Online_announcements.xml",
+    "board-meetings": f"{ARCHIVE}/content/RSS/Board_Meetings.xml",
 }
 SYMBOL_CHANGES_URL = f"{ARCHIVE}/content/equities/symbolchange.csv"
 _NUMBER = re.compile(r"_(\d+)_\d+_WEB\.xml$", re.IGNORECASE)
 _AS_ON = re.compile(r"AS ON DATE\s*:\s*(\d{1,2}-[A-Za-z]{3}-\d{4})")
+_MEETING = re.compile(r"^(.*?)\s*\|\s*Meeting Date:\s*(\d{1,2}-[A-Za-z]{3}-\d{4})", re.DOTALL)
+_SUBJECT = "|SUBJECT:"
 
 
 def parse_feed(text: str) -> list[dict[str, str]]:
@@ -129,4 +136,94 @@ def shareholding_record(item: dict[str, str], text: str) -> dict | None:
     }
 
 
-RECORDS = {"results": results_record, "shareholding": shareholding_record}
+def _company_key(name) -> str:
+    words = re.sub(r"[^A-Z0-9]+", " ", str(name or "").upper()).split()
+    return " ".join("LIMITED" if word == "LTD" else word for word in words)
+
+
+def company_symbols(*lists: str) -> dict[str, str]:
+    """Company name to symbol, from NSE's equity lists (mainboard and SME headers alike).
+
+    A name two symbols share -- a company and its DVR shares -- maps to neither.
+    """
+    found: dict[str, set[str]] = {}
+    for text in lists:
+        for raw in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
+            record = {(k or "").strip().replace("_", " "): (v or "").strip() for k, v in raw.items()}
+            key, symbol = _company_key(record.get("NAME OF COMPANY")), record.get("SYMBOL", "").upper()
+            if key and symbol:
+                found.setdefault(key, set()).add(symbol)
+    return {key: symbols.pop() for key, symbols in found.items() if len(symbols) == 1}
+
+
+def symbol_for(item: dict[str, str], symbols: dict[str, str]) -> str | None:
+    """A PDF-only item's symbol: its company's name, else the symbol its file is named by.
+
+    None for a company NSE's equity lists do not carry (a fund declaring its NAV).
+    """
+    found = symbols.get(_company_key(item["title"]))
+    if found:
+        return found
+    prefix = item["link"].rsplit("/", 1)[-1].split("_", 1)[0].upper()
+    return prefix if prefix in set(symbols.values()) else None
+
+
+def announcement_record(item: dict[str, str], symbol: str) -> dict:
+    """An announcements feed item as the API's announcement record.
+
+    The id is the attachment's address: the feed carries no ``seq_id``, and a
+    filing stored from the API is known by the same address.
+    """
+    text, _, subject = item["description"].rpartition(_SUBJECT)
+    if not _:
+        text, subject = item["description"], ""
+    return {
+        "symbol": symbol,
+        "sm_name": item["title"] or None,
+        "desc": subject.strip(),
+        "attchmntText": text.strip().rstrip("|").strip(),
+        "attchmntFile": item["link"],
+        "an_dt": item["published"],
+        "sort_date": item["published"],
+        "seq_id": item["link"],
+    }
+
+
+def meeting_record(item: dict[str, str], symbol: str) -> dict | None:
+    """A board-meetings feed item as the API's board-meeting record; None when it names no meeting date."""
+    match = _MEETING.match(item["description"])
+    if not match:
+        return None
+    return {
+        "bm_symbol": symbol,
+        "bm_date": match.group(2),
+        "bm_purpose": match.group(1).strip(),
+        "bm_timestamp": item["published"],
+        "sm_name": item["title"] or None,
+    }
+
+
+def download(url: str, folder: Path, *, timeout: int = 60) -> Path:
+    """An archive document saved in ``folder`` (a zip's first file, extracted), as ``nse``'s
+    ``download_document`` did before NSE's session request was refused."""
+    import requests
+
+    from screener.quarterly_results import REQUEST_HEADERS
+
+    response = requests.get(url, headers=REQUEST_HEADERS, timeout=timeout)
+    response.raise_for_status()
+    path = Path(folder) / url.rsplit("/", 1)[-1].split("?", 1)[0]
+    path.write_bytes(response.content)
+    if path.suffix.lower() == ".zip":
+        with zipfile.ZipFile(path) as archive:
+            name = archive.namelist()[0]
+            archive.extract(name, folder)
+        path.unlink()
+        return Path(folder) / name
+    return path
+
+
+# Records built from the item and its document (DOCUMENT_RECORDS), or from the
+# item and the symbol its company's name gives (NAMED_RECORDS).
+DOCUMENT_RECORDS = {"results": results_record, "shareholding": shareholding_record}
+NAMED_RECORDS = {"announcements": announcement_record, "board-meetings": meeting_record}

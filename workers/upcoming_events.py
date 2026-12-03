@@ -4,11 +4,17 @@ Display evidence only: the dashboard's calendar reads ``upcoming_events``, one
 row per stock, and nothing scores it. NSE only; a company listed on BSE alone
 has no notice here and no row.
 
+Both feeds are the archive's, as ``workers.nse_feeds`` keeps them, and the
+notice PDFs are fetched from the archive: NSE's API and the session it needs
+refuse scripts since 3 Dec 2026.
+
 ``next_result_date``
     The board meeting that approves financial results, from NSE's board-meeting
     feed (the 'Financial Results' purposes). A date, never a time. When a
     company filed two intimations the later one wins, which is how a
-    rescheduled meeting replaces the old date.
+    rescheduled meeting replaces the old date. The kept feed holds two weeks
+    of intimations, not every meeting ahead, so it only sets dates: a stock it
+    does not name keeps the date it had.
 
 ``next_call_at`` / ``next_call_date``
     An earnings call the company announced, read from the notice's PDF: the API
@@ -31,7 +37,6 @@ import logging
 import re
 import time
 from collections.abc import Callable, Iterator
-from contextlib import ExitStack
 from datetime import UTC, date, datetime, timedelta
 from datetime import time as clock
 from pathlib import Path
@@ -39,9 +44,10 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from screener.quarterly_results import INDEX_MAINBOARD, read_boards
+from screener import nse_archive
 from transcripts.collector import is_earnings_transcript
 from transcripts.recordings import is_recording_notice
+from workers import nse_feeds
 from workers.company_documents import record_announcements
 
 logger = logging.getLogger(__name__)
@@ -274,8 +280,8 @@ def merge(
 ) -> list[dict[str, Any]]:
     """The rows to write: those whose content changed, and every stock whose notices were read.
 
-    ``results`` is None when the board-meeting feed was not had: the stored result dates stand
-    (a passed one is still cleared). ``updated_at`` advances only for a stock whose notices were read;
+    ``results`` names the stocks a board-meeting intimation dates; every other stock keeps its
+    stored result date (a passed one is still cleared). None when the feed was not had. ``updated_at`` advances only for a stock whose notices were read;
     a stock new to the table starts the notice window over, so notices filed in it are still read.
 
     ``notices`` maps a symbol to its newest earnings-call notice and what it announced
@@ -285,8 +291,8 @@ def merge(
     for symbol in sorted(set(stored) | set(results or ()) | set(notices)):
         old = stored.get(symbol, {})
         row = {column: old.get(column) for column in _COLUMNS}
-        if results is not None:
-            row.update({"next_result_date": None, "result_purpose": None, **results.get(symbol, {})})
+        if results and symbol in results:
+            row.update(results[symbol])
         if row["next_result_date"] and date.fromisoformat(str(row["next_result_date"])[:10]) < today:
             row.update(next_result_date=None, result_purpose=None)
         if symbol in notices:
@@ -369,11 +375,11 @@ def open_session(folder: str):
     return NSE(download_folder=folder, timeout=60, server=False)
 
 
-def _stamped_window(today: date, days: int) -> tuple[datetime, datetime]:
-    return datetime.combine(today, datetime.min.time()), datetime.combine(today + timedelta(days=days), datetime.min.time())
-
-
-def run(repo, *, now: datetime | None = None, dry_run: bool = False) -> dict[str, int]:
+def run(
+    repo, *, now: datetime | None = None, dry_run: bool = False,
+    feeds: Callable[[str], Callable[[date, date], list[dict[str, Any]]]] | None = None,
+    download: Callable[[str, Path], Path] | None = None,
+) -> dict[str, int]:
     now = now or datetime.now(UTC)
     today = now.astimezone(IST).date()
     counts = {"results": 0, "calls": 0, "read": 0, "written": 0}
@@ -393,41 +399,30 @@ def run(repo, *, now: datetime | None = None, dry_run: bool = False) -> dict[str
         for row in rows:  # what is stored now, so the next write sees only what changed
             stored[row["symbol"]] = {**stored.get(row["symbol"], {}), **row}
 
-    with TemporaryDirectory(prefix="upcoming_events_") as folder, ExitStack() as stack:
+    if feeds is None:
+        def feeds(name: str):
+            return nse_feeds.index_loader(repo, name, today=today, dry_run=dry_run)
+
+    with TemporaryDirectory(prefix="upcoming_events_") as folder:
         try:
-            nse = stack.enter_context(open_session(folder))
-        except Exception as exc:  # a refused warm-up request: nothing to read this run, not a failed step
-            logger.warning("Exchange session not opened (%s); nothing read this run", exc)
-            return counts
-        try:
-            window = _stamped_window(today, RESULTS_HORIZON_DAYS)
-            meetings = read_boards(
-                lambda start, end, index=INDEX_MAINBOARD: nse.boardMeetings(index=index, from_date=start, to_date=end),
-                *window,
-            )
+            meetings = feeds("board-meetings")(today - timedelta(days=nse_feeds.KEEP_DAYS), today)
         except Exception as exc:  # the call notices are still worth reading
             logger.warning("Board meetings unavailable (%s); result dates left as they were", exc)
             meetings = []
-        # An empty feed is a failed read, not a market where nobody reports.
         results = result_dates(meetings, today=today) if meetings else None
         write(merge(stored, results, {}, today=today, checked_at=now))
 
         try:
-            start = datetime.combine(today - timedelta(days=NOTICE_LOOKBACK_DAYS), datetime.min.time())
-            announcements = read_boards(
-                lambda start, end, index=INDEX_MAINBOARD: nse.announcements(index=index, from_date=start, to_date=end),
-                start,
-                datetime.combine(today, datetime.max.time()),
-            )
+            announcements = feeds("announcements")(today - timedelta(days=NOTICE_LOOKBACK_DAYS), today)
             records = [record for record in announcements if is_call_notice(record)]
-            # The same fetch also lists a company's decks, transcripts, recordings and ratings.
+            # The same feed also lists a company's decks, transcripts, recordings and ratings.
             record_announcements(repo, announcements, now=now, dry_run=dry_run)
         except Exception as exc:  # the result dates are already written
             logger.warning("Call notices unavailable (%s)", exc)
             records = []
 
         def fetch(url: str) -> Path:
-            return Path(nse.download_document(url))
+            return (download or nse_archive.download)(url, Path(folder))
 
         batch: dict[str, tuple[dict[str, Any], Call | None]] = {}
         for symbol, record, call in read_notices(pending_notices(stored, records), fetch, deadline=deadline):

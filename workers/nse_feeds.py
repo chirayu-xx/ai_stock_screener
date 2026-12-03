@@ -3,8 +3,10 @@
 Each feed in ``screener.nse_archive.FEEDS`` holds a fixed number of items
 (results: 20). The R2 object ``live/NSE/feed-{feed}.json`` is the store:
 every run reads the feed, reads each new item's document once for the
-fields an index needs (``nse_archive.RECORDS``), and keeps items for
-``KEEP_DAYS``. The Quarterly filings workers read their index from it
+fields an index needs (``nse_archive.DOCUMENT_RECORDS``), or for a feed
+of PDFs looks its company up in NSE's equity lists (``NAMED_RECORDS``;
+an item no list names, such as a fund's NAV, is not kept), and keeps items
+for ``KEEP_DAYS``. The Quarterly filings workers read their index from it
 (``index_loader``) and run it too, so the store is fed every 15 minutes
 even if nothing else runs; the NSE feeds workflow runs it every 5, which
 the November 2026 peak needed (19 filings in the busiest 5 minutes). No
@@ -24,11 +26,12 @@ from zoneinfo import ZoneInfo
 from screener import nse_archive
 from screener.markets import resolve as resolve_market
 from screener.quarterly_results import REQUEST_HEADERS, DocumentFetcher
+from screener.universe import NSE_EQUITY_L_URL, NSE_SME_URL
 
 logger = logging.getLogger(__name__)
 
-# Longer than either worker's default lookback (7 days).
-KEEP_DAYS = 10
+# As long as the longest window a reader asks of it: call notices, 14 days.
+KEEP_DAYS = 14
 # A document asked for this many times and never read is left alone.
 MAX_TRIES = 3
 # The archive's CDN refused a hosted runner fetching ~12 documents a second
@@ -83,9 +86,35 @@ def renames(fetch: Callable[[str], str] = fetch_text) -> dict[str, str]:
         return {}
 
 
+def company_symbols(fetch: Callable[[str], str] = fetch_text) -> dict[str, str]:
+    """Company name to symbol, both boards. A list that cannot be read leaves its companies out."""
+    lists = []
+    for url in (NSE_EQUITY_L_URL, NSE_SME_URL):
+        try:
+            lists.append(fetch(url))
+        except Exception as exc:  # noqa: BLE001 -- the next run reads them again
+            logger.warning("NSE equity list %s not read: %s", url, exc)
+    return nse_archive.company_symbols(*lists)
+
+
+def _named(fresh, kept, feed, symbols) -> list[dict[str, Any]]:
+    """The new items a company name places, kept as their record alone."""
+    added = []
+    for item in fresh:
+        if item["link"] in kept:
+            continue
+        symbol = nse_archive.symbol_for(item, symbols)
+        record = symbol and nse_archive.NAMED_RECORDS[feed](item, symbol)
+        if record:
+            kept[item["link"]] = {"link": item["link"], "published": item["published"], "record": record}
+            added.append(item)
+    return added
+
+
 def collect(
     repo, feed: str, *, today: date, fetch: Callable[[str], str] = fetch_text,
-    fetcher=None, renamed: dict[str, str] | None = None, dry_run: bool = False,
+    fetcher=None, renamed: dict[str, str] | None = None, symbols: dict[str, str] | None = None,
+    dry_run: bool = False,
 ) -> list[dict[str, Any]]:
     """The feed's items kept so far plus this run's, newest first; written back unless a dry run."""
     held = repo.feed_object(feed)
@@ -95,13 +124,18 @@ def collect(
     except Exception as exc:  # noqa: BLE001 -- what is kept is still an index
         logger.warning("NSE %s feed not read: %s", feed, exc)
         fresh = []
-    todo = [item for item in fresh if item["link"] not in kept]
-    todo += [row for row in kept.values() if row.get("record") is None and row.get("tries", 0) < MAX_TRIES]
-    if todo:
+    if feed in nse_archive.NAMED_RECORDS:
+        todo = [item for item in fresh if item["link"] not in kept]
+        if todo:
+            todo = _named(fresh, kept, feed, company_symbols(fetch) if symbols is None else symbols)
+    else:
+        todo = [item for item in fresh if item["link"] not in kept]
+        todo += [row for row in kept.values() if row.get("record") is None and row.get("tries", 0) < MAX_TRIES]
+    if todo and feed not in nse_archive.NAMED_RECORDS:
         renamed = renames(fetch) if renamed is None else renamed
         texts = (fetcher or PacedFetcher()).fetch_many([item["link"] for item in todo])
         for item, text in zip(todo, texts, strict=True):
-            record = nse_archive.RECORDS[feed](item, text) if text else None
+            record = nse_archive.DOCUMENT_RECORDS[feed](item, text) if text else None
             if record:
                 record["symbol"] = renamed.get(record["symbol"], record["symbol"])
             kept[item["link"]] = {**item, "record": record, "tries": item.get("tries", 0) + 1}
@@ -146,9 +180,9 @@ def main(argv: list[str] | None = None) -> int:
 
     repo = DashboardRepository.from_environment(args.market)
     today = datetime.now(ZoneInfo(profile.timezone)).date()
-    renamed = renames()
+    renamed, symbols = renames(), company_symbols()
     for feed in nse_archive.FEEDS:
-        collect(repo, feed, today=today, renamed=renamed, dry_run=args.dry_run)
+        collect(repo, feed, today=today, renamed=renamed, symbols=symbols, dry_run=args.dry_run)
     return 0
 
 

@@ -276,12 +276,17 @@ jobs:
 
       # Who reports next and who has announced an earnings call
       # (workers/upcoming_events.py, storage/upcoming_events_schema.sql).
-      # Independent of the filings above; reads the board-meeting feed and the
-      # call notices filed since it last looked, at most 60 PDFs a run.
+      # Independent of the filings above; reads the board-meeting and
+      # announcement feeds kept in R2 (workers/nse_feeds.py) and the call
+      # notices filed since it last looked, at most 60 PDFs a run.
       - name: Record upcoming results and earnings calls
         if: ${{ !cancelled() }}
         timeout-minutes: 8
         env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: python -m workers.upcoming_events --market NSE ${DRY_RUN}
 
