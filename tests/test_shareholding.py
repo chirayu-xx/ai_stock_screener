@@ -10,11 +10,8 @@ from unittest import mock
 
 from screener.shareholding import (
     PARSER_VERSION,
-    company_symbols,
     fetch_archive_deals,
-    fetch_archive_index_records,
     fetch_index_records,
-    parse_archive_index,
     parse_deals,
     parse_pattern,
     quarter_filings,
@@ -174,47 +171,6 @@ class ParseDealsTest(unittest.TestCase):
 
 
 # Lines from NSE's archive files of 3 Dec 2026.
-EQUITY_L = (
-    "SYMBOL,NAME OF COMPANY, SERIES, DATE OF LISTING, PAID UP VALUE, MARKET LOT, ISIN NUMBER, FACE VALUE\n"
-    "360ONE,360 ONE WAM Limited,EQ,19-SEP-2019,1,1,INE466L01038,1\n"
-    "GMRP&UI,GMR Power and Urban Infra Ltd.,EQ,12-JAN-2022,5,1,INE0CU601026,5\n"
-    "JISLJALEQS,Jain Irrigation Systems Limited,EQ,08-AUG-2005,2,1,INE175A01038,2\n"
-    "JISLDVREQS,Jain Irrigation Systems Limited,DR,26-SEP-2014,2,1,IN9175A01010,2\n"
-)
-SME_EQUITY_L = (
-    "SYMBOL,NAME_OF_COMPANY,SERIES,DATE_OF_LISTING,PAID_UP_VALUE,ISIN_NUMBER,FACE_VALUE,\n"
-    "MKJEWELS,M. K. Sons Fine Jewels Limited,ST,19-Jun-25,10,INE0WMV01011,10,\n"
-)
-
-
-def feed_item(title, link, as_on, pub_date):
-    return (
-        f"<item><title>{title}</title><link>{link}</link>"
-        f"<description>AS ON DATE : {as_on} | PR_AND_PRGRP: 42.24 | PUBLIC_VAL: 57.41 | "
-        f"SUBMISSION_DT: 03-Dec-2026 | REVISION_DT: -</description>"
-        f"<pubDate>{pub_date}</pubDate></item>"
-    )
-
-
-FEED = (
-    '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
-    + feed_item("360 ONE WAM LIMITED",
-                "https://nsearchives.nseindia.com/corporate/xbrl/SHP_1751875_03112026050144_WEB.xml",
-                "30-Sep-2026", "03-Dec-2026 11:34:29")
-    + feed_item("GMR Power and Urban Infra Limited",
-                "https://nsearchives.nseindia.com/corporate/xbrl/SHP_1762347_30112026052821_WEB.xml",
-                "30-Sep-2026", "02-Dec-2026 15:42:00")
-    + feed_item("M. K. Sons Fine Jewels Limited",
-                "https://nsearchives.nseindia.com/corporate/xbrl/SHP_1763080_03122026021827_WEB.xml",
-                "03-Nov-2026", "03-Dec-2026 17:04:55")
-    + feed_item("Jain Irrigation Systems Limited",
-                "https://nsearchives.nseindia.com/corporate/xbrl/SHP_1700000_03122026021827_WEB.xml",
-                "30-Sep-2026", "03-Dec-2026 10:00:00")
-    + feed_item("A BSE Only Company Limited",
-                "https://nsearchives.nseindia.com/corporate/xbrl/SHP_1700001_03122026021827_WEB.xml",
-                "30-Sep-2026", "03-Dec-2026 10:00:00")
-    + "</channel></rss>"
-)
 BULK = (
     "Date,Symbol,Security Name,Client Name,Buy/Sell,Quantity Traded,Trade Price / Wght. Avg. Price,Remarks\n"
     "03-DEC-2026,ACCORD,Accord Synergy Limited,MANOJ AGARWAL,BUY,57000,87.55,-\n"
@@ -237,33 +193,6 @@ def archive_session(files):
 
 
 class ArchiveTest(unittest.TestCase):
-    def test_company_names_map_to_one_symbol_across_both_lists(self):
-        symbols = company_symbols(EQUITY_L, SME_EQUITY_L)
-        self.assertEqual(symbols["GMR POWER AND URBAN INFRA LIMITED"], "GMRP&UI")  # "Ltd." is "Limited"
-        self.assertEqual(symbols["M K SONS FINE JEWELS LIMITED"], "MKJEWELS")
-        # A company and its DVR shares share a name: neither is guessed.
-        self.assertNotIn("JAIN IRRIGATION SYSTEMS LIMITED", symbols)
-
-    def test_feed_items_become_the_index_records_the_worker_reads(self):
-        records = parse_archive_index(FEED, company_symbols(EQUITY_L, SME_EQUITY_L))
-        self.assertEqual([r["symbol"] for r in records], ["360ONE", "GMRP&UI", "MKJEWELS"])
-        self.assertEqual(records[0], {
-            "symbol": "360ONE", "date": "30-Sep-2026", "broadcastDate": "03-Dec-2026 11:34:29",
-            "xbrl": "https://nsearchives.nseindia.com/corporate/xbrl/SHP_1751875_03112026050144_WEB.xml",
-            "recordId": "shp:1751875", "name": "360 ONE WAM LIMITED",
-        })
-        # The allotment-day filing (3 Nov) is left to quarter_filings, which drops it.
-        self.assertEqual([r["symbol"] for r in quarter_filings(records)], ["360ONE", "GMRP&UI"])
-
-    def test_fetch_keeps_the_filings_broadcast_in_the_window(self):
-        session, _ = archive_session({
-            "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv": EQUITY_L,
-            "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv": SME_EQUITY_L,
-            "https://nsearchives.nseindia.com/content/RSS/Shareholding_Pattern.xml": FEED,
-        })
-        records = fetch_archive_index_records(date(2026, 12, 3), date(2026, 12, 3), session=session)
-        self.assertEqual([r["symbol"] for r in records], ["360ONE", "MKJEWELS"])
-
     def test_the_days_deal_files_are_read_within_the_window(self):
         session, asked = archive_session({
             "https://nsearchives.nseindia.com/content/equities/bulk.csv": BULK,

@@ -822,6 +822,18 @@ class DashboardRepository:
     def put_nse_sectors_object(self, rows: list[dict[str, Any]]) -> bool:
         return self._cloudflare_put("nse-sectors", rows)
 
+    # What NSE's archive feeds listed (workers/nse_feeds.py): R2 only, one object per feed.
+    def feed_object(self, feed: str) -> list[dict[str, Any]] | None:
+        """The feed's kept items; None when R2 is off, [] when the object is absent. Unreadable raises."""
+        store = self._cloudflare()
+        if store is None:
+            return None
+        body = store.get(self._live_path(f"feed-{feed}"))
+        return json.loads(body)["rows"] if body else []
+
+    def put_feed_object(self, feed: str, rows: list[dict[str, Any]]) -> bool:
+        return self._cloudflare_put(f"feed-{feed}", rows)
+
     def bulk_block_deals_since(self, since: str) -> list[dict[str, Any]]:
         # One kind at a time, in primary-key order: D1 walks the key from the date on,
         # with no sort of every match per page. (A day can hold over 1,000 block deals,

@@ -114,7 +114,14 @@ the scheduled workflows set the same flag.
   workflow, dispatch-only: cron-job.org calls it every 15 minutes and once a
   day with `full=true`; do not add a `schedule:`, it would double every run)
   is the only job that reads NSE's integrated-filing index and its
-  documents. It parses each filing once into `quarterly_filings` (one row
+  documents. Since NSE's API refused scripts (3 Dec 2026) the index is the archive
+  host's results feed (`--source archive`, the default; `--source api` for the old
+  index and `--full`). A feed holds only its latest 20 items, so `workers/nse_feeds.py`
+  (the NSE feeds workflow, dispatch-only, cron-job.org every 5 minutes, every day; the
+  workers run it too) keeps each feed in R2 (`live/NSE/feed-{results,shareholding}.json`,
+  10 days), reading each new document once for its symbol (the document's, renamed by
+  `symbolchange.csv`), quarter and basis (`screener/nse_archive.py`). Its ids are
+  `if:<document number>`, so a filing stored from the API is read once more. It parses each filing once into `quarterly_filings` (one row
   per symbol, quarter and basis; a revision replaces the row; a
   `PARSER_VERSION` bump re-reads them all) and redraws the Financials tab
   for every company it stored a filing for.
@@ -375,11 +382,10 @@ the scheduled workflows set the same flag.
   its subtotal. Filings before September 2022 have no such split, so the
   sweep starts there. The deals export's JSON stops at 70 rows; its CSV form
   (`csv=true`) is complete. Since NSE's API refused scripts (3 Dec 2026) the worker
-  reads the archive host by default (`--source archive`): the shareholding RSS feed,
-  whose items name the company, not the symbol (looked up in EQUITY_L and the SME
-  list; a name two symbols share is skipped), keyed `shp:<document number>`; and
-  the day's `bulk.csv` / `block.csv`. Neither holds history (the tables already do),
-  so `--full` means something only with `--source api`. The tables are in `storage/shareholding_schema.sql`
+  reads the archive host by default (`--source archive`): the shareholding feed kept
+  by `workers/nse_feeds.py` (below), keyed `shp:<document number>`, and the day's
+  `bulk.csv` / `block.csv`. Neither holds history (the tables already do), so `--full`
+  means something only with `--source api`. The tables are in `storage/shareholding_schema.sql`
   and must be applied by hand.
 - **The US Results page reads the same `quarterly_filings` table, filled from the
   statements.** `workers/us_results.py` (a step of the US Financial statements

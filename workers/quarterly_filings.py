@@ -60,6 +60,7 @@ import pandas as pd
 from screener import quarterly_results, valuation_basis
 from screener.markets import resolve as resolve_market
 from screener.numeric import safe_float
+from workers import nse_feeds
 from workers.financial_statements import recompose_quarters
 
 logger = logging.getLogger(__name__)
@@ -264,6 +265,7 @@ def run(
     dry_run: bool = False,
     attempts_path: str | None = None,
     basis_marker_path: str | None = None,
+    source: str = "archive",
 ) -> dict[str, int]:
     profile = resolve_market(repo.market)
     counts = {"due": 0, "stored": 0, "failed": 0, "deferred": 0, "redrawn": 0, "basis": 0, "derived": 0,
@@ -273,12 +275,19 @@ def run(
         return counts
 
     today = today or datetime.now(ZoneInfo(profile.timezone)).date()
-    full = full or not repo.has_rows("quarterly_filings")
+    # NSE's API refuses scripts since 3 Dec 2026; the archive's results feed
+    # (kept by workers.nse_feeds) holds recent filings alone, so a full sweep
+    # of it reads nothing more and would read every stored key for nothing.
+    from_feed = index_records_loader is None and source == "archive"
+    full = not from_feed and (full or not repo.has_rows("quarterly_filings"))
     if full:
         lookback_days = FULL_LOOKBACK_DAYS
-    loader = index_records_loader or partial(
-        quarterly_results.read_boards, quarterly_results.fetch_index_records
-    )
+    if from_feed:
+        loader = nse_feeds.index_loader(repo, "results", today=today, dry_run=dry_run)
+    else:
+        loader = index_records_loader or partial(
+            quarterly_results.read_boards, quarterly_results.fetch_index_records
+        )
     records = loader(today - timedelta(days=lookback_days), today)
     index = quarterly_results.normalise_index(records)
     # Only the index's companies can be due, so an incremental run reads their
@@ -519,6 +528,8 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="stop fetching once this much time is spent (the rest waits for the next run)",
     )
+    parser.add_argument("--source", choices=("archive", "api"), default="archive",
+                        help="the archive's results feed, or NSE's API index (default: %(default)s)")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -535,6 +546,7 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
         attempts_path=os.environ.get("FILING_ATTEMPTS_PATH"),
         basis_marker_path=os.environ.get("BASIS_MARKER_PATH"),
+        source=args.source,
     )
     if counts["blocked"]:
         _note_block(counts)
