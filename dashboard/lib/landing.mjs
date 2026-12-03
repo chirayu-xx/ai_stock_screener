@@ -206,16 +206,6 @@ export const SAMPLE_SECTORS = [
   ["Utilities", 4, 0.19], ["Telecom", 3, 0.46], ["Real estate", 1.5, -1.2],
 ];
 
-/**
- * The heatmap tile's fill, the rule components/sectors/treemap.tsx colours a 1D
- * change by: positive or negative ink mixed into the control colour, up to 58%
- * at `scale` percent so the label stays readable.
- */
-export function heatFill(change, scale = 2) {
-  const share = Math.min(Math.abs(change) / scale, 1) * 58;
-  return `color-mix(in oklab, ${change >= 0 ? "var(--positive)" : "var(--negative)"} ${share.toFixed(0)}%, var(--control))`;
-}
-
 /** Invented breadth: advancing / declining shares of the day, and 60 sessions of the share above the 200-day average. */
 export function sampleBreadth(sessions = 60) {
   const rand = seeded(2026_11_20);

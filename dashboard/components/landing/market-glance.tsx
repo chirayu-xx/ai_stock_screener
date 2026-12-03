@@ -1,5 +1,6 @@
 import { FLOW_INK } from "@/components/market/flow-format";
-import { SAMPLE_IPO, SAMPLE_SECTORS, heatFill, sampleBreadth, sampleFlows } from "@/lib/landing.mjs";
+import { heatFill, heatInk } from "@/lib/heat.mjs";
+import { SAMPLE_IPO, SAMPLE_SECTORS, sampleBreadth, sampleFlows } from "@/lib/landing.mjs";
 import { squarify } from "@/lib/sectors.mjs";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,7 @@ function Sectors() {
         {tiles.map((t) => (
           <div
             key={t.name}
-            style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%`, background: heatFill(t.day) }}
+            style={{ left: `${t.x}%`, top: `${t.y}%`, width: `${t.w}%`, height: `${t.h}%`, background: heatFill(t.day, 1), color: heatInk(t.day, 1) }}
             className="absolute flex flex-col items-center justify-center overflow-hidden border border-card p-1 text-center leading-tight"
           >
             {t.size >= 2 ? (

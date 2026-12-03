@@ -76,11 +76,11 @@ test("sector extremes: the latest fortnight's largest buy and sale, none when a 
 });
 
 test("heat fill: sign picks the hue, any flow shows, zero is bare, a missing figure has none", () => {
-  assert.match(heatFill(100, 100), /var\(--positive\) 85%/);
-  assert.match(heatFill(-25, 100), /var\(--negative\) 53%/);
-  assert.match(heatFill(500, 100), /var\(--positive\) 85%/);
-  assert.match(heatFill(1, 100), /var\(--positive\) 27%/);
-  assert.match(heatFill(0, 100), /var\(--positive\) 0%/);
+  assert.match(heatFill(100, 100), /var\(--heat-up\) 100%/);
+  assert.match(heatFill(-25, 100), /var\(--heat-down\) 61%/);
+  assert.match(heatFill(500, 100), /var\(--heat-up\) 100%/);
+  assert.match(heatFill(0, 100), /var\(--heat-up\) 0%/);
+  assert.match(heatFill(5, 0), /var\(--heat-up\) 100%/); // a scale under 1 counts as 1
   assert.equal(heatFill(null, 100), "transparent");
 });
 
@@ -102,11 +102,18 @@ test("grid scale is the 90th percentile, so one outlier does not wash out the re
   assert.equal(gridScale({ sectors: [] }), 1);
 });
 
-test("foreign deals keep usable rows only", () => {
+test("foreign deals keep each window's usable rows only", () => {
   const deals = foreignDeals({
-    deals: { bought: [{ symbol: "TDPOWERSYS", net: 500 }, { symbol: "X", net: null }], sold: "bad" },
-    deals_since: "2026-10-23",
+    deal_windows: {
+      day: { since: "2026-12-02", until: "2026-12-02", bought: [{ symbol: "TDPOWERSYS", net: 500 }, { symbol: "X", net: null }], sold: "bad" },
+      month: { since: "nope", until: "2026-12-02", bought: [], sold: [{ symbol: "SWIGGY", net: -200 }] },
+    },
   });
-  assert.deepEqual(deals, { bought: [{ symbol: "TDPOWERSYS", net: 500 }], sold: [], since: "2026-10-23" });
-  assert.deepEqual(foreignDeals(null), { bought: [], sold: [], since: null });
+  assert.deepEqual(deals.day, { since: "2026-12-02", until: "2026-12-02", bought: [{ symbol: "TDPOWERSYS", net: 500 }], sold: [] });
+  assert.deepEqual(deals.week, { since: null, until: null, bought: [], sold: [] });
+  assert.deepEqual(deals.month.sold, [{ symbol: "SWIGGY", net: -200 }]);
+  assert.equal(deals.month.since, null);
+  // An object written before the windows existed: nothing to draw.
+  assert.equal(foreignDeals({ deals: { bought: [], sold: [] } }), null);
+  assert.equal(foreignDeals(null), null);
 });

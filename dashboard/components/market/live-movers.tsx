@@ -12,7 +12,8 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { StockListRow } from "@/components/stock-identity";
 import { TickFlash } from "@/components/tick-flash";
 import { Skeleton } from "@/components/ui/skeleton";
-import { formatMoney, formatPercent } from "@/lib/format";
+import { readObject } from "@/lib/browser-objects";
+import { formatDate, formatMoney, formatPercent } from "@/lib/format";
 import { REFRESH_MS, nextPollDelay, quoteFreshness } from "@/lib/live-quotes.mjs";
 import {
   LIVE_MOVERS_LIMIT,
@@ -23,6 +24,7 @@ import {
   type LiveMover,
 } from "@/lib/live-market";
 import { indexSlug } from "@/lib/indices.mjs";
+import { MOVER_PERIODS, periodMovers } from "@/lib/period-movers.mjs";
 import { marketPath, type Market } from "@/lib/markets";
 import { importFailed, lazyClient, liveApi } from "@/lib/supabase/lazy-client";
 import { useNow } from "@/lib/use-live-quotes";
@@ -45,6 +47,33 @@ import { cn } from "@/lib/utils";
 const EXPANDED_LIMIT = 25;
 
 type Side = "gainers" | "losers";
+type Period = "d1" | "w1" | "m1" | "y1" | "ytd";
+type PeriodOption = { value: Period; label: string };
+type PublishedMovers = { session: string | null; indices: LiveIndexMovers[] };
+
+/** How an empty column names its period. */
+const PERIOD_PHRASE: Record<Period, string> = {
+  d1: "today",
+  w1: "over the last week",
+  m1: "over the last month",
+  y1: "over the last year",
+  ytd: "this year",
+};
+
+/**
+ * The week, month, year and YTD movers at the close (lib/period-movers.mjs), read
+ * once the first time one of those periods is picked; `loaded` once the read is back.
+ */
+function usePublishedMovers(market: Market, wanted: boolean): { loaded: boolean; body: unknown } {
+  const [read, setRead] = useState<{ market: string; body: unknown } | null>(null);
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!wanted || asked.current === market.code) return;
+    asked.current = market.code;
+    void readObject<unknown>(market.code, "period-movers").then((body) => setRead({ market: market.code, body }));
+  }, [wanted, market.code]);
+  return read?.market === market.code ? { loaded: true, body: read.body } : { loaded: false, body: null };
+}
 
 export function LiveMovers({
   market,
@@ -57,47 +86,83 @@ export function LiveMovers({
   failed?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const { data, limit } = useLiveMarket(market, initial, expanded ? EXPANDED_LIMIT : LIVE_MOVERS_LIMIT);
+  const [period, setPeriod] = useState<Period>("d1");
+  const live = period === "d1";
+  const { data, limit } = useLiveMarket(market, initial, expanded && live ? EXPANDED_LIMIT : LIVE_MOVERS_LIMIT);
+  const published = usePublishedMovers(market, !live);
+  const closed = live ? null : (periodMovers(published.body, period) as PublishedMovers | null);
   const [chosen, setChosen] = useState<string | null>(null);
   // Below lg the columns stack; one at a time, picked here, keeps the
   // section to a screen rather than twenty rows.
   const [side, setSide] = useState<Side>("gainers");
 
+  const indices = (live ? data?.indices : closed?.indices) ?? [];
+  const index = indices.find((entry) => entry.name === chosen) ?? indices[0];
+  const label = MOVER_PERIODS.find((entry) => entry.value === period)?.label ?? "";
+  const over = PERIOD_PHRASE[period];
+
+  const controls = (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      {indices.length ? (
+        <ScrollFade className="min-w-0 flex-1 basis-72">
+          <SegmentedControl
+            label="Index"
+            kind="tabs"
+            idPrefix="live-movers"
+            value={index.name}
+            onChange={setChosen}
+            options={indices.map((entry) => ({ value: entry.name, label: shortName(entry.name) }))}
+          />
+        </ScrollFade>
+      ) : (
+        <span className="flex-1" />
+      )}
+      <SegmentedControl<Period> label="Period" value={period} onChange={setPeriod} options={MOVER_PERIODS as PeriodOption[]} />
+    </div>
+  );
+
   // The poll keeps trying, so either message clears itself when a read lands.
-  if (!data) {
+  if (!index) {
+    const message = live
+      ? failed
+        ? "Couldn\u2019t load live prices. Retrying."
+        : "No live prices yet today."
+      : published.loaded
+        ? `${label} movers are not published yet. They appear after the evening breadth run.`
+        : null;
     return (
       <section aria-labelledby="live-movers-title" className="space-y-3">
         <MoversHeading />
-        <div className="panel px-5 py-8 text-center text-sm text-muted-foreground">
-          {failed ? "Couldn\u2019t load live prices. Retrying." : "No live prices yet today."}
+        {controls}
+        <div className="panel flex items-center justify-center gap-2 px-5 py-8 text-center text-sm text-muted-foreground" aria-busy={!message}>
+          {message ?? (
+            <>
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+              Loading {label} movers
+            </>
+          )}
         </div>
       </section>
     );
   }
 
-  const index = data.indices.find((entry) => entry.name === chosen) ?? data.indices[0];
   // Open only once the longer list is here, so the rows grow in with their
-  // content rather than opening on an empty box.
-  const showMore = expanded && limit >= EXPANDED_LIMIT;
+  // content rather than opening on an empty box. A period's lists arrive whole.
+  const showMore = live ? expanded && limit >= EXPANDED_LIMIT : expanded;
   const loadingMore = expanded && !showMore;
   const longest = Math.max(index.gainers.length, index.losers.length);
 
   return (
     <section aria-labelledby="live-movers-title" className="space-y-3">
       <MoversHeading>
-        <Freshness market={market} data={data} />
+        {live && data ? (
+          <Freshness market={market} data={data} />
+        ) : closed?.session ? (
+          <p className="tabular text-xs text-muted-foreground">Close · {formatDate(closed.session)}</p>
+        ) : null}
       </MoversHeading>
 
-      <ScrollFade>
-        <SegmentedControl
-          label="Index"
-          kind="tabs"
-          idPrefix="live-movers"
-          value={index.name}
-          onChange={setChosen}
-          options={data.indices.map((entry) => ({ value: entry.name, label: shortName(entry.name) }))}
-        />
-      </ScrollFade>
+      {controls}
 
       <div
         role="tabpanel"
@@ -124,7 +189,7 @@ export function LiveMovers({
             icon={TrendingUp}
             rows={index.gainers}
             more={showMore}
-            empty="No stock in this index is up today."
+            empty={`No stock in this index is up ${over}.`}
             className={side === "gainers" ? undefined : "max-lg:hidden"}
           />
           <MoverColumn
@@ -133,7 +198,7 @@ export function LiveMovers({
             icon={TrendingDown}
             rows={index.losers}
             more={showMore}
-            empty="No stock in this index is down today."
+            empty={`No stock in this index is down ${over}.`}
             className={side === "losers" ? undefined : "max-lg:hidden"}
           />
         </div>
@@ -208,7 +273,7 @@ function MoversHeading({ children }: { children?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       <h1 id="live-movers-title" className="text-title font-semibold">
-        Today&rsquo;s movers
+        Movers
       </h1>
       {children}
     </div>

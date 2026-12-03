@@ -7,6 +7,7 @@
  * can exercise it. Display only: nothing scores on it.
  */
 
+import { heatFill as heat } from "./heat.mjs";
 import { indexSlug } from "./indices.mjs";
 
 /** Fortnights in the history grid (six months), and in the one-year total. */
@@ -109,16 +110,10 @@ export function gridScale(table) {
   return Math.max(1, values[Math.floor(0.9 * (values.length - 1))] ?? 1);
 }
 
-/**
- * A grid cell's fill: buying green, selling red, the strength by the square
- * root of its share of the scale so a modest fortnight still shows. Any flow
- * starts at a 20% mix, so a small one is still told from none; zero is the
- * bare cell, and a missing figure gets no fill.
- */
+/** A grid cell's fill: every heatmap's rule (lib/heat.mjs); a missing figure gets no fill. */
 export function heatFill(net, scale) {
   if (net === null || net === undefined || !Number.isFinite(net)) return "transparent";
-  const share = net === 0 ? 0 : Math.round(20 + Math.sqrt(Math.min(1, Math.abs(net) / Math.max(1, scale))) * 65);
-  return `color-mix(in oklab, ${net >= 0 ? "var(--positive)" : "var(--negative)"} ${share}%, var(--control))`;
+  return heat(net, Math.max(1, scale));
 }
 
 /**
@@ -152,13 +147,26 @@ export function sectorPageSlug(sector, pages) {
   return slug && pages?.includes(slug) ? slug : null;
 }
 
-/** The object's foreign deals: `{ bought, sold, since }`, each side kept to rows with a symbol and a net. */
+/** The windows foreign deals are netted over (workers/fpi_flows.py `deal_windows`), in display order. */
+export const DEAL_WINDOWS = ["day", "week", "month"];
+
+/**
+ * The object's foreign deals per stock, one entry per window:
+ * `{ since, until, bought, sold }`, each side kept to rows with a symbol and a net.
+ * Null when the object carries no windows (written before they existed).
+ *
+ * @returns {Record<"day" | "week" | "month", { since: string | null, until: string | null, bought: any[], sold: any[] }> | null}
+ */
 export function foreignDeals(body) {
+  const windows = body?.deal_windows;
+  if (!windows || typeof windows !== "object") return null;
   const side = (rows) =>
     (Array.isArray(rows) ? rows : []).filter((d) => typeof d?.symbol === "string" && num(d?.net) !== null);
-  return {
-    bought: side(body?.deals?.bought),
-    sold: side(body?.deals?.sold),
-    since: ISO.test(body?.deals_since ?? "") ? body.deals_since : null,
-  };
+  const date = (value) => (ISO.test(value ?? "") ? value : null);
+  return Object.fromEntries(
+    DEAL_WINDOWS.map((name) => {
+      const window = windows[name];
+      return [name, { since: date(window?.since), until: date(window?.until), bought: side(window?.bought), sold: side(window?.sold) }];
+    }),
+  );
 }

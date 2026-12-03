@@ -382,6 +382,13 @@
   --control: #f4f4f5;
   --control-hover: #e9e9ec;
 
+  /* Heatmap tiles (lib/heat.mjs): deeper than --positive / --negative so a
+     tile reads as colour, not grey; a white label clears 4.5:1 at full. */
+  --heat-up: oklch(0.52 0.15 152);
+  --heat-down: oklch(0.53 0.2 27);
+  --heat-zero: var(--control);
+  --heat-ink-strong: #ffffff;
+
   --panel-edge: var(--border);
 
   /*
@@ -505,6 +512,11 @@
 
   --control: #1c1c1f;
   --control-hover: #27272a;
+
+  --heat-up: oklch(0.52 0.16 152);
+  --heat-down: oklch(0.56 0.2 27);
+  --heat-zero: var(--control);
+  --heat-ink-strong: var(--foreground);
 
   /* Same ramp, re-picked for a dark ground. Every fill must clear 3:1 against
      the panel to read as a component; the light ramp's #15803d measures 1.6:1

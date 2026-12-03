@@ -13,8 +13,9 @@ no table is needed and a report is fetched once. An unreadable object is left
 alone.
 
 The deals half is the exchange's bulk and block deals already stored by
-workers/shareholding.py, kept to clients whose names mark them as foreign
-(`is_foreign_investor`) and netted per client and stock over `DEAL_DAYS`.
+workers/shareholding.py, each trade counted once (`unique_deals`), kept to
+clients whose names mark them as foreign (`is_foreign_investor`) and netted
+per stock over the newest session, its week and `DEAL_DAYS` (`deal_windows`).
 A name rule, not a registry: a fund trading under an Indian-sounding vehicle
 is missed. Display evidence only: nothing in ``screener/`` reads either.
 """
@@ -144,23 +145,32 @@ def parse_report(html: str) -> dict[str, Any]:
     return {"period_start": start.isoformat(), "period_end": end.isoformat(), "sectors": sectors, "total": total}
 
 
-def top_deals(deals: Iterable[dict[str, Any]], *, limit: int = TOP_DEALS) -> dict[str, list[dict[str, Any]]]:
-    """Foreign clients' net deals per client and stock, the largest `limit` bought and sold.
-
-    Netted, so a desk that bought and sold the same stock shows only what it kept.
-    """
-    held: dict[tuple[str, str], dict[str, Any]] = {}
+def unique_deals(deals: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each trade once. NSE lists a block deal that crosses 0.5% of the shares in its bulk
+    list too, so a trade in both lists (same day, client, side, quantity and price) counts
+    once; two identical trades in one list are two trades (a block sold in equal tranches).
+    The dashboard's ``uniqueDeals`` (dashboard/lib/deals.mjs) is the same rule."""
+    groups: dict[tuple, dict[Any, list[dict[str, Any]]]] = {}
     for deal in deals:
-        if not is_foreign_investor(deal["client_name"]):
-            continue
+        key = (str(deal["deal_date"]), deal["symbol"], " ".join(str(deal["client_name"]).split()),
+               str(deal["side"]).upper(), int(deal["quantity"]), float(deal["price"]))
+        groups.setdefault(key, {}).setdefault(deal.get("kind"), []).append(deal)
+    return [deal for kinds in groups.values() for deal in max(kinds.values(), key=len)]
+
+
+def net_by_stock(deals: Iterable[dict[str, Any]], *, limit: int = TOP_DEALS) -> dict[str, list[dict[str, Any]]]:
+    """Net value per stock, the largest `limit` bought and sold; a stock bought and sold in
+    equal shares nets to nothing and is left out."""
+    held: dict[str, dict[str, Any]] = {}
+    for deal in deals:
         sign = 1 if str(deal["side"]).upper() == "BUY" else -1
         quantity = int(deal["quantity"])
         when = str(deal["deal_date"])
-        entry = held.setdefault((deal["client_name"], deal["symbol"]), {
-            "client": " ".join(deal["client_name"].split()), "symbol": deal["symbol"],
-            "net": 0.0, "shares": 0, "first": when, "last": when})
+        entry = held.setdefault(deal["symbol"], {
+            "symbol": deal["symbol"], "net": 0.0, "shares": 0, "deals": 0, "first": when, "last": when})
         entry["net"] += sign * quantity * float(deal["price"]) / 1e7
         entry["shares"] += sign * quantity
+        entry["deals"] += 1
         entry["first"], entry["last"] = min(entry["first"], when), max(entry["last"], when)
     ranked = sorted(
         ({**e, "net": round_half_up(e["net"], 2)} for e in held.values() if e["shares"]),
@@ -168,6 +178,22 @@ def top_deals(deals: Iterable[dict[str, Any]], *, limit: int = TOP_DEALS) -> dic
     return {
         "bought": [e for e in ranked if e["net"] > 0][:limit],
         "sold": [e for e in ranked if e["net"] < 0][:limit],
+    }
+
+
+def deal_windows(deals: Iterable[dict[str, Any]], since: str, *, limit: int = TOP_DEALS) -> dict[str, dict[str, Any]]:
+    """Foreign investors' net deals per stock over the newest deal session ("day"), the
+    week to it, and everything since `since` ("month"). The day and week end on the
+    newest deal, not today, so a feed that runs behind still shows its last session."""
+    foreign = [d for d in unique_deals(deals) if is_foreign_investor(d["client_name"])]
+    newest = max((str(d["deal_date"]) for d in foreign), default=None)
+    if newest is None:
+        return {name: {"since": None, "until": None, "bought": [], "sold": []} for name in ("day", "week", "month")}
+    starts = {"day": newest, "week": (date.fromisoformat(newest) - timedelta(days=6)).isoformat(), "month": since}
+    return {
+        name: {"since": start, "until": newest,
+               **net_by_stock([d for d in foreign if str(d["deal_date"]) >= start], limit=limit)}
+        for name, start in starts.items()
     }
 
 
@@ -224,15 +250,15 @@ def run(repo, *, fetch: Callable[[str], str] | None = None, today: date | None =
     fortnights.update({row["period_end"]: row for row in added})
 
     since = ((today or date.today()) - timedelta(days=DEAL_DAYS)).isoformat()
-    deals = top_deals(repo.bulk_block_deals_since(since))
-    names = repo.company_names(sorted({d["symbol"] for side in deals.values() for d in side}))
-    for side in deals.values():
-        for deal in side:
-            deal["company"] = names.get(deal["symbol"])
+    windows = deal_windows(repo.bulk_block_deals_since(since), since)
+    rows = [deal for window in windows.values() for side in ("bought", "sold") for deal in window[side]]
+    names = repo.company_names(sorted({deal["symbol"] for deal in rows}))
+    for deal in rows:
+        deal["company"] = names.get(deal["symbol"])
 
     if not dry_run:
-        repo.put_fpi_flows_object([fortnights[key] for key in sorted(fortnights)], deals=deals, deals_since=since)
-    count = sum(map(len, deals.values()))
+        repo.put_fpi_flows_object([fortnights[key] for key in sorted(fortnights)], deal_windows=windows)
+    count = len(windows["month"]["bought"]) + len(windows["month"]["sold"])
     logger.info("FPI flows: %d new fortnights, %d held; %d foreign deals%s", len(added), len(fortnights), count,
                 " (dry run, nothing written)" if dry_run else "")
     return {"fortnights": len(added), "deals": count}

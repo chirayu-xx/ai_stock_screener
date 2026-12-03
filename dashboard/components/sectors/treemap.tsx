@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { SegmentedControl } from "@/components/segmented-control";
+import { heatFill, heatInk } from "@/lib/heat.mjs";
 import { squarify } from "@/lib/sectors.mjs";
 import { cn } from "@/lib/utils";
 
@@ -41,12 +42,7 @@ const MISSING = "repeating-linear-gradient(135deg, var(--control) 0 4px, var(--c
 
 function background(option: ColourOption, value: number | null, scale: number, rank: Map<number, number>) {
   if (value === null || !Number.isFinite(value)) return MISSING;
-  if (option.kind === "diverging") {
-    // Capped at 58% so the label in foreground ink stays readable on the tile.
-    const share = Math.min(Math.abs(value) / scale, 1) * 58;
-    const hue = value >= 0 ? "var(--positive)" : "var(--negative)";
-    return `color-mix(in oklab, ${hue} ${share.toFixed(0)}%, var(--control))`;
-  }
+  if (option.kind === "diverging") return heatFill(value, scale);
   const share = (rank.get(value) ?? 0) * 50 + 6;
   return `color-mix(in oklab, #6366f1 ${share.toFixed(0)}%, var(--control))`;
 }
@@ -84,7 +80,8 @@ export function Treemap({
   const colourOption = colours.find((option) => option.value === colour) ?? colours[0];
   const sizeOption = sizes.find((option) => option.value === size) ?? sizes[0];
   const [scale, setScale] = useState<number | null>(null);
-  const scaleValue = scale ?? colourOption.scales?.[1] ?? colourOption.scales?.[0] ?? 3;
+  // The tightest bound first, so a quiet day still reads green and red.
+  const scaleValue = scale ?? colourOption.scales?.[0] ?? 3;
   const [active, setActive] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -179,7 +176,10 @@ export function Treemap({
                   active && active !== tile.item.key && "brightness-[0.94] dark:brightness-75",
                   tile.item.key === highlight && "ring-2 ring-foreground ring-inset",
                 )}
-                style={{ background: background(colourOption, value, scaleValue, rank) }}
+                style={{
+                  background: background(colourOption, value, scaleValue, rank),
+                  color: colourOption.kind === "diverging" && value !== null ? heatInk(value, scaleValue) : undefined,
+                }}
               >
                 {roomy ? (
                   <>

@@ -80,25 +80,42 @@ class ForeignInvestorTest(unittest.TestCase):
             self.assertFalse(fpi_flows.is_foreign_investor(name), name)
 
 
-class TopDealsTest(unittest.TestCase):
-    def test_netted_per_client_and_stock_and_ranked_by_value(self):
+class UniqueDealsTest(unittest.TestCase):
+    def test_a_trade_in_both_lists_counts_once_and_equal_tranches_stay_two(self):
+        sale = deal("BCP ASIA II TOPCO PTE. LTD.", "IGIL", "SELL", 3_358_016, 417.0, "2026-11-27")
+        tranche = deal("BCP ASIA II TOPCO PTE . LTD .", "IGIL", "SELL", 3_358_015, 417.0, "2026-11-27")
+        rows = [{**sale, "kind": "bulk"}, {**sale, "kind": "block"},
+                {**tranche, "kind": "bulk"}, {**tranche, "kind": "block"}, {**tranche, "kind": "block"}]
+        kept = fpi_flows.unique_deals(rows)
+        self.assertEqual(sorted(d["quantity"] for d in kept), [3_358_015, 3_358_015, 3_358_016])
+
+
+class DealWindowsTest(unittest.TestCase):
+    def test_netted_per_stock_over_the_day_week_and_month(self):
         deals = [
             deal("GOLDMAN SACHS BANK EUROPE SE - ODI", "TDPOWERSYS", "BUY", 1_000_000, 500.0, "2026-11-03"),
-            deal("GOLDMAN SACHS BANK EUROPE SE - ODI", "TDPOWERSYS", "BUY", 200_000, 510.0, "2026-11-09"),
-            deal("SOCIETE GENERALE", "INFY", "BUY", 100_000, 1500.0),
-            deal("SOCIETE GENERALE", "INFY", "SELL", 100_000, 1500.0),  # a round trip keeps nothing
-            deal("SVF II MEERKAT (DE) LLC", "SWIGGY", "SELL", 5_000_000, 400.0),
-            deal("GRAVITON RESEARCH CAPITAL LLP", "TDPOWERSYS", "BUY", 9_000_000, 500.0),  # domestic
+            deal("SOCIETE GENERALE", "TDPOWERSYS", "BUY", 200_000, 510.0, "2026-11-18"),
+            deal("SOCIETE GENERALE", "INFY", "BUY", 100_000, 1500.0, "2026-11-20"),
+            deal("NOMURA SINGAPORE LIMITED", "INFY", "SELL", 100_000, 1500.0, "2026-11-20"),  # nets to nothing
+            deal("SVF II MEERKAT (DE) LLC", "SWIGGY", "SELL", 5_000_000, 400.0, "2026-11-20"),
+            deal("GRAVITON RESEARCH CAPITAL LLP", "TDPOWERSYS", "BUY", 9_000_000, 500.0, "2026-11-20"),  # domestic
         ]
-        top = fpi_flows.top_deals(deals)
-        self.assertEqual(top["bought"], [{
-            "client": "GOLDMAN SACHS BANK EUROPE SE - ODI", "symbol": "TDPOWERSYS", "net": 60.2,
-            "shares": 1_200_000, "first": "2026-11-03", "last": "2026-11-09"}])
-        self.assertEqual([(d["symbol"], d["net"]) for d in top["sold"]], [("SWIGGY", -200.0)])
+        windows = fpi_flows.deal_windows(deals, "2026-10-23")
+        self.assertEqual((windows["day"]["since"], windows["day"]["until"]), ("2026-11-20", "2026-11-20"))
+        self.assertEqual([(d["symbol"], d["net"]) for d in windows["day"]["sold"]], [("SWIGGY", -200.0)])
+        self.assertEqual(windows["day"]["bought"], [])
+        self.assertEqual(windows["week"]["since"], "2026-11-14")
+        self.assertEqual([(d["symbol"], d["net"]) for d in windows["week"]["bought"]], [("TDPOWERSYS", 10.2)])
+        self.assertEqual(windows["month"]["bought"], [{
+            "symbol": "TDPOWERSYS", "net": 60.2, "shares": 1_200_000, "deals": 2,
+            "first": "2026-11-03", "last": "2026-11-18"}])
 
-    def test_limit(self):
+    def test_limit_and_no_foreign_deals(self):
         deals = [deal("GOVERNMENT OF SINGAPORE", f"S{i}", "BUY", 1000 * (i + 1), 100.0) for i in range(8)]
-        self.assertEqual([d["symbol"] for d in fpi_flows.top_deals(deals)["bought"]], ["S7", "S6", "S5", "S4", "S3"])
+        month = fpi_flows.deal_windows(deals, "2026-10-23")["month"]
+        self.assertEqual([d["symbol"] for d in month["bought"]], ["S7", "S6", "S5", "S4", "S3"])
+        empty = fpi_flows.deal_windows([], "2026-10-23")
+        self.assertEqual(empty["week"], {"since": None, "until": None, "bought": [], "sold": []})
 
 
 class Repo:
@@ -139,8 +156,8 @@ class RunTest(unittest.TestCase):
         self.assertEqual(counts, {"fortnights": 1, "deals": 1})
         put = repo.puts[0]
         self.assertEqual([row["period_end"] for row in put["rows"]], ["2023-01-15", "2026-11-15"])
-        self.assertEqual(put["deals"]["bought"][0]["company"], "Tata Consultancy Services Limited")
-        self.assertEqual((repo.since, put["deals_since"]), ("2026-10-23", "2026-10-23"))
+        self.assertEqual(put["deal_windows"]["month"]["bought"][0]["company"], "Tata Consultancy Services Limited")
+        self.assertEqual((repo.since, put["deal_windows"]["month"]["since"]), ("2026-10-23", "2026-10-23"))
         json.dumps(put)  # the object is plain JSON
 
     def test_an_unreadable_object_is_not_overwritten(self):

@@ -449,6 +449,15 @@ the scheduled workflows set the same flag.
   left off. `sectors/{MARKET}/symbols.json` maps each member to its page and, where NSE classified it,
   its NSE industry (the stock page's sector link and the industry beside it, `stockIndustry`); a sector no longer grouped is removed from R2 after the directory is written. The screener's
   sector filter, sector models and breadth's sector groups stay on Yahoo's `sector`.
+- **Movers over a week, month, year and YTD are one R2 object, written at the close.**
+  `tools/publish_market_breadth.py` calls `workers/period_movers.py`, which writes
+  `live/{MARKET}/period-movers.json` (each `index_members` index's top gainers and losers,
+  by the screener's 5/21/252-session lookbacks; YTD from last year's final close); the Movers
+  page's 1D stays live (`live_market()`). Nothing scores it.
+- **A bulk deal NSE also lists as a block deal counts once.** A block over 0.5% appears in
+  both lists; `workers/fpi_flows.unique_deals` and `dashboard/lib/deals.mjs` `uniqueDeals`
+  key a deal by date, symbol, client, side, quantity and price. Deals are shown netted per
+  stock (Home, Shareholding) and foreign deals per stock over a day, week and month (Flows).
 - **NSE FII/DII cash flows are display evidence, on Cloudflare only.**
   `workers/market_flows.py` (a step of the Quarterly filings workflow, on when the
   `MARKET_FLOWS_ENABLED` repository variable is `true`) writes the evening's provisional
