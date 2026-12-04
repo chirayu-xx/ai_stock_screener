@@ -53,7 +53,30 @@ def _load_nse_bhavcopy(session, cache_root):
     return BhavcopyStore(cache_root).get_day(session)
 
 
-_LOADERS = {"nse_bhavcopy": _load_nse_bhavcopy}
+def _load_bse_bhavcopy(session, cache_root):
+    """BSE's file for ``session``, keyed by the collector's ``TICKER.BO`` symbol.
+
+    For BSE-only names, which NSE's file does not carry: Yahoo dropped the 3 Dec
+    2026 bar for most of them after midnight IST, holding alignment at 72%.
+    """
+    import io
+
+    from backtest.bhavcopy import normalise_bhavcopy
+    from screener.markets import BSE_SUFFIX
+    from screener.universe import BSE_BHAVCOPY_URL, _get
+
+    response = _get(BSE_BHAVCOPY_URL.format(day=session))
+    response.raise_for_status()
+    # A day with no session is served as an HTML error page, not a 404.
+    if not response.content.startswith(b"TradDt"):
+        raise ValueError(f"No BSE bhavcopy for {session}")
+    # Every equity group: a BSE-only name can be in any of them, SME included.
+    frame = normalise_bhavcopy(pd.read_csv(io.BytesIO(response.content)), session, series=())
+    frame["Symbol"] = frame["Symbol"] + BSE_SUFFIX
+    return frame
+
+
+_LOADERS = {"nse_bhavcopy": _load_nse_bhavcopy, "bse_bhavcopy": _load_bse_bhavcopy}
 
 
 class SessionBarSource:

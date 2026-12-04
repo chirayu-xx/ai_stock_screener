@@ -177,14 +177,19 @@ class SessionBarSourceTests(unittest.TestCase):
 class CollectorFallbackTests(unittest.TestCase):
     NOW = datetime(2026, 10, 6, 11, 33, tzinfo=IST)  # attempt 2 of the failed run
 
-    def _collect(self, *, enabled, bars=None):
+    def _collect(self, *, enabled, bars=None, symbol="EXAMPLE", bse_bars=()):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.loader_calls = []
+        self.bse_loader_calls = []
 
         def loader(session, cache_root):
             self.loader_calls.append(session)
             return pd.DataFrame(bars if bars is not None else [_bar()])
+
+        def bse_loader(session, cache_root):
+            self.bse_loader_calls.append(session)
+            return pd.DataFrame(list(bse_bars))
 
         config = SimpleNamespace(
             OUTPUT_DIR=Path(directory.name),
@@ -195,10 +200,25 @@ class CollectorFallbackTests(unittest.TestCase):
             PRICE_BAR_FALLBACK_ENABLED=enabled,
         )
         self.collector = StockDataCollector(
-            config, clock=lambda: self.NOW, session_bar_loader=loader
+            config, clock=lambda: self.NOW, session_bar_loader=loader,
+            bse_session_bar_loader=bse_loader,
         )
         with patch("screener.data_collection.yf.download", return_value=_history()):
-            return self.collector.download_stock_data(["EXAMPLE"])
+            return self.collector.download_stock_data([symbol])
+
+    def test_bse_only_name_is_filled_from_bse_file_not_nse(self):
+        # 3 Dec 2026: Yahoo dropped the session's bar for most .BO names after
+        # midnight IST, and NSE's file has none of them: 72% aligned.
+        with self.assertLogs("screener.data_collection", level="WARNING"):
+            result = self._collect(
+                enabled=True, symbol="EXAMPLE.BO", bse_bars=[_bar(Symbol="EXAMPLE.BO")]
+            )
+
+        row = result.iloc[0]
+        self.assertEqual(row["Price_Bar_As_Of"], "2026-10-05")
+        self.assertEqual(row["Current_Price"], 182.0)
+        self.assertEqual(self.bse_loader_calls, [EXPECTED])
+        self.assertEqual(self.loader_calls, [])
 
     def test_vendor_gap_is_filled_and_the_row_is_aligned(self):
         with self.assertLogs("screener.data_collection", level="WARNING") as logs:
@@ -237,6 +257,31 @@ class CollectorFallbackTests(unittest.TestCase):
 
         self.assertEqual(result.iloc[0]["Price_Bar_As_Of"], "2026-10-01")
         self.assertEqual(self.loader_calls, [EXPECTED])
+
+
+class BseLoaderTests(unittest.TestCase):
+    def test_bse_file_is_keyed_by_the_collectors_bo_symbol(self):
+        from screener.session_bars import _load_bse_bhavcopy
+
+        csv = (
+            b"TradDt,FinInstrmTp,ISIN,TckrSymb,SctySrs,OpnPric,HghPric,LwPric,ClsPric,"
+            b"LastPric,PrvsClsgPric,TtlTradgVol,TtlTrfVal,TtlNbOfTxsExctd\n"
+            b"2026-10-05,STK,INE000X01010,EXAMPLE,X,180,184,179,182,182,179,250000,1,1\n"
+            b"2026-10-05,STK,INE000Y01010,SMEONE,M,10,11,9,10.5,10.5,10,100,1,1\n"
+        )
+        response = SimpleNamespace(content=csv, raise_for_status=lambda: None)
+        with patch("screener.universe._get", return_value=response) as get:
+            frame = _load_bse_bhavcopy(EXPECTED, "root")
+        self.assertIn("20261005", get.call_args.args[0])
+        self.assertEqual(sorted(frame["Symbol"]), ["EXAMPLE.BO", "SMEONE.BO"])
+        self.assertEqual(frame.set_index("Symbol").loc["EXAMPLE.BO", "Prev_Close"], 179)
+
+    def test_no_session_page_is_no_bars(self):
+        from screener.session_bars import _load_bse_bhavcopy
+
+        response = SimpleNamespace(content=b"<html>no file</html>", raise_for_status=lambda: None)
+        with patch("screener.universe._get", return_value=response), self.assertRaises(ValueError):
+            _load_bse_bhavcopy(EXPECTED, "root")
 
 
 class FallbackWiringTests(unittest.TestCase):
