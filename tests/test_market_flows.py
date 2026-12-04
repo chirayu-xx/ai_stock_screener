@@ -58,6 +58,63 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(market_flows.parse_flows([{**FLOWS[1], "category": "FII/FPI **"}])[0]["category"], "FII")
 
 
+class MseiPageTests(unittest.TestCase):
+    """NSE's API refuses scripts since 3 Dec 2026; MSEI's page carries the same combined table."""
+
+    PAGE = (Path(__file__).parent / "fixtures" / "market_flows" / "msei_04122026.html").read_text()
+
+    def test_the_page_reads_as_nses_rows(self):
+        rows = {row["category"]: row for row in market_flows.parse_flows(market_flows.flows_from_page(self.PAGE))}
+        self.assertEqual(rows["FII"], {"session_date": "2026-12-04", "category": "FII",
+                                       "buy_value": 12452.48, "sell_value": 12908.79, "net_value": -456.31})
+        self.assertEqual(rows["DII"]["net_value"], 743.19)
+
+    def test_a_page_without_the_table_reads_nothing(self):
+        self.assertEqual(market_flows.flows_from_page("<html>Access Denied</html>"), [])
+
+
+class FetchFallbackTests(unittest.TestCase):
+    """NSE first; MSEI only when NSE refuses or serves nothing readable."""
+
+    class Response:
+        def __init__(self, status=200, payload=None, text=""):
+            self.status_code, self.payload, self.text = status, payload, text
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise RuntimeError(f"HTTP {self.status_code}")
+
+        def json(self):
+            if self.payload is None:
+                raise ValueError("not JSON")
+            return self.payload
+
+    class Session:
+        def __init__(self, responses):
+            self.responses, self.asked = responses, []
+
+        def get(self, url, timeout):
+            self.asked.append(url)
+            return self.responses[url]
+
+    def fetch(self, nse):
+        session = self.Session({market_flows.FLOWS_URL: nse,
+                                market_flows.MSEI_FLOWS_URL: self.Response(text=MseiPageTests.PAGE)})
+        return market_flows.fetch_flows(session=session), session.asked
+
+    def test_nse_answering_is_read_and_msei_never_asked(self):
+        payload, asked = self.fetch(self.Response(payload=FLOWS))
+        self.assertEqual(payload, FLOWS)
+        self.assertEqual(asked, [market_flows.FLOWS_URL])
+
+    def test_a_refusal_or_an_empty_payload_reads_msei(self):
+        for nse in (self.Response(status=403, text="Access Denied"), self.Response(payload=[]),
+                    self.Response(text="<html>Access Denied</html>")):
+            payload, asked = self.fetch(nse)
+            self.assertEqual(asked, [market_flows.FLOWS_URL, market_flows.MSEI_FLOWS_URL])
+            self.assertEqual(market_flows.parse_flows(payload)[0]["session_date"], "2026-12-04")
+
+
 class RunTests(unittest.TestCase):
     def test_a_session_is_stored_in_d1_and_on_r2_once(self):
         store = Store()

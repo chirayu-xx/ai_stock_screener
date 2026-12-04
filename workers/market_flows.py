@@ -1,8 +1,10 @@
 """Daily FII/DII cash-market flows (NSE), on Cloudflare only.
 
-NSE's ``fiidiiTradeReact`` serves the day's provisional cash-market buy, sell
-and net value of FIIs/FPIs and DIIs, in rupees crore. Today only: NSE keeps no
-archive of it, so history starts the day this step was switched on.
+The day's provisional cash-market buy, sell and net value of FIIs/FPIs and
+DIIs, in rupees crore, combined across NSE, BSE and MSEI. NSE's
+``fiidiiTradeReact`` is read first; when NSE refuses (as it did scripts on 3 Dec
+2026) MSEI's page, which prints the same table, is read instead. Today only:
+neither keeps an archive of it, so history starts the day this step was switched on.
 
 Rows go to the D1 table ``fii_dii_flows`` (``storage/d1/market_flows.sql``;
 the workflow routes it with ``TABLE_BACKEND_D1``), keyed (market,
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
@@ -27,7 +30,23 @@ from screener.quarterly_results import REQUEST_HEADERS
 logger = logging.getLogger(__name__)
 
 FLOWS_URL = "https://www.nseindia.com/api/fiidiiTradeReact"
+# MSEI prints the same combined NSE+BSE+MSEI provisional table (4 Dec 2026: equal to NSE's).
+MSEI_FLOWS_URL = "https://www.msei.in/downloads/equity-reports/fii-dii-activities"
 FLOW_CATEGORIES = {"FII/FPI": "FII", "FII": "FII", "DII": "DII"}
+_ROW = re.compile(r"<tr[^>]*>(.*?)</tr>", re.S)
+_CELL = re.compile(r"<td[^>]*>\s*(.*?)\s*</td>", re.S)
+
+
+def flows_from_page(html: str) -> list[dict[str, Any]]:
+    """MSEI's table rows in the shape of NSE's payload: category, date, buy, sell, net."""
+    rows = []
+    for row in _ROW.findall(html or ""):
+        cells = _CELL.findall(row)
+        if len(cells) == 5 and cells[0].replace("*", "").strip() in FLOW_CATEGORIES:
+            category, day, *values = cells
+            buy, sell, net = (value.replace(",", "") for value in values)
+            rows.append({"category": category, "date": day, "buyValue": buy, "sellValue": sell, "netValue": net})
+    return rows
 
 
 def parse_flows(payload: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -56,9 +75,20 @@ def _session():
 
 
 def fetch_flows(*, session=None, timeout: int = 30) -> list[dict[str, Any]]:
-    response = (session or _session()).get(FLOWS_URL, timeout=timeout)
+    """NSE's payload; MSEI's table in the same shape when NSE refuses or serves nothing readable."""
+    session = session or _session()
+    try:
+        response = session.get(FLOWS_URL, timeout=timeout)
+        response.raise_for_status()
+        payload = response.json()
+        if parse_flows(payload):
+            return payload
+        logger.warning("NSE served no FII/DII rows; reading MSEI's page")
+    except Exception as exc:  # noqa: BLE001 -- a refusal or a changed payload; MSEI carries the same table
+        logger.warning("NSE FII/DII flows not read (%s); reading MSEI's page", exc)
+    response = session.get(MSEI_FLOWS_URL, timeout=timeout)
     response.raise_for_status()
-    return response.json()
+    return flows_from_page(response.text)
 
 
 def run(
