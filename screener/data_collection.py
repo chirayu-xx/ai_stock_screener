@@ -269,10 +269,12 @@ class StockDataCollector:
         session_bar_loader=None,
         sme_bar_history=None,
         action_loader=None,
+        bse_session_bar_loader=None,
     ):
         self.config = config
         # Injected in tests so the fallback never reaches the exchange.
         self._session_bar_loader = session_bar_loader
+        self._bse_session_bar_loader = bse_session_bar_loader
         self._sme_bar_history = sme_bar_history
         self._action_loader = action_loader
         self.market_profile = active_profile(config)
@@ -489,18 +491,23 @@ class StockDataCollector:
         )
         return selected, latest_date, latest_complete
 
-    def _session_bar_source(self, expected_session):
-        """The market's exchange-bar fallback for this run, or ``None``."""
+    def _session_bar_source(self, expected_session, *, bse=False):
+        """The market's exchange-bar fallback for this run, or ``None``.
+
+        ``bse`` gives BSE's file instead, for BSE-only names, which NSE's lacks.
+        """
         provider = self.market_profile.session_bar_fallback
         if provider is None or not _setting_enabled(
             getattr(self.config, "PRICE_BAR_FALLBACK_ENABLED", False)
         ):
             return None
+        if bse:
+            provider = "bse_bhavcopy"
         return SessionBarSource(
             provider,
             expected_session,
             self.config.OUTPUT_DIR / "session_bar_cache",
-            loader=self._session_bar_loader,
+            loader=self._bse_session_bar_loader if bse else self._session_bar_loader,
         )
 
     def _sme_bar_source(self, expected_session):
@@ -711,6 +718,7 @@ class StockDataCollector:
                 * float(getattr(self.config, "PRICE_BAR_PROBE_RETRY_MINUTES", 15) or 15),
             )
         session_bars = self._session_bar_source(expected_price_session)
+        bse_session_bars = self._session_bar_source(expected_price_session, bse=True)
         session_bar_patched = []
         sme_bars = self._sme_bar_source(expected_price_session)
         sme_bar_priced = []
@@ -776,12 +784,13 @@ class StockDataCollector:
                             )
                             if spliced:
                                 bse_spliced.append(clean_sym)
-                        if session_bars is not None:
+                        bar_source = bse_session_bars if is_bse_only(clean_sym) else session_bars
+                        if bar_source is not None:
                             price_data, bar_patched = patch_expected_session_bar(
                                 price_data,
                                 expected_price_session,
                                 self.market_timezone,
-                                lambda symbol=clean_sym: session_bars.bar(symbol),
+                                lambda symbol=clean_sym, source=bar_source: source.bar(symbol),
                             )
                             if bar_patched:
                                 session_bar_patched.append(clean_sym)
