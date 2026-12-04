@@ -233,6 +233,18 @@ class ReadCostTests(unittest.TestCase):
             self.assertIn("(market=? AND kind=? AND deal_date>?)", plan)
             self.assertNotIn("TEMP B-TREE FOR ORDER BY", plan)
 
+    def test_the_newest_deal_day_is_counted_through_the_primary_key(self):
+        self.repo.upsert_bulk_block_deals([
+            {"kind": "bulk", "deal_date": day, "symbol": symbol, "client_name": "X", "side": "BUY",
+             "quantity": 100, "price": 10.0, "remarks": None}
+            for day, symbol in (("2026-11-19", "A"), ("2026-11-20", "A"), ("2026-11-20", "B"))
+        ])
+        self.session.selects.clear()
+        self.assertEqual(self.repo.newest_deals(), {"bulk": ["2026-11-20", 2], "block": [None, 0]})
+        for plan in self.plans():  # a day's rows, never the whole kind
+            self.assertIn("USING", plan)
+            self.assertNotIn("TEMP B-TREE", plan)
+
     def test_event_reads_page_by_symbol_without_a_sort(self):
         self.db.executemany(
             "insert into market_events (id, market, kind, symbol, event_key, occurred_at, detail)"

@@ -250,14 +250,23 @@ def run(repo, *, fetch: Callable[[str], str] | None = None, today: date | None =
     fortnights.update({row["period_end"]: row for row in added})
 
     since = ((today or date.today()) - timedelta(days=DEAL_DAYS)).isoformat()
-    windows = deal_windows(repo.bulk_block_deals_since(since), since)
-    rows = [deal for window in windows.values() for side in ("bought", "sold") for deal in window[side]]
-    names = repo.company_names(sorted({deal["symbol"] for deal in rows}))
-    for deal in rows:
-        deal["company"] = names.get(deal["symbol"])
+    # The month of deals is read again only when a day's deals or the window moved: every
+    # 15-minute run re-reading it was a quarter of D1's daily read allowance (Dec 2026).
+    marker = {"since": since, **repo.newest_deals()}
+    windows = (body or {}).get("deal_windows")
+    if windows is None or (body or {}).get("deals_marker") != marker:
+        windows = deal_windows(repo.bulk_block_deals_since(since), since)
+        rows = [deal for window in windows.values() for side in ("bought", "sold") for deal in window[side]]
+        names = repo.company_names(sorted({deal["symbol"] for deal in rows}))
+        for deal in rows:
+            deal["company"] = names.get(deal["symbol"])
+    elif not added:
+        logger.info("FPI flows: no new fortnight or deal; object left as it is")
+        return {"fortnights": 0, "deals": len(windows["month"]["bought"]) + len(windows["month"]["sold"])}
 
     if not dry_run:
-        repo.put_fpi_flows_object([fortnights[key] for key in sorted(fortnights)], deal_windows=windows)
+        repo.put_fpi_flows_object([fortnights[key] for key in sorted(fortnights)],
+                                  deal_windows=windows, deals_marker=marker)
     count = len(windows["month"]["bought"]) + len(windows["month"]["sold"])
     logger.info("FPI flows: %d new fortnights, %d held; %d foreign deals%s", len(added), len(fortnights), count,
                 " (dry run, nothing written)" if dry_run else "")

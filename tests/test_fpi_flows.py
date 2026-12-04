@@ -121,16 +121,20 @@ class DealWindowsTest(unittest.TestCase):
 class Repo:
     market = "NSE"
 
-    def __init__(self, body=None, unreadable=False):
-        self.body, self.unreadable, self.puts = body, unreadable, []
+    def __init__(self, body=None, unreadable=False, newest=None):
+        self.body, self.unreadable, self.puts, self.deal_reads = body, unreadable, [], 0
+        self.newest = newest or {"bulk": ["2026-11-10", 1], "block": [None, 0]}
 
     def fpi_flows_object(self):
         if self.unreadable:
             raise RuntimeError("R2 down")
         return self.body
 
+    def newest_deals(self):
+        return self.newest
+
     def bulk_block_deals_since(self, since):
-        self.since = since
+        self.since, self.deal_reads = since, self.deal_reads + 1
         return [deal("GOVERNMENT OF SINGAPORE", "TCS", "BUY", 100_000, 3000.0)]
 
     def company_names(self, symbols):
@@ -173,6 +177,34 @@ class RunTest(unittest.TestCase):
         repo = Repo({"rows": [held]})
         fpi_flows.run(repo, fetch=refuse, today=date(2026, 11, 22))
         self.assertEqual(repo.puts[0]["rows"], [held])
+
+    def test_unchanged_deals_are_not_read_again(self):
+        first = Repo({"rows": []})
+        fpi_flows.run(first, fetch=self.fetch, today=date(2026, 11, 22))
+        held = json.loads(json.dumps(first.puts[0]))  # as R2 hands it back
+        self.assertEqual(held["deals_marker"]["since"], "2026-10-23")
+
+        def refuse(url):
+            raise ConnectionError("refused")
+
+        quiet = Repo(held)
+        self.assertEqual(fpi_flows.run(quiet, fetch=refuse, today=date(2026, 11, 22)), {"fortnights": 0, "deals": 1})
+        self.assertEqual((quiet.deal_reads, quiet.puts), (0, []))  # nothing read, nothing rewritten
+
+        report_only = Repo({**held, "rows": []})
+        fpi_flows.run(report_only, fetch=self.fetch, today=date(2026, 11, 22))
+        self.assertEqual(report_only.deal_reads, 0)  # a new fortnight keeps the held deals
+        self.assertEqual(report_only.puts[0]["deal_windows"], held["deal_windows"])
+
+    def test_a_new_deal_or_a_new_day_reads_the_month_again(self):
+        first = Repo({"rows": []})
+        fpi_flows.run(first, fetch=self.fetch, today=date(2026, 11, 22))
+        held = json.loads(json.dumps(first.puts[0]))
+        for repo, today in ((Repo(held, newest={"bulk": ["2026-11-10", 2], "block": [None, 0]}), date(2026, 11, 22)),
+                            (Repo(held), date(2026, 11, 23))):
+            fpi_flows.run(repo, fetch=self.fetch, today=today)
+            self.assertEqual(repo.deal_reads, 1)
+            self.assertEqual(repo.puts[0]["deals_marker"], {"since": repo.since, **repo.newest})
 
     def test_us_writes_nothing(self):
         repo = Repo()
