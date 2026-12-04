@@ -834,6 +834,20 @@ class DashboardRepository:
     def put_feed_object(self, feed: str, rows: list[dict[str, Any]]) -> bool:
         return self._cloudflare_put(f"feed-{feed}", rows)
 
+    def newest_deals(self) -> dict[str, list[Any]]:
+        """Each kind's newest deal date and how many deals that date holds: a day's rows
+        read, where ``bulk_block_deals_since`` reads a month. Deals arrive by the day, so
+        an unchanged answer means an unchanged month (workers/fpi_flows.py)."""
+        marker: dict[str, list[Any]] = {}
+        for kind in ("bulk", "block"):
+            newest = self._request("GET", "bulk_block_deals", params=self._scoped({
+                "select": "deal_date", "kind": f"eq.{kind}", "order": "deal_date.desc", "limit": "1"})) or []
+            day = newest[0]["deal_date"] if newest else None
+            held = self._paged("bulk_block_deals", {
+                "select": "deal_date", "kind": f"eq.{kind}", "deal_date": f"eq.{day}"}) if day else []
+            marker[kind] = [day, len(held)]
+        return marker
+
     def bulk_block_deals_since(self, since: str) -> list[dict[str, Any]]:
         # One kind at a time, in primary-key order: D1 walks the key from the date on,
         # with no sort of every match per page. (A day can hold over 1,000 block deals,
