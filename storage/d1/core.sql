@@ -162,6 +162,7 @@ CREATE TABLE IF NOT EXISTS "upcoming_events" (
     "updated_at" TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now')),
     PRIMARY KEY ("market", "symbol")
 ) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS "upcoming_events_result_date_idx" ON "upcoming_events" ("market", "next_result_date");
 
 CREATE TABLE IF NOT EXISTS "valuation_basis" (
     "market" TEXT NOT NULL DEFAULT 'NSE',

@@ -260,10 +260,15 @@ class ReadCostTests(unittest.TestCase):
             "concall_feed_call_date_idx": 'SELECT "symbol", "call_date", "outlook_score" FROM "concall_feed"'
             ' WHERE "market" = ? AND "call_date" >= ? AND NOT ("outlook_score" IS NULL) ORDER BY "call_date"'
             ' DESC NULLS FIRST, "symbol" ASC NULLS LAST LIMIT ? OFFSET ?',
+            # Home's "lined up" card (lib/home-data.ts): the results due in the next fortnight.
+            "upcoming_events_result_date_idx": 'SELECT "symbol", "next_result_date" FROM "upcoming_events" WHERE'
+            ' "market" = ? AND "next_result_date" >= ? AND "next_result_date" < ? ORDER BY "symbol" ASC NULLS LAST'
+            ' LIMIT ? OFFSET ?',
         }
         args = {"market_events_symbol_idx": ("NSE", 0, '["A"]', 30, 0),
                 "market_events_detected_idx": ("NSE", 0, "2026-12-01"),
-                "concall_feed_call_date_idx": ("NSE", "2026-09-01", 1000, 0)}
+                "concall_feed_call_date_idx": ("NSE", "2026-09-01", 1000, 0),
+                "upcoming_events_result_date_idx": ("NSE", "2026-12-05", "2026-12-19", 1000, 0)}
         for index, sql in statements.items():
             plan = " | ".join(row[3] for row in self.db.execute("EXPLAIN QUERY PLAN " + sql, args[index]))
             self.assertIn(index, plan)
