@@ -81,11 +81,22 @@ KEY_ORDER: dict[str, tuple[str, ...]] = {
 
 #: Secondary indexes, each one more row written per row: only where a reader
 #: needs a range the key cannot give. One stock's history, newest first.
+#: ``apply`` (every night) builds a missing one, and building writes one row per
+#: row of the table: a table over ~30k rows (bulk_block_deals, quarterly_filings,
+#: shareholding_patterns) would take most of D1 Free's 100k writes a day.
 INDEXES: dict[str, tuple[str, ...]] = {
+    # The dashboard's Concalls page and score preview read calls newest first, from a date.
+    "concall_feed": (
+        'CREATE INDEX IF NOT EXISTS "concall_feed_call_date_idx" ON "concall_feed" ("market", "call_date");',
+    ),
     # The writer records an event once, on its natural key (market_events' id is a counter).
+    # The bell reads a watchlist's events and counts those detected since the last visit;
+    # the prune deletes by detected_at (each a 7k-row scan without these, Dec 2026).
     "market_events": (
         'CREATE UNIQUE INDEX IF NOT EXISTS "market_events_natural_key" '
         'ON "market_events" ("market", "kind", "symbol", "event_key");',
+        'CREATE INDEX IF NOT EXISTS "market_events_symbol_idx" ON "market_events" ("market", "symbol", "occurred_at");',
+        'CREATE INDEX IF NOT EXISTS "market_events_detected_idx" ON "market_events" ("market", "detected_at");',
     ),
     "screener_history": (
         'CREATE INDEX IF NOT EXISTS "screener_history_symbol_idx" '
@@ -217,6 +228,9 @@ def apply_schema(execute) -> None:
                     if not statement.startswith("CREATE UNIQUE INDEX"):
                         raise
                     print(f"::warning::not built, D1 holds duplicates: {statement} ({exc})", file=sys.stderr)
+        # The planner's statistics (sqlite_stat1), sampled, a few rows read. Without them it took
+        # the primary key over screener_history_symbol_idx: 250k rows for one stock's 78 (Dec 2026).
+        execute(route, "PRAGMA optimize", [])
 
 
 def _literal(value: Any) -> str:

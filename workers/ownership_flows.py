@@ -142,7 +142,8 @@ def snapshot_fields(repository: Any, rows: list[dict[str, Any]], run_date: str) 
     out: dict[str, dict[str, Any]] = {}
     try:
         since = (day - timedelta(days=MAX_HOLDING_AGE_DAYS + max(YEAR_GAP_DAYS))).isoformat()
-        for symbol, fields in holding_fields(repository.shareholding_since(since), day).items():
+        symbols = [row["symbol"] for row in rows]
+        for symbol, fields in holding_fields(repository.shareholding_since(since, symbols), day).items():
             out.setdefault(symbol, {}).update(fields)
     except Exception as exc:  # noqa: BLE001 -- display evidence: the run publishes without it
         logger.warning("Shareholding unreadable, ownership columns left empty: %s", exc)

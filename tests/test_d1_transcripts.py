@@ -209,6 +209,9 @@ class LayoutTests(unittest.TestCase):
         with mock.patch("sys.stderr"):
             d1_tables.apply_schema(execute)
         self.assertTrue(any("transcript_sentiments_natural_key" in sql for sql in applied))
+        # the planner's statistics, once per database, after its tables and indexes
+        self.assertEqual(applied.count("PRAGMA optimize"), len(set(d1_tables.TABLES.values())))
+        self.assertEqual(applied[-1], "PRAGMA optimize")
 
         def refuse_tables(table, sql, args):
             raise RuntimeError("D1 down")
