@@ -3,6 +3,7 @@
 import json
 import sqlite3
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 
 from storage.d1_backend import D1Session
@@ -158,6 +159,22 @@ class LiveObjectTests(unittest.TestCase):
         store = Store(fail_get=True)
         self.assertTrue(self.stored(store).sync_fii_dii_object())
         self.assertEqual(store.puts, ["live/NSE/fii-dii-flows.json"])
+
+    def test_a_history_past_one_page_is_read_whole_and_in_order(self):
+        store = Store()
+        repo, _ = d1_repo(store)
+        start = date(2020, 1, 1)
+        repo.upsert_fii_dii_flows([
+            {"session_date": (start + timedelta(days=day)).isoformat(), "category": category,
+             "buy_value": 1.0, "sell_value": 0.0, "net_value": 1.0}
+            for day in range(1200) for category in ("FII", "DII")
+        ])  # 2,400 rows: three pages of 1,000
+        self.assertTrue(repo.sync_fii_dii_object())
+        body = json.loads(store.body)
+        kept = [(row["session_date"], row["category"]) for row in body["rows"]]
+        self.assertEqual(len(kept), 520)
+        self.assertEqual(kept, sorted(kept))
+        self.assertEqual(sum(y["sessions"] for y in body["years"] if y["category"] == "FII"), 1200)
 
     def test_the_object_carries_calendar_year_totals(self):
         store = Store()

@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS "concall_feed" (
     "stored_at" TEXT,
     PRIMARY KEY ("market", "symbol", "quarter")
 ) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS "concall_feed_call_date_idx" ON "concall_feed" ("market", "call_date");
 
 CREATE TABLE IF NOT EXISTS "financial_statements" (
     "market" TEXT NOT NULL DEFAULT 'NSE',
@@ -63,6 +64,8 @@ CREATE TABLE IF NOT EXISTS "market_events" (
     PRIMARY KEY ("id")
 ) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS "market_events_natural_key" ON "market_events" ("market", "kind", "symbol", "event_key");
+CREATE INDEX IF NOT EXISTS "market_events_symbol_idx" ON "market_events" ("market", "symbol", "occurred_at");
+CREATE INDEX IF NOT EXISTS "market_events_detected_idx" ON "market_events" ("market", "detected_at");
 
 CREATE TABLE IF NOT EXISTS "new_listings" (
     "market" TEXT NOT NULL DEFAULT 'NSE',

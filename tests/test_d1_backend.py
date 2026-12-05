@@ -235,6 +235,42 @@ class ReadCostTests(unittest.TestCase):
             self.assertIn("USING PRIMARY KEY", plan)
             self.assertNotIn("TEMP B-TREE", plan)
 
+    def test_the_publishers_shareholding_read_seeks_each_symbol_from_the_date(self):
+        self.db.executemany(
+            "insert into shareholding_patterns (market, symbol, period_end, record_id, filed_at, document_url,"
+            " holders, parser_version, promoter) values ('NSE', ?, ?, '1', '', '', '[]', 1, 50)",
+            [(f"S{i:04d}", quarter) for i in range(700)
+             for quarter in ("2025-12-31", "2026-03-31", "2026-06-30", "2026-09-30")],
+        )
+        self.session.selects.clear()
+        got = self.repo.shareholding_since("2026-06-01", ["S0002", "S0001"])
+        self.assertEqual([(r["symbol"], r["period_end"]) for r in got], [
+            ("S0001", "2026-06-30"), ("S0001", "2026-09-30"), ("S0002", "2026-06-30"), ("S0002", "2026-09-30")])
+        (plan,) = self.plans()  # one key range per symbol, not the table walked
+        self.assertIn("USING PRIMARY KEY (market=? AND symbol=? AND period_end>?)", plan)
+
+    def test_the_bell_the_prune_and_the_concalls_read_through_an_index(self):
+        # The dashboard's own statements (lib/db/table-query.mjs), as D1's analytics recorded them.
+        statements = {
+            "market_events_symbol_idx": 'SELECT "id", "occurred_at" FROM "market_events" WHERE "market" = ? AND'
+            ' "baseline" = ? AND "symbol" IN (SELECT value FROM json_each(?)) ORDER BY "occurred_at" DESC'
+            ' NULLS FIRST, "id" DESC NULLS FIRST LIMIT ? OFFSET ?',
+            "market_events_detected_idx": 'SELECT COUNT(*) AS "n" FROM "market_events" WHERE "market" = ? AND'
+            ' "baseline" = ? AND "detected_at" > ?',
+            "concall_feed_call_date_idx": 'SELECT "symbol", "call_date", "outlook_score" FROM "concall_feed"'
+            ' WHERE "market" = ? AND "call_date" >= ? AND NOT ("outlook_score" IS NULL) ORDER BY "call_date"'
+            ' DESC NULLS FIRST, "symbol" ASC NULLS LAST LIMIT ? OFFSET ?',
+        }
+        args = {"market_events_symbol_idx": ("NSE", 0, '["A"]', 30, 0),
+                "market_events_detected_idx": ("NSE", 0, "2026-12-01"),
+                "concall_feed_call_date_idx": ("NSE", "2026-09-01", 1000, 0)}
+        for index, sql in statements.items():
+            plan = " | ".join(row[3] for row in self.db.execute("EXPLAIN QUERY PLAN " + sql, args[index]))
+            self.assertIn(index, plan)
+        prune = " | ".join(row[3] for row in self.db.execute(  # the prune's delete, as d1_backend writes it
+            'EXPLAIN QUERY PLAN DELETE FROM "market_events" WHERE "detected_at" < ? AND "market" = ?', ("x", "NSE")))
+        self.assertIn("market_events_detected_idx", prune)
+
     def test_a_key_that_fills_a_page_is_refused_not_looped(self):
         self.db.executemany(
             "insert into upcoming_events (market, symbol) values ('NSE', ?)", [("A",), ("B",)]

@@ -742,13 +742,16 @@ class DashboardRepository:
         )
         return {(str(row["symbol"]), str(row["period_end"])[:10]): row for row in rows}
 
-    def shareholding_since(self, since: str) -> list[dict[str, Any]]:
+    def shareholding_since(self, since: str, symbols: Iterable[str] | None = None) -> list[dict[str, Any]]:
         """Every stored quarter ending on or after ``since``: the group percentages only, in symbol
-        order. Paged by symbol for the reason ``result_broadcasts_since`` gives (1.1M rows a day)."""
-        return self._keyed("shareholding_patterns", {
+        order; all, or ``symbols``' alone. Paged by symbol for the reason ``result_broadcasts_since``
+        gives (1.1M rows a day). Given symbols, each is one key range from ``since``, so D1 reads
+        only the quarters it returns, not the whole table."""
+        return self._paged_for_symbols("shareholding_patterns", {
             "select": "symbol,period_end,promoter,fii,dii,public",
             "period_end": f"gte.{since}",
-        })
+            "order": "symbol.asc,period_end.asc",
+        }, symbols)
 
     def upsert_shareholding_patterns(self, rows: list[dict[str, Any]], chunk_size: int = 100) -> int:
         written = 0
@@ -795,9 +798,10 @@ class DashboardRepository:
             held = None
         if held == latest:
             return False
-        # The whole history (2014 on, ~6.5k rows) is read so each calendar year can be totalled.
-        rows = self._paged("fii_dii_flows", self._scoped({
-            "select": "*", "order": "session_date.asc,category.asc"}))
+        # The whole history (2014 on, ~6.5k rows) is read so each calendar year can be totalled;
+        # by session, not offset, so D1 reads it once (offset pages read it about four times over).
+        rows = sorted(self._keyed("fii_dii_flows", {"select": "*"}, key="session_date"),
+                      key=lambda row: (row["session_date"], row["category"]))
         sessions = set(sorted({row["session_date"] for row in rows})[-keep_sessions:])
         return self._cloudflare_put(
             name, [row for row in rows if row["session_date"] in sessions], years=fii_dii_years(rows))
