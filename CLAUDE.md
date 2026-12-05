@@ -750,7 +750,9 @@ the scheduled workflows set the same flag.
   the index would be a 104k-row build) and `quarterly_filings` (the `quarterly_result_feed` view groups the
   whole table, 34k rows a load). Building an index writes one row per row of its table, so `INDEXES` in
   `tools/d1_tables.py` (built by the nightly `apply`) takes small tables only; `apply` also runs
-  `PRAGMA optimize`, without whose statistics the planner walked the primary key over an index.
+  `PRAGMA optimize`, without whose statistics the planner walked the primary key over an index. Never `d1`
+  while `screener_snapshot` is not dual-written or a table's D1 copy holds rows Supabase deleted (`new_listings`,
+  `company_documents`, `screener_runs`); a D1 read that fails is an error on the page (no Supabase fallback).
 - **Live data, the search index and full history also go to R2 as objects** (R2 only,
   when the run has the R2 secrets; the tables are still written and still read).
   The method that replaces `live_quotes`, `index_members`, `market_calendar` or a
