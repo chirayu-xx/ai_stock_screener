@@ -213,6 +213,28 @@ class ReadCostTests(unittest.TestCase):
             self.assertEqual(args[-1], 0)
             self.assertNotIn("TEMP B-TREE FOR ORDER BY", plan)
 
+    def test_publisher_reads_walk_the_key_once_not_a_scan_per_page(self):
+        self.db.executemany(
+            "insert into quarterly_filings (market, symbol, period_end, is_consolidated, seq_id, filed_at,"
+            " taxonomy, document_url, lines, parser_version, broadcast_at) values ('NSE', ?, ?, ?, '1', '', '', '',"
+            " '{}', 4, ?)",
+            [(f"S{i:04d}", quarter, basis, f"{quarter}T10:00:00+00:00") for i in range(700)
+             for quarter in ("2026-06-30", "2026-09-30") for basis in (0, 1)],
+        )
+        self.db.executemany(
+            "insert into shareholding_patterns (market, symbol, period_end, record_id, filed_at, document_url,"
+            " holders, parser_version, promoter) values ('NSE', ?, ?, '1', '', '', '[]', 1, 50)",
+            [(f"S{i:04d}", quarter) for i in range(700) for quarter in ("2026-06-30", "2026-09-30")],
+        )
+        self.session.selects.clear()
+        self.assertEqual(len(self.repo.result_broadcasts_since("2026-09-01")), 1400)
+        self.assertEqual(len(self.repo.shareholding_since("2026-06-01")), 1400)
+        self.assertEqual(len(self.session.selects), 4)  # two pages each, by symbol
+        for (_, args), plan in zip(self.session.selects, self.plans(), strict=True):
+            self.assertEqual(args[-1], 0)  # no page skips rows it read
+            self.assertIn("USING PRIMARY KEY", plan)
+            self.assertNotIn("TEMP B-TREE", plan)
+
     def test_a_key_that_fills_a_page_is_refused_not_looped(self):
         self.db.executemany(
             "insert into upcoming_events (market, symbol) values ('NSE', ?)", [("A",), ("B",)]
