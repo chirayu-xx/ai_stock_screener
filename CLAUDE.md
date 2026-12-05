@@ -743,6 +743,14 @@ the scheduled workflows set the same flag.
   and nulls rating fields for a non-admin in the SQL (the `*_visible` views' rule). `live_quotes` in the
   setting moves the browser's live reads to `/api/live` (`lib/live-compute.mjs` ports `live_valuation`,
   `live_market`, `live_breadth`; no rating). `screener_snapshot` stays on Supabase until its D1 layout is decided.
+  Production has it unset (a Worker secret, `wrangler secret put/delete TABLE_BACKEND`): on 5 Dec 2026 nine
+  tables moved for ten minutes and ~90 page loads read 2.8M D1 rows, each lookup a whole-table scan. A table
+  moves only once every dashboard query on it is bounded by its key or an index, measured per query
+  (`d1QueriesAdaptiveGroups`) on the preview. Two cannot yet: `bulk_block_deals` (a stock's deals by symbol;
+  the index would be a 104k-row build) and `quarterly_filings` (the `quarterly_result_feed` view groups the
+  whole table, 34k rows a load). Building an index writes one row per row of its table, so `INDEXES` in
+  `tools/d1_tables.py` (built by the nightly `apply`) takes small tables only; `apply` also runs
+  `PRAGMA optimize`, without whose statistics the planner walked the primary key over an index.
 - **Live data, the search index and full history also go to R2 as objects** (R2 only,
   when the run has the R2 secrets; the tables are still written and still read).
   The method that replaces `live_quotes`, `index_members`, `market_calendar` or a
