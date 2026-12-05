@@ -703,9 +703,11 @@ class DashboardRepository:
         return found
 
     def result_broadcasts_since(self, since: str) -> list[dict[str, Any]]:
-        """Each stored filing first announced at or after ``since``: symbol and time only."""
-        return self._paged("quarterly_filings", {
-            "select": "symbol,broadcast_at", "broadcast_at": f"gte.{since}", "order": "symbol.asc,broadcast_at.asc"})
+        """Each stored filing first announced at or after ``since``: symbol and time only, in symbol order.
+
+        Paged by symbol, not offset: with no index on ``broadcast_at`` every offset page
+        scanned the whole table (some 1.2M D1 rows read a day, Dec 2026)."""
+        return self._keyed("quarterly_filings", {"select": "symbol,broadcast_at", "broadcast_at": f"gte.{since}"})
 
     def recent_filed_results(self, since: str) -> list[dict[str, Any]]:
         """Stored filings of quarters first announced at or after ``since``."""
@@ -741,11 +743,11 @@ class DashboardRepository:
         return {(str(row["symbol"]), str(row["period_end"])[:10]): row for row in rows}
 
     def shareholding_since(self, since: str) -> list[dict[str, Any]]:
-        """Every stored quarter ending on or after ``since``: the group percentages only."""
-        return self._paged("shareholding_patterns", {
+        """Every stored quarter ending on or after ``since``: the group percentages only, in symbol
+        order. Paged by symbol for the reason ``result_broadcasts_since`` gives (1.1M rows a day)."""
+        return self._keyed("shareholding_patterns", {
             "select": "symbol,period_end,promoter,fii,dii,public",
             "period_end": f"gte.{since}",
-            "order": "symbol.asc,period_end.asc",
         })
 
     def upsert_shareholding_patterns(self, rows: list[dict[str, Any]], chunk_size: int = 100) -> int:
