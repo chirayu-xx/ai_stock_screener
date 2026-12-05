@@ -89,6 +89,10 @@ INDEXES: dict[str, tuple[str, ...]] = {
     "concall_feed": (
         'CREATE INDEX IF NOT EXISTS "concall_feed_call_date_idx" ON "concall_feed" ("market", "call_date");',
     ),
+    # Home's "lined up" card reads the results due in the next fortnight (a 4.6k-row scan without it).
+    "upcoming_events": (
+        'CREATE INDEX IF NOT EXISTS "upcoming_events_result_date_idx" ON "upcoming_events" ("market", "next_result_date");',
+    ),
     # The writer records an event once, on its natural key (market_events' id is a counter).
     # The bell reads a watchlist's events and counts those detected since the last visit;
     # the prune deletes by detected_at (each a 7k-row scan without these, Dec 2026).
