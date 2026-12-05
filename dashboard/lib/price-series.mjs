@@ -18,12 +18,12 @@ const PAISE = 100;
 /**
  * Undo delta encoding.
  *
- * @param {string | null | undefined} text
+ * @param {string | number[] | null | undefined} text JSON text (Supabase, R2), or the array D1's reads already parsed
  * @returns {number[]}
  */
 export function decodeDeltas(text) {
   if (!text) return [];
-  const numbers = JSON.parse(text);
+  const numbers = typeof text === "string" ? JSON.parse(text) : text;
   if (!Array.isArray(numbers) || numbers.length === 0) return [];
   const out = new Array(numbers.length);
   out[0] = numbers[0];

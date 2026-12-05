@@ -121,3 +121,12 @@ test("a short range ticks weeks and a long one ticks years", () => {
   assert.ok(years.every((tick) => /^\d{4}$/.test(tick.label)));
   assert.ok(years.length <= 6);
 });
+
+test("a row read from D1, its JSON already parsed, decodes as the Supabase text row does", async () => {
+  const { decode } = await import("./db/table-query.mjs");
+  const text = row(["2026-12-01", "2026-12-02", "2026-12-04"], { above_50: [10, 12, 11] });
+  const fromD1 = decode(text, new Set());
+  assert.equal(typeof fromD1.series, "object"); // what broke the Breadth page on 5 Dec 2026
+  assert.deepEqual(decodeRow(fromD1), decodeRow(text));
+  assert.deepEqual(decodeRow(fromD1).series.above_50, [10, 12, 11]);
+});

@@ -27,7 +27,10 @@ function undelta(values) {
  * Expand a published row. Returns null on a malformed row rather than
  * throwing, so one broken group cannot take the whole page down.
  *
- * @param {{sessions: string, series: string} | null | undefined} row
+ * Supabase returns `sessions` and `series` as JSON text; a read from D1 has already
+ * parsed them (lib/db/table-query.mjs `decode`), so either form is taken.
+ *
+ * @param {{sessions: string | number[], series: string | Record<string, number[]>} | null | undefined} row
  * @returns {{dates: string[], series: Record<string, number[]>} | null}
  */
 export function decodeRow(row) {
@@ -35,7 +38,7 @@ export function decodeRow(row) {
   try {
     const days = decodeDeltas(row.sessions);
     const dates = days.map((day) => new Date(day * DAY_MS).toISOString().slice(0, 10));
-    const raw = JSON.parse(row.series);
+    const raw = typeof row.series === "string" ? JSON.parse(row.series) : row.series;
     /** @type {Record<string, number[]>} */
     const series = {};
     for (const [key, values] of Object.entries(raw)) {
