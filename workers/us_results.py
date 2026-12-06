@@ -9,15 +9,16 @@ branch.
 
 What a US row is, against an NSE one:
 
-* ``period_end`` is the company's fiscal quarter end, as the vendor states it.
+* ``period_end`` is the company's fiscal quarter end, at the nearest month end
+  (Yahoo's label, which ``screener.edgar.month_end`` gives EDGAR's quarters too).
 * ``broadcast_at`` / ``filed_at`` is when the bell first recorded the quarter
   (``market_events``), else when the statements row that first held it was
   fetched. It is the time *we* first saw the quarter, not the company's
   release; it is never moved by a later run.
 * One basis (``is_consolidated`` true); ``document_url`` is empty and there is
   no viewer link -- the vendor names no filing.
-* ``lines`` are the vendor's quarterly income lines, whole USD; a line the
-  vendor lacks is null.
+* ``lines`` are the stored quarterly income lines (EDGAR's 10-Q facts first,
+  Yahoo's for the rest), whole USD; a line neither has is null.
 
 A quarter already stored is not rewritten (shortcut: a figure the vendor later
 restates stays as first stored; upgrade when that matters).
@@ -61,17 +62,22 @@ def filing_rows(
     first_seen: dict[tuple[str, str], str],
     company: str | None,
 ) -> list[dict[str, Any]]:
-    """The not-yet-stored quarters of one stock's statements row, as ``quarterly_filings`` rows."""
+    """The quarters of one stock's statements row after the latest stored, as ``quarterly_filings`` rows.
+
+    An older quarter not stored (EDGAR serves one more than Yahoo did) is not
+    written: it would carry today's time and show on the page as a new result.
+    """
     income = (statement.get("statements") or {}).get("quarterly", {}).get("income") or {}
     periods = income.get("periods") or []
     rows = income.get("rows") or {}
     symbol = str(statement["symbol"])
+    through = max(stored, default="")
     out = []
     for index, period in enumerate(periods):
         period = str(period)[:10]
         lines = quarter_lines(rows, index)
         # A quarter that reported neither revenue nor profit is not a result to show.
-        if period in stored or (lines["revenue"] is None and lines["net_profit"] is None):
+        if period <= through or (lines["revenue"] is None and lines["net_profit"] is None):
             continue
         seen = first_seen.get((symbol, period)) or statement.get("fetched_at")
         out.append(

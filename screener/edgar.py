@@ -669,6 +669,115 @@ def _build(all_facts, series, ends, events):
     return income, balance, cashflow
 
 
+# -- quarterly income, for the US Results page (workers/financial_statements.py) --
+#
+# Yahoo fills a quarter's revenue and profit weeks after the 10-Q (6 Dec 2026:
+# ULTA, CRM, LOW, TGT, WMT had filed theirs, Yahoo held their EPS alone), so
+# the US Results page reads EDGAR's quarters first.
+
+QUARTER_FORMS = ANNUAL_FORMS | {"10-Q", "10-Q/A"}
+MIN_QUARTER_DAYS, MAX_QUARTER_DAYS = 80, 100
+MIN_NINE_MONTH_DAYS, MAX_NINE_MONTH_DAYS = 250, 290
+# Yahoo serves five or six quarters.
+MAX_QUARTERS = 6
+# Each key's Yahoo label, so ``workers.financial_statements`` reads both alike.
+QUARTER_LABELS = {
+    "revenue": "Total Revenue",
+    "net_income": "Net Income",
+    "pretax_income": "Pretax Income",
+    "income_tax": "Tax Provision",
+    "interest_expense": "Interest Expense",
+    "depreciation_amortization": "Reconciled Depreciation",
+    "eps_diluted": "Diluted EPS",
+    "eps_basic": "Basic EPS",
+}
+
+
+def _days(start, end):
+    return (_parse(end) - _parse(start)).days
+
+
+def month_end(day):
+    """Yahoo's label for a quarter: its end moved to the nearest month end.
+
+    A 52/53-week filer's quarter ends on a weekday (NVDA 26 Jul, LOW 30 Oct);
+    Yahoo, and so every stored US quarter, names it by the month end (31 Jul,
+    31 Oct). The same label keeps a filed quarter from duplicating Yahoo's.
+    """
+    if day.day <= 15:
+        return day.replace(day=1) - timedelta(days=1)
+    return (day.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+
+
+def _durations(taxonomy_facts, concept, unit):
+    """``{(start, end): (filed, value)}`` from 10-Qs and 10-Ks; the latest filed value wins."""
+    best = {}
+    for entry in taxonomy_facts.get(concept, {}).get("units", {}).get(unit) or ():
+        if entry.get("form") not in QUARTER_FORMS or not {"start", "end", "val"} <= entry.keys():
+            continue
+        key, filed = (entry["start"], entry["end"]), entry.get("filed", "")
+        if key not in best or filed >= best[key][0]:
+            best[key] = (filed, float(entry["val"]))
+    return best
+
+
+def _quarters(periods, *, derive_fourth):
+    """``{end: (filed, value)}``: each three-month figure, and, where a 10-K
+    reports only the year, its fourth quarter as the year less its first nine
+    months (the Q3 10-Q's year to date, from the same start)."""
+    out = {}
+    for (start, end), held in periods.items():
+        if MIN_QUARTER_DAYS <= _days(start, end) <= MAX_QUARTER_DAYS and (end not in out or held[0] >= out[end][0]):
+            out[end] = held
+    if derive_fourth:
+        for (start, end), (filed, year) in periods.items():
+            if end in out or not MIN_ANNUAL_DAYS <= _days(start, end) <= MAX_ANNUAL_DAYS:
+                continue
+            nine = [held for (s, e), held in periods.items()
+                    if s == start and MIN_NINE_MONTH_DAYS <= _days(s, e) <= MAX_NINE_MONTH_DAYS]
+            if nine:
+                out[end] = (filed, year - max(nine)[1])
+    return out
+
+
+def quarterly_income(facts, *, today=None):
+    """Yahoo-shaped quarterly income frame (labels down, quarter ends across,
+    newest first) from a companyfacts payload, or ``None`` when EDGAR has no
+    recent dollar 10-Q record for the filer.
+
+    Per-share figures are not derived for a fourth quarter (the year's share
+    count is not the quarter's), and are restated for splits as the annual ones are.
+    """
+    taxonomy_facts = ((facts or {}).get("facts") or {}).get("us-gaap")
+    if not taxonomy_facts or not _reports_in_dollars(taxonomy_facts, _USGAAP):
+        return None
+    events = _split_events(taxonomy_facts, _USGAAP)
+    rows = {}
+    for key, label in QUARTER_LABELS.items():
+        unit = _UNITS.get(key, "USD")
+        merged = {}
+        for concept in _USGAAP[key]:
+            found = _quarters(_durations(taxonomy_facts, concept, unit), derive_fourth=unit == "USD")
+            for end, (filed, value) in found.items():
+                if unit == "USD/shares":
+                    value /= _split_factor(filed, events)
+                if key in _LARGEST_WINS:
+                    merged[end] = max(value, merged.get(end, value))
+                elif end not in merged:
+                    merged[end] = value
+        if merged:
+            rows[label] = {month_end(_parse(end)): value for end, value in merged.items()}
+    ends = sorted(set(rows.get("Total Revenue", {})) | set(rows.get("Net Income", {})), reverse=True)[:MAX_QUARTERS]
+    if not ends or ends[0] < (today or date.today()) - timedelta(days=MAX_STATEMENT_AGE_DAYS):
+        return None
+    return pd.DataFrame.from_dict(
+        {label: [values.get(end) for end in ends] for label, values in rows.items()},
+        orient="index",
+        columns=[pd.Timestamp(end) for end in ends],
+        dtype=float,
+    )
+
+
 class EdgarClient:
     """Throttled reader for the EDGAR endpoints the screener and the US transcript worker need."""
 
@@ -755,6 +864,14 @@ class EdgarClient:
             return None
         facts = self._get(FACTS_URL.format(cik=cik))
         return annual_frames(facts, today=today) if facts else None
+
+    def quarterly_income(self, symbol, *, today=None):
+        """The quarterly income frame for ``symbol``, or ``None`` when EDGAR has none."""
+        cik = self.cik_for(symbol)
+        if cik is None:
+            return None
+        facts = self._get(FACTS_URL.format(cik=cik))
+        return quarterly_income(facts, today=today) if facts else None
 
     def submissions(self, cik):
         """The registrant's filing index (``filings.recent``), or ``None``."""

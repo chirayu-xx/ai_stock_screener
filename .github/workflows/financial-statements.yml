@@ -127,6 +127,8 @@ jobs:
           MAX_SYMBOLS: ${{ inputs.max_symbols || '5000' }}
           SYMBOLS: ${{ matrix.market == 'NSE' && inputs.symbols || matrix.market == 'US' && inputs.us_symbols || '' }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          # US quarters from EDGAR's 10-Qs first (Yahoo's lag them by weeks); unset = Yahoo alone.
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT || '' }}
         run: |
           python -m workers.financial_statements \
             --market "${MARKET}" \

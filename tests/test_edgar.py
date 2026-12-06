@@ -344,6 +344,73 @@ class ShareCountTests(unittest.TestCase):
         self.assertIsNone(derived["Share_Dilution_3Y"])
 
 
+def period(start, end, value, *, form="10-Q", filed=None):
+    return {"start": start, "end": end, "val": value, "form": form, "filed": filed or end}
+
+
+# A 52/53-week retailer (fiscal year to early Feb): 10-Qs for three quarters, the
+# 10-K for the year, as ULTA and LOW file.
+RETAILER = {
+    "Revenues": ("USD", [
+        period("2025-02-02", "2025-05-03", 100.0),
+        period("2025-05-04", "2025-08-02", 110.0),
+        period("2025-08-03", "2025-11-01", 120.0),
+        period("2025-02-02", "2025-11-01", 330.0),  # nine months to date, from the Q3 10-Q
+        period("2025-02-02", "2026-01-31", 480.0, form="10-K", filed="2026-03-20"),
+        period("2026-02-01", "2026-05-02", 130.0, filed="2026-06-05"),
+        period("2026-05-03", "2026-08-01", 140.0, filed="2026-09-05"),
+        period("2026-08-02", "2026-10-31", 150.0, filed="2026-12-03"),
+    ]),
+    "NetIncomeLoss": ("USD", [
+        period("2026-08-02", "2026-10-31", 15.0, filed="2026-12-03"),
+        period("2026-05-03", "2026-08-01", 13.0, filed="2026-09-05"),
+        period("2026-05-03", "2026-08-01", 14.0, form="10-Q/A", filed="2026-10-01"),  # restated
+    ]),
+    "EarningsPerShareDiluted": ("USD/shares", [
+        period("2026-08-02", "2026-10-31", 1.5, filed="2026-12-03"),
+        period("2025-02-02", "2026-01-31", 9.0, form="10-K", filed="2026-03-20"),
+        period("2025-02-02", "2025-11-01", 6.0),
+    ]),
+    "Assets": ("USD", [instant(2025, 2000.0)]),
+}
+
+
+class QuarterlyIncomeTests(unittest.TestCase):
+    def setUp(self):
+        self.frame = edgar.quarterly_income(facts(RETAILER), today=date(2026, 12, 6))
+
+    def value(self, label, end):
+        return self.frame.loc[label, pd.Timestamp(end)]
+
+    def test_quarter_ends_are_named_by_the_nearest_month_end_newest_first(self):
+        self.assertEqual(
+            [str(c.date()) for c in self.frame.columns],
+            ["2026-10-31", "2026-07-31", "2026-04-30", "2026-01-31", "2025-10-31", "2025-07-31"],
+        )
+
+    def test_a_fourth_quarter_is_the_year_less_its_first_nine_months(self):
+        self.assertEqual(self.value("Total Revenue", "2026-01-31"), 150.0)
+
+    def test_per_share_figures_are_not_derived_for_a_fourth_quarter(self):
+        self.assertTrue(pd.isna(self.value("Diluted EPS", "2026-01-31")))
+        self.assertEqual(self.value("Diluted EPS", "2026-10-31"), 1.5)
+
+    def test_the_latest_filed_figure_for_a_quarter_wins(self):
+        self.assertEqual(self.value("Net Income", "2026-07-31"), 14.0)
+        self.assertTrue(pd.isna(self.value("Net Income", "2026-04-30")))
+
+    def test_month_end(self):
+        for day, named in [("2026-07-26", "2026-07-31"), ("2026-11-01", "2026-10-31"),
+                           ("2026-02-01", "2026-01-31"), ("2026-09-30", "2026-09-30")]:
+            self.assertEqual(edgar.month_end(date.fromisoformat(day)), date.fromisoformat(named))
+
+    def test_no_recent_dollar_record_is_none(self):
+        self.assertIsNone(edgar.quarterly_income(facts(RETAILER), today=date(2029, 6, 1)))
+        foreign = dict(RETAILER, Assets=("EUR", [instant(2025, 2000.0)]))
+        self.assertIsNone(edgar.quarterly_income(facts(foreign), today=date(2026, 12, 6)))
+        self.assertIsNone(edgar.quarterly_income(None))
+
+
 class UnusableFilerTests(unittest.TestCase):
     def test_a_filer_reporting_in_another_currency_is_left_to_the_next_source(self):
         concepts = company(Assets=("TWD", [instant(y, 2000.0) for y in YEARS]))
