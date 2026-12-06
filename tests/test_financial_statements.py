@@ -19,6 +19,7 @@ from workers.financial_statements import (
     MAX_QUARTERS,
     SOURCE,
     SOURCE_WITH_FILINGS,
+    SOURCE_WITH_SEC,
     apply_filings,
     build_payload,
     compose_quarters,
@@ -280,6 +281,40 @@ class RunTests(unittest.TestCase):
         )
         self.assertEqual([row["symbol"] for row in repo.written], ["A", "B"])
         self.assertEqual(counts["deferred"], 2)
+
+    def test_us_quarters_are_edgars_first_and_yahoos_for_the_rest(self):
+        repo = FakeRepository()
+        repo.market = "US"
+        repo.latest_snapshot_symbols = lambda: ["ULTA", "BAD"]
+
+        class Ticker(FakeTicker):
+            def __init__(self, symbol):
+                super().__init__(symbol)
+                # Yahoo: the new quarter carries EPS alone; EBITDA only Yahoo has.
+                self.quarterly_income_stmt = frame(
+                    {"Total Revenue": [None, 90], "Net Income": [None, 9], "EBITDA": [20, 18], "Diluted EPS": [5.9, 5.0]},
+                    ["2026-10-31", "2026-07-31"],
+                )
+
+        class Edgar:
+            def quarterly_income(self, symbol):
+                if symbol == "BAD":
+                    raise RuntimeError("503 from SEC")
+                return frame({"Total Revenue": [100], "Net Income": [10]}, ["2026-10-31"])
+
+        counts = run(repo, ticker_factory=Ticker, pause_seconds=0, today=date(2026, 12, 6), edgar=Edgar())
+        ulta, bad = repo.written
+        income = ulta["statements"]["quarterly"]["income"]
+        self.assertEqual(ulta["source"], SOURCE_WITH_SEC)
+        self.assertEqual(ulta["latest_quarter"], "2026-10-31")
+        self.assertEqual(income["periods"], ["2026-07-31", "2026-10-31"])
+        self.assertEqual(income["rows"]["revenue"], [90, 100])
+        self.assertEqual(income["rows"]["operating_profit"], [18, 20])
+        self.assertEqual(income["rows"]["eps"], [5.0, 5.9])
+        # A failed EDGAR read leaves Yahoo's quarters, never the run.
+        self.assertEqual(bad["source"], SOURCE)
+        self.assertEqual(bad["latest_quarter"], "2026-07-31")
+        self.assertEqual(counts["with_sec_quarters"], 1)
 
     def test_dry_run_writes_nothing(self):
         repo = FakeRepository()

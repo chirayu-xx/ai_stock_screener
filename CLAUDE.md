@@ -394,8 +394,14 @@ the scheduled workflows set the same flag.
   and must be applied by hand.
 - **The US Results page reads the same `quarterly_filings` table, filled from the
   statements.** `workers/us_results.py` (a step of the US Financial statements
-  workflow) writes each stock's last five vendor quarters as `market = 'US'` rows,
-  so `quarterly_result_feed` and the page need no US branch. A US row has the
+  workflow) writes each stock's last quarters as `market = 'US'` rows,
+  so `quarterly_result_feed` and the page need no US branch. The quarters are
+  EDGAR's 10-Q/10-K facts first (`screener.edgar.quarterly_income`, a fourth
+  quarter as the year less nine months; `SEC_USER_AGENT` on the Refresh step),
+  Yahoo's for any cell EDGAR lacks: Yahoo fills revenue and profit weeks after the
+  10-Q (6 Dec 2026: ULTA, CRM, LOW, TGT, WMT filed, Yahoo held EPS alone). A
+  quarter shows once its 10-Q is filed, not at the 8-K, whose XBRL is cover page
+  only; quarter ends are named by the nearest month end, as Yahoo names them. A US row has the
   company's fiscal `period_end`, one basis, no document link, and `broadcast_at` =
   when we first saw the quarter (the bell's `market_events` time), not the
   company's release; a stored quarter is not rewritten. Every reader of the table

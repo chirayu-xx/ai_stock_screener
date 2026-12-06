@@ -43,6 +43,9 @@ class FilingRowTests(unittest.TestCase):
     def test_a_stored_quarter_is_not_rewritten(self):
         self.assertEqual([r["period_end"] for r in self.rows(stored=PERIODS[:4])], ["2026-09-30"])
 
+    def test_an_older_quarter_never_stored_is_not_written_as_a_new_result(self):
+        self.assertEqual([r["period_end"] for r in self.rows(stored=PERIODS[1:4])], ["2026-09-30"])
+
     def test_first_seen_is_the_bells_time_else_the_fetch(self):
         rows = self.rows(first_seen={("AAPL", "2026-09-30"): "2026-10-31T03:37:35+00:00"})
         self.assertEqual(rows[-1]["broadcast_at"], "2026-10-31T03:37:35+00:00")

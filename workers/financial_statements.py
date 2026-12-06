@@ -62,6 +62,11 @@ The vendor's own quarterly statement is kept under
 page (`recompose_quarters`) without asking the vendor again. The filed
 periods are listed under ``quarterly.income.filed_periods`` and the row's
 ``source`` names both origins.
+
+In the US (given ``SEC_USER_AGENT``) the quarterly income statement is EDGAR's
+10-Q and 10-K facts first (`screener.edgar.quarterly_income`), Yahoo's for a
+cell EDGAR lacks: Yahoo fills a quarter's revenue and profit weeks after the
+10-Q, so the Results page (`workers.us_results`) waited on it.
 """
 
 from __future__ import annotations
@@ -69,6 +74,7 @@ from __future__ import annotations
 import argparse
 import logging
 import math
+import os
 import time
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
@@ -97,6 +103,7 @@ EMPTY_RECHECK_DAYS = 2
 DEFAULT_MAX_SYMBOLS = 500
 
 SOURCE_WITH_FILINGS = "NSE filings (quarterly results) and Yahoo Finance"
+SOURCE_WITH_SEC = "SEC EDGAR (quarterly results) and Yahoo Finance"
 # Three years of quarters. The vendor serves five or six; the filings grow by
 # one a quarter and would otherwise widen the table without end.
 MAX_QUARTERS = 12
@@ -498,6 +505,29 @@ def fetch_frames(ticker) -> dict[str, pd.DataFrame | None]:
     return frames
 
 
+def with_sec_quarters(frames: dict[str, pd.DataFrame | None], filed: pd.DataFrame | None) -> dict[str, pd.DataFrame | None]:
+    """``frames`` with the quarterly income statement drawn from EDGAR's: a cell
+    EDGAR holds wins, Yahoo's fills the rest (EBITDA, other income, a quarter
+    EDGAR lacks). Both name a quarter by its month end, so columns align."""
+    if filed is None or filed.empty:
+        return frames
+    yahoo = frames.get("quarterly_income_stmt")
+    if isinstance(yahoo, pd.DataFrame) and not yahoo.empty:
+        filed = filed.combine_first(yahoo[~yahoo.index.duplicated()])  # duplicated label: first wins, as in _line
+    return {**frames, "quarterly_income_stmt": filed}
+
+
+def sec_quarters(edgar, symbol: str) -> pd.DataFrame | None:
+    """EDGAR's quarterly income frame for ``symbol``, or ``None`` (no client, no filer, or a failed read)."""
+    if edgar is None:
+        return None
+    try:
+        return edgar.quarterly_income(symbol)
+    except Exception as exc:  # one filer's failed read leaves Yahoo's quarters, never the run
+        logger.warning("EDGAR quarters unavailable for %s (%s); Yahoo's stand", symbol, exc)
+        return None
+
+
 def select_due(
     symbols: Iterable[str],
     state: dict[str, dict[str, Any]],
@@ -572,6 +602,7 @@ def run(
     dry_run: bool = False,
     today: date | None = None,
     flush_every: int = 50,
+    edgar=None,
 ) -> dict[str, int]:
     profile = resolve_market(repo.market)
     today = today or datetime.now(UTC).date()
@@ -592,7 +623,7 @@ def run(
     pending: list[dict[str, Any]] = []
     counts = {
         "fetched": 0, "with_data": 0, "empty": 0, "written": 0, "deferred": 0,
-        "with_filed_quarters": 0,
+        "with_filed_quarters": 0, "with_sec_quarters": 0,
     }
 
     def flush():
@@ -620,13 +651,17 @@ def run(
             )
             break
         frames = fetch_frames(ticker_factory(ticker_for(symbol, profile)))
+        filed = sec_quarters(edgar, symbol)
+        if filed is not None and not filed.empty:
+            frames = with_sec_quarters(frames, filed)
+            counts["with_sec_quarters"] += 1
         payload = build_payload(frames)
         counts["fetched"] += 1
         pending.append({
             "symbol": symbol,
             **payload,
             "currency": profile.currency,
-            "source": SOURCE,
+            "source": SOURCE_WITH_SEC if filed is not None and not filed.empty else SOURCE,
             "fetched_at": datetime.now(UTC).isoformat(timespec="seconds"),
         })
         if len(pending) >= flush_every:
@@ -664,6 +699,15 @@ def main(argv: list[str] | None = None) -> int:
     from storage.dashboard_repository import DashboardRepository
 
     repo = DashboardRepository.from_environment(args.market)
+    edgar = None
+    if repo.market == "US":
+        user_agent = os.environ.get("SEC_USER_AGENT", "").strip()
+        if user_agent:
+            from screener.edgar import EdgarClient
+
+            edgar = EdgarClient(user_agent)
+        else:
+            logger.warning("SEC_USER_AGENT is unset: US quarters are Yahoo's alone, which lag the 10-Q by weeks")
     run(
         repo,
         ticker_factory=yf.Ticker,
@@ -675,6 +719,7 @@ def main(argv: list[str] | None = None) -> int:
         ),
         symbols=args.symbols,
         dry_run=args.dry_run,
+        edgar=edgar,
     )
     return 0
 
