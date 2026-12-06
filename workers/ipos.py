@@ -55,7 +55,7 @@ from screener.quarterly_results import REQUEST_HEADERS
 
 logger = logging.getLogger(__name__)
 
-NSE_API = "https://www.nseindia.com/api"
+NSE_API = "https://www.nseindia.in/api"
 GMP_URL = "https://www.investorgain.com/report/live-ipo-gmp/331/"
 TRACKER = "https://www.investorgain.com"
 IST = ZoneInfo("Asia/Kolkata")
@@ -395,7 +395,7 @@ def _nse_fetch() -> Callable[[str], Any]:
 
     session = requests.Session()
     session.headers.update(REQUEST_HEADERS)
-    session.get("https://www.nseindia.com/", timeout=30)  # sets the cookies the API asks for
+    session.get("https://www.nseindia.in/", timeout=30)  # sets the cookies the API asks for
 
     def fetch(path: str) -> Any:
         time.sleep(0.3)

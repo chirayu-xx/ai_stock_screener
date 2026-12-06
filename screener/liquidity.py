@@ -16,8 +16,8 @@ from .numeric import round_half_up, round_series_half_up
 
 logger = logging.getLogger(__name__)
 
-NSE_MONTHLY_REPORTS_URL = "https://www.nseindia.com/api/monthly-reports?key=CM"
-NSE_REPORT_REFERER = "https://www.nseindia.com/all-reports"
+NSE_MONTHLY_REPORTS_URL = "https://www.nseindia.in/api/monthly-reports?key=CM"
+NSE_REPORT_REFERER = "https://www.nseindia.in/all-reports"
 NSE_IMPACT_COST_FILE_KEY = "CM_SECURITY_CATEGORY_IMPACT_COST"
 NSE_IMPACT_COST_REFERENCE_ORDER_INR = 1_00_000.0
 

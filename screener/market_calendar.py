@@ -18,8 +18,8 @@ import requests
 
 logger = logging.getLogger(__name__)
 
-NSE_HOLIDAYS_URL = "https://www.nseindia.com/api/holiday-master?type=trading"
-_NSE_HOME = "https://www.nseindia.com/"
+NSE_HOLIDAYS_URL = "https://www.nseindia.in/api/holiday-master?type=trading"
+_NSE_HOME = "https://www.nseindia.in/"
 # NSE's API refuses requests that name no browser and carry no home-page cookie.
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36",

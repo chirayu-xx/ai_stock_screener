@@ -64,7 +64,7 @@ logger = logging.getLogger(__name__)
 
 SOURCE_LABEL = FILINGS_SOURCE
 
-INDEX_URL = "https://www.nseindia.com/api/integrated-filing-results"
+INDEX_URL = "https://www.nseindia.in/api/integrated-filing-results"
 INDEX_FILING_TYPE = "Integrated Filing- Financials"
 # The exchange keeps the SME board (NSE Emerge) in an index of its own; the same call under
 # ``equities`` returns none of its companies.
@@ -79,7 +79,7 @@ REQUEST_HEADERS = {
     ),
     "Accept": "application/json,application/xml,text/xml,text/plain,*/*",
     "Accept-Language": "en-US,en;q=0.5",
-    "Referer": "https://www.nseindia.com/companies-listing/corporate-integrated-filing",
+    "Referer": "https://www.nseindia.in/companies-listing/corporate-integrated-filing",
 }
 
 STATUS_OK = "ok"
