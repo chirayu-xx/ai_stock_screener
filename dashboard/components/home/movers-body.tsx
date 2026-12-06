@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { QuickWatch } from "@/components/home/quick-watch";
@@ -10,13 +11,15 @@ import { StockListRow } from "@/components/stock-identity";
 import { formatPercent } from "@/lib/format";
 import type { MonthlyMovers } from "@/lib/home-data";
 import { LIVE_MOVERS_LIMIT, type LiveMarket } from "@/lib/live-market";
-import type { Market } from "@/lib/markets";
+import { marketPath, type Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";
 
 type Window = "1D" | "1M";
 type Row = { symbol: string; company: string | null; rated: boolean; change: number };
 
 const SHOWN = 5;
+/** Index tabs on Home; every index is on the Market page. */
+const TABS = 3;
 
 function List({ title, rows, empty }: { title: string; rows: Row[]; empty: string }) {
   return (
@@ -70,7 +73,7 @@ export function MoversBody({
   const [chosen, setChosen] = useState<string | null>(null);
   const { data } = useLiveMarket(market, initial, LIVE_MOVERS_LIMIT);
 
-  const names = data?.indices.map((entry) => entry.name) ?? Object.keys(monthly);
+  const names = (data?.indices.map((entry) => entry.name) ?? Object.keys(monthly)).slice(0, TABS);
   const name = chosen && names.includes(chosen) ? chosen : names[0];
   const live = data?.indices.find((entry) => entry.name === name);
   const toRows = (rows: { symbol: string; company: string | null; rated: boolean; change_pct: number }[]) =>
@@ -112,6 +115,13 @@ export function MoversBody({
         <List title="Top gainers" rows={gainers} empty={window === "1D" ? "No stock in this index is up today." : "No stock in this index is up over the month."} />
         <List title="Top losers" rows={losers} empty={window === "1D" ? "No stock in this index is down today." : "No stock in this index is down over the month."} />
       </div>
+      <Link
+        prefetch={false}
+        href={marketPath(market.slug, "/market")}
+        className="inline-block rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        All indices
+      </Link>
     </div>
   );
 }
