@@ -49,7 +49,7 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
         <span className={cn("size-2 rounded-full", open ? "bg-positive" : "border border-border")} aria-hidden />
         {open ? "Market open" : "Market closed"}
       </p>
-      <ul className="grid flex-1 grid-cols-2 gap-3 lg:grid-cols-4">
+      <ul className="grid flex-1 grid-cols-2 gap-3">
         {indices.map((index, position) => {
           const quote = liveOverlay(lookup(index.name), index.last.time);
           const level = quote?.price ?? index.last.value;
@@ -90,7 +90,7 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
                   ) : (
                     <Sparkline values={trend} />
                   )}
-                  <span className="absolute left-0 top-0 text-[10px] text-muted-foreground">{line ? "1D" : "1M"}</span>
+                  <span className="absolute left-0 top-0 text-[11px] text-muted-foreground">{line ? "1D" : "1M"}</span>
                 </div>
                 <span className="flex justify-between gap-2 text-[11px]">
                   <Delta label="1W" value={pctChange(index.week ?? NaN, level)} />

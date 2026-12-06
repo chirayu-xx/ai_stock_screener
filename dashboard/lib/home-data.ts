@@ -13,11 +13,9 @@ import type { BulkBlockDealRow, PriceSeriesRow, ShareholdingPatternRow } from "@
 import {
   readDeclaredSymbols,
   readLatestResultQuarter,
-  readQuarterFilings,
   readQuarterLines,
   readResultFeed,
   type QuarterFiling,
-  type ResultFeedEntry,
 } from "@/lib/result-reads";
 import { groupByAnnouncedDay, quarterEnds, quarterWindow, resultCard } from "@/lib/results.mjs";
 import { readForSymbols } from "@/lib/symbol-scope.mjs";
@@ -49,8 +47,8 @@ const LINED_UP_DAYS = 7;
 const LINED_UP_SHOWN = 5;
 /** Symbols per `in` filter: about 8 KB of URL. */
 const SYMBOL_CHUNK = 400;
-/** Rows shown on the watchlist-today card. */
-export const WATCH_SHOWN = 5;
+/** Watched stocks whose price series is read for the signals' volume (one object each). */
+export const SIGNAL_SERIES = 20;
 
 export type PulseIndex = NonNullable<ReturnType<typeof pulseBases>> & { name: string; trend: number[] };
 /** Only rated stocks are read, so each has a page; the rank itself is never read. */
@@ -71,6 +69,15 @@ export type ShareholdingFiling = Pick<ShareholdingPatternRow, "period_end" | "pr
   company: string | null;
 };
 export type WatchedDeal = BulkBlockDealRow & { symbol: string };
+/** The snapshot fields the Home's signals read: stage and relative strength, never a rating. */
+export type SignalRow = {
+  symbol: string;
+  company: string | null;
+  stage: string | null;
+  stage2_entry_date: string | null;
+  rs_rating: number | null;
+  rs_rating_change_1m: number | null;
+};
 
 export type HomeData = {
   watched: string[];
@@ -81,11 +88,11 @@ export type HomeData = {
   breadth: BreadthNow | null;
   season: ResultsSeason | null;
   linedUp: LinedUp | null;
-  recent: { entries: ResultFeedEntry[]; filings: QuarterFiling[] };
   shareholding: ShareholdingFiling[];
   deals: { deals: WatchedDeal[]; newest: string | null };
   upcoming: UpcomingEvent[];
-  closes: Record<string, number[]>;
+  volumes: Record<string, number[]>;
+  signals: SignalRow[];
 };
 
 /** Every row of a ranged read, a window at a time, until a short one. */
@@ -209,25 +216,6 @@ export async function readLinedUp(db: Db, market: MarketCode, today: string): Pr
   return rows.length ? { count: rows.length, next: rows.slice(0, LINED_UP_SHOWN) } : null;
 }
 
-/** Watched stocks whose result was announced since `since`, newest first, with the filings a growth rate needs. */
-export async function readRecentResults(db: Db, market: MarketCode, symbols: string[], since: string, limit = 8) {
-  const { rows: entries, error } = await readForSymbols<ResultFeedEntry>(symbols, limit, (pushed, from, to) => {
-    let query = db
-      .from("quarterly_result_feed")
-      .select("symbol, period_end, announced_at, company, has_consolidated, has_standalone")
-      .eq("market", market)
-      .gte("announced_at", since)
-      .order("announced_at", { ascending: false });
-    if (pushed) query = query.in("symbol", pushed);
-    return query.range(from, to);
-  });
-  if (error) throw new Error(String(error));
-  // Each quarter and the one a year before.
-  const periods = [...new Set(entries.flatMap((entry) => [entry.period_end, monthsBefore(entry.period_end, 12)]))];
-  const filings = await readQuarterFilings(db, market, [...new Set(entries.map((entry) => entry.symbol))], periods);
-  return { entries, filings };
-}
-
 /** The last two quarters' stakes for these symbols (a filing a quarter late still has both inside 8 months). */
 export async function readRecentShareholding(db: Db, market: MarketCode, symbols: string[], today: string) {
   const { rows, error } = await readForSymbols<ShareholdingFiling>(symbols, 1000, (pushed, from, to) => {
@@ -277,14 +265,26 @@ async function readWatchedUpcoming(db: Db, market: MarketCode, symbols: string[]
   );
 }
 
-/** Ascending closes of each stock from its stored price series ([] when it has none). */
-async function readRecentCloses(market: MarketCode, symbols: string[]): Promise<Record<string, number[]>> {
+/** Ascending volumes of each stock from its stored price series ([] when it has none). */
+async function readRecentVolumes(market: MarketCode, symbols: string[]) {
   const calendar = await readObject<{ sessions?: string }>(market, "price-calendar");
   const sessions = calendar?.sessions ? (JSON.parse(calendar.sessions) as string[]) : [];
   const series = await Promise.all(symbols.map((symbol) => readObject<PriceSeriesRow>(market, "price-series", symbol)));
   return Object.fromEntries(
-    symbols.map((symbol, at) => [symbol, decodeSeries(series[at], sessions).points.map((point: { close: number }) => point.close)]),
-  );
+    symbols.map((symbol, at) => [symbol, (decodeSeries(series[at], sessions).points as { volume: number }[]).map((point) => point.volume)]),
+  ) as Record<string, number[]>;
+}
+
+/** The run's stage and relative strength for the watched stocks. */
+async function readSignalRows(db: Db, market: MarketCode, symbols: string[], runDate: string): Promise<SignalRow[]> {
+  const { data, error } = await db
+    .from("screener_snapshot_visible")
+    .select("symbol, company, stage, stage2_entry_date, rs_rating, rs_rating_change_1m")
+    .eq("market", market)
+    .eq("run_date", runDate)
+    .in("symbol", symbols.slice(0, SYMBOL_CHUNK));
+  if (error) throw new Error(error.message);
+  return (data ?? []) as SignalRow[];
 }
 
 function settle<T>(read: Promise<T>, fallback: T, name: string): Promise<T> {
@@ -318,18 +318,17 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
   const monthlyP = Promise.all([runP, liveP]).then(([run, live]): Promise<MonthlyMovers> =>
     run ? settle(readMonthlyMovers(db, code, live?.indices.map((entry) => entry.name) ?? [], run), {}, "movers") : Promise.resolve({}),
   );
-  const noRecent = { entries: [] as ResultFeedEntry[], filings: [] as QuarterFiling[] };
   const noDeals = { deals: [] as WatchedDeal[], newest: null };
   const watchP = Promise.all([watchedP, runP]).then(([watched, run]) =>
     Promise.all([
-      watched.length ? settle(readRecentResults(db, code, watched, addDays(today, -7)), noRecent, "results-in") : noRecent,
       watched.length ? settle(readRecentShareholding(db, code, watched, today), [], "shareholding") : [],
       watched.length ? settle(readRecentDeals(db, code, watched, today), noDeals, "deals") : noDeals,
       watched.length ? settle(readWatchedUpcoming(db, code, watched, today, run), [], "coming-up") : [],
-      watched.length ? settle(readRecentCloses(code, watched.slice(0, WATCH_SHOWN)), {}, "watchlist-today") : {},
+      watched.length ? settle(readRecentVolumes(code, watched.slice(0, SIGNAL_SERIES)), {}, "volumes") : {},
+      watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals") : [],
     ]),
   );
-  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, [recent, shareholding, deals, upcoming, closes]] = await Promise.all([
+  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, volumes, signals]] = await Promise.all([
     watchedP,
     liveP,
     monthlyP,
@@ -340,5 +339,5 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
     settle(readLinedUp(db, code, today), null, "lined-up"),
     watchP,
   ]);
-  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, recent, shareholding, deals, upcoming, closes };
+  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, shareholding, deals, upcoming, volumes, signals };
 }

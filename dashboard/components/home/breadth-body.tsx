@@ -3,7 +3,6 @@
 import Link from "next/link";
 
 import { Sparkline } from "@/components/home/sparkline";
-import { Gauge } from "@/components/home/gauge";
 import { TickFlash } from "@/components/tick-flash";
 import { useMarket } from "@/components/market-provider";
 import type { BreadthNow } from "@/lib/home-data";
@@ -25,24 +24,24 @@ export function BreadthBody({ now }: { now: BreadthNow }) {
 
   return (
     <>
-      <ul className="grid grid-cols-2 gap-3">
+      <ul className="space-y-4">
         {MEASURES.map(({ key, label, short }) => {
           const total = live?.counts?.[LIVE_DENOMINATORS[key]];
           const count = live?.counts?.[key];
           const percent = total && count !== undefined ? (count / total) * 100 : now[key];
           return (
-            <li key={key}>
-              <div
-                role="img"
-                aria-label={percent === null ? `${label}: not measured` : `${percent.toFixed(0)}% ${label.toLowerCase()}`}
-                className="relative"
-              >
-                <Gauge percent={percent} />
-                <TickFlash tick={live?.ticks[key]} className="tabular absolute inset-x-0 bottom-3 text-center font-mono text-xl font-semibold">
+            <li key={key} aria-label={percent === null ? `${label}: not measured` : `${percent.toFixed(0)}% ${label.toLowerCase()}`}>
+              <p className="flex items-baseline justify-between gap-2">
+                <span className="text-xs text-muted-foreground">{short}</span>
+                <TickFlash tick={live?.ticks[key]} className="tabular font-mono text-xl font-semibold">
                   {percent === null ? "—" : `${percent.toFixed(0)}%`}
                 </TickFlash>
-              </div>
-              <span className="mt-1 block text-center text-xs text-muted-foreground">{short}</span>
+              </p>
+              {/* A share, not a verdict: one ink, with the halfway mark for reference. */}
+              <span aria-hidden className="relative mt-1.5 block h-1.5 rounded-full bg-muted">
+                <span className="absolute inset-y-0 left-0 origin-left animate-grow rounded-full bg-foreground/70" style={{ width: `${percent ?? 0}%` }} />
+                <span className="absolute -inset-y-0.5 left-1/2 w-px bg-muted-foreground/60" />
+              </span>
             </li>
           );
         })}
@@ -51,7 +50,6 @@ export function BreadthBody({ now }: { now: BreadthNow }) {
         <div className="mt-auto pt-4">
           <p className="mb-1 flex justify-between text-[11px] text-muted-foreground">
             <span>Above 50-day, last month</span>
-            <span className="tabular font-mono">{now.trend50.at(-1)!.toFixed(0)}%</span>
           </p>
           <Sparkline values={now.trend50} />
         </div>

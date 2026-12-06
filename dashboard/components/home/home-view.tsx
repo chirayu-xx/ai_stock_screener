@@ -4,48 +4,43 @@ import { useEffect } from "react";
 
 import { useShellViewer } from "@/components/browser-shell";
 import { BreadthCard } from "@/components/home/breadth-card";
-import { ComingUpCard } from "@/components/home/coming-up-card";
-import { DealsCard } from "@/components/home/deals-card";
+import { HeatGrid } from "@/components/home/heat-grid";
 import { HomeCardSkeleton } from "@/components/home/home-card";
-import { LinedUpCard } from "@/components/home/lined-up-card";
+import { MarketTape } from "@/components/home/live-ticker";
 import { MoversCard } from "@/components/home/movers-card";
 import { PulseCard } from "@/components/home/pulse-card";
 import { WatchedProvider } from "@/components/home/quick-watch";
-import { ResultsInCard } from "@/components/home/results-in-card";
 import { ResultsSeasonCard } from "@/components/home/results-season-card";
-import { ShareholdingCard } from "@/components/home/shareholding-card";
-import { SinceCard } from "@/components/home/since-card";
+import { SignalsCard } from "@/components/home/signals-card";
 import { StartWatchingCard } from "@/components/home/start-watching-card";
-import { WatchlistTodayCard } from "@/components/home/watchlist-today-card";
 import { useMarket } from "@/components/market-provider";
 import { loadHome, type HomeData } from "@/lib/home-data";
-import { HERO_CARDS, STRIP_CARDS, cardsFor, columnCards, homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
+import { homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { createClient } from "@/lib/supabase/client";
 import { usePageData } from "@/lib/use-page-data";
 
-/** The page's shape while nothing is kept: the market band, then a column of cards. */
+/** The page's shape while nothing is kept: the tape, the map beside the indices, then a row of cards. */
 function HomeSkeleton() {
   return (
-    <div className="space-y-4 px-4 py-5 sm:px-6" aria-busy="true">
-      <HomeCardSkeleton rows={3} className="min-h-64" />
-      <div className="gap-4 lg:columns-2 xl:columns-3">
-        {Array.from({ length: 3 }, (_, index) => (
-          <div key={index} className="mb-4 break-inside-avoid">
-            <HomeCardSkeleton />
-          </div>
-        ))}
+    <div className="flex flex-col gap-4 px-4 py-5 sm:px-6" aria-busy="true">
+      <HomeCardSkeleton rows={1} className="min-h-0" />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <HomeCardSkeleton rows={6} />
+        <HomeCardSkeleton rows={4} />
       </div>
     </div>
   );
 }
 
 /**
- * Home: what changed for the viewer, then the market (docs/static_pages_plan.md). The data
- * is read in the browser in one pass (lib/home-data.ts) and kept, so a return visit draws
- * the last Home at once and the fresh one replaces it. The screener used to live here; a
- * link that still carries filters (`/ind?rating=BUY`) is sent to its new path with them.
+ * Home, as a map (docs/static_pages_plan.md): the day's movers as a tape, the viewer's stocks
+ * as a heat grid beside the headline indices and breadth, then what changed in their stocks,
+ * results and the movers. Cards with nothing to say render nothing. The data is read in the
+ * browser in one pass (lib/home-data.ts) and kept, so a return visit draws the last Home at
+ * once and the fresh one replaces it. The screener used to live here; a link that still
+ * carries filters (`/ind?rating=BUY`) is sent to its new path with them.
  */
 export function HomeView() {
   const market = useMarket();
@@ -62,37 +57,31 @@ export function HomeView() {
 
   if (!data) return <HomeSkeleton />;
   const watching = data.watched.length > 0;
-  const byId: Record<string, React.ReactNode> = {
-    since: <SinceCard market={market} bell={data.bell} />,
-    "results-in": <ResultsInCard market={market} entries={data.recent.entries} filings={data.recent.filings} />,
-    shareholding: <ShareholdingCard rows={data.shareholding} />,
-    deals: <DealsCard market={market} deals={data.deals.deals} newest={data.deals.newest} />,
-    "coming-up": <ComingUpCard market={market} upcoming={data.upcoming} />,
-    "watchlist-today": <WatchlistTodayCard watched={data.watched} closes={data.closes} />,
-    pulse: <PulseCard indices={data.pulse} live={data.live} />,
-    movers: <MoversCard market={market} live={data.live} monthly={data.monthly} />,
-    breadth: <BreadthCard now={data.breadth} />,
-    "results-season": <ResultsSeasonCard market={market} season={data.season} />,
-    "lined-up": <LinedUpCard market={market} lined={data.linedUp} />,
-  };
-  const cards = cardsFor(market.code, watching);
 
-  // The market band and the dated strip are full width; everything else flows in columns,
-  // so a card is as tall as what it holds. Cards with nothing to say render nothing.
   return (
     <WatchedProvider symbols={data.watched}>
-      <div className="space-y-4 px-4 py-5 sm:px-6">
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-          {cards.filter((id) => HERO_CARDS.includes(id)).map((id) => <div key={id} className="contents">{byId[id]}</div>)}
+      <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
+        <MarketTape live={data.live} />
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          {watching ? <HeatGrid data={data} /> : <StartWatchingCard market={market} live={data.live} />}
+          <div className="flex min-w-0 flex-col gap-4">
+            <PulseCard indices={data.pulse} />
+            <BreadthCard now={data.breadth} />
+          </div>
         </div>
-        {cards.filter((id) => STRIP_CARDS.includes(id)).map((id) => <div key={id} className="contents">{byId[id]}</div>)}
-        {watching ? null : <StartWatchingCard market={market} live={data.live} />}
-        <div className="gap-4 lg:columns-2 xl:columns-3">
-          {columnCards(cards).map((id) => (
-            <div key={id} className="mb-4 break-inside-avoid empty:hidden">
-              {byId[id]}
-            </div>
-          ))}
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {watching ? (
+            <SignalsCard
+              bell={data.bell}
+              signals={data.signals ?? []}
+              volumes={data.volumes ?? {}}
+              shareholding={data.shareholding}
+              deals={data.deals.deals}
+              upcoming={data.upcoming}
+            />
+          ) : null}
+          <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} />
+          <MoversCard market={market} live={data.live} monthly={data.monthly} />
         </div>
       </div>
     </WatchedProvider>
