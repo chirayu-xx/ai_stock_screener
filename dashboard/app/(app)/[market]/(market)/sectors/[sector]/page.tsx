@@ -4,7 +4,8 @@ import { MemberTable, readMembers } from "@/components/screener/member-table";
 import { SectorView } from "@/components/sectors/sector-view";
 import { marketFromSlug } from "@/lib/markets";
 import { getLatestRun } from "@/lib/queries";
-import { readSector } from "@/lib/sector-objects";
+import { sectorIndices } from "@/lib/indices.mjs";
+import { readIndexBarDirectory, readSector } from "@/lib/sector-objects";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,11 @@ export async function generateMetadata({ params }: PageProps<"/[market]/sectors/
 export default async function SectorPage({ params, searchParams }: PageProps<"/[market]/sectors/[sector]">) {
   const { market: slug, sector: sectorSlug } = await params;
   const market = marketFromSlug(slug)!;
-  const [sector, run] = await Promise.all([readSector(market.code, sectorSlug), getLatestRun(market.code)]);
+  const [sector, run, nse] = await Promise.all([
+    readSector(market.code, sectorSlug),
+    getLatestRun(market.code),
+    readIndexBarDirectory(market.code).catch(() => null),
+  ]);
   if (!sector) notFound();
   const members = sector.members.map((member) => ({ symbol: member.s, company: member.c }));
   const table = await readMembers(market.code, run, members, await searchParams);
@@ -30,6 +35,7 @@ export default async function SectorPage({ params, searchParams }: PageProps<"/[
     <SectorView
       market={market}
       sector={sector}
+      indices={sectorIndices(market.code, sector.name, nse?.indices)}
       table={
         <MemberTable
           id="members-title"

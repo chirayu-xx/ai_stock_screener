@@ -1,4 +1,9 @@
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
+
+// `next dev` only: the Worker's bindings through wrangler, MARKET_DATA read from the real
+// bucket (`remote` in wrangler.jsonc, wrangler's own login), so R2-backed pages work locally.
+if (process.env.NODE_ENV === "development") initOpenNextCloudflareForDev();
 
 const nextConfig: NextConfig = {
   images: {

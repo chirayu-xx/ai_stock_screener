@@ -10,7 +10,7 @@
  * Kept free of React so `node --test` can exercise it directly.
  */
 
-import { rank } from "./search.mjs";
+import { MAX_RESULTS, rank } from "./search.mjs";
 
 /** "Nifty Smallcap 250" -> "nifty-smallcap-250"; "S&P 500" -> "sp-500". */
 export function indexSlug(name) {
@@ -45,18 +45,189 @@ const ALIASES = {
  * @template {{name: string}} T
  * @param {T[]} indices in the market's display order
  * @param {string} term
+ * @param {number} [limit] how many, MAX_RESULTS unless named
  * @returns {T[]}
  */
-export function rankIndices(indices, term) {
+export function rankIndices(indices, term, limit) {
   const entries = indices.flatMap((index, position) =>
     [index.name, ...(ALIASES[index.name] ?? [])].map((s) => ({ s, c: index.name, r: position, index })),
   );
   const seen = new Set();
   const out = [];
-  for (const entry of rank(entries, term)) {
+  // Every alias of one index can match, so the entries are ranked whole and the limit taken after.
+  for (const entry of rank(entries, term, Infinity)) {
     if (seen.has(entry.index.name)) continue;
     seen.add(entry.index.name);
     out.push(entry.index);
+    if (out.length >= (limit ?? MAX_RESULTS)) break;
   }
   return out;
+}
+
+/**
+ * The market's index directory with NSE's own indices added (`index-bars/NSE/directory.json`,
+ * workers/index_bars.py): one already listed takes its NSE group and candles; the rest
+ * follow, in NSE's group order, with no line history and the count of the constituents
+ * the worker stored for them (`index-members/NSE/{slug}.json`), if any. `tracked` marks
+ * the market's own lists (`index_members`, `market_breadth`). Names are matched
+ * case-blind: NSE's API and archive disagree on case ("NIFTY Midcap 100").
+ *
+ * `level` is NSE's last close and its 1D/1M/1Y change in percent, from the same directory.
+ *
+ * @template {{ name: string, slug: string, members: number | null, chart: boolean }} T
+ * @param {T[]} directory
+ * @param {NseEntry[] | null | undefined} nse
+ * @returns {(T & { group: string | null, candles: boolean, tracked: boolean, level: IndexClose | null })[]}
+ */
+export function withNseIndices(directory, nse) {
+  const byName = new Map((nse ?? []).map((entry) => [entry.name.toLowerCase(), entry]));
+  const listed = directory.map((index) => {
+    const entry = byName.get(index.name.toLowerCase());
+    byName.delete(index.name.toLowerCase());
+    return { ...index, group: entry?.group ?? null, candles: Boolean(entry), tracked: true, level: closeOf(entry) };
+  });
+  const added = [...byName.values()].map((entry) => ({
+    slug: indexSlug(entry.name),
+    name: entry.name,
+    members: entry.members ?? null,
+    chart: false,
+    group: entry.group,
+    candles: true,
+    tracked: false,
+    level: closeOf(entry),
+  }));
+  return [...listed, ...added];
+}
+
+/**
+ * @typedef {{ name: string, slug: string, group: string, members?: number | null, last_session?: string,
+ *   close?: number | null, d1?: number | null, m1?: number | null, y1?: number | null }} NseEntry
+ * @typedef {{ close: number, d1: number | null, m1: number | null, y1: number | null, session: string | null }} IndexClose
+ */
+
+/** @param {NseEntry | undefined} entry @returns {IndexClose | null} A directory written before the worker kept closes has none. */
+function closeOf(entry) {
+  if (entry?.close == null) return null;
+  return { close: entry.close, d1: entry.d1 ?? null, m1: entry.m1 ?? null, y1: entry.y1 ?? null, session: entry.last_session ?? null };
+}
+
+/** What the Indices page's tables sort by: the name, A to Z, or a change, highest first. */
+export const INDEX_SORTS = ["name", "d1", "m1", "y1"];
+
+/**
+ * `indices` sorted by `key`: names A to Z, or a change highest first with an index that
+ * has no figure last (a missing change is not a zero). The order among equals is kept.
+ *
+ * @template {{ name: string, level: IndexClose | null }} T
+ * @param {T[]} indices
+ * @param {string} key one of INDEX_SORTS
+ * @returns {T[]}
+ */
+export function sortIndices(indices, key) {
+  if (key === "name") return [...indices].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
+  return [...indices].sort((a, b) => {
+    const x = a.level?.[key] ?? null;
+    const y = b.level?.[key] ?? null;
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return y - x;
+  });
+}
+
+/**
+ * The NSE indices a stock is listed in (`index-members/NSE/symbols.json`, workers/index_bars.py),
+ * as the directory names them, in its order: NSE's groups, derivatives first.
+ *
+ * @template {{ slug: string }} T
+ * @param {Record<string, string[]> | null | undefined} symbols
+ * @param {string} symbol
+ * @param {T[]} directory
+ * @returns {T[]}
+ */
+export function stockIndices(symbols, symbol, directory) {
+  const slugs = new Set(symbols?.[symbol] ?? []);
+  return slugs.size ? directory.filter((index) => slugs.has(index.slug)) : [];
+}
+
+/** NSE's groups in its own page order (workers/index_bars.py GROUPS), then indices it does not group. */
+export const INDEX_GROUPS = ["Derivatives", "Broad market", "Sectoral", "Thematic", "Strategy"];
+
+/** The Indices page's first tab: the market's tracked indices (constituents or a line history of ours). */
+export const HEADLINE = "Headline";
+
+/**
+ * The directory as the Indices page shows it, one tab a section: the market's tracked
+ * indices first (`HEADLINE`), then NSE's by group.
+ *
+ * @template {{ group: string | null, tracked: boolean }} T
+ * @param {T[]} directory
+ * @returns {{ group: string, indices: T[] }[]}
+ */
+export function groupIndices(directory) {
+  const tracked = directory.filter((index) => index.tracked);
+  const rest = directory.filter((index) => !index.tracked);
+  return [
+    { group: HEADLINE, indices: tracked },
+    ...INDEX_GROUPS.map((group) => ({ group, indices: rest.filter((index) => index.group === group) })),
+  ].filter((section) => section.indices.length);
+}
+
+/**
+ * A stock's indices as its page lists them: by NSE's group in NSE's order, tracked or not,
+ * then any NSE does not group under "Other".
+ *
+ * @template {{ group: string | null }} T
+ * @param {T[]} indices
+ * @returns {{ group: string, indices: T[] }[]}
+ */
+export function byNseGroup(indices) {
+  const other = indices.filter((index) => !INDEX_GROUPS.includes(index.group ?? ""));
+  return [
+    ...INDEX_GROUPS.map((group) => ({ group, indices: indices.filter((index) => index.group === group) })),
+    { group: "Other", indices: other },
+  ].filter((section) => section.indices.length);
+}
+
+/*
+ * NSE's own indices for each of NSE's 22 sectors (the scheme the NSE sector pages group
+ * by, workers/nse_sectors.py), by name: the sector's index, then the narrower ones
+ * inside it. A sector with no NSE index of its own (Capital Goods, Power, Services...)
+ * has none; neither has any US sector.
+ */
+const SECTOR_INDICES = {
+  "Automobile and Auto Components": ["Nifty Auto", "Nifty EV & New Age Automotive"],
+  Chemicals: ["Nifty Chemicals"],
+  "Construction Materials": ["Nifty Cement"],
+  "Consumer Durables": ["Nifty Consumer Durables"],
+  "Fast Moving Consumer Goods": ["Nifty FMCG"],
+  "Financial Services": [
+    "Nifty Financial Services",
+    "Nifty Bank",
+    "Nifty Private Bank",
+    "Nifty PSU Bank",
+    "Nifty Financial Services Ex-Bank",
+    "Nifty Capital Markets",
+  ],
+  Healthcare: ["Nifty Healthcare Index", "Nifty Pharma"],
+  "Information Technology": ["Nifty IT"],
+  "Media, Entertainment & Publication": ["Nifty Media"],
+  "Metals & Mining": ["Nifty Metal"],
+  "Oil, Gas & Consumable Fuels": ["Nifty Oil & Gas"],
+  Realty: ["Nifty Realty"],
+};
+
+/**
+ * The NSE indices a sector page links to, as `{ name, slug }`: only those `published`
+ * names (case-blind) -- the index candles' directory -- so a link never lands on a 404.
+ *
+ * @param {string} market
+ * @param {string} sector
+ * @param {readonly { name: string }[] | null | undefined} published
+ */
+export function sectorIndices(market, sector, published) {
+  if (market !== "NSE" || !Object.hasOwn(SECTOR_INDICES, sector)) return [];
+  const names = new Map((published ?? []).map((entry) => [entry.name.toLowerCase(), entry.name]));
+  return SECTOR_INDICES[sector].flatMap((name) => {
+    const found = names.get(name.toLowerCase());
+    return found ? [{ name: found, slug: indexSlug(found) }] : [];
+  });
 }

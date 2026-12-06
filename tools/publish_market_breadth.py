@@ -34,16 +34,11 @@ logger = logging.getLogger("publish_market_breadth")
 
 DEFAULT_START = "2018-01-01"
 
-# NSE's own end-of-day file for every index it computes, one file per session.
-# A missing day is a 404: a holiday, or a session NSE has not published yet.
-NSE_INDEX_CLOSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_close_all_{day:%d%m%Y}.csv"
+# NSE's own end-of-day file for every index (workers/index_bars.py owns its format).
+from workers.index_bars import NSE_HEADERS, parse_index_file  # noqa: E402
+from workers.index_bars import NSE_INDEX_FILE_URL as NSE_INDEX_CLOSE_URL  # noqa: E402
+
 NSE_INDEX_LOOKBACK_DAYS = 10
-NSE_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-    )
-}
 
 
 def fetch_nse_index_closes(labels, days, *, get=None):
@@ -53,10 +48,6 @@ def fetch_nse_index_closes(labels, days, *, get=None):
     is not a weekday, is not published, or fails to download is skipped: the
     caller still has Yahoo's history and the freshness retry.
     """
-    import csv
-    import io
-    from datetime import datetime
-
     if get is None:
         import requests
 
@@ -76,18 +67,9 @@ def fetch_nse_index_closes(labels, days, *, get=None):
         if response.status_code != 200:
             logger.info("NSE index file for %s not available (HTTP %s)", day, response.status_code)
             continue
-        for row in csv.DictReader(io.StringIO(response.text)):
-            label = (row.get("Index Name") or "").strip()
-            if label not in out:
-                continue
-            try:
-                stamp = datetime.strptime((row.get("Index Date") or "").strip(), "%d-%m-%Y").date()
-                close = float(row["Closing Index Value"])
-            except (KeyError, ValueError):
-                continue
-            # The file must be the session that was asked for.
-            if close > 0 and stamp == day:
-                out[label][stamp] = close
+        for label, values in parse_index_file(response.text, day).items():
+            if label in out:
+                out[label][day] = values["close"]
     return out
 
 

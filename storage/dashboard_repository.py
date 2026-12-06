@@ -996,14 +996,23 @@ class DashboardRepository:
 
     def sector_weights(self) -> dict[str, Any] | None:
         """``sectors/{market}/weights.json`` (workers/sectors.member_weights), or None when absent or unreadable."""
+        return self._cloudflare_json(f"sectors/{self.market}/weights.json")
+
+    def index_bar_names(self) -> list[str]:
+        """The index names ``index-bars/{market}/directory.json`` (workers/index_bars.py) publishes candles for."""
+        directory = self._cloudflare_json(f"index-bars/{self.market}/directory.json") or {}
+        return [entry["name"] for entry in directory.get("indices") or []]
+
+    def _cloudflare_json(self, path: str) -> Any:
+        """One R2 JSON object, or None when absent or unreadable."""
         store = self._cloudflare()
         if store is None:
             return None
         try:
-            body = store.get(f"sectors/{self.market}/weights.json")
+            body = store.get(path)
             return json.loads(body) if body else None
-        except Exception as exc:  # noqa: BLE001 -- live sectors are a reading aid; quotes must still be written
-            logger.warning("Sector weights unreadable: %s", exc)
+        except Exception as exc:  # noqa: BLE001 -- a reading aid; quotes must still be written
+            logger.warning("R2 object %s unreadable: %s", path, exc)
             return None
 
     def put_live_sectors_object(self, rows: list[dict[str, Any]]) -> bool:

@@ -21,6 +21,7 @@ from workers.live_quotes import (
     intraday_series,
     member_rows,
     members_due,
+    nse_index_rows,
     quote_row,
     run,
     yahoo_intraday,
@@ -95,6 +96,11 @@ class FakeRepo:
 
     def put_live_sectors_object(self, rows):
         self.live_sectors = rows
+
+    bar_names = ()
+
+    def index_bar_names(self):
+        return list(self.bar_names)
 
     intraday = None
 
@@ -429,6 +435,62 @@ if __name__ == "__main__":
 
 def chart(stamps, closes, previous=24900.0):
     return {"chart": {"result": [{"meta": {"chartPreviousClose": previous}, "timestamp": stamps, "indicators": {"quote": [{"close": closes}]}}]}}
+
+
+def all_indices(*levels, timestamp="16-Oct-2026 11:44"):
+    """An ``allIndices`` payload: (NSE name, last, previous close) per index."""
+    return {
+        "timestamp": timestamp,
+        "data": [
+            {"index": name, "last": last, "previousClose": previous, "high": last + 10, "low": previous - 10}
+            for name, last, previous in levels
+        ],
+    }
+
+
+class NseIndexTests(unittest.TestCase):
+    def test_each_named_index_is_stored_under_its_name_in_exchange_time(self):
+        payload = all_indices(("NIFTY 50", 25000, 24900), ("NIFTY AUTO", 101, 100), ("INDIA VIX", 12, 11))
+        rows = {row["symbol"]: row for row in nse_index_rows(payload, ["Nifty Auto", "Nifty 50"], NSE, FETCHED)}
+        self.assertEqual(sorted(rows), ["Nifty 50", "Nifty Auto"])  # VIX was not asked for
+        nifty = rows["Nifty 50"]
+        self.assertEqual((nifty["kind"], nifty["price"], nifty["previous_close"]), ("index", 25000, 24900))
+        self.assertEqual(nifty["change_pct"], round_half_up((25000 / 24900 - 1) * 100, 4))
+        self.assertEqual((nifty["day_high"], nifty["day_low"]), (25010, 24890))
+        self.assertEqual(nifty["traded_at"], "2026-10-16T06:14:00+00:00")  # 11:44 IST
+        self.assertEqual(nifty["session"], "2026-10-16")
+
+    def test_a_later_name_wins_a_shared_key(self):
+        rows = nse_index_rows(all_indices(("NIFTY 50", 25000, 24900)), ["NIFTY 50", "Nifty 50"], NSE, FETCHED)
+        self.assertEqual([row["symbol"] for row in rows], ["Nifty 50"])
+
+    def test_an_unusable_payload_is_no_rows(self):
+        for payload in (None, {"data": []}, {"timestamp": "yesterday", "data": [{"index": "NIFTY 50", "last": 1}]}, "<html>"):
+            self.assertEqual(nse_index_rows(payload, ["Nifty 50"], NSE, FETCHED), [])
+        self.assertEqual(nse_index_rows(all_indices(("NIFTY 50", 0, 24900)), ["Nifty 50"], NSE, FETCHED), [])
+
+    def test_nse_levels_replace_yahoos_and_yahoo_covers_the_rest(self):
+        repo = FakeRepo(snapshot=["AAA"])
+        repo.bar_names = ["Nifty Auto"]
+        fetch, requested = fetcher({"AAA.NS": quote(101), "^NSEBANK": quote(50000, previous=49000)})
+        payload = all_indices(("NIFTY 50", 25000, 24900), ("NIFTY AUTO", 101, 100))
+        summary = run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch,
+                      fetch_index_levels=lambda: payload)
+        self.assertNotIn("^NSEI", requested)
+        self.assertIn("^NSEBANK", requested)  # not in this payload
+        by_symbol = {row["symbol"]: row for row in repo.quotes}
+        self.assertEqual(by_symbol["Nifty 50"]["previous_close"], 24900)
+        self.assertEqual(by_symbol["Nifty Auto"]["price"], 101)
+        self.assertEqual(by_symbol["Nifty Bank"]["price"], 50000)
+        self.assertEqual((summary["nse_indices"], summary["indices"]), (2, 3))
+
+    def test_nse_refusing_leaves_every_index_to_yahoo(self):
+        repo = FakeRepo(snapshot=["AAA"])
+        fetch, requested = fetcher({"AAA.NS": quote(101), "^NSEI": quote(25000, previous=24900)})
+        summary = run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch,
+                      fetch_index_levels=lambda: None)
+        self.assertIn("^NSEI", requested)
+        self.assertEqual((summary["nse_indices"], summary["indices"]), (0, 1))
 
 
 class IntradayTests(unittest.TestCase):

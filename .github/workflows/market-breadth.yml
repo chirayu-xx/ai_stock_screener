@@ -146,6 +146,17 @@ jobs:
             --root "${ARCHIVE_ROOT}" \
             ${{ inputs.dry_run && '--dry-run' || '' }}
 
+      # Every NSE equity index's daily candles from NSE's archive (workers/index_bars.py),
+      # for the index pages' candle chart. R2 only; the first run fills ten years (~6 min), then a file a day.
+      - name: Publish NSE index candles
+        if: ${{ !inputs.dry_run }}
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python -m workers.index_bars
+
   us:
     name: US
     if: >-

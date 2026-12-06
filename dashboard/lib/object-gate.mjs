@@ -41,15 +41,21 @@ const OBJECTS = {
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
   "price-calendar": (market) => `price-series/${market}/calendar.json.gz`,
   "price-series": (market, symbol) => (symbol ? `price-series/${market}/symbols/${symbol}.json.gz` : null),
+  // One NSE index's daily candles, by its page slug (workers/index_bars.py).
+  "index-bars": (market, slug) => (slug && market === "NSE" ? `index-bars/${market}/${slug}.json.gz` : null),
 };
 const MARKETS = new Set(["NSE", "US"]);
 // An exchange symbol as the publisher names its file: M&M, BAJAJ-AUTO, 500325.BO.
 export const SYMBOL = /^[A-Z0-9][A-Z0-9&._-]{0,29}$/;
+// An index's page slug (lib/indices.mjs indexSlug).
+const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const ARGUMENT = { "index-bars": SLUG };
 
 /** The R2 key for a named object, or null for anything not on the list. */
 export function objectKey(market, name, symbol = null) {
   if (!MARKETS.has(market) || !Object.hasOwn(OBJECTS, name ?? "")) return null;
-  return OBJECTS[name](market, symbol && SYMBOL.test(symbol) ? symbol : null);
+  const pattern = ARGUMENT[name] ?? SYMBOL;
+  return OBJECTS[name](market, symbol && pattern.test(symbol) ? symbol : null);
 }
 
 export function refuse(status, error) {

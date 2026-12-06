@@ -392,10 +392,19 @@ function Freshness({ market, data }: { market: Market; data: LiveMarket }) {
 function IndexSummary({ market, index }: { market: Market; index: LiveIndexMovers }) {
   const counted = index.advances + index.declines + index.unchanged;
   const share = (value: number) => (counted ? (value / counted) * 100 : 0);
+  const href = marketPath(market.slug, `/indices/${indexSlug(index.name)}`);
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-4 py-3">
       <div className="min-w-0">
-        <p className="text-sm font-semibold">{index.name}</p>
+        <p className="text-sm font-semibold">
+          <Link
+            prefetch={false}
+            href={href}
+            className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {index.name}
+          </Link>
+        </p>
         {index.level !== null ? (
           <p className="tabular font-mono text-xs">
             <TickFlash tick={index.tick}>
@@ -446,7 +455,7 @@ function IndexSummary({ market, index }: { market: Market; index: LiveIndexMover
       ) : null}
 
       <Link prefetch={false}
-        href={marketPath(market.slug, `/indices/${indexSlug(index.name)}`)}
+        href={href}
         className={cn(
           "touch-target inline-flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--control) pr-1.5 pl-2.5 text-xs font-medium text-muted-foreground sm:ml-auto",
           "transition-[background-color,color] duration-(--duration-fast) ease-(--ease-standard)",
@@ -454,7 +463,7 @@ function IndexSummary({ market, index }: { market: Market; index: LiveIndexMover
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         )}
       >
-        All {index.members} constituents
+        Chart &amp; {index.members} constituents
         <ChevronRight className="size-3.5" aria-hidden />
       </Link>
     </div>

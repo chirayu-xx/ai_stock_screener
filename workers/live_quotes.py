@@ -27,6 +27,12 @@ market whose opening auction is capped (``MarketProfile.max_open_gap``, NSE
 unknown and the price alone is shown: the same rule
 ``backtest.corporate_actions.open_gap_factor`` applies to daily bars.
 
+NSE index levels come from the exchange: one ``allIndices`` request returns every
+index NSE computes, each stored under the name its page asks for (a tracked index's
+label, else the archive name workers/index_bars.py lists in its directory), so every
+index with candles has a live level. When NSE refuses, Yahoo's levels for the
+profile's index tickers stand in; an index NSE answered is not asked of Yahoo.
+
 Once a day the worker also re-reads the constituents of each index in
 ``MarketProfile.live_indices`` into ``index_members``, which is what the
 Market page ranks the day's movers within.
@@ -47,6 +53,7 @@ from screener.market_calendar import calendar_rows, entry_for, fetch_nse_holiday
 from screener.markets import MarketProfile, ticker_for
 from screener.markets import resolve as resolve_market
 from screener.numeric import round_half_up, safe_float
+from workers.index_bars import NSE_GROUPS_URL, NSE_HEADERS, name_key
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +88,7 @@ INTRADAY_INTERVAL = "5m"
 QuoteFetcher = Callable[[list[str]], dict[str, dict[str, Any]]]
 IntradayFetcher = Callable[[list[str]], dict[str, dict[str, Any]]]
 MembersFetcher = Callable[[str], list[tuple[str, str | None]]]
+IndexLevelFetcher = Callable[[], Any]
 
 
 def _clock(value: str) -> int:
@@ -221,6 +229,59 @@ def yahoo_intraday(
     return series
 
 
+def nse_index_levels() -> Any:
+    """NSE's ``allIndices`` payload, every index's level in one request; None when NSE refuses."""
+    import requests
+
+    try:
+        response = requests.get(NSE_GROUPS_URL, headers=NSE_HEADERS, timeout=20)
+        response.raise_for_status()
+        return response.json()
+    except Exception as exc:  # noqa: BLE001 -- Yahoo's levels stand in
+        logger.warning("NSE allIndices refused (%s); index levels from Yahoo", exc)
+        return None
+
+
+def _exchange_time(stamp: Any, profile: MarketProfile) -> float | None:
+    """Epoch seconds of an ``allIndices`` timestamp ("04-Dec-2026 15:40"), read in exchange time."""
+    for layout in ("%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M"):
+        try:
+            local = datetime.strptime(str(stamp).strip(), layout)
+        except ValueError:
+            continue
+        return local.replace(tzinfo=ZoneInfo(profile.timezone)).timestamp()
+    return None
+
+
+def nse_index_rows(payload: Any, names: Iterable[str], profile: MarketProfile, fetched_at: str) -> list[dict[str, Any]]:
+    """``live_quotes`` index rows from ``allIndices``, one per index in ``names`` (matched
+    case-blind), stored under that name. A later name wins a shared key. The payload's
+    one timestamp is every level's trade time; NSE's previous close is current, unlike
+    Yahoo's (quote_row), so it is taken as served.
+    """
+    data = payload.get("data") if isinstance(payload, dict) else None
+    traded = _exchange_time(payload.get("timestamp"), profile) if isinstance(data, list) else None
+    if traded is None:
+        return []
+    wanted = {name_key(name): name for name in names}
+    rows: list[dict[str, Any]] = []
+    for item in data:
+        name = wanted.pop(name_key(str(item.get("index") or "")), None) if isinstance(item, dict) else None
+        if name is None:
+            continue
+        quote = {
+            "regularMarketPrice": item.get("last"),
+            "regularMarketTime": traded,
+            "regularMarketPreviousClose": item.get("previousClose"),
+            "regularMarketDayHigh": item.get("high"),
+            "regularMarketDayLow": item.get("low"),
+        }
+        row = quote_row(name, quote, profile, KIND_INDEX, fetched_at)
+        if row:
+            rows.append(row)
+    return rows
+
+
 def _positive(value: Any) -> float | None:
     number = safe_float(value)
     return round_half_up(number, 4) if number is not None and number > 0 else None
@@ -320,11 +381,13 @@ def run(
     refresh_members: bool = False,
     fetch_holidays: Callable[[], dict[str, Any] | None] = fetch_nse_holidays,
     fetch_intraday: IntradayFetcher | None = None,
+    fetch_index_levels: IndexLevelFetcher | None = None,
 ) -> dict[str, Any]:
     """Refresh one market's quotes. Returns a summary for the log and tests.
 
     ``fetch_intraday`` (main passes ``yahoo_intraday``) also publishes today's
-    line of each headline index; None leaves it out.
+    line of each headline index; None leaves it out. ``fetch_index_levels``
+    (main passes ``nse_index_levels`` on NSE) supplies index levels before Yahoo.
     """
     entry = todays_calendar_entry(repo, profile, now, fetch_holidays, dry_run)
     if not force and not in_session(now, profile, entry):
@@ -351,10 +414,18 @@ def run(
     # the names the charts already carry, so a chart finds its quote by name.
     for ticker, label in profile.headline_indices:
         index_tickers.setdefault(ticker, label)
-    quotes = fetch_quotes([*stock_tickers, *index_tickers])
 
     fetched_at = now.astimezone(UTC).isoformat(timespec="seconds")
     rows: list[dict[str, Any]] = []
+    if fetch_index_levels is not None:
+        # Labels last: a tracked index's page asks by its label, not the archive's spelling.
+        names = [*repo.index_bar_names(), *(index.label for index in profile.live_indices), *index_tickers.values()]
+        rows = nse_index_rows(fetch_index_levels(), names, profile, fetched_at)
+        covered = {row["symbol"] for row in rows}
+        index_tickers = {ticker: label for ticker, label in index_tickers.items() if label not in covered}
+    nse_indices = len(rows)
+    quotes = fetch_quotes([*stock_tickers, *index_tickers])
+
     for tickers, kind in ((stock_tickers, KIND_STOCK), (index_tickers, KIND_INDEX)):
         for ticker, symbol in tickers.items():
             quote = quotes.get(ticker)
@@ -370,6 +441,7 @@ def run(
         "requested": len(stock_tickers),
         "quoted": len(stocks),
         "indices": len(rows) - len(stocks),
+        "nse_indices": nse_indices,
         "traded_today": sum(row["session"] == today for row in stocks),
         "change_withheld": sum(
             row["change_pct"] is None and row["previous_close"] is not None for row in stocks
@@ -449,6 +521,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         force=args.force,
         refresh_members=args.refresh_members,
         fetch_intraday=yahoo_intraday,
+        fetch_index_levels=nse_index_levels if profile.code == "NSE" else None,
     )
     if summary["status"] == "low_coverage":
         logger.error("Fewer than %.0f%% of symbols were quoted", MIN_COVERAGE * 100)

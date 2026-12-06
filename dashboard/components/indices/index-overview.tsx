@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 
 import { CompareLines, CompareList, useCompare, type CompareMember } from "@/components/indices/compare-chart";
 import { IndexChart } from "@/components/market/index-chart";
 import { ScrubContext, type ChartPoint } from "@/components/market/breadth-chart";
 import { SegmentedControl } from "@/components/segmented-control";
 import { TickFlash } from "@/components/tick-flash";
-import { formatPercent } from "@/lib/format";
+import { formatDate, formatPercent } from "@/lib/format";
 import { isLive, liveOverlay, quoteTime } from "@/lib/live-quotes.mjs";
 import { RANGES, decodeRow, indexPoints, rangeStart, sliceFrom } from "@/lib/market-breadth.mjs";
 import type { Market } from "@/lib/markets";
@@ -15,6 +15,7 @@ import type { BreadthRow } from "@/lib/queries";
 import { sectorLevelQuote } from "@/lib/sectors.mjs";
 import { useLiveQuotes, useNow } from "@/lib/use-live-quotes";
 import type { LiveSector } from "@/lib/use-live-sectors";
+import type { IndexInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_RANGE = "1Y";
@@ -124,6 +125,7 @@ export function IndexLevel({
   name,
   batch,
   compact = false,
+  close = null,
 }: {
   market: Market;
   name: string;
@@ -134,11 +136,43 @@ export function IndexLevel({
    */
   batch?: readonly string[];
   compact?: boolean;
+  /** NSE's last close (`IndexInfo.level`), shown while no quote is to be had: most of NSE's indices. */
+  close?: IndexInfo["level"];
 }) {
   const quote = useLiveQuotes(market.code, batch ?? [name], "index")(name);
   const now = useNow();
+  if (!quote && close) return <Level market={market} price={close.close} change={close.d1} label={close.session ? `NSE close · ${formatDate(close.session)}` : "NSE close"} compact={compact} />;
   if (!quote) return null;
   const live = isLive(quote.fetched_at, now);
+  return (
+    <Level
+      market={market}
+      price={quote.price}
+      change={quote.change_pct}
+      tick={quote.tick}
+      label={`${live ? "Live" : "As of"} ${quoteTime(quote.traded_at, market.timezone, market.locale, now)} ${market.timezoneLabel}`}
+      compact={compact}
+    />
+  );
+}
+
+/** A level, its 1D change and where it is from, as IndexLevel shows a quote or NSE's close. */
+function Level({
+  market,
+  price,
+  change,
+  label,
+  tick,
+  compact,
+}: {
+  market: Market;
+  price: number;
+  change: number | null;
+  label: string;
+  tick?: ComponentProps<typeof TickFlash>["tick"];
+  compact: boolean;
+}) {
+  const level = price.toLocaleString(market.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
       <span
@@ -147,28 +181,18 @@ export function IndexLevel({
           compact ? "text-lg" : "text-[1.625rem]",
         )}
       >
-        <TickFlash tick={quote.tick}>
-          {quote.price.toLocaleString(market.locale, {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
-        </TickFlash>
+        <TickFlash tick={tick}>{level}</TickFlash>
       </span>
       <span
         className={cn(
           "tabular font-mono text-sm",
-          quote.change_pct === null
-            ? "text-muted-foreground"
-            : quote.change_pct >= 0
-              ? "text-positive"
-              : "text-negative",
+          change === null ? "text-muted-foreground" : change >= 0 ? "text-positive" : "text-negative",
         )}
       >
-        {formatPercent(quote.change_pct, 2, true)}
+        {formatPercent(change, 2, true)}
       </span>
       <span suppressHydrationWarning className="text-xs text-muted-foreground">
-        {live ? "Live" : "As of"}{" "}
-        {quoteTime(quote.traded_at, market.timezone, market.locale, now)} {market.timezoneLabel}
+        {label}
       </span>
     </div>
   );

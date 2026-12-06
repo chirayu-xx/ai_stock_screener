@@ -32,7 +32,8 @@
     // Next's incremental cache (open-next.config.ts). Create it first: npx wrangler r2 bucket create cupel-next-cache
     { "binding": "NEXT_INC_CACHE_R2_BUCKET", "bucket_name": "cupel-next-cache" },
     // Chart series and snapshot payloads (lib/market-data.ts), copied from Supabase Storage by workers; Storage stays the fallback.
-    { "binding": "MARKET_DATA", "bucket_name": "market-data" }
+    // `remote`: `next dev` reads the real bucket (next.config.ts); deploys ignore it.
+    { "binding": "MARKET_DATA", "bucket_name": "market-data", "remote": true }
   ],
   // Market data tables (lib/db/market-repository.ts), read only when TABLE_BACKEND names them.
   "d1_databases": [

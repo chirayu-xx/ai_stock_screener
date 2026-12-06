@@ -44,7 +44,8 @@ export const initials = (value) =>
     .map((word) => word[0])
     .join("");
 
-export function rank(entries, term) {
+/** `limit`: how many to return; the search boxes show MAX_RESULTS, a page filtering its own list every match. */
+export function rank(entries, term, limit = MAX_RESULTS) {
   const query = term.trim().toUpperCase();
   if (!query) return [];
   // Empty when the query is punctuation only; the loose tiers are then skipped
@@ -102,5 +103,5 @@ export function rank(entries, term) {
     return (a.entry.r ?? 1e9) - (b.entry.r ?? 1e9);
   });
 
-  return scored.slice(0, MAX_RESULTS).map((item) => item.entry);
+  return scored.slice(0, limit).map((item) => item.entry);
 }

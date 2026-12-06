@@ -249,6 +249,24 @@ the scheduled workflows set the same flag.
   to show them to others. TradingView's widget is gone: it refused NSE symbols, and BSE
   was end-of-day. `BSE_Symbol` stays in the export. What aayq's chart has that ours
   has not, tool by tool: `docs/chart_parity.md`.
+- **NSE index candles are NSE's own daily bars, in the stock page's chart.**
+  `workers/index_bars.py` (a step of the Market breadth workflow's NSE job) keeps every
+  index's OHLC from the archive's `ind_close_all_DDMMYYYY.csv` (ten years, one file a
+  session; the first run fills it in ~6 min) in R2 (`index-bars/NSE/history.csv.gz`) and
+  writes one `index-bars/NSE/{slug}.json.gz` per equity index on NSE's live indices page,
+  grouped as NSE groups them (`allIndices` on nseindia.in; the last directory's groups when it
+  refuses), then `directory.json`. Fixed income, India VIX and Nifty 50's leveraged, inverse and
+  dividend-points indices are left out (owner, 6 Dec 2026). The index pages draw them with the
+  same `CandleChart` (`index` prop: D/W/M only, W and M folded in the browser by `periodBars`;
+  the live index quote moves the last bar), read through `/api/objects` (worker.mjs, no Next);
+  `getIndexDirectory` adds them (`withNseIndices`), so they are searchable and listed by group
+  on `/indices`, now a Market tab page. Sector pages link their NSE indices (`sectorIndices`).
+  The same step stores each index's constituents from niftyindices.com
+  (`index-members/NSE/{slug}.json`; ESG, Shariah and USD indices publish none), each index's
+  close and 1D/1M/1Y in the directory (the `/indices` tables, one tab a group), and
+  `index-members/NSE/symbols.json`, each stock's indices, which the stock page lists by NSE
+  group (`byNseGroup`). `next dev` reads the real R2 bucket (`remote` in `wrangler.jsonc`).
+  No Yahoo; no intraday (NSE's API holds only the current session). Nothing scores it.
 - **NSE prices are Yahoo's, with one bar from the bhavcopy when Yahoo lacks it.**
   `PRICE_BAR_FALLBACK_ENABLED` (set in the NSE workflow) lets
   `screener/session_bars.py` fill a symbol's missing expected-session bar from

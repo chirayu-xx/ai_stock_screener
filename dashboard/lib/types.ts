@@ -412,6 +412,14 @@ export type IndexInfo = {
   name: string;
   members: number | null;
   chart: boolean;
+  /** NSE's group for one of its own indices (workers/index_bars.py); null elsewhere. */
+  group: string | null;
+  /** Whether NSE's daily candles are published for it. */
+  candles: boolean;
+  /** One of the market's own lists (`index_members`, `market_breadth`); else one of NSE's, whose constituents are in R2. */
+  tracked: boolean;
+  /** NSE's last close and its 1D/1M/1Y change in percent (lib/indices.mjs `withNseIndices`); null where NSE has none. */
+  level: { close: number; d1: number | null; m1: number | null; y1: number | null; session: string | null } | null;
 };
 
 export type ScreenerFilters = {

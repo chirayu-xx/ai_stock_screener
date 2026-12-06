@@ -26,13 +26,17 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { readObject } from "@/lib/browser-objects";
 import { CANDLES_PATH } from "@/lib/candle-gate.mjs";
 import {
   DEFAULT_INTERVAL,
+  INDEX_INTERVALS,
   INTERVALS,
   RS_INTERVALS,
   TIME_ZONES,
   candlePulses,
+  indexBars,
+  periodBars,
   ratingPoints,
   ratingSeries,
   relativeStrength,
@@ -57,8 +61,12 @@ type Rating = { date: string; value: number };
 type RatingData = { ratings: Rating[]; timeZone: string };
 type Editing = { id: string; x: number; y: number; value: string };
 export type CandleSector = { name: string; level: { sessions: string; series: string } | null };
+/** An NSE index: its page slug names its bars (`index-bars`, workers/index_bars.py). */
+export type CandleIndex = { slug: string };
 
-const OPTIONS = (Object.keys(INTERVALS) as Interval[]).map((value) => ({ value, label: value }));
+const options = (values: readonly string[]) => (values as Interval[]).map((value) => ({ value, label: value }));
+const OPTIONS = options(Object.keys(INTERVALS));
+const INDEX_OPTIONS = options(INDEX_INTERVALS);
 const RS = "CUPEL_RS";
 const RSR = "CUPEL_RSR";
 const MA50 = "#f59e0b";
@@ -167,6 +175,12 @@ function chartStyles(dark: boolean, type: ChartType): DeepPartial<Styles> {
 // The chart's own period text reads a 15-minute chart as "15".
 const titleStyle = (interval: Interval): DeepPartial<Styles> => ({ candle: { tooltip: { title: { template: `{ticker} · ${interval}` } } } });
 
+/** An NSE index's daily bars from its R2 object; null when the read fails. W and M are folded from them. */
+async function readIndexBars(market: MarketCode, index: CandleIndex): Promise<Bar[] | null> {
+  const object = await readObject<Parameters<typeof indexBars>[0]>(market, "index-bars", index.slug);
+  return object ? (indexBars(object, TIME_ZONES[market]) as Bar[]) : null;
+}
+
 /** One stock's bars, read with the viewer's token; null when the read fails. */
 async function readCandles(market: MarketCode, symbol: string, interval: Interval): Promise<Bar[] | null> {
   try {
@@ -223,27 +237,32 @@ function stored(key: string): string | null {
 }
 
 /**
- * The stock page's candles (lib/candles.mjs): Yahoo's bars at six intervals, read in
- * the browser once per interval chosen, with the viewer's indicators (SMA 50/200, volume
- * and RS against the sector to start), chart types, ranges and scales, the live quote
- * moving the last bar, and aayq's drawing tools (docs/chart_parity.md) kept in this
- * browser (lib/chart-drawings.mjs).
+ * The candles of a stock page and an index page (lib/candles.mjs): a stock's are Yahoo's
+ * bars at six intervals, read in the browser once per interval chosen; an NSE index's
+ * (`index`, with `symbol` its name) are NSE's own daily bars, read once, at D, W and M.
+ * Either way: the viewer's indicators (SMA 50/200, volume and RS against the sector to
+ * start), chart types, ranges and scales, the live quote moving the last bar, and aayq's
+ * drawing tools (docs/chart_parity.md) kept in this browser (lib/chart-drawings.mjs).
  */
 export function CandleChart({
   market,
   symbol,
   sector,
+  index = null,
   height = 520,
 }: {
   market: MarketCode;
   symbol: string;
   sector: CandleSector | null;
+  index?: CandleIndex | null;
   height?: number;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const chartRef = useRef<Chart | null>(null);
   const raw = useRef<{ interval: Interval; bars: Bar[] } | null>(null);
+  // An index's daily bars, read once; W and M are folded from them.
+  const daily = useRef<Promise<Bar[] | null> | null>(null);
   const push = useRef<((bar: KLineData) => void) | null>(null);
   const handlers = useRef<Partial<OverlayCreate>>({});
   const save = useRef<() => void>(() => undefined);
@@ -276,7 +295,7 @@ export function CandleChart({
 
   const { resolvedTheme } = useTheme();
   const dark = resolvedTheme === "dark";
-  const quote = useLiveQuotes(market, [symbol])(symbol);
+  const quote = useLiveQuotes(market, [symbol], index ? "index" : "stock")(symbol);
   const now = useNow();
   const levels = useMemo(() => sectorLevels(sector?.level), [sector?.level]);
   const rsData = useMemo<RsData | null>(() => {
@@ -286,12 +305,14 @@ export function CandleChart({
   }, [levels, sector, market, dark]);
   const [ratings, setRatings] = useState<Rating[]>([]);
   useEffect(() => {
+    // An index has no RS rating; the screener rates stocks.
+    if (index) return;
     let current = true;
     void readRatings(market, symbol).then((rows) => current && setRatings(rows));
     return () => {
       current = false;
     };
-  }, [market, symbol]);
+  }, [market, symbol, index]);
   const feeds = useMemo<Feeds>(
     () => ({ RS: rsData, RSR: ratings.length ? { ratings, timeZone: TIME_ZONES[market] } : null }),
     [rsData, ratings, market],
@@ -301,7 +322,8 @@ export function CandleChart({
   useEffect(() => {
     startFeeds.current = feeds;
   });
-  const key = drawingsKey(market, symbol);
+  const key = drawingsKey(market, index ? `index:${index.slug}` : symbol);
+  const slug = index?.slug ?? null;
 
   const shown = (bars: Bar[]) => (live.current.chartType === "heikin_ashi" ? heikinAshi(bars) : bars);
 
@@ -384,7 +406,14 @@ export function CandleChart({
         const mine = ++seq;
         setState("loading");
         setMovedAt(null);
-        const bars = await readCandles(market, symbol, current);
+        let bars: Bar[] | null;
+        if (slug) {
+          daily.current ??= readIndexBars(market, { slug });
+          const days = await daily.current;
+          bars = days && (periodBars(days, current, TIME_ZONES[market]) as Bar[]);
+        } else {
+          bars = await readCandles(market, symbol, current);
+        }
         if (mine !== seq) return;
         raw.current = bars ? { interval: current, bars } : null;
         callback(shown(bars ?? []), false);
@@ -429,12 +458,13 @@ export function CandleChart({
       push.current = null;
       chartRef.current = null;
       raw.current = null;
+      daily.current = null;
       setTool(null);
       setSelected(null);
       setEditing(null);
       dispose(node);
     };
-  }, [market, symbol, key, resolvedTheme, dark]);
+  }, [market, symbol, slug, key, resolvedTheme, dark]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -578,7 +608,7 @@ export function CandleChart({
   return (
     <div ref={frame} className={full ? "flex h-full flex-col gap-2 bg-background p-3" : "space-y-2"}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <SegmentedControl label="Candle interval" value={interval} onChange={setChoice} options={OPTIONS} />
+        <SegmentedControl label="Candle interval" value={interval} onChange={setChoice} options={index ? INDEX_OPTIONS : OPTIONS} />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" variant="ghost" className={menuButton} aria-label="Chart type" />}>
             {typeLabel}

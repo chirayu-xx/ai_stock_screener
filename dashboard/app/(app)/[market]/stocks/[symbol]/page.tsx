@@ -32,12 +32,15 @@ import { Shareholding } from "@/components/stock/shareholding";
 import { Documents } from "@/components/stock/documents";
 import { getCompanyDocuments } from "@/lib/documents";
 import { StockTabs } from "@/components/stock/stock-tabs";
+import { PriceChart } from "@/components/stock/price-chart";
 import { StockChart } from "@/components/stock/stock-chart";
 import { NotRatedBadge } from "@/components/new-listing";
 import { HalfYearResults } from "@/components/stock/half-year-results";
 import { NewListingView } from "@/components/stock/new-listing-view";
 import { SectorPeers } from "@/components/stock/sector-peers";
-import { readSector, readSectorSymbols } from "@/lib/sector-objects";
+import { IndexMemberships } from "@/components/stock/index-memberships";
+import { readIndexSymbols, readSector, readSectorSymbols } from "@/lib/sector-objects";
+import { byNseGroup, stockIndices } from "@/lib/indices.mjs";
 import { stockIndustry, stockSectorSlug } from "@/lib/sectors.mjs";
 import {
   Tabs,
@@ -67,6 +70,7 @@ import {
   getFinancialStatements,
   getLatestRun,
   getNewListing,
+  getIndexDirectory,
   getPriceCalendar,
   getPriceSeries,
   getPriceTail,
@@ -247,6 +251,7 @@ export default async function StockPage({
     halfYears,
     sector,
     sectorSymbols,
+    indexLinks,
   ] = await Promise.all([
     runRead,
     rowRead,
@@ -276,6 +281,10 @@ export default async function StockPage({
       })
       .catch(() => null),
     sectorSymbolsRead,
+    // The NSE indices the stock is listed in; display evidence, so a failed read drops only the links.
+    Promise.all([readIndexSymbols(market.code), getIndexDirectory(market.code)])
+      .then(([symbols, directory]) => stockIndices(symbols, symbol, directory))
+      .catch(() => []),
   ]);
   if (!run) notFound();
 
@@ -899,6 +908,7 @@ export default async function StockPage({
             {formatMoneyCompact(row.market_cap, market)} · Prices as of{" "}
             {formatDate(row.price_bar_as_of ?? run.price_bar_as_of)}
           </p>
+          {indexLinks.length ? <IndexMemberships market={market.slug} sections={byNseGroup(indexLinks)} /> : null}
           {row.unrated_reason ? (
             <p className="mt-2 text-sm text-muted-foreground">
               {row.unrated_reason}. It has no score or rank until the run has what it needs.
@@ -984,13 +994,16 @@ export default async function StockPage({
               market={market.code}
               symbol={row.symbol}
               sector={sector ? { name: sector.name, level: sector.level } : null}
-              series={priceSeries}
-              sessions={sessions ?? []}
-              tail={priceTail}
-              height={300}
-              markers={stageMarkers(row)}
-              live={{ symbol: row.symbol, barDate: row.price_bar_as_of ?? null }}
-            />
+            >
+              <PriceChart
+                series={priceSeries}
+                sessions={sessions ?? []}
+                tail={priceTail}
+                height={300}
+                markers={stageMarkers(row)}
+                live={{ symbol: row.symbol, barDate: row.price_bar_as_of ?? null }}
+              />
+            </StockChart>
           </div>
         </div>
 
