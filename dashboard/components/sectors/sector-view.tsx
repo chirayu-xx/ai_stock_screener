@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, type ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChartCandlestick } from "lucide-react";
 
 import { IndexOverview } from "@/components/indices/index-overview";
 import { KpiBand, PeDistribution } from "@/components/sectors/kpi";
@@ -28,10 +28,13 @@ const times = (value: number | null) => (value === null ? "—" : `${formatNumbe
 export function SectorView({
   market,
   sector,
+  indices = [],
   table,
 }: {
   market: Market;
   sector: SectorObject;
+  /** NSE's own indices for this sector (lib/indices.mjs sectorIndices), each linking to its candles. */
+  indices?: { name: string; slug: string }[];
   /** The members in the screener's table (components/screener/member-table), rendered on the server. */
   table: ReactNode;
 }) {
@@ -60,6 +63,21 @@ export function SectorView({
                 {market.label}
               </span>
             </div>
+            {indices.length ? (
+              <ul aria-label="NSE indices" className="mt-2.5 flex flex-wrap gap-1.5">
+                {indices.map((index) => (
+                  <li key={index.slug}>
+                    <Link
+                      href={marketPath(market.slug, `/indices/${index.slug}`)}
+                      className="touch-target inline-flex h-7 items-center gap-1.5 rounded-md bg-(--control) px-2.5 text-xs font-medium text-muted-foreground transition-[background-color,color] duration-(--duration-fast) ease-(--ease-standard) hover:bg-(--control-hover) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <ChartCandlestick className="size-3.5" aria-hidden />
+                      {index.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
           <div className="sm:text-right">
             <p

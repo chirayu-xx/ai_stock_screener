@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { candleRequest, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
+import { INDEX_INTERVALS, candleRequest, indexBars, periodBars, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
 
 const IST = "Asia/Kolkata";
 const at = (iso) => Date.parse(iso);
@@ -268,4 +268,37 @@ test("candlePulses only while the quote that moved the last bar is live", () => 
   assert.equal(candlePulses(null, moved, fresh, now), false);
   assert.equal(candlePulses(moved, at("2026-12-04T05:05:00Z"), fresh, now), false);
   assert.equal(candlePulses(moved, moved, null, now), false);
+});
+
+test("indexBars reads an NSE index object as daily bars dated to their session", () => {
+  const bars = indexBars(
+    { d: ["2026-12-03", "2026-12-04"], o: [6004.55, 6034.05], h: [6058.85, 6106.45], l: [5960.3, 5990.2], c: [6045, 6099.5], v: [44116596, 0] },
+    "Asia/Kolkata",
+  );
+  assert.equal(bars.length, 2);
+  assert.equal(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(bars[1].timestamp), "2026-12-04");
+  assert.deepEqual(bars[1], { timestamp: Date.parse("2026-12-04T00:00:00+05:30"), open: 6034.05, high: 6106.45, low: 5990.2, close: 6099.5, volume: 0 });
+});
+
+test("indexBars refuses a malformed object and drops a bar with a missing price", () => {
+  assert.deepEqual(indexBars(null, "Asia/Kolkata"), []);
+  assert.deepEqual(indexBars({ d: ["2026-12-04"], o: [1], h: [1], l: [1] }, "Asia/Kolkata"), []);
+  assert.deepEqual(indexBars({ d: ["2026-12-04"], o: [1], h: [1], l: [1], c: [1] }, "America/New_York"), []);
+  const bars = indexBars({ d: ["2026-12-03", "2026-12-04"], o: [1, null], h: [2, 2], l: [1, 1], c: [2, 2] }, "Asia/Kolkata");
+  assert.equal(bars.length, 1);
+});
+
+test("periodBars folds daily bars into Monday-to-Friday weeks and calendar months", () => {
+  const days = ["2026-11-27", "2026-11-30", "2026-12-01", "2026-12-04", "2026-12-07"];
+  const daily = indexBars({ d: days, o: [10, 20, 21, 22, 30], h: [11, 25, 26, 23, 31], l: [9, 19, 18, 21, 29], c: [10.5, 21, 22, 23, 30.5], v: [1, 2, 3, 4, 5] }, "Asia/Kolkata");
+  const weeks = periodBars(daily, "W", "Asia/Kolkata");
+  assert.deepEqual(weeks.map((bar) => [bar.open, bar.high, bar.low, bar.close, bar.volume]), [[10, 11, 9, 10.5, 1], [20, 26, 18, 23, 9], [30, 31, 29, 30.5, 5]]);
+  assert.equal(weeks[1].timestamp, daily[1].timestamp);
+  const months = periodBars(daily, "M", "Asia/Kolkata");
+  assert.deepEqual(months.map((bar) => [bar.open, bar.close, bar.volume]), [[10, 21, 3], [21, 30.5, 12]]);
+  assert.equal(periodBars(daily, "D", "Asia/Kolkata"), daily);
+});
+
+test("an index offers the intervals NSE publishes", () => {
+  assert.deepEqual(INDEX_INTERVALS, ["D", "W", "M"]);
 });

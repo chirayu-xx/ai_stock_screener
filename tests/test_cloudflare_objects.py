@@ -61,6 +61,14 @@ class LiveObjectTests(unittest.TestCase):
         self.assertEqual(r.replace_index_members([{"index_name": "X", "position": 0, "symbol": "A"}]), 1)
         self.assertFalse(r.put_live_quotes_object([{"symbol": "A"}], ""))
 
+    def test_index_bar_names_from_the_directory_and_none_when_unreadable(self):
+        store = MemoryStore()
+        self.assertEqual(repo(store).index_bar_names(), [])
+        store.objects["index-bars/NSE/directory.json"] = json.dumps({"indices": [{"name": "Nifty Auto"}]}).encode()
+        self.assertEqual(repo(store).index_bar_names(), ["Nifty Auto"])
+        store.objects["index-bars/NSE/directory.json"] = b"not json"
+        self.assertEqual(repo(store).index_bar_names(), [])
+
     def test_without_r2_nothing_is_attempted(self):
         self.assertFalse(repo(None).put_live_quotes_object([{"symbol": "A"}], ""))
         self.assertIsNone(repo(None).archive_history("2026-11-14", [{}]))

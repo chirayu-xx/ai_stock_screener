@@ -12,7 +12,7 @@ export async function readObject<T>(market: MarketCode, name: string, symbol?: s
     const { data } = await createClient().auth.getSession();
     const token = data.session?.access_token;
     if (!token) return null;
-    const query = new URLSearchParams({ market, name, ...(symbol ? { symbol: symbol.toUpperCase() } : {}) });
+    const query = new URLSearchParams({ market, name, ...(symbol ? { symbol } : {}) });
     const response = await fetch(`${OBJECTS_PATH}?${query}`, { headers: { authorization: `Bearer ${token}` } });
     if (!response.ok) return null;
     // The price series are stored gzipped and passed through as stored.

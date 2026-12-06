@@ -22,7 +22,8 @@ import {
 import { readsFromCloudflare } from "@/lib/db/market-repository";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { indexSlug } from "@/lib/indices.mjs";
+import { indexSlug, withNseIndices } from "@/lib/indices.mjs";
+import { readIndexBarDirectory, readIndexMembers } from "@/lib/sector-objects";
 import { BSE_SUFFIX } from "@/lib/listing.mjs";
 import { cachedOr, sharedRead } from "@/lib/home-cache";
 import { readCallOutlooks } from "@/lib/concalls";
@@ -1696,7 +1697,8 @@ export async function getMarketBreadth(
 /**
  * Every index the market publishes constituents or a level history for, in
  * the Market page's order: the live indices' own order first, then any index
- * that only has a chart.
+ * that only has a chart, then NSE's own indices with candles (lib/indices.mjs
+ * withNseIndices).
  *
  * `index_members` is read whole (~1,300 short rows across NSE's indices) and
  * counted here, since PostgREST's aggregates are off; it is paged because the
@@ -1727,7 +1729,7 @@ async function readIndexDirectory(market: MarketCode): Promise<{ directory: Inde
       .order("symbol")
       .range(from, from + FETCH_CHUNK - 1);
 
-  const [first, charts] = await Promise.all([
+  const [first, charts, nse] = await Promise.all([
     page(0),
     supabase
       .from("market_breadth")
@@ -1735,6 +1737,11 @@ async function readIndexDirectory(market: MarketCode): Promise<{ directory: Inde
       .eq("market", market)
       .eq("scope", "index")
       .order("position"),
+    // NSE's own indices with candles (R2): the directory adds them; a miss leaves the rest whole.
+    readIndexBarDirectory(market).catch((error) => {
+      console.error("getIndexDirectory NSE indices failed", error);
+      return null;
+    }),
   ]);
   let complete = !first.error && !charts.error;
   if (first.error) console.error("getIndexDirectory members failed", first.error.message);
@@ -1774,20 +1781,25 @@ async function readIndexDirectory(market: MarketCode): Promise<{ directory: Inde
   for (const row of (charts.data as { name: string }[] | null) ?? []) {
     if (!listed.has(row.name)) ordered.push({ name: row.name, members: null });
   }
-  const directory = ordered.map(({ name, members }) => ({
-    slug: indexSlug(name),
-    name,
-    members,
-    chart: charted.has(name),
-  }));
+  const directory = withNseIndices(
+    ordered.map(({ name, members }) => ({ slug: indexSlug(name), name, members, chart: charted.has(name) })),
+    nse?.indices,
+  );
   return { directory, complete };
 }
 
-/** One index's constituents as the provider lists them. */
+/** One index's constituents as the provider lists them: `index_members` for a tracked index, R2 for NSE's others. */
 export async function getIndexMembers(
   market: MarketCode,
-  name: string,
+  { name, slug, tracked }: Pick<IndexInfo, "name" | "slug" | "tracked">,
 ): Promise<{ symbol: string; company: string | null }[]> {
+  if (!tracked) {
+    const members = await readIndexMembers(market, slug).catch((error) => {
+      console.error("getIndexMembers R2 failed", error);
+      return null;
+    });
+    return members ?? [];
+  }
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("index_members")

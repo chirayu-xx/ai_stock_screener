@@ -61,7 +61,7 @@ export default async function ResultsAnalysisPage({
   ]);
   const indexParam = Array.isArray(query.index) ? query.index[0] : query.index;
   const index = indices.find((item) => item.slug === indexParam && item.members);
-  const members = index ? await getIndexMembers(market.code, index.name) : null;
+  const members = index ? await getIndexMembers(market.code, index) : null;
   const scope = intersectSymbols(
     feed.symbols ? new Set(feed.symbols) : null,
     members ? members.map((member) => member.symbol) : null,

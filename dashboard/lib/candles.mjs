@@ -101,6 +101,64 @@ export function yahooBars(json, interval) {
   return bars;
 }
 
+/** An NSE index's intervals: NSE publishes one bar a session (workers/index_bars.py), so no intraday. */
+export const INDEX_INTERVALS = ["D", "W", "M"];
+
+/**
+ * An index object (`index-bars/NSE/{slug}.json.gz`: `d` dates, `o h l c v` columns) as
+ * ascending daily bars, each stamped at the session's midnight in the exchange's zone so
+ * it dates to its own session (withQuote, latestBefore). [] when missing or malformed.
+ *
+ * @param {{ d?: string[], o?: number[], h?: number[], l?: number[], c?: number[], v?: number[] } | null | undefined} object
+ * @param {string} timeZone
+ */
+export function indexBars(object, timeZone) {
+  const { d, o, h, l, c, v } = object ?? {};
+  if (!Array.isArray(d) || ![o, h, l, c].every((column) => Array.isArray(column) && column.length === d.length)) return [];
+  // shortcut: only NSE publishes index bars; a US source would add its zone's offset here.
+  if (timeZone !== TIME_ZONES.NSE) return [];
+  const bars = [];
+  d.forEach((day, i) => {
+    const timestamp = Date.parse(`${day}T00:00:00+05:30`);
+    if (!Number.isFinite(timestamp) || ![o[i], h[i], l[i], c[i]].every(price)) return;
+    bars.push({ timestamp, open: o[i], high: h[i], low: l[i], close: c[i], volume: Number(v?.[i]) > 0 ? Number(v[i]) : 0 });
+  });
+  return bars;
+}
+
+/**
+ * Daily bars folded into weekly (Monday to Friday) or monthly ones, as Yahoo serves a
+ * stock's W and M: the first open, highest high, lowest low, last close and summed
+ * volume, stamped at the period's first session. Any other interval returns `bars`.
+ *
+ * @param {{ timestamp: number, open: number, high: number, low: number, close: number, volume: number }[]} bars ascending daily
+ * @param {string} interval
+ * @param {string} timeZone
+ */
+export function periodBars(bars, interval, timeZone) {
+  if (interval !== "W" && interval !== "M") return bars;
+  const period = (ms) => {
+    const day = exchangeDate(ms, timeZone);
+    if (interval === "M") return day.slice(0, 7);
+    const at = new Date(`${day}T00:00:00Z`);
+    at.setUTCDate(at.getUTCDate() - ((at.getUTCDay() + 6) % 7));
+    return at.toISOString().slice(0, 10);
+  };
+  const out = [];
+  let key = null;
+  for (const bar of bars) {
+    const next = period(bar.timestamp);
+    const last = out.at(-1);
+    if (last && next === key) {
+      out[out.length - 1] = { ...last, high: Math.max(last.high, bar.high), low: Math.min(last.low, bar.low), close: bar.close, volume: last.volume + bar.volume };
+    } else {
+      out.push({ ...bar });
+      key = next;
+    }
+  }
+  return out;
+}
+
 /** Intervals the RS line is drawn at: the sector level is one close a session. */
 export const RS_INTERVALS = new Set(["D", "W", "M"]);
 

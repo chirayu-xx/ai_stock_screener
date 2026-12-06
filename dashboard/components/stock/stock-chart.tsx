@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, type ComponentProps } from "react";
+import { useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 
-import { PriceChart } from "@/components/stock/price-chart";
 import { SegmentedControl } from "@/components/segmented-control";
-import type { CandleSector } from "@/components/stock/candle-chart";
+import type { CandleIndex, CandleSector } from "@/components/stock/candle-chart";
 import type { MarketCode } from "@/lib/markets";
 
 const VIEWS = [
@@ -22,25 +21,31 @@ const CandleChart = dynamic(() => import("@/components/stock/candle-chart").then
 });
 
 /**
- * The stock page's chart: our own line (live point, averages, stage markers)
- * first, the candles (Yahoo's bars at six intervals, SMA 50/200, volume, RS
- * against the sector) one switch away, in every market.
+ * A stock's or an index's chart: our own line (`children`: the stock page's price chart,
+ * an index page's level and compare chart) first, the candles one switch away. With no
+ * line to show, the candles alone. `symbol` is the stock's symbol or, with `index`, the
+ * index's name.
  */
 export function StockChart({
   market,
   symbol,
-  sector,
-  ...line
-}: { market: MarketCode; symbol: string; sector: CandleSector | null } & ComponentProps<typeof PriceChart>) {
+  sector = null,
+  index = null,
+  children,
+}: {
+  market: MarketCode;
+  symbol: string;
+  sector?: CandleSector | null;
+  index?: CandleIndex | null;
+  children?: ReactNode;
+}) {
   const [view, setView] = useState<View>("line");
+  const candles = <CandleChart market={market} symbol={symbol} sector={sector} index={index} />;
+  if (!children) return candles;
   return (
     <div className="space-y-3">
       <SegmentedControl label="Chart type" value={view} onChange={setView} options={[...VIEWS]} />
-      {view === "candles" ? (
-        <CandleChart market={market} symbol={symbol} sector={sector} />
-      ) : (
-        <PriceChart {...line} />
-      )}
+      {view === "candles" ? candles : children}
     </div>
   );
 }

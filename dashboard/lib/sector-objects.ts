@@ -94,10 +94,43 @@ async function load<T>(path: string): Promise<T | null> {
   return object ? (JSON.parse(await object.text()) as T) : null;
 }
 
-async function read<T>(market: MarketCode, name: string): Promise<T | null> {
+async function read<T>(market: MarketCode, name: string, folder = "sectors"): Promise<T | null> {
   if (!(await getViewer())) return null;
-  const path = `sectors/${market}/${name}.json`;
+  const path = `${folder}/${market}/${name}.json`;
   return memo(path, () => load<T>(path), (value) => value !== null) as Promise<T | null>;
+}
+
+/** NSE's equity indices with candles, and NSE's group for each (workers/index_bars.py `directory.json`). */
+export type IndexBarDirectory = {
+  last_session: string | null;
+  indices: {
+    name: string;
+    slug: string;
+    group: string;
+    members?: number | null;
+    last_session?: string;
+    close?: number | null;
+    d1?: number | null;
+    m1?: number | null;
+    y1?: number | null;
+  }[];
+};
+
+/** The index candles' directory, or null where none is published (every market but NSE). */
+export function readIndexBarDirectory(market: MarketCode): Promise<IndexBarDirectory | null> {
+  return market === "NSE" ? read<IndexBarDirectory>(market, "directory", "index-bars") : Promise.resolve(null);
+}
+
+/** `{symbol: [index slug, ...]}`: the NSE indices each stock is listed in (workers/index_bars.py), or null. */
+export function readIndexSymbols(market: MarketCode): Promise<Record<string, string[]> | null> {
+  return market === "NSE" ? read<Record<string, string[]>>(market, "symbols", "index-members") : Promise.resolve(null);
+}
+
+/** One NSE index's constituents (`index-members/NSE/{slug}.json`, workers/index_bars.py), or null. */
+export async function readIndexMembers(market: MarketCode, slug: string): Promise<{ symbol: string; company: string | null }[] | null> {
+  if (market !== "NSE" || !SLUG.test(slug)) return null;
+  const object = await read<{ members: { symbol: string; company: string | null }[] }>(market, slug, "index-members");
+  return object?.members ?? null;
 }
 
 /** Every sector of the market, or null when the directory has not been published. */

@@ -1,8 +1,8 @@
-import { Activity, ArrowLeftRight, ArrowUpDown, Grid3x3, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowUpDown, ChartCandlestick, Grid3x3, type LucideIcon } from "lucide-react";
 
 /**
- * The Market tab's pages: what is moving now, how each sector is doing, and
- * how broad the move is. This list is what the Market tab in the header stays
+ * The Market tab's pages: what is moving now, each index, how each sector is
+ * doing, and how broad the move is. This list is what the Market tab in the header stays
  * lit for (app-shell) and what the row beneath it offers (SubNav). A new page
  * is one entry here and one folder under `app/(app)/[market]/(market)`.
  *
@@ -11,6 +11,7 @@ import { Activity, ArrowLeftRight, ArrowUpDown, Grid3x3, type LucideIcon } from 
  */
 export const MARKET_PAGES: readonly { path: string; label: string; icon: LucideIcon; adminOnly?: boolean }[] = [
   { path: "/market", label: "Movers", icon: ArrowUpDown },
+  { path: "/indices", label: "Indices", icon: ChartCandlestick },
   { path: "/sectors", label: "Sectors", icon: Grid3x3 },
   { path: "/breadth", label: "Breadth", icon: Activity },
   { path: "/flows", label: "Flows", icon: ArrowLeftRight },
