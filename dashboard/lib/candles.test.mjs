@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { candleRequest, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
+import { candleRequest, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
 
 const IST = "Asia/Kolkata";
 const at = (iso) => Date.parse(iso);
@@ -255,4 +255,17 @@ test("withQuote ignores an older quote or no price", () => {
 test("withQuote only moves the last weekly bar", () => {
   const week = bar("2026-11-29T18:30:00Z");
   assert.equal(withQuote(week, quote("2026-12-04T08:00:00Z", 105, "2026-12-04", 9000), "W", IST).timestamp, week.timestamp);
+});
+
+test("candlePulses only while the quote that moved the last bar is live", () => {
+  const moved = at("2026-12-04T05:00:00Z");
+  const now = Date.parse("2026-12-04T05:10:00Z");
+  const fresh = { fetched_at: "2026-12-04T05:05:00Z" };
+  assert.equal(candlePulses(moved, moved, fresh, now), true);
+  // Older than 20 minutes: the quotes stopped, so the beat stops.
+  assert.equal(candlePulses(moved, moved, { fetched_at: "2026-12-04T04:45:00Z" }, now), false);
+  // No quote has moved a bar, or the last bar is another (a reload, another interval).
+  assert.equal(candlePulses(null, moved, fresh, now), false);
+  assert.equal(candlePulses(moved, at("2026-12-04T05:05:00Z"), fresh, now), false);
+  assert.equal(candlePulses(moved, moved, null, now), false);
 });
