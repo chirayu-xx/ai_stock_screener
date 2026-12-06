@@ -1,7 +1,7 @@
 /*
  * The Worker's entry (`main` in wrangler.jsonc and wrangler.preview.jsonc), around the one
  * OpenNext builds. `/api/objects` -- the R2 objects a static page reads in the browser
- * (lib/object-gate.mjs) -- is answered here, before the Next server loads, so it costs about
+ * (lib/object-gate.mjs) -- and `/api/candles` (Yahoo's bars, lib/candle-gate.mjs) are answered here, before the Next server loads, so it costs about
  * a millisecond of the Free plan's 10 ms rather than a Next request's 60-600 ms. Everything
  * else goes to OpenNext unchanged, except the static pages (scripts/static-pages.mjs): they run
  * the Worker first so a client navigation's RSC request gets the prerendered payload rather than
@@ -11,6 +11,7 @@
 import openNext from "./.open-next/worker.js";
 // @ts-expect-error: written by scripts/static-pages.mjs after the build.
 import STATIC_PAGES from "./.open-next/static-pages.json";
+import { CANDLES_PATH, serveCandles } from "./lib/candle-gate.mjs";
 import { D1_PATH, serveD1, tablesCookie } from "./lib/d1-gate.mjs";
 import { OBJECTS_PATH, serveObject, tokenVerifier } from "./lib/object-gate.mjs";
 import { RSC_VARY, rscAsset } from "./lib/static-pages.mjs";
@@ -28,6 +29,10 @@ const worker = {
     if (pathname === OBJECTS_PATH || pathname === D1_PATH) {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
       return pathname === D1_PATH ? serveD1(request, env, verify, setting) : serveObject(request, env.MARKET_DATA, verify);
+    }
+    if (pathname === CANDLES_PATH) {
+      verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+      return serveCandles(request, verify, globalThis.caches?.default, ctx);
     }
     const served = Object.hasOwn(STATIC_PAGES, pathname)
       ? serveStatic(request, env.ASSETS, pathname, STATIC_PAGES[pathname])

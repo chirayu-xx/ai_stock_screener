@@ -12,7 +12,6 @@ import { getLatestConcall } from "@/lib/concalls";
 import { callPanelSource, runHasCall } from "@/lib/concalls.mjs";
 import { ExpectationsGap } from "@/components/stock/expectations-gap";
 import { decodeSeries, tailFromHistory, withTail } from "@/lib/price-series.mjs";
-import { tradingViewSymbol } from "@/lib/tradingview.mjs";
 import { decodeSymbolParam } from "@/lib/symbol.mjs";
 import { isAdmin } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -328,8 +327,6 @@ export default async function StockPage({
   const industry = stockIndustry(sectorSymbols?.industries, row.symbol, row.industry);
 
   const payload = row.payload ?? {};
-  // TradingView where it serves the stock; our own chart where it does not.
-  const tvSymbol = tradingViewSymbol(market.code, row.symbol, pick(payload, "BSE_Symbol"));
   const valueAudit = valueInputAudit(pick(payload, "Value_Input_Audit"));
   const missingFundamentalFields = text(payload, "Fundamental_Missing_Fields");
   const missingTechnicalComponents = text(payload, "Technical_Missing_Components");
@@ -984,8 +981,9 @@ export default async function StockPage({
           */}
           <div className="mt-4">
             <StockChart
-              tvSymbol={tvSymbol}
               market={market.code}
+              symbol={row.symbol}
+              sector={sector ? { name: sector.name, level: sector.level } : null}
               series={priceSeries}
               sessions={sessions ?? []}
               tail={priceTail}

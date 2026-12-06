@@ -1,0 +1,258 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { candleRequest, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
+
+const IST = "Asia/Kolkata";
+const at = (iso) => Date.parse(iso);
+
+/** A Yahoo chart response from rows of [iso, open, high, low, close, volume]. */
+function chart(rows) {
+  return {
+    chart: {
+      result: [
+        {
+          timestamp: rows.map(([iso]) => at(iso) / 1000),
+          indicators: {
+            quote: [
+              {
+                open: rows.map((r) => r[1]),
+                high: rows.map((r) => r[2]),
+                low: rows.map((r) => r[3]),
+                close: rows.map((r) => r[4]),
+                volume: rows.map((r) => r[5]),
+              },
+            ],
+          },
+        },
+      ],
+    },
+  };
+}
+
+test("yahooTicker names an NSE symbol as the screener does", () => {
+  assert.equal(yahooTicker("NSE", "CUPID"), "CUPID.NS");
+  assert.equal(yahooTicker("NSE", "M&M"), "M&M.NS");
+  assert.equal(yahooTicker("NSE", "500325.BO"), "500325.BO");
+  assert.equal(yahooTicker("US", "BRK-B"), "BRK-B");
+});
+
+test("candleRequest asks Yahoo for the interval's own range", () => {
+  const daily = candleRequest("NSE", "M&M", "D");
+  assert.equal(daily.url, "https://query1.finance.yahoo.com/v8/finance/chart/M%26M.NS?interval=1d&range=5y&includePrePost=false");
+  assert.equal(daily.ttl, 300);
+  assert.match(candleRequest("NSE", "CUPID", "5m").url, /CUPID\.NS\?interval=5m&range=5d/);
+  // range=max would turn weekly bars monthly.
+  assert.match(candleRequest("US", "AAPL", "W").url, /interval=1wk&range=20y/);
+});
+
+test("candleRequest refuses an unknown market or interval", () => {
+  assert.equal(candleRequest("BSE", "CUPID", "D"), null);
+  assert.equal(candleRequest("NSE", "CUPID", "2m"), null);
+  assert.equal(candleRequest(null, "CUPID", null), null);
+});
+
+test("yahooBars drops a bar with a missing price and keeps time order", () => {
+  const bars = yahooBars(
+    chart([
+      ["2026-12-02T03:45:00Z", 433.7, 436, 430, 431.15, 12141656],
+      ["2026-12-03T03:45:00Z", null, null, null, null, null],
+      ["2026-12-04T03:45:00Z", 428.75, 440.5, 427.4, 439.9, null],
+    ]),
+    "D",
+  );
+  assert.deepEqual(bars, [
+    { timestamp: at("2026-12-02T03:45:00Z"), open: 433.7, high: 436, low: 430, close: 431.15, volume: 12141656 },
+    { timestamp: at("2026-12-04T03:45:00Z"), open: 428.75, high: 440.5, low: 427.4, close: 439.9, volume: 0 },
+  ]);
+});
+
+test("yahooBars folds the day's own bar Yahoo appends to a weekly series", () => {
+  const bars = yahooBars(
+    chart([
+      ["2026-11-22T18:30:00Z", 365.65, 392, 360, 389.5, 41988666],
+      ["2026-11-29T18:30:00Z", 391.55, 441, 390, 439.9, 89498350],
+      ["2026-12-04T10:00:03Z", 428.75, 442, 427.4, 440.4, 12300916],
+    ]),
+    "W",
+  );
+  assert.equal(bars.length, 2);
+  assert.deepEqual(bars[1], { timestamp: at("2026-11-29T18:30:00Z"), open: 391.55, high: 442, low: 390, close: 440.4, volume: 89498350 });
+});
+
+test("yahooBars keeps a traded last bar a whole interval on", () => {
+  const bars = yahooBars(
+    chart([
+      ["2026-12-04T09:50:00Z", 440, 441, 439.5, 440.45, 5000],
+      ["2026-12-04T09:55:00Z", 440.45, 440.6, 440.1, 440.2, 4000],
+    ]),
+    "5m",
+  );
+  assert.equal(bars.length, 2);
+});
+
+test("yahooBars folds the closing print into the last intraday bar", () => {
+  const bars = yahooBars(
+    chart([
+      ["2026-12-04T09:50:00Z", 440, 441, 439.5, 440.45, 5000],
+      ["2026-12-04T09:55:00Z", 440.45, 440.6, 440.1, 440.2, 4000],
+      ["2026-12-04T10:00:00Z", 440.4, 440.4, 440.4, 440.4, 0],
+    ]),
+    "5m",
+  );
+  assert.equal(bars.length, 2);
+  assert.deepEqual(bars[1], { timestamp: at("2026-12-04T09:55:00Z"), open: 440.45, high: 440.6, low: 440.1, close: 440.4, volume: 4000 });
+});
+
+test("yahooBars reads a malformed response as no bars", () => {
+  assert.deepEqual(yahooBars(null, "D"), []);
+  assert.deepEqual(yahooBars({ chart: { result: null, error: { code: "Not Found" } } }, "D"), []);
+});
+
+test("signedPercent signs a gain and rounds to a tenth", () => {
+  assert.equal(signedPercent(31.62), "+31.6%");
+  assert.equal(signedPercent(-4), "-4.0%");
+  assert.equal(signedPercent(0.01), "0.0%");
+  assert.equal(signedPercent(-0.01), "0.0%");
+});
+
+test("sectorLevels reads a published level and refuses a broken one", () => {
+  // 2026-12-01 and 12-02 (days since 1970, delta-encoded), levels 100.00 and 101.50 in hundredths.
+  const level = { sessions: "[20788,1]", series: '{"c":[10000,150]}' };
+  assert.deepEqual(sectorLevels(level), [
+    { date: "2026-12-01", close: 100 },
+    { date: "2026-12-02", close: 101.5 },
+  ]);
+  assert.deepEqual(sectorLevels(null), []);
+  assert.deepEqual(sectorLevels({ sessions: "[1,1]", series: '{"c":[1]}' }), []);
+});
+
+test("relativeStrength sets each bar against the sector's close for its own period", () => {
+  const zone = "Asia/Kolkata";
+  // Daily bars open at 09:15 IST.
+  const daily = [
+    { timestamp: at("2026-11-30T03:45:00Z"), close: 10 },
+    { timestamp: at("2026-12-01T03:45:00Z"), close: 10 },
+    { timestamp: at("2026-12-02T03:45:00Z"), close: 22 },
+    { timestamp: at("2026-12-03T03:45:00Z"), close: 30 },
+  ];
+  const levels = [
+    { date: "2026-12-01", close: 100 },
+    { date: "2026-12-02", close: 110 },
+  ];
+  const round = (values) => values.map((v) => (v === null ? null : Math.round(v * 1e6) / 1e6));
+  // 30 Nov is before the level; 3 Dec carries 2 Dec's close.
+  assert.deepEqual(round(relativeStrength(daily, levels, zone)), [null, 0, 100, 172.727273]);
+
+  // A weekly bar opens Monday but closes Friday: it takes the week's last level, not Monday's.
+  const weekly = [
+    { timestamp: at("2026-11-23T03:45:00Z"), close: 10 },
+    { timestamp: at("2026-11-30T03:45:00Z"), close: 12 },
+  ];
+  const week = [
+    { date: "2026-11-23", close: 100 },
+    { date: "2026-11-27", close: 125 },
+    { date: "2026-12-04", close: 100 },
+  ];
+  assert.deepEqual(round(relativeStrength(weekly, week, zone)), [0, 50]);
+  assert.deepEqual(relativeStrength(daily, [], zone), [null, null, null, null]);
+
+  // Based at the first bar on screen: 0 there, the bars before it read against it too.
+  assert.deepEqual(round(relativeStrength(daily, levels, zone, daily[2].timestamp)), [null, -50, 0, 36.363636]);
+  // A base before the level begins falls to the first bar it covers.
+  assert.deepEqual(round(relativeStrength(daily, levels, zone, daily[0].timestamp)), [null, 0, 100, 172.727273]);
+});
+
+test("ratingPoints keeps rated sessions in date order", () => {
+  const rows = [
+    { observed_on: "2026-12-02", rs_rating: "87.5" },
+    { observed_on: "2026-12-01", rs_rating: 80 },
+    { observed_on: "2026-12-03", rs_rating: null },
+    { observed_on: "2026-12-04", rs_rating: "n/a" },
+  ];
+  assert.deepEqual(ratingPoints(rows), [
+    { date: "2026-12-01", value: 80 },
+    { date: "2026-12-02", value: 87.5 },
+  ]);
+  assert.deepEqual(ratingPoints(null), []);
+});
+
+test("ratingSeries reads each bar's own session, and a week its last rating", () => {
+  const daily = [
+    { timestamp: at("2026-11-30T03:45:00Z") },
+    { timestamp: at("2026-12-01T03:45:00Z") },
+    { timestamp: at("2026-12-02T03:45:00Z") },
+    { timestamp: at("2026-12-03T03:45:00Z") },
+  ];
+  const ratings = [
+    { date: "2026-12-01", value: 70 },
+    { date: "2026-12-02", value: 75 },
+  ];
+  // Before the first rating: null. A session not rated carries the last rating.
+  assert.deepEqual(ratingSeries(daily, ratings, IST), [null, 70, 75, 75]);
+
+  const weekly = [{ timestamp: at("2026-11-23T03:45:00Z") }, { timestamp: at("2026-11-30T03:45:00Z") }];
+  const days = [
+    { date: "2026-11-23", value: 50 },
+    { date: "2026-11-27", value: 60 },
+    { date: "2026-12-04", value: 90 },
+  ];
+  assert.deepEqual(ratingSeries(weekly, days, IST), [60, 90]);
+  assert.deepEqual(ratingSeries(daily, [], IST), [null, null, null, null]);
+});
+
+const bar = (iso, close = 100) => ({ timestamp: at(iso), open: 99, high: 101, low: 98, close, volume: 500 });
+const quote = (iso, price, session, volume = null) => ({ price, traded_at: iso, session, volume });
+
+test("withQuote moves the last intraday bar within its interval", () => {
+  const last = bar("2026-12-04T05:00:00Z");
+  assert.deepEqual(withQuote(last, quote("2026-12-04T05:03:30Z", 103, "2026-12-04"), "5m", IST), {
+    ...last,
+    close: 103,
+    high: 103,
+  });
+});
+
+test("withQuote opens a new intraday bar on the grid", () => {
+  const last = bar("2026-12-04T05:00:00Z");
+  assert.deepEqual(withQuote(last, quote("2026-12-04T05:17:10Z", 97, "2026-12-04"), "5m", IST), {
+    timestamp: at("2026-12-04T05:15:00Z"),
+    open: 97,
+    high: 97,
+    low: 97,
+    close: 97,
+    volume: 0,
+  });
+  // The next session's first 15-minute bar is 09:15 IST, on yesterday's grid.
+  const lastOfDay = bar("2026-12-03T09:45:00Z");
+  assert.equal(withQuote(lastOfDay, quote("2026-12-04T03:50:00Z", 97, "2026-12-04"), "15m", IST).timestamp, at("2026-12-04T03:45:00Z"));
+});
+
+test("withQuote moves today's daily bar and sets the day's volume", () => {
+  const last = bar("2026-12-04T03:45:00Z");
+  assert.deepEqual(withQuote(last, quote("2026-12-04T08:00:00Z", 104, "2026-12-04", 9000), "D", IST), {
+    ...last,
+    close: 104,
+    high: 104,
+    volume: 9000,
+  });
+});
+
+test("withQuote opens the next session's daily bar across a weekend", () => {
+  const friday = bar("2026-12-04T03:45:00Z");
+  const monday = withQuote(friday, quote("2026-12-07T04:00:00Z", 95, "2026-12-07", 700), "D", IST);
+  assert.deepEqual(monday, { timestamp: at("2026-12-07T03:45:00Z"), open: 95, high: 95, low: 95, close: 95, volume: 700 });
+});
+
+test("withQuote ignores an older quote or no price", () => {
+  const last = bar("2026-12-04T03:45:00Z");
+  assert.equal(withQuote(last, quote("2026-12-03T09:00:00Z", 104, "2026-12-03"), "D", IST), null);
+  assert.equal(withQuote(last, quote("2026-12-04T09:00:00Z", 0, "2026-12-04"), "D", IST), null);
+  assert.equal(withQuote(undefined, quote("2026-12-04T09:00:00Z", 104, "2026-12-04"), "D", IST), null);
+  assert.equal(withQuote(last, null, "D", IST), null);
+});
+
+test("withQuote only moves the last weekly bar", () => {
+  const week = bar("2026-11-29T18:30:00Z");
+  assert.equal(withQuote(week, quote("2026-12-04T08:00:00Z", 105, "2026-12-04", 9000), "W", IST).timestamp, week.timestamp);
+});

@@ -1,0 +1,237 @@
+import { listing } from "./listing.mjs";
+import { decodeRow, indexPoints } from "./market-breadth.mjs";
+
+/*
+ * The stock page's candles (components/stock/candle-chart.tsx): Yahoo's bars for every
+ * interval, read in the browser through /api/candles (lib/candle-gate.mjs), with the
+ * live quote moving the last bar. Our own price series holds closes only, so the
+ * candles are Yahoo's, as TradingView's BSE candles were TradingView's: neither is
+ * restated for demergers or rights issues.
+ */
+
+const DAY = 86_400_000;
+
+/**
+ * Each interval's Yahoo request. The ranges are the longest Yahoo serves at that
+ * granularity (checked 6 Dec 2026): 5m and 15m go back 60 days, 60m two years, and
+ * `range=max` turns weekly bars into monthly or quarterly ones, so W and M ask for
+ * 20 and 30 years. `ms` is the bar's length (a month at its shortest); `ttl` how
+ * long a fetched series is served from the edge cache.
+ *
+ * @type {Record<"5m" | "15m" | "1h" | "D" | "W" | "M", { yahoo: string, range: string, period: { type: "minute" | "hour" | "day" | "week" | "month", span: number }, ms: number, ttl: number }>}
+ */
+export const INTERVALS = {
+  "5m": { yahoo: "5m", range: "5d", period: { type: "minute", span: 5 }, ms: 5 * 60_000, ttl: 60 },
+  "15m": { yahoo: "15m", range: "1mo", period: { type: "minute", span: 15 }, ms: 15 * 60_000, ttl: 60 },
+  "1h": { yahoo: "60m", range: "6mo", period: { type: "hour", span: 1 }, ms: 60 * 60_000, ttl: 300 },
+  D: { yahoo: "1d", range: "5y", period: { type: "day", span: 1 }, ms: DAY, ttl: 300 },
+  W: { yahoo: "1wk", range: "20y", period: { type: "week", span: 1 }, ms: 7 * DAY, ttl: 3600 },
+  M: { yahoo: "1mo", range: "30y", period: { type: "month", span: 1 }, ms: 28 * DAY, ttl: 3600 },
+};
+
+export const DEFAULT_INTERVAL = "D";
+
+export const TIME_ZONES = { NSE: "Asia/Kolkata", US: "America/New_York" };
+
+/**
+ * Yahoo's ticker for a symbol, as `ticker_for` names it (screener/markets.py): an NSE
+ * symbol takes `.NS`, a BSE-only name already carries `.BO`, a US ticker is as stored.
+ *
+ * @param {string} market
+ * @param {string} symbol
+ */
+export function yahooTicker(market, symbol) {
+  if (market === "US") return symbol;
+  return listing(symbol).exchange === "BSE" ? symbol : `${symbol}.NS`;
+}
+
+/**
+ * The Yahoo chart URL and cache lifetime for one request, or null for an unknown
+ * market or interval. `symbol` is already checked against the gate's pattern.
+ *
+ * @param {string | null} market
+ * @param {string} symbol
+ * @param {string | null} interval
+ * @returns {{ url: string, ttl: number } | null}
+ */
+export function candleRequest(market, symbol, interval) {
+  if (!Object.hasOwn(TIME_ZONES, market ?? "") || !Object.hasOwn(INTERVALS, interval ?? "")) return null;
+  const spec = INTERVALS[interval];
+  const ticker = yahooTicker(market, symbol);
+  const query = new URLSearchParams({ interval: spec.yahoo, range: spec.range, includePrePost: "false" });
+  return { url: `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?${query}`, ttl: spec.ttl };
+}
+
+const price = (value) => typeof value === "number" && Number.isFinite(value) && value > 0;
+
+/**
+ * Yahoo's chart response as ascending `{ timestamp, open, high, low, close, volume }`
+ * bars, timestamps in epoch ms. A bar with a missing price is dropped. Yahoo ends a
+ * weekly or monthly series with the day's own bar and an intraday one with the closing
+ * print; either is folded into the bar before it, so its close stands and no period is
+ * drawn twice.
+ *
+ * @param {any} json
+ * @param {string} interval
+ */
+export function yahooBars(json, interval) {
+  const result = json?.chart?.result?.[0];
+  const times = Array.isArray(result?.timestamp) ? result.timestamp : [];
+  const quote = result?.indicators?.quote?.[0] ?? {};
+  const bars = [];
+  times.forEach((seconds, i) => {
+    const [open, high, low, close] = [quote.open?.[i], quote.high?.[i], quote.low?.[i], quote.close?.[i]];
+    if (![open, high, low, close].every(price)) return;
+    const timestamp = seconds * 1000;
+    const prev = bars[bars.length - 1];
+    if (prev && timestamp <= prev.timestamp) return;
+    const volume = typeof quote.volume?.[i] === "number" && quote.volume[i] > 0 ? quote.volume[i] : 0;
+    bars.push({ timestamp, open, high, low, close, volume });
+  });
+  const ms = INTERVALS[interval]?.ms ?? 0;
+  const tail = bars.at(-1);
+  // The closing print: one price, no volume, a whole interval on in a 5m or 15m series.
+  const print = tail && tail.volume === 0 && tail.high === tail.low && ms < DAY;
+  if (bars.length >= 2 && (tail.timestamp - bars.at(-2).timestamp < ms || print)) {
+    const last = bars.pop();
+    const prev = bars.at(-1);
+    bars[bars.length - 1] = { ...prev, close: last.close, high: Math.max(prev.high, last.high), low: Math.min(prev.low, last.low) };
+  }
+  return bars;
+}
+
+/** Intervals the RS line is drawn at: the sector level is one close a session. */
+export const RS_INTERVALS = new Set(["D", "W", "M"]);
+
+/**
+ * A sector's published level (`sectors/{MARKET}/{slug}.json` `level`, workers/sectors.py)
+ * as ascending `{ date, close }`; [] when missing or malformed.
+ *
+ * @param {{ sessions: string, series: string } | null | undefined} level
+ * @returns {{ date: string, close: number }[]}
+ */
+export function sectorLevels(level) {
+  return indexPoints(decodeRow(level)).map(({ time, value }) => ({ date: time, close: value }));
+}
+
+/**
+ * How far the stock has beaten (or trailed) its sector since the bar at `from` (the first
+ * bar on screen), in percent: 0 there, so the line and its legend read "since the left
+ * edge" however much history is loaded. Each daily, weekly or monthly bar is set against
+ * the level's last close before the next bar opens -- the bar's own session, or a week's
+ * or month's last -- and the last bar against the latest level, so a session one side
+ * missed does not break the line. Null before the level begins. When the bar at `from`
+ * has no level, the first bar that has one is the base.
+ *
+ * @param {{ timestamp: number, close: number }[]} bars
+ * @param {{ date: string, close: number }[]} levels
+ * @param {string} timeZone the exchange's, to date each bar
+ * @param {number} [from] epoch ms of the base bar; the first bar when absent
+ * @returns {(number | null)[]}
+ */
+export function relativeStrength(bars, levels, timeZone, from = -Infinity) {
+  const ratios = latestBefore(bars, levels, timeZone).map((j, i) => (j < 0 ? null : bars[i].close / levels[j].close));
+  const at = bars.findIndex((bar, i) => bar.timestamp >= from && ratios[i] !== null);
+  const base = at >= 0 ? ratios[at] : ratios.find((ratio) => ratio !== null);
+  return ratios.map((ratio) => (ratio === null || !base ? null : (ratio / base - 1) * 100));
+}
+
+/**
+ * For each bar, the index of the last dated point before the next bar opens (the bar's own
+ * session, or a week's or month's last); the last bar takes the latest point; -1 before
+ * the points begin.
+ *
+ * @param {{ timestamp: number }[]} bars
+ * @param {{ date: string }[]} points ascending by date
+ * @param {string} timeZone
+ * @returns {number[]}
+ */
+function latestBefore(bars, points, timeZone) {
+  const at = [];
+  let j = -1;
+  bars.forEach((bar, i) => {
+    const next = bars[i + 1];
+    const before = next ? exchangeDate(next.timestamp, timeZone) : null;
+    while (j + 1 < points.length && (before === null || points[j + 1].date < before)) j += 1;
+    at.push(j);
+  });
+  return at;
+}
+
+/**
+ * The screener's daily RS rating rows (`screener_history` `observed_on`, `rs_rating`) as
+ * ascending `{ date, value }`, without the sessions it was not rated.
+ *
+ * @param {{ observed_on: string, rs_rating: number | string | null }[] | null | undefined} rows
+ * @returns {{ date: string, value: number }[]}
+ */
+export function ratingPoints(rows) {
+  return (rows ?? [])
+    .filter((row) => row.rs_rating !== null && row.rs_rating !== undefined && Number.isFinite(Number(row.rs_rating)))
+    .map((row) => ({ date: row.observed_on, value: Number(row.rs_rating) }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+/**
+ * The RS rating on each bar: the last rating before the next bar opens, so a weekly or
+ * monthly bar reads its period's last rating. Null before the ratings begin.
+ * shortcut: a rating is carried across sessions the stock was not rated, however many;
+ * cap the carry if gaps of weeks show up.
+ *
+ * @param {{ timestamp: number }[]} bars
+ * @param {{ date: string, value: number }[]} ratings
+ * @param {string} timeZone
+ * @returns {(number | null)[]}
+ */
+export function ratingSeries(bars, ratings, timeZone) {
+  return latestBefore(bars, ratings, timeZone).map((j) => (j < 0 ? null : ratings[j].value));
+}
+
+/**
+ * "+31.6%", "-4.0%", "0.0%".
+ *
+ * @param {number} value
+ */
+export function signedPercent(value) {
+  const rounded = Math.round(value * 10) / 10;
+  return `${rounded > 0 ? "+" : ""}${(rounded === 0 ? 0 : rounded).toFixed(1)}%`;
+}
+
+const dayFormat = new Map();
+function exchangeDate(ms, timeZone) {
+  if (!dayFormat.has(timeZone)) dayFormat.set(timeZone, new Intl.DateTimeFormat("en-CA", { timeZone }));
+  return dayFormat.get(timeZone).format(ms);
+}
+
+/**
+ * The chart's last bar after a live quote: the same bar moved, a new bar when the
+ * quote is from a later period, or null when it changes nothing (an older quote,
+ * no price). An intraday bar's grid starts at the open, so a later bar is the last
+ * one plus whole intervals; a daily bar is the quote's session.
+ *
+ * @param {{ timestamp: number, open: number, high: number, low: number, close: number, volume: number } | undefined} last
+ * @param {{ price: number, traded_at: string, session: string, volume: number | null } | null} quote
+ * @param {string} interval
+ * @param {string} timeZone
+ */
+export function withQuote(last, quote, interval, timeZone) {
+  const spec = INTERVALS[interval];
+  if (!last || !quote || !spec || !price(quote.price)) return null;
+  const at = Date.parse(quote.traded_at);
+  if (!Number.isFinite(at) || at < last.timestamp) return null;
+  const p = quote.price;
+  const daily = interval === "D";
+  const moved = (bar) => ({ ...bar, close: p, high: Math.max(bar.high, p), low: Math.min(bar.low, p) });
+  const dayVolume = (bar) => (daily && quote.volume != null && quote.volume > 0 ? { ...bar, volume: quote.volume } : bar);
+  let start = last.timestamp;
+  if (spec.ms < DAY) {
+    start += Math.floor((at - last.timestamp) / spec.ms) * spec.ms;
+  } else if (daily) {
+    const lastDate = exchangeDate(last.timestamp, timeZone);
+    if (quote.session < lastDate) return null;
+    start += Math.round((Date.parse(quote.session) - Date.parse(lastDate)) / DAY) * DAY;
+  }
+  // shortcut: a weekly or monthly quote only moves the last bar; Yahoo's series already holds the current period's.
+  if (start === last.timestamp) return dayVolume(moved(last));
+  return dayVolume({ timestamp: start, open: p, high: p, low: p, close: p, volume: 0 });
+}
