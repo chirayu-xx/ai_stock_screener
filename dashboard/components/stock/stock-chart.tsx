@@ -1,10 +1,11 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
+import dynamic from "next/dynamic";
 
 import { PriceChart } from "@/components/stock/price-chart";
-import { TradingViewChart } from "@/components/stock/tradingview-chart";
 import { SegmentedControl } from "@/components/segmented-control";
+import type { CandleSector } from "@/components/stock/candle-chart";
 import type { MarketCode } from "@/lib/markets";
 
 const VIEWS = [
@@ -14,23 +15,29 @@ const VIEWS = [
 
 type View = (typeof VIEWS)[number]["value"];
 
+// klinecharts reads `window` when it loads, and only a viewer who opens the candles needs it.
+const CandleChart = dynamic(() => import("@/components/stock/candle-chart").then((m) => m.CandleChart), {
+  ssr: false,
+  loading: () => <div style={{ height: 524 }} aria-hidden />,
+});
+
 /**
  * The stock page's chart: our own line (live point, averages, stage markers)
- * first, TradingView's candles one switch away where it serves the stock; the
- * line alone where it has no symbol for it.
+ * first, the candles (Yahoo's bars at six intervals, SMA 50/200, volume, RS
+ * against the sector) one switch away, in every market.
  */
 export function StockChart({
-  tvSymbol,
   market,
+  symbol,
+  sector,
   ...line
-}: { tvSymbol: string | null; market: MarketCode } & ComponentProps<typeof PriceChart>) {
+}: { market: MarketCode; symbol: string; sector: CandleSector | null } & ComponentProps<typeof PriceChart>) {
   const [view, setView] = useState<View>("line");
-  if (!tvSymbol) return <PriceChart {...line} />;
   return (
     <div className="space-y-3">
       <SegmentedControl label="Chart type" value={view} onChange={setView} options={[...VIEWS]} />
       {view === "candles" ? (
-        <TradingViewChart symbol={tvSymbol} market={market} />
+        <CandleChart market={market} symbol={symbol} sector={sector} />
       ) : (
         <PriceChart {...line} />
       )}

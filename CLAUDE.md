@@ -231,13 +231,24 @@ the scheduled workflows set the same flag.
   zero-volume bar at its last close (last bar within a week). A name BSE traded
   that Yahoo lacks stays behind: that is real lag. See
   `technical_quiet_session_carried_symbols`.
-- **The stock page's chart is TradingView's free widget, on the BSE listing.**
-  The widget refuses NSE symbols, so an Indian stock is drawn as `BSE:<ticker>`
-  (end-of-day): `screener/universe.py` matches each NSE symbol to its BSE
-  ticker by ISIN into the export's `BSE_Symbol` (payload only, never scored),
-  and `dashboard/lib/tradingview.mjs` builds the symbol. A stock with no BSE
-  listing keeps our own chart (`components/stock/price-chart.tsx`). Its prices
-  are TradingView's, not restated for demergers or rights issues.
+- **The stock page's candles are KLineChart over Yahoo's bars, in both markets.**
+  Our line chart (`components/stock/price-chart.tsx`) is first; Candles
+  (`components/stock/candle-chart.tsx`, `klinecharts`, loaded only in the browser)
+  draws 5m/15m/1h/D/W/M bars read through `/api/candles` (`lib/candle-gate.mjs`),
+  which `worker.mjs` answers before Next loads: the viewer's token checked, Yahoo's
+  v8 chart passed through unparsed and kept in the edge cache for the interval's
+  `ttl` -- one read per interval opened, never on a timer; the live quote moves the
+  last bar. Defaults are SMA 50/200, volume, the RS line -- the stock against its
+  own sector's level (`sectors/{MARKET}/{slug}.json`, read by the page already, so
+  D/W/M only; no RS pane intraday), in percent since the first bar on screen, and the
+  screener's daily RS rating (`screener_history_visible.rs_rating`, read in the browser;
+  only as far back as the runs go, and absent while `screener_history` is on D1, whose
+  copy keeps no `rs_rating`). Drawings
+  are kept in the viewer's localStorage per stock (`lib/chart-drawings.mjs`). The bars
+  are Yahoo's, not restated for demergers or rights issues, and Yahoo grants no licence
+  to show them to others. TradingView's widget is gone: it refused NSE symbols, and BSE
+  was end-of-day. `BSE_Symbol` stays in the export. What aayq's chart has that ours
+  has not, tool by tool: `docs/chart_parity.md`.
 - **NSE prices are Yahoo's, with one bar from the bhavcopy when Yahoo lacks it.**
   `PRICE_BAR_FALLBACK_ENABLED` (set in the NSE workflow) lets
   `screener/session_bars.py` fill a symbol's missing expected-session bar from

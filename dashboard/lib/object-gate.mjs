@@ -44,7 +44,7 @@ const OBJECTS = {
 };
 const MARKETS = new Set(["NSE", "US"]);
 // An exchange symbol as the publisher names its file: M&M, BAJAJ-AUTO, 500325.BO.
-const SYMBOL = /^[A-Z0-9][A-Z0-9&._-]{0,29}$/;
+export const SYMBOL = /^[A-Z0-9][A-Z0-9&._-]{0,29}$/;
 
 /** The R2 key for a named object, or null for anything not on the list. */
 export function objectKey(market, name, symbol = null) {
@@ -52,11 +52,23 @@ export function objectKey(market, name, symbol = null) {
   return OBJECTS[name](market, symbol && SYMBOL.test(symbol) ? symbol : null);
 }
 
-function refuse(status, error) {
+export function refuse(status, error) {
   return new Response(JSON.stringify({ error }), {
     status,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
   });
+}
+
+/**
+ * Whether the request's Bearer token verifies and grants the dashboard.
+ *
+ * @param {Request} request
+ * @param {(token: string) => Promise<Record<string, unknown> | null>} verify
+ */
+export async function isViewer(request, verify) {
+  const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  const claims = token ? await verify(token).catch(() => null) : null;
+  return shellAccess(claims, "/").kind === "viewer";
 }
 
 /**
@@ -68,9 +80,7 @@ export async function serveObject(request, bucket, verify) {
   const params = new URL(request.url).searchParams;
   const key = objectKey(params.get("market"), params.get("name"), params.get("symbol"));
   if (!key) return refuse(400, "bad request");
-  const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
-  const claims = token ? await verify(token).catch(() => null) : null;
-  if (shellAccess(claims, "/").kind !== "viewer") return refuse(401, "unauthorized");
+  if (!(await isViewer(request, verify))) return refuse(401, "unauthorized");
   if (!bucket) return refuse(503, "no bucket");
   const object = await bucket.get(key);
   if (!object) return refuse(404, "not published");
