@@ -1,4 +1,5 @@
 import { listing } from "./listing.mjs";
+import { isLive } from "./live-quotes.mjs";
 import { decodeRow, indexPoints } from "./market-breadth.mjs";
 
 /*
@@ -234,4 +235,17 @@ export function withQuote(last, quote, interval, timeZone) {
   // shortcut: a weekly or monthly quote only moves the last bar; Yahoo's series already holds the current period's.
   if (start === last.timestamp) return dayVolume(moved(last));
   return dayVolume({ timestamp: start, open: p, high: p, low: p, close: p, volume: 0 });
+}
+
+/**
+ * Whether the candle chart's last bar pulses: it is the bar a live quote moved
+ * (`movedAt`, that bar's timestamp) and the quote is still live, the line chart's rule.
+ *
+ * @param {number | null} movedAt
+ * @param {number | undefined} lastTimestamp the chart's last bar
+ * @param {{ fetched_at?: string | null } | null} quote
+ * @param {number} now epoch ms
+ */
+export function candlePulses(movedAt, lastTimestamp, quote, now) {
+  return movedAt !== null && movedAt === lastTimestamp && isLive(quote?.fetched_at, now);
 }

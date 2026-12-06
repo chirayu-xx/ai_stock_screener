@@ -32,6 +32,7 @@ import {
   INTERVALS,
   RS_INTERVALS,
   TIME_ZONES,
+  candlePulses,
   ratingPoints,
   ratingSeries,
   relativeStrength,
@@ -44,7 +45,7 @@ import { DRAWING_TOOLS, TOOL_GROUPS, drawingsKey, keptDrawings, readDrawings } f
 import { CHART_TYPES, INDICATORS, RANGES, SCALES, barsInRange, heikinAshi, readIndicators } from "@/lib/chart-tools.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { createClient } from "@/lib/supabase/client";
-import { useLiveQuotes } from "@/lib/use-live-quotes";
+import { useLiveQuotes, useNow } from "@/lib/use-live-quotes";
 
 type Interval = keyof typeof INTERVALS;
 type ChartType = (typeof CHART_TYPES)[number]["value"];
@@ -262,6 +263,9 @@ export function CandleChart({
   const [drawn, setDrawn] = useState(0);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [full, setFull] = useState(false);
+  // The timestamp of the bar a live quote last moved, and where the heartbeat sits on it.
+  const [movedAt, setMovedAt] = useState<number | null>(null);
+  const [edge, setEdge] = useState<{ x: number; y: number; color: string } | null>(null);
 
   // Chart callbacks outlive renders; they read the current choices from here.
   const live = useRef({ interval, chartType, scale, indicators, magnet, stay, locked, hidden });
@@ -273,6 +277,7 @@ export function CandleChart({
   const { resolvedTheme } = useTheme();
   const dark = resolvedTheme === "dark";
   const quote = useLiveQuotes(market, [symbol])(symbol);
+  const now = useNow();
   const levels = useMemo(() => sectorLevels(sector?.level), [sector?.level]);
   const rsData = useMemo<RsData | null>(() => {
     if (!sector || !levels.length) return null;
@@ -378,6 +383,7 @@ export function CandleChart({
         }
         const mine = ++seq;
         setState("loading");
+        setMovedAt(null);
         const bars = await readCandles(market, symbol, current);
         if (mine !== seq) return;
         raw.current = bars ? { interval: current, bars } : null;
@@ -470,7 +476,44 @@ export function CandleChart({
     const updated = next.timestamp === bars.at(-1)?.timestamp ? [...bars.slice(0, -1), next] : [...bars, next];
     raw.current = { ...raw.current, bars: updated };
     push.current(shown(updated).at(-1) as KLineData);
-  }, [quote, market]);
+    setMovedAt(next.timestamp);
+    // `state`: a quote read before the bars arrived is applied once they have.
+  }, [quote, market, state]);
+
+  // The heartbeat: the line chart's ring, at the last bar's close while the quote that
+  // moved it is live (candlePulses); placed a frame later, once the chart has redrawn.
+  useEffect(() => {
+    const chart = chartRef.current;
+    const node = container.current;
+    if (!chart || !node || !candlePulses(movedAt, chart.getDataList().at(-1)?.timestamp, quote, now)) {
+      setEdge(null);
+      return;
+    }
+    let frame = 0;
+    const place = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const last = chart.getDataList().at(-1);
+        const pane = chart.getSize("candle_pane");
+        const main = chart.getSize("candle_pane", "main");
+        const { x, y } = last ? (chart.convertToPixel({ timestamp: last.timestamp, value: last.close }) as { x?: number; y?: number }) : {};
+        // Scrolled or zoomed away from the last bar: no ring at the chart's edge.
+        const seen = last && x !== undefined && y !== undefined && pane && main && x >= 0 && x <= main.width && y >= 0 && y <= main.height;
+        const { up, down } = palette(dark);
+        setEdge(seen ? { x: main.left + x, y: pane.top + y, color: last.close >= last.open ? up : down } : null);
+      });
+    };
+    place();
+    const actions = ["onVisibleRangeChange", "onZoom", "onScroll", "onPaneDrag"] as const;
+    for (const action of actions) chart.subscribeAction(action, place);
+    const resize = new ResizeObserver(place);
+    resize.observe(node);
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const action of actions) chart.unsubscribeAction(action, place);
+      resize.disconnect();
+    };
+  }, [movedAt, quote, now, chartType, scale, indicators, full, dark]);
 
   useEffect(() => {
     const onChange = () => setFull(document.fullscreenElement === frame.current);
@@ -642,6 +685,13 @@ export function CandleChart({
         />
         <div className={full ? "relative min-h-0 min-w-0 flex-1" : "relative min-w-0 md:flex-1"} style={full ? undefined : { height }}>
           <div ref={container} className="h-full w-full" aria-label={`${symbol} candle chart`} />
+          {edge ? (
+            // The line chart's heartbeat: a swelling ring under a dot, in the last candle's colour.
+            <span aria-hidden className="pointer-events-none absolute" style={{ left: edge.x, top: edge.y, color: edge.color }}>
+              <span className="absolute -left-[3px] -top-[3px] size-1.5 animate-heartbeat rounded-full bg-current" />
+              <span className="absolute -left-[2px] -top-[2px] size-1 rounded-full bg-current ring-2 ring-(--card)" />
+            </span>
+          ) : null}
           {state === "empty" || state === "error" ? (
             <p className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
               {state === "empty" ? "No candles for this interval." : "Candles could not be loaded. Try again shortly."}
