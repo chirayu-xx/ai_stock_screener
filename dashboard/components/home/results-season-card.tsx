@@ -42,6 +42,8 @@ function Movers({ title, rows, scale }: { title: string; rows: SeasonMover[]; sc
  * Results in one card: how many companies reported on the latest results day with the
  * largest year-on-year profit rises and falls (the Results page's stored filings), then the
  * companies due in the next seven days. Either half shows alone when the other is empty.
+ * Full width, it lays its parts side by side (a container query), so it is one band of
+ * columns rather than a short card beside tall ones.
  */
 export function ResultsSeasonCard({ market, season, lined }: { market: Market; season: ResultsSeason | null; lined: LinedUp | null }) {
   const today = marketToday(market);
@@ -53,45 +55,51 @@ export function ResultsSeasonCard({ market, season, lined }: { market: Market; s
 
   return (
     <HomeCard title="Results" note={season ? (season.day === today ? "today" : formatDate(season.day)) : "next 7 days"}>
-      <dl className="mb-3 grid grid-cols-2 gap-3">
-        {season ? (
-          <div>
-            <dd className="tabular numeral text-2xl font-semibold">{formatInteger(season.count)}</dd>
-            <dt className="text-xs text-muted-foreground">reported {season.day === today ? "today" : formatDate(season.day)}</dt>
+      <div className="@container">
+        <div className="grid gap-x-8 gap-y-4 @3xl:auto-cols-fr @3xl:grid-flow-col">
+          <div className="flex flex-col">
+            <dl className="grid grid-cols-2 gap-3">
+              {season ? (
+                <div>
+                  <dd className="tabular numeral text-2xl font-semibold">{formatInteger(season.count)}</dd>
+                  <dt className="text-xs text-muted-foreground">reported {season.day === today ? "today" : formatDate(season.day)}</dt>
+                </div>
+              ) : null}
+              {lined ? (
+                <div>
+                  <dd className="tabular numeral text-2xl font-semibold">{formatInteger(lined.count)}</dd>
+                  <dt className="text-xs text-muted-foreground">due this week</dt>
+                </div>
+              ) : null}
+            </dl>
+            <Link prefetch={false}
+              href={marketPath(market.slug, "/results")}
+              className="mt-3 self-start rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @3xl:mt-auto"
+            >
+              All results
+            </Link>
           </div>
-        ) : null}
-        {lined ? (
-          <div>
-            <dd className="tabular numeral text-2xl font-semibold">{formatInteger(lined.count)}</dd>
-            <dt className="text-xs text-muted-foreground">due this week</dt>
-          </div>
-        ) : null}
-      </dl>
-      {season && movers.length >= MIN_ROWS ? (
-        <div className="space-y-3">
-          <Movers title="Biggest profit rises" rows={season.rises} scale={scale} />
-          <Movers title="Biggest profit falls" rows={season.falls} scale={scale} />
+          {season && movers.length >= MIN_ROWS ? (
+            <>
+              <Movers title="Biggest profit rises" rows={season.rises} scale={scale} />
+              <Movers title="Biggest profit falls" rows={season.falls} scale={scale} />
+            </>
+          ) : null}
+          {lined?.next.length ? (
+            <div>
+              <h3 className="pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Due next</h3>
+              <ul className="divide-y divide-border">
+                {lined.next.map((row) => (
+                  <li key={row.symbol} className="flex items-center gap-3 py-2">
+                    <StockIdentity symbol={row.symbol} className="min-w-0 flex-1" />
+                    <span className="tabular shrink-0 text-xs text-muted-foreground">{formatDate(row.event_date)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </div>
-      ) : null}
-      {lined?.next.length ? (
-        <div className="mt-3">
-          <h3 className="pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Due next</h3>
-          <ul className="divide-y divide-border">
-            {lined.next.map((row) => (
-              <li key={row.symbol} className="flex items-center gap-3 py-2">
-                <StockIdentity symbol={row.symbol} className="min-w-0 flex-1" />
-                <span className="tabular shrink-0 text-xs text-muted-foreground">{formatDate(row.event_date)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      <Link prefetch={false}
-        href={marketPath(market.slug, "/results")}
-        className="mt-3 self-start rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        All results
-      </Link>
+      </div>
     </HomeCard>
   );
 }

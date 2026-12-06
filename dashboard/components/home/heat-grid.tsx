@@ -21,7 +21,7 @@ const SHOWN = 40;
  * The watched stocks as a heat grid: each tile coloured by its day's move (`heatShare`), the
  * stocks with news first and ringed, each with its strongest signal (lib/home-signals.mjs).
  */
-export function HeatGrid({ data }: { data: HomeData }) {
+export function HeatGrid({ data, className }: { data: HomeData; className?: string }) {
   const market = useMarket();
   const signalled = homeSignals({
     today: marketToday(market),
@@ -41,12 +41,12 @@ export function HeatGrid({ data }: { data: HomeData }) {
   if (!symbols.length) return null;
 
   return (
-    <section aria-label="Watchlist" className="panel p-4 sm:p-5">
+    <section aria-label="Watchlist" className={cn("panel flex flex-col p-4 sm:p-5", className)}>
       <header className="mb-3 flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-semibold tracking-[-0.01em]">Watchlist</h2>
         <span className="tabular text-xs text-muted-foreground">1D</span>
       </header>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5">
+      <ul className="grid flex-1 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-1.5">
         {symbols.map((symbol) => {
           const change = quote(symbol)?.change_pct ?? null;
           const share = heatShare(change);

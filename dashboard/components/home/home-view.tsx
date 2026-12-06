@@ -62,15 +62,25 @@ export function HomeView() {
     <WatchedProvider symbols={data.watched}>
       <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
         <MarketTape live={data.live} />
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          {watching ? <HeatGrid data={data} /> : <StartWatchingCard market={market} live={data.live} />}
+        {/* Rows stretch to their tallest card; the heat tiles and the breadth chart take the slack. */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-4">
+            {watching ? (
+              <HeatGrid data={data} className="flex-1" />
+            ) : (
+              <>
+                <StartWatchingCard market={market} live={data.live} />
+                <MoversCard market={market} live={data.live} monthly={data.monthly} />
+              </>
+            )}
+          </div>
           <div className="flex min-w-0 flex-col gap-4">
             <PulseCard indices={data.pulse} />
-            <BreadthCard now={data.breadth} />
+            <BreadthCard now={data.breadth} className="flex-1" />
           </div>
         </div>
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {watching ? (
+        {watching ? (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <SignalsCard
               bell={data.bell}
               signals={data.signals ?? []}
@@ -79,10 +89,10 @@ export function HomeView() {
               deals={data.deals.deals}
               upcoming={data.upcoming}
             />
-          ) : null}
-          <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} />
-          <MoversCard market={market} live={data.live} monthly={data.monthly} />
-        </div>
+            <MoversCard market={market} live={data.live} monthly={data.monthly} />
+          </div>
+        ) : null}
+        <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} />
       </div>
     </WatchedProvider>
   );

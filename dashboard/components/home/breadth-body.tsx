@@ -47,11 +47,11 @@ export function BreadthBody({ now }: { now: BreadthNow }) {
         })}
       </ul>
       {now.trend50.length > 1 ? (
-        <div className="mt-auto pt-4">
-          <p className="mb-1 flex justify-between text-[11px] text-muted-foreground">
-            <span>Above 50-day, last month</span>
-          </p>
-          <Sparkline values={now.trend50} />
+        <div className="flex min-h-0 flex-1 flex-col pt-4">
+          <p className="mb-1 text-[11px] text-muted-foreground">Above 50-day, last month</p>
+          <div className="relative min-h-20 flex-1">
+            <Sparkline values={now.trend50} stretch />
+          </div>
         </div>
       ) : null}
       <Link prefetch={false}
