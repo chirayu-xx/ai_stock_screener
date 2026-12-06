@@ -40,8 +40,8 @@ from screener.quarterly_results import INDEX_MAINBOARD, REQUEST_HEADERS
 
 logger = logging.getLogger(__name__)
 
-INDEX_URL = "https://www.nseindia.com/api/corporate-share-holdings-master"
-DEALS_URL = "https://www.nseindia.com/api/historicalOR/bulk-block-short-deals"
+INDEX_URL = "https://www.nseindia.in/api/corporate-share-holdings-master"
+DEALS_URL = "https://www.nseindia.in/api/historicalOR/bulk-block-short-deals"
 DEAL_KINDS = {"bulk": "bulk_deals", "block": "block_deals"}
 ARCHIVE_DEALS_URL = "https://nsearchives.nseindia.com/content/equities/{kind}.csv"
 

@@ -29,7 +29,7 @@ from screener.quarterly_results import REQUEST_HEADERS
 
 logger = logging.getLogger(__name__)
 
-FLOWS_URL = "https://www.nseindia.com/api/fiidiiTradeReact"
+FLOWS_URL = "https://www.nseindia.in/api/fiidiiTradeReact"
 # MSEI prints the same combined NSE+BSE+MSEI provisional table (4 Dec 2026: equal to NSE's).
 MSEI_FLOWS_URL = "https://www.msei.in/downloads/equity-reports/fii-dii-activities"
 FLOW_CATEGORIES = {"FII/FPI": "FII", "FII": "FII", "DII": "DII"}
