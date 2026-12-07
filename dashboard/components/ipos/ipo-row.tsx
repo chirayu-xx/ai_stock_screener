@@ -5,6 +5,7 @@ import { StockIdentity } from "@/components/stock-identity";
 import { MISSING, formatDate, formatMoney, formatMoneyCompact } from "@/lib/format";
 import type { Ipo } from "@/lib/ipos";
 import {
+  CLOSING_TIME,
   bookSize,
   categoryTimes,
   changeFromIssue,
@@ -95,11 +96,12 @@ export function IpoRow({
       ? `Opens ${shortDate(row.open_date)} · closes ${shortDate(row.close_date)}`
       : status === "bidding"
         ? row.close_date === today
-          ? "Closes today"
+          ? `Closes today, ${CLOSING_TIME}`
           : `Closes ${shortDate(row.close_date)}`
         : `Closed ${shortDate(row.close_date)}`;
   const facts = [
     when,
+    row.issue_size ? `Issue ${formatMoneyCompact(row.issue_size, market)}` : null,
     priceBand(row, market),
     row.lot_size
       ? `Lot ${row.lot_size.toLocaleString(market.locale)} (${formatMoney(minInvestment(row), market, 0)})`

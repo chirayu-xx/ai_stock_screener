@@ -242,6 +242,7 @@ export default async function IpoPage({ params }: PageProps<"/[market]/ipos/[sym
 
   const facts: Field[] = [
     { label: row.issue_price != null ? "Issue price" : "Price band", value: priceBand(row, market) },
+    { label: "Issue size", value: formatMoneyCompact(row.issue_size, market) },
     { label: "Lot", value: row.lot_size ? `${formatInteger(row.lot_size)} shares` : MISSING },
     {
       label: "One lot costs",

@@ -9,7 +9,9 @@
 -- "risk_factors" a JSON array of the headings of the RHP's Risk Factors chapter
 -- (added 20 Nov 2026: ALTER TABLE "ipo_issues" ADD COLUMN "risk_factors" TEXT);
 -- "website" the company's domain from the RHP's cover, "" when it names none, for its logo
--- before it lists (added 7 Dec 2026: ALTER TABLE "ipo_issues" ADD COLUMN "website" TEXT).
+-- before it lists (added 7 Dec 2026: ALTER TABLE "ipo_issues" ADD COLUMN "website" TEXT);
+-- "issue_size" the whole offer in rupees, anchor portion included, as the GMP tracker prints it
+-- (added 7 Dec 2026: ALTER TABLE "ipo_issues" ADD COLUMN "issue_size" REAL).
 CREATE TABLE IF NOT EXISTS "ipo_issues" (
     "market" TEXT NOT NULL DEFAULT 'NSE',
     "symbol" TEXT NOT NULL,
@@ -42,5 +44,6 @@ CREATE TABLE IF NOT EXISTS "ipo_issues" (
     "strengths" TEXT,
     "risk_factors" TEXT,
     "website" TEXT,
+    "issue_size" REAL,
     PRIMARY KEY ("market", "symbol")
 ) WITHOUT ROWID;

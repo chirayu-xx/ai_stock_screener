@@ -6,6 +6,7 @@ import { useShellViewer } from "@/components/browser-shell";
 import { BreadthCard } from "@/components/home/breadth-card";
 import { HeatGrid } from "@/components/home/heat-grid";
 import { HomeCardSkeleton } from "@/components/home/home-card";
+import { LastDayIposCard } from "@/components/home/last-day-ipos-card";
 import { MarketTape } from "@/components/home/live-ticker";
 import { MoversCard } from "@/components/home/movers-card";
 import { PulseCard } from "@/components/home/pulse-card";
@@ -79,6 +80,7 @@ export function HomeView() {
             <BreadthCard now={data.breadth} className="flex-1" />
           </div>
         </div>
+        <LastDayIposCard market={market} rows={data.lastDay} />
         {watching ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <SignalsCard
