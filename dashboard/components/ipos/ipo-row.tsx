@@ -82,15 +82,18 @@ export function IpoRow({
   row,
   market,
   today,
+  closed = false,
   tagSme = true,
 }: {
   row: Ipo;
   market: Market;
   today: string;
+  /** Today's bidding has ended (ipoClock). */
+  closed?: boolean;
   /** False on the SME-only list, where the tag would repeat on every row. */
   tagSme?: boolean;
 }) {
-  const status = issueStatus(row, today);
+  const status = issueStatus(row, today, closed);
   const when =
     status === "upcoming"
       ? `Opens ${shortDate(row.open_date)} · closes ${shortDate(row.close_date)}`
@@ -98,7 +101,7 @@ export function IpoRow({
         ? row.close_date === today
           ? `Closes today, ${CLOSING_TIME}`
           : `Closes ${shortDate(row.close_date)}`
-        : `Closed ${shortDate(row.close_date)}`;
+        : `Closed ${row.close_date === today ? "today" : shortDate(row.close_date)}`;
   const facts = [
     when,
     row.issue_size ? `Issue ${formatMoneyCompact(row.issue_size, market)}` : null,

@@ -7,7 +7,7 @@ import { PageTitle } from "@/components/page-title";
 import { Reveal } from "@/components/motion";
 import { formatDateTimeIST } from "@/lib/format";
 import { getIpos, getPricesNow, type Ipo } from "@/lib/ipos";
-import { BOARDS, boardParam, groupIssues, listQuery, listedColumns, onBoard } from "@/lib/ipos.mjs";
+import { BOARDS, boardParam, groupIssues, ipoClock, listQuery, listedColumns, onBoard } from "@/lib/ipos.mjs";
 import { marketFromSlug, marketPath, type Market } from "@/lib/markets";
 
 export const metadata: Metadata = { title: "IPOs" };
@@ -118,12 +118,12 @@ export default async function IposPage({ params, searchParams }: PageProps<"/[ma
     );
   }
 
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: market.timezone }).format(new Date());
+  const { today, closed } = ipoClock(new Date());
   const issues = (await getIpos(market.code)) ?? [];
   const board = boardParam(typeof query.board === "string" ? query.board : undefined);
   const counts = Object.fromEntries(BOARDS.map(({ value }) => [value, onBoard(issues, value).length]));
   const rows = onBoard(issues, board) as Ipo[];
-  const groups = groupIssues(rows, today) as Record<"bidding" | "upcoming" | "awaiting" | "listed", Ipo[]>;
+  const groups = groupIssues(rows, today, closed) as Record<"bidding" | "upcoming" | "awaiting" | "listed", Ipo[]>;
   const showAll = query.listed === "all";
   const base = marketPath(market.slug, "/ipos");
   const listed = showAll ? groups.listed : groups.listed.slice(0, LISTED_SHOWN);
@@ -187,7 +187,7 @@ export default async function IposPage({ params, searchParams }: PageProps<"/[ma
                 <ul className="divide-y">
                   {groups[key].map((row) => (
                     <li key={row.symbol}>
-                      <IpoRow row={row} market={market} today={today} tagSme={board !== "sme"} />
+                      <IpoRow row={row} market={market} today={today} closed={closed} tagSme={board !== "sme"} />
                     </li>
                   ))}
                 </ul>

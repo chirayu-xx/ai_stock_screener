@@ -24,6 +24,7 @@ import {
   formatSignedPercent,
   formatTimes,
   ipoLogoDomain,
+  ipoClock,
   issueStatus,
   minInvestment,
   periodLabel,
@@ -229,8 +230,8 @@ export default async function IpoPage({ params }: PageProps<"/[market]/ipos/[sym
   if (!found) notFound();
   const { market, row } = found;
 
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: market.timezone }).format(new Date());
-  const status = issueStatus(row, today);
+  const { today, closed } = ipoClock(new Date());
+  const status = issueStatus(row, today, closed);
   const listed = status === "listed";
   const [now, risks] = await Promise.all([
     listed ? getPricesNow(market.code, [row.symbol]).then((prices) => prices.get(row.symbol) ?? null) : null,
@@ -267,7 +268,7 @@ export default async function IpoPage({ params }: PageProps<"/[market]/ipos/[sym
           ? "Bidding closes today at 5 pm"
           : `Bidding until ${shortDate(row.close_date)}, 5 pm`
         : status === "awaiting"
-          ? `Bidding closed ${shortDate(row.close_date)}`
+          ? `Bidding closed ${row.close_date === today ? "today" : shortDate(row.close_date)}`
           : `Listed ${formatDate(row.listing_date)}`;
 
   return (

@@ -31,25 +31,29 @@ export const CLOSING_TIME = "5 pm IST";
 const CLOSING_HOUR = 17;
 
 /**
- * Issues on their last day of bidding, while bidding is still open at `now` (ms):
- * after 5 pm IST the day's issues are closed, though their date still says today.
+ * The IPO day at `now` (a Date or ms) in India time, and whether that day's bidding has
+ * closed (5 pm IST): an issue whose last day it is moves to awaiting listing then.
  */
-export function lastDayIssues(rows, now) {
+export function ipoClock(now) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
       .formatToParts(now)
       .map((part) => [part.type, part.value]),
   );
-  if (Number(parts.hour) >= CLOSING_HOUR) return [];
-  const today = `${parts.year}-${parts.month}-${parts.day}`;
-  return rows.filter((row) => row.close_date === today && issueStatus(row, today) === "bidding");
+  return { today: `${parts.year}-${parts.month}-${parts.day}`, closed: Number(parts.hour) >= CLOSING_HOUR };
 }
 
-/** Where an issue stands today. */
-export function issueStatus(row, today) {
+/** Issues on their last day of bidding while bidding is still open at `now`. */
+export function lastDayIssues(rows, now) {
+  const { today, closed } = ipoClock(now);
+  return rows.filter((row) => row.close_date === today && issueStatus(row, today, closed) === "bidding");
+}
+
+/** Where an issue stands today; `closed`: today's bidding has ended (ipoClock). */
+export function issueStatus(row, today, closed = false) {
   if (row.listing_date && row.listing_date <= today) return "listed";
   if (row.open_date && today < row.open_date) return "upcoming";
-  if (row.close_date && today > row.close_date) return "awaiting";
+  if (row.close_date && (today > row.close_date || (closed && today === row.close_date))) return "awaiting";
   return row.open_date ? "bidding" : "upcoming";
 }
 
@@ -61,9 +65,9 @@ export const STATUS_LABEL = {
 };
 
 /** Sections in reading order: what can be bid on now first; listed issues newest first. */
-export function groupIssues(rows, today) {
+export function groupIssues(rows, today, closed = false) {
   const groups = { bidding: [], upcoming: [], awaiting: [], listed: [] };
-  for (const row of rows) groups[issueStatus(row, today)].push(row);
+  for (const row of rows) groups[issueStatus(row, today, closed)].push(row);
   const by = (key, dir) => (a, b) => dir * String(a[key] ?? "").localeCompare(String(b[key] ?? ""));
   groups.bidding.sort(by("close_date", 1));
   groups.upcoming.sort(by("open_date", 1));
