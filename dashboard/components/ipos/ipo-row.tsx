@@ -14,6 +14,7 @@ import {
   ipoLogoDomain,
   issueStatus,
   minInvestment,
+  unlistedPrice,
 } from "@/lib/ipos.mjs";
 import { marketPath, type Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";
@@ -123,7 +124,7 @@ export function IpoRow({
           />
           <p className="tabular text-xs text-muted-foreground">{facts.join(" · ")}</p>
         </div>
-        {/* Fixed tracks, so the book and the GMP start at the same x on every row. */}
+        {/* Fixed tracks, so the book and the unlisted price start at the same x on every row. */}
         <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,8.5rem)] items-start gap-x-6 gap-y-2 md:w-[29rem]">
           {status === "upcoming" ? (
             <Measure label="Book at top of band" value={formatMoneyCompact(bookSize(row), market)} />
@@ -136,9 +137,11 @@ export function IpoRow({
           )}
           {row.gmp != null ? (
             <Measure
-              label="GMP (unofficial)"
-              value={formatMoney(row.gmp, market, row.gmp % 1 ? 1 : 0)}
-              detail={[formatSignedPercent(row.gmp_pct, 1), gmpStamp(row.gmp_as_of, today)].filter(Boolean).join(" · ")}
+              label="Unlisted price (unofficial)"
+              value={formatMoney(unlistedPrice(row), market, row.gmp % 1 ? 1 : 0)}
+              detail={[formatSignedPercent(changeFromIssue(row, unlistedPrice(row)), 1), gmpStamp(row.gmp_as_of, today)]
+                .filter(Boolean)
+                .join(" · ")}
               tone={changeTone(row.gmp)}
             />
           ) : null}

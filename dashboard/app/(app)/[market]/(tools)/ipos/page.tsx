@@ -149,8 +149,9 @@ export default async function IposPage({ params, searchParams }: PageProps<"/[ma
               found; changes are against the issue price.
             </p>
             <p>
-              GMP, the grey-market premium, is an unofficial price for the shares before they list, as a
-              public tracker reports it. No exchange publishes it and it is not a forecast.
+              Unlisted price is the issue price plus the grey-market premium a public tracker reports: an
+              unofficial price for the shares before they list. No exchange publishes it and it is not a
+              forecast.
             </p>
           </>
         }

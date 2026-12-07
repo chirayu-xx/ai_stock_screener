@@ -226,14 +226,14 @@ export function sampleFlows(sessions = 20) {
   });
 }
 
-/** An invented IPO in its bidding window: subscription by category (times), and the unofficial grey-market premium. */
+/** An invented IPO in its bidding window: subscription by category (times), and its unofficial unlisted price. */
 export const SAMPLE_IPO = {
   name: "Sahyadri Renewables",
   board: "Mainboard",
   closes: "26 Nov",
   band: "₹212–224",
   book: [["QIB", 12.4], ["NII", 6.1], ["Retail", 3.2], ["Total", 7.8]],
-  gmp: "+₹38 · +17%",
+  unlisted: "₹262 · +17%",
 };
 
 /** Two invented earnings calls, one per market, as the Concalls page shows a call. */

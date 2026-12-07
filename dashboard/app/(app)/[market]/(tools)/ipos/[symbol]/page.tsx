@@ -23,12 +23,12 @@ import {
   changeFromIssue,
   formatSignedPercent,
   formatTimes,
-  impliedListing,
   ipoLogoDomain,
   issueStatus,
   minInvestment,
   periodLabel,
   splitRisks,
+  unlistedPrice,
 } from "@/lib/ipos.mjs";
 import { marketFromSlug, marketPath, type Market } from "@/lib/markets";
 import { decodeSymbolParam } from "@/lib/symbol.mjs";
@@ -363,27 +363,24 @@ export default async function IpoPage({ params }: PageProps<"/[market]/ipos/[sym
             <FieldList fields={facts} columns={2} />
           </Panel>
           {row.gmp != null && !listed ? (
-            <Panel title="Grey market" tag="Unofficial">
+            <Panel title="Unlisted price" tag="Unofficial">
               <FieldList
                 columns={2}
                 fields={[
                   {
-                    label: "GMP now",
+                    label: "Now",
                     value: (
                       <>
-                        {formatMoney(row.gmp, market, gmpDigits(row.gmp))}
-                        <span className="ml-1.5 text-muted-foreground">{formatSignedPercent(row.gmp_pct, 1) ?? ""}</span>
+                        {formatMoney(unlistedPrice(row), market, gmpDigits(row.gmp))}
+                        <span className="ml-1.5 text-muted-foreground">
+                          {formatSignedPercent(changeFromIssue(row, unlistedPrice(row)), 1) ?? ""}
+                        </span>
                       </>
                     ),
                     tone: row.gmp > 0 ? "positive" : row.gmp < 0 ? "negative" : "default",
                   },
-                  { label: "Highest so far", value: formatMoney(row.gmp_peak, market, gmpDigits(row.gmp_peak)) },
+                  { label: "Highest so far", value: formatMoney(unlistedPrice(row, row.gmp_peak), market, gmpDigits(row.gmp_peak)) },
                   { label: "Updated", value: formatDateTimeIST(row.gmp_as_of) },
-                  {
-                    label: "Price plus GMP",
-                    value: formatMoney(impliedListing(row), market, 0),
-                    hint: "What the grey market implies, not a forecast",
-                  },
                 ]}
               />
               <p className="tabular mt-4 text-[11px] text-muted-foreground">

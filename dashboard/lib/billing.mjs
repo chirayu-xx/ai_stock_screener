@@ -460,6 +460,6 @@ export const PLAN_INCLUDES = [
   { key: "live", label: "Live prices", markets: ["ind", "us"] },
   { key: "watch", label: "Watchlists & alerts", markets: ["ind", "us"] },
   { key: "flows", label: "FII / DII flows", markets: ["ind"] },
-  { key: "ipos", label: "IPOs · book & GMP", markets: ["ind"] },
+  { key: "ipos", label: "IPOs · book & unlisted price", markets: ["ind"] },
   { key: "holding", label: "Shareholding & deals", markets: ["ind"] },
 ];

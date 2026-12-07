@@ -15,7 +15,7 @@ import {
   formatTimes,
   gmpStamp,
   groupIssues,
-  impliedListing,
+  unlistedPrice,
   periodLabel,
   issueStatus,
   minInvestment,
@@ -52,9 +52,14 @@ test("issues group by status, listed newest first", () => {
 test("money is worked out at the top of the band until the price is fixed", () => {
   assert.equal(minInvestment(CRYSTAL), 55 * 272);
   assert.equal(bookSize(CRYSTAL), 12170076 * 272);
-  assert.equal(impliedListing(CRYSTAL), 290);
+  assert.equal(unlistedPrice(CRYSTAL), 290);
+  assert.equal(unlistedPrice(CRYSTAL, 25), 297); // the peak premium
+  // Gujarat Victory Forging: ₹152 and a ₹8 premium read ₹160, +5.3%.
+  const gvf = { issue_price: 152, gmp: 8 };
+  assert.equal(unlistedPrice(gvf), 160);
+  assert.equal(Math.round(changeFromIssue(gvf, unlistedPrice(gvf)) * 10) / 10, 5.3);
   assert.equal(minInvestment({ ...CRYSTAL, lot_size: null }), null);
-  assert.equal(impliedListing({ ...CRYSTAL, gmp: null }), null);
+  assert.equal(unlistedPrice({ ...CRYSTAL, gmp: null }), null);
   assert.ok(Math.abs(changeFromIssue(VPFL, 89.3) - -5) < 1e-9);
   assert.equal(changeFromIssue(VPFL, null), null);
 });
