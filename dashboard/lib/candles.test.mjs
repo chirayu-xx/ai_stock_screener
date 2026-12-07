@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { INDEX_INTERVALS, candleRequest, indexBars, periodBars, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
+import { INDEX_INTERVALS, candleRequest, indexBars, indexWithQuote, periodBars, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
 
 const IST = "Asia/Kolkata";
 const at = (iso) => Date.parse(iso);
@@ -242,6 +242,27 @@ test("withQuote opens the next session's daily bar across a weekend", () => {
   const friday = bar("2026-12-04T03:45:00Z");
   const monday = withQuote(friday, quote("2026-12-07T04:00:00Z", 95, "2026-12-07", 700), "D", IST);
   assert.deepEqual(monday, { timestamp: at("2026-12-07T03:45:00Z"), open: 95, high: 95, low: 95, close: 95, volume: 700 });
+});
+
+test("withQuote opens a new session's daily bar on the day's range, from the previous close", () => {
+  const friday = bar("2026-12-03T18:30:00Z", 100);
+  const live = { ...quote("2026-12-07T09:09:00Z", 104, "2026-12-07"), previous_close: 100, day_high: 105, day_low: 99.5 };
+  assert.deepEqual(withQuote(friday, live, "D", IST), { timestamp: at("2026-12-06T18:30:00Z"), open: 100, high: 105, low: 99.5, close: 104, volume: 0 });
+  // An intraday bar never takes the day's range.
+  assert.equal(withQuote(bar("2026-12-07T05:00:00Z"), live, "5m", IST).high, 104);
+});
+
+test("indexWithQuote adds today to an index's daily bars and opens a new week on Monday", () => {
+  // NSE's index bars, stamped at IST midnight; the last is Friday's close.
+  const day = (date, close) => ({ timestamp: Date.parse(`${date}T00:00:00+05:30`), open: close, high: close + 1, low: close - 1, close, volume: 0 });
+  const days = [day("2026-12-01", 98), day("2026-12-04", 100)];
+  const live = { ...quote("2026-12-07T09:09:00Z", 104, "2026-12-07"), previous_close: 100, day_high: 105, day_low: 99 };
+  const monday = Date.parse("2026-12-07T00:00:00+05:30");
+  assert.deepEqual(indexWithQuote(days, live, "D", IST), { timestamp: monday, open: 100, high: 105, low: 99, close: 104, volume: 0 });
+  assert.equal(indexWithQuote(days, live, "W", IST).timestamp, monday);
+  // The month's bar keeps its first open and takes today's close.
+  assert.deepEqual(indexWithQuote(days, live, "M", IST), { ...days[0], high: 105, low: 97, close: 104 });
+  assert.equal(indexWithQuote(days, quote("2026-12-03T09:00:00Z", 104, "2026-12-03"), "D", IST), null);
 });
 
 test("withQuote ignores an older quote or no price", () => {

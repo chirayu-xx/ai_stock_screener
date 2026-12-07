@@ -195,6 +195,29 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(ipos.risk_headings([]), [])  # read, and no chapter found
         self.assertIsNone(ipos.parse_risk_factors(None))  # not read
 
+    def test_website_is_read_from_the_rhp_cover(self):
+        import pymupdf
+
+        doc = pymupdf.open()
+        doc.new_page().insert_text((50, 60), "Telephone: +91 22 1234; Website: www.Encube-Ethicals.co.in; E-mail: cs@x.com",
+                                   fontsize=8)
+        self.assertEqual(ipos.parse_website(doc.tobytes()), "encube-ethicals.co.in")
+        self.assertEqual(ipos.parse_website(chapter_pdf("We depend on one customer.")), "")  # read, none named
+        self.assertIsNone(ipos.parse_website(None))  # not read
+
+    def test_an_unlisted_issue_read_before_its_website_is_read_again_for_it(self):
+        repo, db = d1_repo()
+        asked = []
+        run(repo, rhp_pdf=lambda url: asked.append(url) or chapter_pdf("We depend on one customer."))
+        db.execute("update ipo_issues set website = null")
+        asked.clear()
+        run(repo, rhp_pdf=lambda url: asked.append(url) or chapter_pdf("We depend on one customer."))
+        listed = {symbol for (symbol,) in db.execute("select symbol from ipo_issues where listing_date is not null")}
+        self.assertTrue(asked)
+        self.assertFalse([url for url in asked if any(symbol in url for symbol in listed)])
+        self.assertEqual({value for (value,) in db.execute(
+            "select website from ipo_issues where rhp_url is not null and listing_date is null")}, {""})
+
     def test_gmp_matches_by_name_and_open_date(self):
         tracker = {ipos._name_key(row["name"]): row for row in ipos.parse_gmp(GMP_PAGE)}
         issue = {"company": "Mahanadi Coalfields Limited", "open_date": "2026-11-19"}

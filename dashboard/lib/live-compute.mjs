@@ -25,7 +25,7 @@ export function latest(quotes) {
   return { session, fetched_at, traded_at };
 }
 
-const QUOTE_FIELDS = ["symbol", "price", "change_pct", "volume", "traded_at", "session", "fetched_at"];
+const QUOTE_FIELDS = ["symbol", "price", "change_pct", "volume", "traded_at", "session", "fetched_at", "previous_close", "day_high", "day_low"];
 
 /** A quote as the `live_quotes` row a reader selects. */
 export function quoteRow(quote) {

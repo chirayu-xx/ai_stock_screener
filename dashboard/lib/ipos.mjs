@@ -16,6 +16,16 @@ export function splitRisks(risks, shown = RISKS_SHOWN) {
   return { lead: all.slice(0, shown), more: all.slice(shown) };
 }
 
+/**
+ * The logo's domain for StockIdentity: the RHP's website, or undefined (not null) so a
+ * listed issue's falls to the stock directory; an unlisted one has no other.
+ *
+ * @param {{ website?: string | null }} row
+ */
+export function ipoLogoDomain(row) {
+  return row.website || undefined;
+}
+
 /** Where an issue stands today. */
 export function issueStatus(row, today) {
   if (row.listing_date && row.listing_date <= today) return "listed";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { HEADLINE, byNseGroup, groupIndices, indexSlug, rankIndices, sectorIndices, sortIndices, stockIndices, withNseIndices } from "./indices.mjs";
+import { HEADLINE, byNseGroup, groupIndices, indexSlug, indexTicker, isIndexTicker, rankIndices, sectorIndices, sortIndices, stockIndices, withNseIndices } from "./indices.mjs";
 import { MAX_RESULTS } from "./search.mjs";
 
 const NSE = [
@@ -170,4 +170,18 @@ test("a stock's indices group by NSE's group in NSE's order, ungrouped ones last
     ],
   );
   assert.deepEqual(byNseGroup([]), []);
+});
+
+test("an index's Yahoo ticker is found by its name in any case; one Yahoo lacks has none", () => {
+  assert.equal(indexTicker("US", "S&P 500"), "^GSPC");
+  assert.equal(indexTicker("US", "Nasdaq-100"), "^NDX");
+  assert.equal(indexTicker("NSE", "Nifty IT"), "^CNXIT");
+  assert.equal(indexTicker("NSE", "NIFTY  Financial Services"), "NIFTY_FIN_SERVICE.NS");
+  assert.equal(indexTicker("NSE", "Nifty India Defence"), null);
+  assert.equal(indexTicker("US", "constructor"), null);
+  assert.equal(indexTicker("BSE", "Sensex"), null);
+  assert.equal(isIndexTicker("US", "^DJI"), true);
+  assert.equal(isIndexTicker("NSE", "NIFTYMIDCAP150.NS"), true);
+  assert.equal(isIndexTicker("US", "^FOO"), false);
+  assert.equal(isIndexTicker("NSE", "^GSPC"), false);
 });

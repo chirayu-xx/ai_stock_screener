@@ -132,6 +132,32 @@ def config_with_env_cleared(*extra_names):
         importlib.reload(runtime)
 
 
+class DashboardIndexTickerTests(unittest.TestCase):
+    """dashboard/lib/indices.mjs reads index candles from Yahoo for these tickers."""
+
+    def dashboard_tickers(self, market):
+        import re
+        from pathlib import Path
+
+        source = (Path(__file__).resolve().parents[1] / "dashboard" / "lib" / "indices.mjs").read_text()
+        block = re.search(rf"\b{market}: \{{(.*?)\}}", source, re.S).group(1)
+        return dict(re.findall(r'"([^"]+)": "([^"]+)"', block))
+
+    def profile_tickers(self, market):
+        profile = resolve(market)
+        quoted = {label.upper(): ticker for ticker, label in profile.headline_indices}
+        quoted.update({index.label.upper(): index.quote_symbol for index in profile.live_indices if index.quote_symbol})
+        return quoted
+
+    def test_us_candles_are_the_tickers_the_profile_quotes(self):
+        self.assertEqual(self.dashboard_tickers("US"), self.profile_tickers("US"))
+
+    def test_nse_candles_include_every_ticker_the_profile_quotes(self):
+        dashboard = self.dashboard_tickers("NSE")
+        for label, ticker in self.profile_tickers("NSE").items():
+            self.assertEqual(dashboard.get(label), ticker, label)
+
+
 class ConfigDefaultTests(unittest.TestCase):
     """With no overrides in the environment, Config must read as NSE.
 

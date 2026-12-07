@@ -16,6 +16,7 @@ All of it is NSE's public JSON, read with the session our other NSE workers use:
   headings of its Risk Factors chapter, read once per issue, ``rhp_budget`` a run.
   They go to the table and to ``live/NSE/ipo-risks/{symbol}.json``, not to the
   list object: some 20 KB an issue.
+  Its cover's website is kept too (``website``), the issue's logo until it lists.
 
 The listing day's open and close come from that day's bhavcopy.
 
@@ -383,6 +384,23 @@ def parse_risk_factors(pdf: bytes | None) -> list[dict[str, Any]] | None:
     return None if pdf is None else risk_headings(_pdf_lines(pdf))
 
 
+#: The cover page's "Website: www.encubeethicals.com;", on every RHP measured (Dec 2026).
+_WEBSITE = re.compile(r"Website\s*:\s*(?:https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})", re.I)
+
+
+def parse_website(pdf: bytes | None) -> str | None:
+    """The company's domain from the RHP's first pages, its logo's key while it has no listing;
+    "" when read and none was found, None when not read."""
+    if pdf is None:
+        return None
+    import pymupdf
+
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        text = " ".join(doc[i].get_text() for i in range(min(3, doc.page_count)))
+    found = _WEBSITE.search(text)
+    return found.group(1).lower() if found else ""
+
+
 def _period(text: str) -> str | None:
     try:
         return datetime.strptime(text, "%d %b %Y").date().isoformat()
@@ -548,11 +566,17 @@ def run(
                 _merge(row, {"financials": parse_financials(page_text), "strengths": parse_strengths(page_text)})
 
     # Read once: a filed prospectus does not change. Newest first, a few a run: each is 5-25 MB.
-    unread = sorted((row for row in rows.values() if row.get("rhp_url") and row.get("risk_factors") is None),
-                    key=lambda row: row.get("open_date") or "", reverse=True)
+    # An unlisted issue read before its website was is read again for it (its logo).
+    unread = sorted((row for row in rows.values() if row.get("rhp_url") and (
+        row.get("risk_factors") is None or (not row.get("listing_date") and row.get("website") is None))),
+        key=lambda row: row.get("open_date") or "", reverse=True)
     read_risks = []
     for row in unread[:rhp_budget]:
-        risks = _try(f"{row['symbol']} RHP", lambda u=row["rhp_url"]: parse_risk_factors(rhp_pdf(u)))
+        pdf = _try(f"{row['symbol']} RHP", lambda u=row["rhp_url"]: rhp_pdf(u))
+        _merge(row, {"website": _try(f"{row['symbol']} RHP website", lambda b=pdf: parse_website(b))})
+        if row.get("risk_factors") is not None:
+            continue
+        risks = _try(f"{row['symbol']} RHP risks", lambda b=pdf: parse_risk_factors(b))
         if risks is not None:
             row["risk_factors"] = risks
             read_risks.append(row)

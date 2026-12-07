@@ -36,6 +36,7 @@ import {
   TIME_ZONES,
   candlePulses,
   indexBars,
+  indexWithQuote,
   periodBars,
   ratingPoints,
   ratingSeries,
@@ -61,8 +62,12 @@ type Rating = { date: string; value: number };
 type RatingData = { ratings: Rating[]; timeZone: string };
 type Editing = { id: string; x: number; y: number; value: string };
 export type CandleSector = { name: string; level: { sessions: string; series: string } | null };
-/** An NSE index: its page slug names its bars (`index-bars`, workers/index_bars.py). */
-export type CandleIndex = { slug: string };
+/**
+ * An index: an NSE one's page slug names its daily bars (`index-bars`, workers/index_bars.py);
+ * with a Yahoo `ticker` (lib/indices.mjs `indexTicker`) its intraday bars are Yahoo's, and a
+ * US index's are Yahoo's at every interval.
+ */
+export type CandleIndex = { slug: string; ticker?: string | null };
 
 const options = (values: readonly string[]) => (values as Interval[]).map((value) => ({ value, label: value }));
 const OPTIONS = options(Object.keys(INTERVALS));
@@ -238,8 +243,9 @@ function stored(key: string): string | null {
 
 /**
  * The candles of a stock page and an index page (lib/candles.mjs): a stock's are Yahoo's
- * bars at six intervals, read in the browser once per interval chosen; an NSE index's
- * (`index`, with `symbol` its name) are NSE's own daily bars, read once, at D, W and M.
+ * bars at six intervals, read in the browser once per interval chosen, and so are a US
+ * index's (`index.ticker`); an NSE index's (`index`, with `symbol` its name) are NSE's
+ * own daily bars, read once, at D, W and M, and Yahoo's intraday where it has a ticker.
  * Either way: the viewer's indicators (SMA 50/200, volume and RS against the sector to
  * start), chart types, ranges and scales, the live quote moving the last bar, and aayq's
  * drawing tools (docs/chart_parity.md) kept in this browser (lib/chart-drawings.mjs).
@@ -263,6 +269,8 @@ export function CandleChart({
   const raw = useRef<{ interval: Interval; bars: Bar[] } | null>(null);
   // An index's daily bars, read once; W and M are folded from them.
   const daily = useRef<Promise<Bar[] | null> | null>(null);
+  // The same bars once read: a live quote moves the day and refolds W and M from them.
+  const days = useRef<Bar[] | null>(null);
   const push = useRef<((bar: KLineData) => void) | null>(null);
   const handlers = useRef<Partial<OverlayCreate>>({});
   const save = useRef<() => void>(() => undefined);
@@ -323,7 +331,9 @@ export function CandleChart({
     startFeeds.current = feeds;
   });
   const key = drawingsKey(market, index ? `index:${index.slug}` : symbol);
-  const slug = index?.slug ?? null;
+  // NSE's own daily bars for an NSE index (D/W/M); Yahoo's for the rest, as a stock's.
+  const slug = index && market === "NSE" ? index.slug : null;
+  const ticker = index?.ticker ?? symbol;
 
   const shown = (bars: Bar[]) => (live.current.chartType === "heikin_ashi" ? heikinAshi(bars) : bars);
 
@@ -407,12 +417,12 @@ export function CandleChart({
         setState("loading");
         setMovedAt(null);
         let bars: Bar[] | null;
-        if (slug) {
+        if (slug && INDEX_INTERVALS.includes(current)) {
           daily.current ??= readIndexBars(market, { slug });
-          const days = await daily.current;
-          bars = days && (periodBars(days, current, TIME_ZONES[market]) as Bar[]);
+          days.current = await daily.current;
+          bars = days.current && (periodBars(days.current, current, TIME_ZONES[market]) as Bar[]);
         } else {
-          bars = await readCandles(market, symbol, current);
+          bars = await readCandles(market, ticker, current);
         }
         if (mine !== seq) return;
         raw.current = bars ? { interval: current, bars } : null;
@@ -459,12 +469,13 @@ export function CandleChart({
       chartRef.current = null;
       raw.current = null;
       daily.current = null;
+      days.current = null;
       setTool(null);
       setSelected(null);
       setEditing(null);
       dispose(node);
     };
-  }, [market, symbol, slug, key, resolvedTheme, dark]);
+  }, [market, symbol, slug, ticker, key, resolvedTheme, dark]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -501,14 +512,16 @@ export function CandleChart({
 
   useEffect(() => {
     const bars = raw.current?.bars;
-    const next = withQuote(bars?.at(-1), quote, live.current.interval, TIME_ZONES[market]);
+    const next = slug && days.current?.length && INDEX_INTERVALS.includes(live.current.interval)
+      ? (indexWithQuote(days.current, quote, live.current.interval, TIME_ZONES[market]) as Bar | null)
+      : withQuote(bars?.at(-1), quote, live.current.interval, TIME_ZONES[market]);
     if (!raw.current || !bars || !next || !push.current) return;
     const updated = next.timestamp === bars.at(-1)?.timestamp ? [...bars.slice(0, -1), next] : [...bars, next];
     raw.current = { ...raw.current, bars: updated };
     push.current(shown(updated).at(-1) as KLineData);
     setMovedAt(next.timestamp);
     // `state`: a quote read before the bars arrived is applied once they have.
-  }, [quote, market, state]);
+  }, [quote, market, state, slug]);
 
   // The heartbeat: the line chart's ring, at the last bar's close while the quote that
   // moved it is live (candlePulses); placed a frame later, once the chart has redrawn.
@@ -608,7 +621,7 @@ export function CandleChart({
   return (
     <div ref={frame} className={full ? "flex h-full flex-col gap-2 bg-background p-3" : "space-y-2"}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <SegmentedControl label="Candle interval" value={interval} onChange={setChoice} options={index ? INDEX_OPTIONS : OPTIONS} />
+        <SegmentedControl label="Candle interval" value={interval} onChange={setChoice} options={slug && !index?.ticker ? INDEX_OPTIONS : OPTIONS} />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" variant="ghost" className={menuButton} aria-label="Chart type" />}>
             {typeLabel}

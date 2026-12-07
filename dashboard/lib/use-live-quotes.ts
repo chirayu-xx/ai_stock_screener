@@ -28,6 +28,10 @@ export type LiveQuote = {
   pe_ratio: number | null;
   pb_ratio: number | null;
   ev_ebitda: number | null;
+  /** An index's day so far, which opens its candle (withQuote); stocks are not read with them. */
+  previous_close?: number | null;
+  day_high?: number | null;
+  day_low?: number | null;
   /** The last move this tab saw, kept until the next one replaces it. */
   tick: Tick | null;
 };
@@ -40,7 +44,7 @@ const QUOTE_COLUMNS = "symbol,price,change_pct,volume,traded_at,session,fetched_
 // Stocks are read from the view, which is live_quotes with the ratios beside.
 const SOURCES = {
   stock: { table: "live_valuation", columns: `${QUOTE_COLUMNS},${RATIOS.join(",")}` },
-  index: { table: "live_quotes", columns: QUOTE_COLUMNS },
+  index: { table: "live_quotes", columns: `${QUOTE_COLUMNS},previous_close,day_high,day_low` },
 } as const;
 
 const num = (value: unknown) => (value === null || value === undefined ? null : Number(value));
@@ -121,6 +125,9 @@ async function read(market: MarketCode, kind: QuoteKind, symbols: string[], from
       pe_ratio: num(row.pe_ratio),
       pb_ratio: num(row.pb_ratio),
       ev_ebitda: num(row.ev_ebitda),
+      previous_close: num(row.previous_close),
+      day_high: num(row.day_high),
+      day_low: num(row.day_low),
       tick: direction ? { direction, at: readAt } : (before?.tick ?? null),
     });
   }

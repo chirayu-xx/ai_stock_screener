@@ -31,7 +31,7 @@ function edgeCache() {
 
 test("serveCandles refuses a bad symbol, market or interval before any fetch", async () => {
   const { calls, fetcher } = upstream();
-  for (const query of ["market=NSE&symbol=cupid&interval=D", "market=NSE&symbol=../x&interval=D", "market=BSE&symbol=CUPID&interval=D", "market=NSE&symbol=CUPID&interval=2m", "market=NSE&interval=D"]) {
+  for (const query of ["market=NSE&symbol=cupid&interval=D", "market=NSE&symbol=../x&interval=D", "market=BSE&symbol=CUPID&interval=D", "market=NSE&symbol=CUPID&interval=2m", "market=NSE&interval=D", "market=NSE&symbol=%5EGSPC&interval=D", "market=US&symbol=%5EFOO&interval=D", "market=US&symbol=%5ECNXIT&interval=D"]) {
     const response = await serveCandles(request(query), verify, undefined, undefined, fetcher);
     assert.equal(response.status, 400, query);
   }
@@ -79,4 +79,18 @@ test("serveCandles reports Yahoo's refusal as a bad gateway, uncached", async ()
     throw new Error("network");
   });
   assert.equal(unreachable.status, 502);
+});
+
+test("serveCandles asks Yahoo for a US index's own ticker", async () => {
+  const { calls, fetcher } = upstream(200, "{}");
+  const response = await serveCandles(request("market=US&symbol=%5EGSPC&interval=D"), verify, undefined, undefined, fetcher);
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, ["https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?interval=1d&range=5y&includePrePost=false"]);
+});
+
+test("serveCandles asks Yahoo for an NSE index's ticker as served, never with a second suffix", async () => {
+  const { calls, fetcher } = upstream(200, "{}");
+  await serveCandles(request("market=NSE&symbol=%5ECNXIT&interval=5m"), verify, undefined, undefined, fetcher);
+  await serveCandles(request("market=NSE&symbol=NIFTYMIDCAP150.NS&interval=5m"), verify, undefined, undefined, fetcher);
+  assert.deepEqual(calls.map((url) => url.split("?")[0].split("/").at(-1)), ["%5ECNXIT", "NIFTYMIDCAP150.NS"]);
 });
