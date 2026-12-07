@@ -120,10 +120,14 @@ export function changeFromIssue(row, price) {
   return issue && price != null ? ((price - issue) / issue) * 100 : null;
 }
 
-/** The application price plus the grey-market premium: what the tracker implies, not a forecast. */
-export function impliedListing(row) {
+/**
+ * The unlisted price: the application price plus the grey-market premium the tracker
+ * reports (`premium`: the latest, or its peak), shown in place of the premium itself.
+ * Unofficial, and not a forecast.
+ */
+export function unlistedPrice(row, premium = row.gmp) {
   const price = applicationPrice(row);
-  return price != null && row.gmp != null ? price + row.gmp : null;
+  return price != null && premium != null ? price + premium : null;
 }
 
 /**

@@ -134,8 +134,8 @@ function Ipo() {
         ))}
       </dl>
       <p className="text-sm sm:text-right">
-        <span className="block text-micro text-muted-foreground">GMP (unofficial)</span>
-        <span className="font-semibold tabular-nums">{SAMPLE_IPO.gmp}</span>
+        <span className="block text-micro text-muted-foreground">Unlisted price (unofficial)</span>
+        <span className="font-semibold tabular-nums">{SAMPLE_IPO.unlisted}</span>
       </p>
     </div>
   );
