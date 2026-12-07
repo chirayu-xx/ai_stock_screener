@@ -6,6 +6,7 @@ import {
   boardParam,
   bookSize,
   categoryTimes,
+  ipoLogoDomain,
   listQuery,
   listedColumns,
   onBoard,
@@ -123,4 +124,11 @@ test("an RHP's risk factors show the first five; the rest fold away", () => {
   assert.equal(more.length, 73);
   assert.deepEqual(splitRisks(risks.slice(0, 3)), { lead: risks.slice(0, 3), more: [] });
   assert.deepEqual(splitRisks(null), { lead: [], more: [] });
+});
+
+test("an issue's logo is its RHP website, else the directory's", () => {
+  assert.equal(ipoLogoDomain({ website: "encubeethicals.com" }), "encubeethicals.com");
+  assert.equal(ipoLogoDomain({ website: "" }), undefined); // read, none named
+  assert.equal(ipoLogoDomain({ website: null }), undefined);
+  assert.equal(ipoLogoDomain({}), undefined);
 });

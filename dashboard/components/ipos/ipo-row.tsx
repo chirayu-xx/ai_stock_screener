@@ -11,6 +11,7 @@ import {
   formatSignedPercent,
   formatTimes,
   gmpStamp,
+  ipoLogoDomain,
   issueStatus,
   minInvestment,
 } from "@/lib/ipos.mjs";
@@ -115,6 +116,7 @@ export function IpoRow({
           <StockIdentity
             symbol={row.symbol}
             company={row.company}
+            logoDomain={ipoLogoDomain(row)}
             link={false}
             emphasis="company"
             sme={tagSme && row.board === "SME"}
@@ -177,7 +179,13 @@ export function ListedRow({
           href={marketPath(market.slug, `/ipos/${encodeURIComponent(row.symbol)}`)}
           className="block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <StockIdentity symbol={row.symbol} company={row.company} link={false} sme={tagSme && row.board === "SME"} />
+          <StockIdentity
+            symbol={row.symbol}
+            company={row.company}
+            logoDomain={ipoLogoDomain(row)}
+            link={false}
+            sme={tagSme && row.board === "SME"}
+          />
         </Link>
       </th>
       <td className={cn(cell, "hidden text-muted-foreground sm:table-cell")}>{formatDate(row.listing_date)}</td>

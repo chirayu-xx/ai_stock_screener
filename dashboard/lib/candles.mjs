@@ -1,4 +1,5 @@
 import { listing } from "./listing.mjs";
+import { isIndexTicker } from "./indices.mjs";
 import { isLive } from "./live-quotes.mjs";
 import { decodeRow, indexPoints } from "./market-breadth.mjs";
 
@@ -42,7 +43,7 @@ export const TIME_ZONES = { NSE: "Asia/Kolkata", US: "America/New_York" };
  * @param {string} symbol
  */
 export function yahooTicker(market, symbol) {
-  if (market === "US") return symbol;
+  if (market === "US" || isIndexTicker(market, symbol)) return symbol;
   return listing(symbol).exchange === "BSE" ? symbol : `${symbol}.NS`;
 }
 
@@ -269,7 +270,7 @@ function exchangeDate(ms, timeZone) {
  * one plus whole intervals; a daily bar is the quote's session.
  *
  * @param {{ timestamp: number, open: number, high: number, low: number, close: number, volume: number } | undefined} last
- * @param {{ price: number, traded_at: string, session: string, volume: number | null } | null} quote
+ * @param {{ price: number, traded_at: string, session: string, volume: number | null, previous_close?: number | null, day_high?: number | null, day_low?: number | null } | null} quote
  * @param {string} interval
  * @param {string} timeZone
  */
@@ -292,7 +293,32 @@ export function withQuote(last, quote, interval, timeZone) {
   }
   // shortcut: a weekly or monthly quote only moves the last bar; Yahoo's series already holds the current period's.
   if (start === last.timestamp) return dayVolume(moved(last));
-  return dayVolume({ timestamp: start, open: p, high: p, low: p, close: p, volume: 0 });
+  if (!daily) return { timestamp: start, open: p, high: p, low: p, close: p, volume: 0 };
+  // A new session's bar (an NSE index's: its bars end at the last close) takes the day's range;
+  // shortcut: live_quotes keeps no open, so the previous close stands in; store one if gaps matter.
+  const open = price(quote.previous_close) ? Number(quote.previous_close) : p;
+  const high = Math.max(open, p, price(quote.day_high) ? Number(quote.day_high) : p);
+  const low = Math.min(open, p, price(quote.day_low) ? Number(quote.day_low) : p);
+  return dayVolume({ timestamp: start, open, high, low, close: p, volume: 0 });
+}
+
+/**
+ * An index's last bar at `interval` after a live quote, from its daily bars: the quote
+ * moves or adds the day, and W and M are folded again, so Monday's quote opens a new
+ * week rather than moving last week's. Null when the quote changes nothing.
+ *
+ * @param {{ timestamp: number, open: number, high: number, low: number, close: number, volume: number }[]} days ascending daily
+ * @param {Parameters<typeof withQuote>[1]} quote
+ * @param {string} interval D, W or M
+ * @param {string} timeZone
+ */
+export function indexWithQuote(days, quote, interval, timeZone) {
+  const last = days.at(-1);
+  const day = withQuote(last, quote, "D", timeZone);
+  if (!day) return null;
+  const merged = day.timestamp === last.timestamp ? [...days.slice(0, -1), day] : [...days, day];
+  // A month has at most 23 sessions, so the last 31 days hold the whole last period.
+  return periodBars(merged.slice(-31), interval, timeZone).at(-1);
 }
 
 /**

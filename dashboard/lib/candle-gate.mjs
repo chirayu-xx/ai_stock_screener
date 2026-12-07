@@ -11,6 +11,7 @@
  */
 
 import { candleRequest } from "./candles.mjs";
+import { isIndexTicker } from "./indices.mjs";
 import { isViewer, refuse, SYMBOL } from "./object-gate.mjs";
 
 export const CANDLES_PATH = "/api/candles";
@@ -28,7 +29,9 @@ const HEADERS = { "user-agent": "Mozilla/5.0 (compatible; cupel)", accept: "appl
 export async function serveCandles(request, verify, cache, ctx, fetcher = fetch) {
   const params = new URL(request.url).searchParams;
   const symbol = params.get("symbol") ?? "";
-  const target = SYMBOL.test(symbol) ? candleRequest(params.get("market"), symbol, params.get("interval")) : null;
+  const market = params.get("market");
+  const known = SYMBOL.test(symbol) || isIndexTicker(market, symbol);
+  const target = known ? candleRequest(market, symbol, params.get("interval")) : null;
   if (!target) return refuse(400, "bad request");
   if (!(await isViewer(request, verify))) return refuse(401, "unauthorized");
   const key = new Request(target.url);

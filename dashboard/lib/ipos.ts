@@ -40,6 +40,8 @@ export type Ipo = {
   } | null;
   /** The RHP's competitive strengths as the tracker prints them; [] when it prints none, null before it is read. */
   strengths: { title: string | null; text: string | null }[] | null;
+  /** The company's domain from the RHP's cover; "" when it names none, null before it is read. */
+  website?: string | null;
 };
 
 /**

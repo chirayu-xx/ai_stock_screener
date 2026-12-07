@@ -24,6 +24,7 @@ import {
   formatSignedPercent,
   formatTimes,
   impliedListing,
+  ipoLogoDomain,
   issueStatus,
   minInvestment,
   periodLabel,
@@ -284,6 +285,7 @@ export default async function IpoPage({ params }: PageProps<"/[market]/ipos/[sym
           <StockIdentity
             symbol={row.symbol}
             company={row.company}
+            logoDomain={ipoLogoDomain(row)}
             link={listed}
             size="md"
             emphasis="company"

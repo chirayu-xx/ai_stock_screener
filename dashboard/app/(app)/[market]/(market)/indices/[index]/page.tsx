@@ -6,6 +6,7 @@ import { IndexLevel, IndexOverview } from "@/components/indices/index-overview";
 import { MemberTable, readMembers } from "@/components/screener/member-table";
 import { StockChart } from "@/components/stock/stock-chart";
 import { formatDate } from "@/lib/format";
+import { indexTicker } from "@/lib/indices.mjs";
 import { marketFromSlug, marketPath } from "@/lib/markets";
 import { getIndexChart, getIndexDirectory, getIndexMembers, getLatestRun } from "@/lib/queries";
 
@@ -38,7 +39,8 @@ export async function generateMetadata({ params }: PageProps<"/[market]/indices/
  *
  * An NSE index (`info.candles`) also has NSE's daily candles, the stock page's
  * candle chart (StockChart), beside our line where there is one and alone where
- * there is not -- most of NSE's sectoral, thematic and strategy indices.
+ * there is not -- most of NSE's sectoral, thematic and strategy indices. A US
+ * index Yahoo quotes (`indexTicker`) has Yahoo's candles, at every interval.
  */
 export default async function IndexPage({ params, searchParams }: PageProps<"/[market]/indices/[index]">) {
   const { market: slug, index: indexSlug } = await params;
@@ -55,6 +57,7 @@ export default async function IndexPage({ params, searchParams }: PageProps<"/[m
   const table = await readMembers(market.code, run, members, await searchParams);
   const { rated } = table;
   const compareMembers = members.map((member) => ({ symbol: member.symbol, company: member.company }));
+  const ticker = indexTicker(market.code, info.name);
 
   return (
     <div className="space-y-6 px-4 py-5 sm:px-6">
@@ -88,8 +91,8 @@ export default async function IndexPage({ params, searchParams }: PageProps<"/[m
         ) : null}
       </div>
 
-      {info.candles ? (
-        <StockChart market={market.code} symbol={info.name} index={{ slug: info.slug }}>
+      {info.candles || ticker ? (
+        <StockChart market={market.code} symbol={info.name} index={{ slug: info.slug, ticker }}>
           {chart ? <IndexOverview market={market} name={info.name} row={chart} members={compareMembers} /> : null}
         </StockChart>
       ) : chart ? (

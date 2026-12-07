@@ -12,6 +12,61 @@
 
 import { MAX_RESULTS, rank } from "./search.mjs";
 
+/**
+ * Yahoo's ticker for each index Yahoo carries, keyed by the upper-cased name, which its
+ * candles are read from (`/api/candles`). US: the tickers screener/markets.py quotes.
+ * NSE: those whose closes equal NSE's own (checked 7 Dec 2026), for 5m/15m/1h only --
+ * NSE's own bars (index-bars) stay its D/W/M. tests/test_markets.py keeps both in step
+ * with the profiles.
+ */
+const INDEX_TICKERS = {
+  US: {
+    "S&P 500": "^GSPC",
+    "NASDAQ COMPOSITE": "^IXIC",
+    "DOW JONES INDUSTRIAL": "^DJI",
+    "RUSSELL 2000": "^RUT",
+    "S&P MIDCAP 400": "^SP400",
+    "S&P SMALLCAP 600": "^SP600",
+    "NASDAQ-100": "^NDX",
+  },
+  NSE: {
+    "NIFTY 50": "^NSEI",
+    "NIFTY NEXT 50": "^NSMIDCP",
+    "NIFTY BANK": "^NSEBANK",
+    "NIFTY 100": "^CNX100",
+    "NIFTY 200": "^CNX200",
+    "NIFTY 500": "^CRSLDX",
+    "NIFTY MIDCAP 50": "^NSEMDCP50",
+    "NIFTY MIDCAP 150": "NIFTYMIDCAP150.NS",
+    "NIFTY SMALLCAP 250": "NIFTYSMLCAP250.NS",
+    "NIFTY AUTO": "^CNXAUTO",
+    "NIFTY FMCG": "^CNXFMCG",
+    "NIFTY IT": "^CNXIT",
+    "NIFTY METAL": "^CNXMETAL",
+    "NIFTY PHARMA": "^CNXPHARMA",
+    "NIFTY PSU BANK": "^CNXPSUBANK",
+    "NIFTY REALTY": "^CNXREALTY",
+    "NIFTY ENERGY": "^CNXENERGY",
+    "NIFTY MNC": "^CNXMNC",
+    "NIFTY PSE": "^CNXPSE",
+    "NIFTY FINANCIAL SERVICES": "NIFTY_FIN_SERVICE.NS",
+    "NIFTY INFRASTRUCTURE": "^CNXINFRA",
+    "NIFTY INDIA CONSUMPTION": "^CNXCONSUM",
+  },
+};
+
+/** An index's Yahoo ticker, or null where Yahoo is not asked for it. */
+export function indexTicker(market, name) {
+  const tickers = Object.hasOwn(INDEX_TICKERS, market) ? INDEX_TICKERS[market] : {};
+  const key = String(name).toUpperCase().split(/\s+/).join(" ");
+  return Object.hasOwn(tickers, key) ? tickers[key] : null;
+}
+
+/** Whether `symbol` is one of the market's index tickers above: `/api/candles` asks Yahoo for it as served. */
+export function isIndexTicker(market, symbol) {
+  return Object.hasOwn(INDEX_TICKERS, market) && Object.values(INDEX_TICKERS[market]).includes(symbol);
+}
+
 /** "Nifty Smallcap 250" -> "nifty-smallcap-250"; "S&P 500" -> "sp-500". */
 export function indexSlug(name) {
   return name
