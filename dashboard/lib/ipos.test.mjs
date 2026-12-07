@@ -17,6 +17,7 @@ import {
   groupIssues,
   unlistedPrice,
   periodLabel,
+  ipoClock,
   issueStatus,
   lastDayIssues,
   minInvestment,
@@ -147,4 +148,14 @@ test("an issue is on its last day until bidding closes at 5 pm IST", () => {
   assert.deepEqual(lastDayIssues(rows, at("2026-11-19T10:00:00+05:30")), []);
   // 23:00 UTC on the 19th is already the 20th in India.
   assert.deepEqual(lastDayIssues(rows, at("2026-11-19T23:00:00Z")).map((row) => row.symbol), ["CRYSTALCP"]);
+});
+
+test("an issue on its last day moves to awaiting listing at 5 pm IST", () => {
+  assert.deepEqual(ipoClock(Date.parse("2026-11-20T16:59:00+05:30")), { today: "2026-11-20", closed: false });
+  assert.deepEqual(ipoClock(Date.parse("2026-11-20T17:00:00+05:30")), { today: "2026-11-20", closed: true });
+  assert.equal(issueStatus(CRYSTAL, "2026-11-20", false), "bidding");
+  assert.equal(issueStatus(CRYSTAL, "2026-11-20", true), "awaiting");
+  // Past the close on another issue's last day, an issue still open tomorrow keeps bidding.
+  assert.equal(issueStatus(CRYSTAL, "2026-11-19", true), "bidding");
+  assert.deepEqual(groupIssues([CRYSTAL], "2026-11-20", true).awaiting.map((row) => row.symbol), ["CRYSTALCP"]);
 });
