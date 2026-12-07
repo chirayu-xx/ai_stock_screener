@@ -17,6 +17,8 @@ All of it is NSE's public JSON, read with the session our other NSE workers use:
   They go to the table and to ``live/NSE/ipo-risks/{symbol}.json``, not to the
   list object: some 20 KB an issue.
   Its cover's website is kept too (``website``), the issue's logo until it lists.
+* The tracker's table (below) also gives each issue's size in rupees, anchor portion
+  included (``issue_size``): NSE states it only as prose.
 
 The listing day's open and close come from that day's bhavcopy.
 
@@ -182,8 +184,17 @@ def _flight_text(page: str | None) -> str:
                    re.findall(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)', page or ""))
 
 
+_SIZE_UNITS = {"cr": 1e7, "lakh": 1e5}
+
+
+def _issue_size(text: Any) -> float | None:
+    """Rupees from the tracker's "IPO Size" cell ("&#8377;455.49 Cr"); None when it prints no figure."""
+    found = re.search(r"(\d[\d,]*(?:\.\d+)?)\s*(Cr|Lakh)", html.unescape(re.sub(r"<[^>]+>", "", str(text or ""))), re.I)
+    return round_half_up(float(found.group(1).replace(",", "")) * _SIZE_UNITS[found.group(2).lower()], 0) if found else None
+
+
 def parse_gmp(page: str) -> list[dict[str, Any]]:
-    """The tracker's rows: name, open date, GMP now and at its peak, percent and time stamp.
+    """The tracker's rows: name, open date, GMP now and at its peak, percent, time stamp and issue size.
 
     The table sits in Next's flight payload (``self.__next_f.push([1, "..."])``) as
     ``initialTableResponse.reportTableData``; each chunk is a JSON string literal.
@@ -211,7 +222,7 @@ def parse_gmp(page: str) -> list[dict[str, Any]]:
             "gmp": safe_float(gmp.group(1).replace(",", "")) if gmp else None,
             "gmp_pct": safe_float(row.get("~gmp_percent_calc")),
             "gmp_peak": safe_float(row.get("~max_gmp1")), "gmp_as_of": as_of,
-            "page": row.get("~urlrewrite_folder_name"),
+            "page": row.get("~urlrewrite_folder_name"), "issue_size": _issue_size(row.get("IPO Size")),
         })
     return out
 
@@ -560,6 +571,8 @@ def run(
                 continue
             _merge(row, gmp_fields(row, tracker))
             found = _tracked(row, tracker)
+            # The whole offer, anchor portion included, as the RHP states it: a fact, not the GMP.
+            _merge(row, {"issue_size": found.get("issue_size")} if found else {})
             # Read once: a prospectus's figures do not change while the issue is open.
             if found and found.get("page") and (not row.get("financials") or row.get("strengths") is None):
                 page_text = _try(f"{row['symbol']} issue page", lambda p=found["page"]: issue_page(p))

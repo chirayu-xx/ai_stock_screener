@@ -42,6 +42,8 @@ export type Ipo = {
   strengths: { title: string | null; text: string | null }[] | null;
   /** The company's domain from the RHP's cover; "" when it names none, null before it is read. */
   website?: string | null;
+  /** The whole offer in rupees, anchor portion included, as the tracker prints it from the RHP. */
+  issue_size?: number | null;
 };
 
 /**

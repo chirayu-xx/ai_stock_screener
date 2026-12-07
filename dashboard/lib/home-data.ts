@@ -2,6 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readWatchedSymbols, readBellState, type BellState } from "@/lib/bell-reads";
 import { readObject } from "@/lib/browser-objects";
+import type { Ipo } from "@/lib/ipos";
+import { issueStatus } from "@/lib/ipos.mjs";
 import { monthsBefore } from "@/lib/financials.mjs";
 import { addDays } from "@/lib/home.mjs";
 import { monthlyMovers, profitMovers, pulseBases } from "@/lib/home-market.mjs";
@@ -93,7 +95,16 @@ export type HomeData = {
   upcoming: UpcomingEvent[];
   volumes: Record<string, number[]>;
   signals: SignalRow[];
+  /** NSE issues whose bidding ends today; the card drops them at 5 pm IST. */
+  lastDay: Ipo[];
 };
+
+/** NSE issues on their last day of bidding (live/NSE/ipos.json); [] elsewhere. */
+async function readLastDay(market: MarketCode, today: string): Promise<Ipo[]> {
+  if (market !== "NSE") return [];
+  const object = await readObject<{ rows: Ipo[] }>(market, "ipos");
+  return (object?.rows ?? []).filter((row) => row.close_date === today && issueStatus(row, today) === "bidding");
+}
 
 /** Every row of a ranged read, a window at a time, until a short one. */
 async function readAll<T>(read: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>) {
@@ -328,7 +339,7 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
       watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals") : [],
     ]),
   );
-  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, volumes, signals]] = await Promise.all([
+  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, lastDay, [shareholding, deals, upcoming, volumes, signals]] = await Promise.all([
     watchedP,
     liveP,
     monthlyP,
@@ -337,7 +348,8 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
     settle(readBreadthNow(db, code), null, "breadth"),
     settle(readResultsSeason(db, code, today, market.timezone), null, "season"),
     settle(readLinedUp(db, code, today), null, "lined-up"),
+    settle(readLastDay(code, today), [] as Ipo[], "last-day"),
     watchP,
   ]);
-  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, shareholding, deals, upcoming, volumes, signals };
+  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, lastDay, shareholding, deals, upcoming, volumes, signals };
 }

@@ -37,6 +37,8 @@ const OBJECTS = {
   intraday: (market) => `live/${market}/intraday.json`,
   // Each index's week, month, year and YTD movers at the close (workers/period_movers.py).
   "period-movers": (market) => `live/${market}/period-movers.json`,
+  // NSE's issues (workers/ipos.py): Home's last-day card.
+  ipos: (market) => (market === "NSE" ? "live/NSE/ipos.json" : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
   "price-calendar": (market) => `price-series/${market}/calendar.json.gz`,

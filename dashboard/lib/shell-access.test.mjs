@@ -53,6 +53,8 @@ test("only the listed objects have keys", () => {
   assert.equal(objectKey("NSE", "sector-directory"), "sectors/NSE/directory.json");
   assert.equal(objectKey("US", "intraday"), "live/US/intraday.json");
   assert.equal(objectKey("NSE", "period-movers"), "live/NSE/period-movers.json");
+  assert.equal(objectKey("NSE", "ipos"), "live/NSE/ipos.json");
+  assert.equal(objectKey("US", "ipos"), null);
   assert.equal(objectKey("NSE", "quotes"), null);
   assert.equal(objectKey("NSE", "constructor"), null);
   assert.equal(objectKey("LSE", "fpi-flows"), null);

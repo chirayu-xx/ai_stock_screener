@@ -18,6 +18,7 @@ import {
   unlistedPrice,
   periodLabel,
   issueStatus,
+  lastDayIssues,
   minInvestment,
   splitRisks,
 } from "./ipos.mjs";
@@ -136,4 +137,14 @@ test("an issue's logo is its RHP website, else the directory's", () => {
   assert.equal(ipoLogoDomain({ website: "" }), undefined); // read, none named
   assert.equal(ipoLogoDomain({ website: null }), undefined);
   assert.equal(ipoLogoDomain({}), undefined);
+});
+
+test("an issue is on its last day until bidding closes at 5 pm IST", () => {
+  const rows = [CRYSTAL, { ...CRYSTAL, symbol: "LATER", close_date: "2026-11-21" }];
+  const at = (iso) => Date.parse(iso);
+  assert.deepEqual(lastDayIssues(rows, at("2026-11-20T16:59:00+05:30")).map((row) => row.symbol), ["CRYSTALCP"]);
+  assert.deepEqual(lastDayIssues(rows, at("2026-11-20T17:00:00+05:30")), []);
+  assert.deepEqual(lastDayIssues(rows, at("2026-11-19T10:00:00+05:30")), []);
+  // 23:00 UTC on the 19th is already the 20th in India.
+  assert.deepEqual(lastDayIssues(rows, at("2026-11-19T23:00:00Z")).map((row) => row.symbol), ["CRYSTALCP"]);
 });

@@ -143,7 +143,10 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(rows["Mahanadi Coalfields"], {
             "name": "Mahanadi Coalfields", "open_date": "2026-11-19", "gmp": 3.1, "gmp_pct": 2.28,
             "gmp_peak": 9.25, "gmp_as_of": "2026-11-18T19:37:00+05:30",
-            "page": "/gmp/mahanadi-coalfields-ipo/2401/"})
+            "page": "/gmp/mahanadi-coalfields-ipo/2401/", "issue_size": 89811200000.0})
+        self.assertEqual(rows["Crystal Crop Protection"]["issue_size"], 4554900000.0)
+        self.assertEqual(ipos._issue_size("&#8377;45.6 Lakh"), 4560000.0)
+        self.assertIsNone(ipos._issue_size("[.]"))
         self.assertIsNone(rows["Antala Industries"]["gmp"])  # "--": nothing quoted
         self.assertEqual(ipos.parse_gmp("<html>changed layout</html>"), [])
 

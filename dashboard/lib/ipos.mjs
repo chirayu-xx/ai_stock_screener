@@ -26,6 +26,25 @@ export function ipoLogoDomain(row) {
   return row.website || undefined;
 }
 
+/** When bidding ends on an issue's last day (NSE's UPI mandate cut-off). */
+export const CLOSING_TIME = "5 pm IST";
+const CLOSING_HOUR = 17;
+
+/**
+ * Issues on their last day of bidding, while bidding is still open at `now` (ms):
+ * after 5 pm IST the day's issues are closed, though their date still says today.
+ */
+export function lastDayIssues(rows, now) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" })
+      .formatToParts(now)
+      .map((part) => [part.type, part.value]),
+  );
+  if (Number(parts.hour) >= CLOSING_HOUR) return [];
+  const today = `${parts.year}-${parts.month}-${parts.day}`;
+  return rows.filter((row) => row.close_date === today && issueStatus(row, today) === "bidding");
+}
+
 /** Where an issue stands today. */
 export function issueStatus(row, today) {
   if (row.listing_date && row.listing_date <= today) return "listed";
