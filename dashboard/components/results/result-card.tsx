@@ -10,7 +10,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { LiveRatio } from "@/components/live-quote";
 import { MISSING, formatDateTimeIST } from "@/lib/format";
 import type { Market } from "@/lib/markets";
-import { amountDigits, formatChange } from "@/lib/results.mjs";
+import { amountDigits, filedDate, formatChange } from "@/lib/results.mjs";
 import { cn } from "@/lib/utils";
 
 type Basis = "consolidated" | "standalone";
@@ -190,12 +190,12 @@ export function ResultCard({ card }: { card: ResultCardData }) {
           logoDomain={card.logoDomain}
           emphasis="company"
         />
-        {/* One quiet line: quarter, basis and when it was filed. A US result has neither basis nor filing time. */}
+        {/* One quiet line: quarter, basis and when it was filed. A US result has no basis, and its 10-Q a date, no time. */}
         <p className="tabular text-xs text-muted-foreground">
           {[
             table.months ? `${table.columns[0]?.label} (${table.months} months)` : table.columns[0]?.label,
             market.code === "US" ? null : BASIS_LABELS[table.basis],
-            market.code === "US" ? null : formatDateTimeIST(table.filedAt),
+            market.code === "US" ? filedDate(table.filedAt) : formatDateTimeIST(table.filedAt),
           ]
             .filter((part) => part && part !== MISSING)
             .join(" \u00b7 ")}

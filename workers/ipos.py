@@ -96,6 +96,19 @@ def _band(text: Any) -> tuple[float | None, float | None]:
     return numbers[0], numbers[-1]
 
 
+def _issue_price(text: Any, low: float | None, high: float | None) -> float | None:
+    """The feed's issue price when it lies in the issue's own band, else the band's top.
+
+    NSE's past-issues feed pairs some issues with another's price (8 Dec 2026: FOODLINK
+    136 against Rs.181-191, which is MAHACOAL's top; WATRANA 94, VPFL's), and an issue is
+    priced inside its band. Every in-band price stored then was the top.
+    """
+    price = safe_float(text)
+    if price is None:
+        return high if low == high else None
+    return price if low is None or high is None or low <= price <= high else high
+
+
 def parse_issues(current: list, upcoming: list, past: list, today: date, window_days: int = 365) -> dict[str, dict]:
     """One base row per symbol from the three feeds; a bidding issue's row wins."""
     since = (today - timedelta(days=window_days)).isoformat()
@@ -111,7 +124,7 @@ def parse_issues(current: list, upcoming: list, past: list, today: date, window_
             "symbol": item["symbol"], "company": item.get("companyName") or item.get("company"), "board": board,
             "open_date": _date(item.get("ipoStartDate")), "close_date": closed,
             "listing_date": listed, "price_low": low, "price_high": high,
-            "issue_price": safe_float(item.get("issuePrice")) or (high if low == high else None),
+            "issue_price": _issue_price(item.get("issuePrice"), low, high),
         }
     for item in [*(upcoming or []), *(current or [])]:
         board = BOARDS.get(item.get("series"))

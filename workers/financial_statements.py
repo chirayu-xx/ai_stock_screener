@@ -268,8 +268,12 @@ def _derive(kind: str, rows: dict[str, list], n: int) -> None:
         ]
 
 
-def build_payload(frames: dict[str, pd.DataFrame | None]) -> dict[str, Any]:
-    """Assemble the stored payload from the four vendor frames."""
+def build_payload(frames: dict[str, pd.DataFrame | None], filed_on: dict[str, str] | None = None) -> dict[str, Any]:
+    """Assemble the stored payload from the four vendor frames.
+
+    ``filed_on`` (EDGAR's ``attrs["filed"]``) is kept as ``quarterly.income.filed_on``
+    for the quarters shown: the US Results page dates a result by its 10-Q.
+    """
     statements = {
         "v": PAYLOAD_VERSION,
         "annual": {
@@ -287,6 +291,8 @@ def build_payload(frames: dict[str, pd.DataFrame | None]) -> dict[str, Any]:
         p for s in statements["annual"].values() for p in s["periods"]
     ]
     quarter_periods = statements["quarterly"]["income"]["periods"]
+    if filed_on:
+        statements["quarterly"]["income"]["filed_on"] = {p: filed_on[p] for p in quarter_periods if p in filed_on}
     return {
         "statements": statements,
         "has_data": bool(annual_periods or quarter_periods),
@@ -507,7 +513,7 @@ def fetch_frames(ticker) -> dict[str, pd.DataFrame | None]:
 
 def with_sec_quarters(frames: dict[str, pd.DataFrame | None], filed: pd.DataFrame | None) -> dict[str, pd.DataFrame | None]:
     """``frames`` with the quarterly income statement drawn from EDGAR's: a cell
-    EDGAR holds wins, Yahoo's fills the rest (EBITDA, other income, a quarter
+    EDGAR holds wins, Yahoo's fills the rest (other income, a quarter
     EDGAR lacks). Both name a quarter by its month end, so columns align."""
     if filed is None or filed.empty:
         return frames
@@ -655,7 +661,7 @@ def run(
         if filed is not None and not filed.empty:
             frames = with_sec_quarters(frames, filed)
             counts["with_sec_quarters"] += 1
-        payload = build_payload(frames)
+        payload = build_payload(frames, filed.attrs.get("filed") if filed is not None else None)
         counts["fetched"] += 1
         pending.append({
             "symbol": symbol,

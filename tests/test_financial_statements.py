@@ -175,6 +175,13 @@ class BuildPayloadTests(unittest.TestCase):
         self.assertEqual(payload["latest_quarter"], "2026-06-30")
         self.assertEqual(payload["statements"]["annual"]["balance"]["periods"], [])
 
+    def test_edgar_filing_dates_are_kept_for_the_quarters_shown(self):
+        quarters = frame({"Total Revenue": [3, 2], "Net Income": [1, 1]}, QUARTERS[:2])
+        payload = build_payload({"quarterly_income_stmt": quarters},
+                                {QUARTERS[0]: "2026-08-05", "2024-03-31": "2024-05-01"})
+        self.assertEqual(payload["statements"]["quarterly"]["income"]["filed_on"], {QUARTERS[0]: "2026-08-05"})
+        self.assertNotIn("filed_on", build_payload({"quarterly_income_stmt": quarters})["statements"]["quarterly"]["income"])
+
     def test_nothing_reported(self):
         payload = build_payload({})
         self.assertFalse(payload["has_data"])

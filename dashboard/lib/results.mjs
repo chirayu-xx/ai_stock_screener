@@ -217,6 +217,18 @@ export function resultCard(entry, filings, quarter) {
 }
 
 /** Results grouped by the day, in the market's time, they were announced; order kept. */
+/**
+ * A US result's filing date for its card, "30 Oct 2026": the 10-Q's (workers/us_results.py),
+ * a date alone, read as written so no time zone moves it a day. Null when absent.
+ *
+ * @param {string | null | undefined} filedAt "2026-10-30" (D1) or "2026-10-30T00:00:00+00:00"
+ */
+export function filedDate(filedAt) {
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(String(filedAt ?? ""))?.[0];
+  if (!day) return null;
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
 export function groupByAnnouncedDay(entries, timeZone) {
   const day = new Intl.DateTimeFormat("en-CA", {
     timeZone,

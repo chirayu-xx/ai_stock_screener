@@ -431,9 +431,13 @@ the scheduled workflows set the same flag.
   10-Q (6 Dec 2026: ULTA, CRM, LOW, TGT, WMT filed, Yahoo held EPS alone). A
   quarter shows once its 10-Q is filed, not at the 8-K, whose XBRL is cover page
   only; quarter ends are named by the nearest month end, as Yahoo names them. A US row has the
-  company's fiscal `period_end`, one basis, no document link, and `broadcast_at` =
-  when we first saw the quarter (the bell's `market_events` time), not the
-  company's release; a stored quarter is not rewritten. Every reader of the table
+  company's fiscal `period_end`, one basis, no document link, `filed_at` = the date of
+  the 10-Q/10-K that first reported it (EDGAR's `filed`, kept as `quarterly.income.filed_on`;
+  the card shows it as a date) and `broadcast_at` = when we first saw the quarter (the
+  bell's `market_events` time), never moved. A stock whose statements were fetched in the
+  last day has its stored quarters redrawn (8 Dec 2026: quarters stored before their EBITDA
+  showed no operating profit for good). EDGAR's quarters carry EBITDA, Yahoo's rule (pretax +
+  interest + D&A), and a quarter of a cash-flow line filed only year to date (most 10-Qs' D&A). Every reader of the table
   filters on `market` (`DashboardRepository._scoped`): a US ticker can equal an
   NSE symbol.
 - **Upcoming results dates and earnings calls are one row per stock.**
@@ -562,10 +566,13 @@ the scheduled workflows set the same flag.
   admin-only whatever the plan. The `cupel-staging` Worker (workers.dev, deployed from the `staging` branch) uses Razorpay TEST keys on the live database: `RAZORPAY_TEST_PLANS` (`lib/plan-overrides.mjs`; ignored when `APP_ENV=production`) swaps in test plan and offer ids at checkout and in the admin view, and every admin action that writes plans or settings is refused outside production (`APP_ENV=production` is set on the production Worker only, never on staging or a preview Worker; unset fails closed). Checkout outside production is refused unless the email is in `PREVIEW_CHECKOUT_EMAILS` (unset = nobody), since staging purchases write to the shared `subscriptions` table. Applied by hand; `billing_schema.sql` revokes and re-grants every column on `subscriptions`, so it grants all of them itself (a test checks) and re-applying it alone is safe.
 - **cron-job.org dispatches workflows with a GitHub token.** Every
   dispatch-only workflow (live quotes, quarterly filings, financial statements,
-  call recordings, Muhurat trading, and the D1 backfill once its job is
+  call recordings, Muhurat trading, market breadth -- one job a market, Mon-Fri,
+  body `{"ref":"main","inputs":{"market":"NSE"}}` at 14:30 UTC and `"US"` at 22:45 UTC;
+  GitHub ran its schedule 13 hours late on 7 Dec 2026 and the index candles stopped at
+  Friday -- and the D1 backfill once its job is
   created: daily 00:10 UTC, body `{"ref":"main","inputs":{"tables":"all"}}`) is started by a cron-job.org job calling
   GitHub's `workflow_dispatch` API with a fine-grained token, set as the
-  `Authorization` header of each job (seven, eight with the D1 backfill). It needs **Actions: Read and
+  `Authorization` header of each job (nine, ten with the D1 backfill). It needs **Actions: Read and
   write** on this repository (Workflows: write is a different permission and
   gives 403), and it has no expiration. A bad or revoked token makes every call
   fail and nothing starts: on 11 Nov 2026 live quotes stopped at 16:20 UTC (401),

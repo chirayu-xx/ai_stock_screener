@@ -533,6 +533,24 @@ def annual_frames(facts, *, today=None):
     return None
 
 
+def _depreciation_amortization(series):
+    """Filers without a combined depreciation-and-amortisation line report the
+    two halves; depreciation alone is the floor when nothing is amortised."""
+    combined = dict(series["depreciation_amortization"])
+    for end, value in series["depreciation"].items():
+        combined.setdefault(end, value + series["amortization_of_intangibles"].get(end, 0.0))
+    return combined
+
+
+def _ebitda(series, depreciation_amortization):
+    """Yahoo's EBITDA: pre-tax income with interest expense and D&A added back, where both are reported."""
+    return {
+        end: pretax + series["interest_expense"].get(end, 0.0) + depreciation_amortization[end]
+        for end, pretax in series["pretax_income"].items()
+        if end in depreciation_amortization
+    }
+
+
 def _build(all_facts, series, ends, events):
     revenue = dict(series["revenue"])
     for end, value in _combine(
@@ -550,19 +568,12 @@ def _build(all_facts, series, ends, events):
         if end not in gross_profit and end in revenue and end in series["cost_of_revenue"]:
             gross_profit[end] = revenue[end] - series["cost_of_revenue"][end]
 
-    # Filers without a combined depreciation-and-amortisation line report the
-    # two halves; depreciation alone is the floor when nothing is amortised.
-    depreciation_amortization = dict(series["depreciation_amortization"])
-    for end, value in series["depreciation"].items():
-        depreciation_amortization.setdefault(
-            end, value + series["amortization_of_intangibles"].get(end, 0.0)
-        )
+    depreciation_amortization = _depreciation_amortization(series)
 
-    # Yahoo's EBIT is pre-tax income with interest expense added back. Banks are
-    # left without one, as on Yahoo: interest is their cost of goods, and the
-    # financial quality template is not scored on EBIT.
+    # Banks are left without EBIT, as on Yahoo: interest is their cost of goods,
+    # and the financial quality template is not scored on EBIT.
     is_bank = bool(series["deposits"])
-    ebit, ebitda, tax_rate = {}, {}, {}
+    ebit, tax_rate = {}, {}
     for end in ends:
         pretax = series["pretax_income"].get(end)
         if pretax is None:
@@ -575,8 +586,9 @@ def _build(all_facts, series, ends, events):
         if is_bank:
             continue
         ebit[end] = pretax + series["interest_expense"].get(end, 0.0)
-        if end in depreciation_amortization:
-            ebitda[end] = ebit[end] + depreciation_amortization[end]
+    ebitda = {} if is_bank else {
+        end: value for end, value in _ebitda(series, depreciation_amortization).items() if end in ebit
+    }
 
     borrowings = _borrowings(series, ends)
     total_debt = _total_debt(series, ends, borrowings)
@@ -677,7 +689,6 @@ def _build(all_facts, series, ends, events):
 
 QUARTER_FORMS = ANNUAL_FORMS | {"10-Q", "10-Q/A"}
 MIN_QUARTER_DAYS, MAX_QUARTER_DAYS = 80, 100
-MIN_NINE_MONTH_DAYS, MAX_NINE_MONTH_DAYS = 250, 290
 # Yahoo serves five or six quarters.
 MAX_QUARTERS = 6
 # Each key's Yahoo label, so ``workers.financial_statements`` reads both alike.
@@ -721,23 +732,54 @@ def _durations(taxonomy_facts, concept, unit):
     return best
 
 
-def _quarters(periods, *, derive_fourth):
-    """``{end: (filed, value)}``: each three-month figure, and, where a 10-K
-    reports only the year, its fourth quarter as the year less its first nine
-    months (the Q3 10-Q's year to date, from the same start)."""
+def _quarters(periods, *, derive):
+    """``{end: (filed, value)}``: each three-month figure, and, where a filing
+    reports only the year to date, its last quarter as that less the period
+    from the same start ending a quarter earlier: a 10-K's year less nine
+    months, a 10-Q's nine months less six. Cash-flow lines (D&A) are filed so:
+    in 16 of 29 filers' latest 10-Q (8 Dec 2026)."""
     out = {}
     for (start, end), held in periods.items():
         if MIN_QUARTER_DAYS <= _days(start, end) <= MAX_QUARTER_DAYS and (end not in out or held[0] >= out[end][0]):
             out[end] = held
-    if derive_fourth:
-        for (start, end), (filed, year) in periods.items():
-            if end in out or not MIN_ANNUAL_DAYS <= _days(start, end) <= MAX_ANNUAL_DAYS:
+    if derive:
+        for (start, end), (filed, to_date) in periods.items():
+            if end in out or _days(start, end) <= MAX_QUARTER_DAYS:
                 continue
-            nine = [held for (s, e), held in periods.items()
-                    if s == start and MIN_NINE_MONTH_DAYS <= _days(s, e) <= MAX_NINE_MONTH_DAYS]
-            if nine:
-                out[end] = (filed, year - max(nine)[1])
+            earlier = [held for (s, e), held in periods.items()
+                       if s == start and MIN_QUARTER_DAYS <= _days(e, end) <= MAX_QUARTER_DAYS]
+            if earlier:
+                out[end] = (filed, to_date - max(earlier)[1])
     return out
+
+
+def _quarter_series(taxonomy_facts, key, events):
+    """``{end: value}`` for one key's quarters, its concepts in order of preference."""
+    unit = _UNITS.get(key, "USD")
+    merged = {}
+    for concept in _USGAAP[key]:
+        for end, (filed, value) in _quarters(_durations(taxonomy_facts, concept, unit), derive=unit == "USD").items():
+            if unit == "USD/shares":
+                value /= _split_factor(filed, events)
+            if key in _LARGEST_WINS:
+                merged[end] = max(value, merged.get(end, value))
+            elif end not in merged:
+                merged[end] = value
+    return merged
+
+
+def _first_filed(taxonomy_facts):
+    """``{end: date}``: when a period ending then was first reported (its own 10-Q
+    or 10-K; a later filing only repeats it as a comparative), from the revenue
+    and profit concepts."""
+    first = {}
+    for key in ("revenue", "net_income"):
+        for concept in _USGAAP[key]:
+            for entry in taxonomy_facts.get(concept, {}).get("units", {}).get("USD") or ():
+                end, filed = entry.get("end"), entry.get("filed")
+                if entry.get("form") in QUARTER_FORMS and end and filed and filed < first.get(end, "9999"):
+                    first[end] = filed
+    return first
 
 
 def quarterly_income(facts, *, today=None):
@@ -747,35 +789,38 @@ def quarterly_income(facts, *, today=None):
 
     Per-share figures are not derived for a fourth quarter (the year's share
     count is not the quarter's), and are restated for splits as the annual ones are.
+    ``attrs["filed"]`` holds each quarter's filing date, ``{"2026-10-31": "2026-12-03"}``.
     """
     taxonomy_facts = ((facts or {}).get("facts") or {}).get("us-gaap")
     if not taxonomy_facts or not _reports_in_dollars(taxonomy_facts, _USGAAP):
         return None
     events = _split_events(taxonomy_facts, _USGAAP)
-    rows = {}
-    for key, label in QUARTER_LABELS.items():
-        unit = _UNITS.get(key, "USD")
-        merged = {}
-        for concept in _USGAAP[key]:
-            found = _quarters(_durations(taxonomy_facts, concept, unit), derive_fourth=unit == "USD")
-            for end, (filed, value) in found.items():
-                if unit == "USD/shares":
-                    value /= _split_factor(filed, events)
-                if key in _LARGEST_WINS:
-                    merged[end] = max(value, merged.get(end, value))
-                elif end not in merged:
-                    merged[end] = value
-        if merged:
-            rows[label] = {month_end(_parse(end)): value for end, value in merged.items()}
+    series = {key: _quarter_series(taxonomy_facts, key, events)
+              for key in (*QUARTER_LABELS, "depreciation", "amortization_of_intangibles")}
+    series["depreciation_amortization"] = _depreciation_amortization(series)
+    is_bank = any(concept in taxonomy_facts for concept in _USGAAP["deposits"])
+    by_label = {**QUARTER_LABELS, "EBITDA": "EBITDA"}
+    if not is_bank:
+        series["EBITDA"] = _ebitda(series, series["depreciation_amortization"])
+    rows = {
+        label: {month_end(_parse(end)): value for end, value in series[key].items()}
+        for key, label in by_label.items() if series.get(key)
+    }
     ends = sorted(set(rows.get("Total Revenue", {})) | set(rows.get("Net Income", {})), reverse=True)[:MAX_QUARTERS]
     if not ends or ends[0] < (today or date.today()) - timedelta(days=MAX_STATEMENT_AGE_DAYS):
         return None
-    return pd.DataFrame.from_dict(
+    frame = pd.DataFrame.from_dict(
         {label: [values.get(end) for end in ends] for label, values in rows.items()},
         orient="index",
         columns=[pd.Timestamp(end) for end in ends],
         dtype=float,
     )
+    filed = {}
+    for end, day in _first_filed(taxonomy_facts).items():
+        named = month_end(_parse(end))
+        filed[named] = min(day, filed.get(named, day))
+    frame.attrs["filed"] = {end.isoformat(): filed[end] for end in ends if end in filed}
+    return frame
 
 
 class EdgarClient:

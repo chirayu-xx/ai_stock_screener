@@ -399,6 +399,29 @@ class QuarterlyIncomeTests(unittest.TestCase):
         self.assertEqual(self.value("Net Income", "2026-07-31"), 14.0)
         self.assertTrue(pd.isna(self.value("Net Income", "2026-04-30")))
 
+    def test_ebitda_takes_a_quarter_of_d_and_a_filed_only_as_year_to_date(self):
+        # D&A is a cash-flow line: a 10-Q files it as six and nine months to date (ZUMZ, SNOW, 8 Dec 2026).
+        cash_flow = dict(RETAILER, **{
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest": (
+                "USD", [period("2026-08-02", "2026-10-31", 20.0, filed="2026-12-03")]),
+            "InterestExpense": ("USD", [period("2026-08-02", "2026-10-31", 1.0, filed="2026-12-03")]),
+            "DepreciationDepletionAndAmortization": ("USD", [
+                period("2026-02-01", "2026-08-01", 10.0, filed="2026-09-05"),
+                period("2026-02-01", "2026-10-31", 16.0, filed="2026-12-03"),
+            ]),
+        })
+        frame = edgar.quarterly_income(facts(cash_flow), today=date(2026, 12, 6))
+        self.assertEqual(frame.loc["Reconciled Depreciation", pd.Timestamp("2026-10-31")], 6.0)
+        self.assertEqual(frame.loc["EBITDA", pd.Timestamp("2026-10-31")], 27.0)  # 20 + 1 + 6
+        bank = dict(cash_flow, Deposits=("USD", [instant(2025, 500.0)]))
+        self.assertNotIn("EBITDA", edgar.quarterly_income(facts(bank), today=date(2026, 12, 6)).index)
+
+    def test_each_quarter_carries_the_date_it_was_first_filed(self):
+        filed = self.frame.attrs["filed"]
+        self.assertEqual(filed["2026-10-31"], "2026-12-03")
+        self.assertEqual(filed["2026-07-31"], "2026-09-05")  # the 10-Q, not the later 10-Q/A
+        self.assertEqual(filed["2026-01-31"], "2026-03-20")  # the 10-K
+
     def test_month_end(self):
         for day, named in [("2026-07-26", "2026-07-31"), ("2026-11-01", "2026-10-31"),
                            ("2026-02-01", "2026-01-31"), ("2026-09-30", "2026-09-30")]:

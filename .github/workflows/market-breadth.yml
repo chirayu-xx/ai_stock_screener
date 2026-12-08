@@ -17,12 +17,12 @@ run-name: Market breadth (${{ github.event_name }})
 # publishes scores. It does read the latest published snapshot for the
 # universe and its sectors, so it is scheduled after both screener runs.
 
+# Dispatch-only: cron-job.org starts each market at its hour, Monday to Friday,
+# with {"ref":"main","inputs":{"market":"NSE"}} at 14:30 UTC (20:00 IST, after
+# NSE's bhavcopy and the screener runs) and {"market":"US"} at 22:45 UTC (after
+# the US screener). Do not add a `schedule:`: GitHub ran Monday 7 Dec 2026's NSE
+# job 13 hours late, so every NSE index chart stopped at Friday until Tuesday.
 on:
-  schedule:
-    # 20:00 IST, after NSE's bhavcopy is out and the 16:30/18:30 screener runs.
-    - cron: "30 14 * * 1-5"
-    # 18:45 ET (EDT), after the 17:30 ET US screener run.
-    - cron: "45 22 * * 1-5"
   workflow_dispatch:
     inputs:
       market:
@@ -43,9 +43,7 @@ permissions:
 jobs:
   nse:
     name: NSE
-    if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '30 14 * * 1-5') ||
-      (github.event_name == 'workflow_dispatch' && inputs.market != 'US')
+    if: inputs.market != 'US'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # Shared with price-series.yml's NSE job: both restore, extend and save the
@@ -159,9 +157,7 @@ jobs:
 
   us:
     name: US
-    if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '45 22 * * 1-5') ||
-      (github.event_name == 'workflow_dispatch' && inputs.market != 'NSE')
+    if: inputs.market != 'NSE'
     runs-on: ubuntu-latest
     # ~3,400 symbols of daily history in thirties: about five minutes.
     timeout-minutes: 45

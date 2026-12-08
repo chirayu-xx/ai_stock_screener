@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  filedDate,
   halfYearResults,
   amountDigits,
   basisTable,
@@ -314,4 +315,11 @@ test("a half-year filing is a one-column card as filed, with no change against a
   assert.ok(reportsResult(basis));
   // A row without period_days is a quarter, as before the feed view carried it.
   assert.equal(resultCard({ symbol: "ANAWIL" }, [quarter], "2026-06-30").bases[0].months, undefined);
+});
+
+test("a US result is dated by its 10-Q, as written, whichever store returns it", () => {
+  assert.equal(filedDate("2026-10-30"), "30 Oct 2026");
+  assert.equal(filedDate("2026-10-30T00:00:00+00:00"), "30 Oct 2026");
+  assert.equal(filedDate(null), null);
+  assert.equal(filedDate("—"), null);
 });
