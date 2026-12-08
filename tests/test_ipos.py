@@ -113,6 +113,17 @@ class ParseTests(unittest.TestCase):
         self.assertFalse({row["board"] for row in rows.values()} - {"Mainboard", "SME"})  # no debt, REIT
         self.assertEqual(rows["BCSSL"]["company"], "Bombay Coated and Special Steels Limited")  # mainboard: "company"
 
+    def test_an_issue_price_outside_its_own_band_is_not_its_own(self):
+        # NSE's past feed, 8 Dec 2026: FOODLINK carried MAHACOAL's 136, AIRPRO (fixed Rs.99) SHREESIDHI's 142.
+        def past(symbol, price, band):
+            return {"company": symbol, "ipoStartDate": "26-NOV-2026", "ipoEndDate": "28-NOV-2026", "issuePrice": price,
+                    "listingDate": "03-DEC-2026", "priceRange": band, "securityType": "Equity", "symbol": symbol}
+        rows = ipos.parse_issues([], [], [past("FOODLINK", "   136", "Rs.181 to Rs.191"), past("AIRPRO", "142", "Rs.99"),
+                                          past("MATANGI", "   172", "Rs.163 to Rs.172"), past("NEWCO", "-", "Rs.50 to Rs.55")],
+                                 date(2026, 12, 8))
+        self.assertEqual({s: rows[s]["issue_price"] for s in rows},
+                         {"FOODLINK": 191.0, "AIRPRO": 99.0, "MATANGI": 172.0, "NEWCO": None})
+
     def test_a_later_issue_by_a_listed_company_is_not_an_ipo(self):
         # NSE's past feed, 19 Nov 2026: Ola Electric's partly-paid shares carry its 2024 IPO dates.
         later = {"company": "Ola Electric Mobility Limited", "ipoStartDate": "02-AUG-2024", "ipoEndDate": "06-AUG-2024",
