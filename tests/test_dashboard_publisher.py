@@ -117,6 +117,9 @@ class RecordingDashboardRepository:
     def put_search_index(self, run_date, rows):
         self.cloudflare = [*getattr(self, "cloudflare", []), ("search", run_date)]
 
+    def put_company_facts(self, run_date, price_bar_as_of, rows):
+        self.cloudflare = [*getattr(self, "cloudflare", []), ("facts", run_date)]
+
     def archive_history(self, run_date, rows):
         self.cloudflare = [*getattr(self, "cloudflare", []), ("archive", run_date)]
         return f"archive/{run_date}"

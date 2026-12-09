@@ -1,22 +1,19 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 /**
- * Re-render the page from the server every few minutes while it is on
- * screen, so a result filed while the reader watches appears without a
+ * Read the page again every few minutes while it is on screen, so a result filed while the reader watches appears without a
  * reload. Results are stored every quarter of an hour; a refresh only runs
  * while the tab is visible, and once more when the reader comes back to it.
  */
-export function AutoRefresh({ everySeconds = 300 }: { everySeconds?: number }) {
-  const router = useRouter();
+export function AutoRefresh({ onRefresh, everySeconds = 300 }: { onRefresh: () => void; everySeconds?: number }) {
 
   useEffect(() => {
     let last = Date.now();
     const refresh = () => {
       last = Date.now();
-      router.refresh();
+      onRefresh();
     };
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") refresh();
@@ -29,7 +26,7 @@ export function AutoRefresh({ everySeconds = 300 }: { everySeconds?: number }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [router, everySeconds]);
+  }, [onRefresh, everySeconds]);
 
   return null;
 }

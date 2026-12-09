@@ -9,9 +9,10 @@ import { keep, memoryValue, readKept } from "@/lib/page-cache.mjs";
  * from the last visit is drawn at once -- from memory in the first frame of a client
  * navigation, from IndexedDB a moment after a cold load -- and `read`'s fresh value replaces
  * it. `data` is null only when nothing was ever kept: the one case a page shows its skeleton.
- * A failed read (null) keeps what is drawn. `key` null waits (no viewer yet).
+ * A failed read (null) keeps what is drawn. `key` null waits (no viewer yet). A new `version`
+ * reads again under the same key, keeping what is drawn meanwhile (a page that refreshes itself).
  */
-export function usePageData<T>(key: string | null, read: () => Promise<T | null>): T | null {
+export function usePageData<T>(key: string | null, read: () => Promise<T | null>, version = 0): T | null {
   const [state, setState] = useState<{ key: string | null; data: T | null }>(() => ({
     key,
     data: key ? ((memoryValue(key) as T | undefined) ?? null) : null,
@@ -40,7 +41,7 @@ export function usePageData<T>(key: string | null, read: () => Promise<T | null>
     };
     // `read` is the caller's closure over `key`'s inputs; the key alone decides a re-read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, version]);
 
   return data;
 }

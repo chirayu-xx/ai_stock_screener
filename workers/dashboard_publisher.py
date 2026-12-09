@@ -1049,16 +1049,18 @@ def publish(
         )
 
     # The Cloudflare dashboard's copies (docs/d1_migration_plan.md): the run's
-    # search object and the full history archive. Neither is read yet, so
-    # neither fails a publish; the archive is checked by reading it back.
+    # search object, its company facts (the Results page reads them, and falls
+    # back to the snapshot without them) and the full history archive. None
+    # fails a publish; the archive is checked by reading it back.
     cloudflare_error = None
     history_archive = None
     try:
         repository.put_search_index(run_date, snapshot_rows)
+        repository.put_company_facts(run_date, run_row.get("price_bar_as_of"), snapshot_rows)
         history_archive = repository.archive_history(run_date, history_rows)
     except Exception as exc:  # noqa: BLE001 - not yet read; must not invalidate a publish
         cloudflare_error = str(exc)
-        logger.warning("Cloudflare search object or history archive failed after publish: %s", exc)
+        logger.warning("Cloudflare search or facts object or history archive failed after publish: %s", exc)
 
     summary.update(
         {

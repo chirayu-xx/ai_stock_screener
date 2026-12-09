@@ -86,6 +86,25 @@ class RunObjectTests(unittest.TestCase):
         self.assertEqual([e["symbol"] for e in entries], ["L", "S", "N"])
         self.assertEqual({k for e in entries for k in e}, {"symbol", "company", "logo_domain", "sector"})
 
+    def test_company_facts_are_arrays_by_symbol_and_carry_no_rating(self):
+        store = MemoryStore()
+        self.assertTrue(repo(store).put_company_facts("2026-11-14", "2026-11-13", [
+            {"symbol": "S", "company": "s", "industry": "Banks", "market_cap": 5.0, "rating": "BUY", "final_score": 9, "rank": 1},
+            {"symbol": "A", "company": "a", "pe_ratio": 12.5, "median_turnover_20d_inr": 1e7, "logo_domain": "a.com"},
+        ]))
+        body = json.loads(store.objects["facts/NSE/latest.json"])
+        self.assertEqual((body["run_date"], body["price_bar_as_of"]), ("2026-11-14", "2026-11-13"))
+        self.assertEqual(body["fields"], ["symbol", "company", "industry", "market_cap", "median_turnover_20d_inr", "pe_ratio", "logo_domain"])
+        self.assertEqual(body["rows"], [["A", "a", None, None, 1e7, 12.5, "a.com"], ["S", "s", "Banks", 5.0, None, None, None]])
+        self.assertNotIn("BUY", store.objects["facts/NSE/latest.json"].decode())
+
+    def test_company_facts_of_an_older_run_leave_a_newer_object(self):
+        store = MemoryStore()
+        repo(store).put_company_facts("2026-11-14", None, [{"symbol": "A"}])
+        self.assertFalse(repo(store).put_company_facts("2026-11-13", None, [{"symbol": "B"}]))
+        self.assertEqual(json.loads(store.objects["facts/NSE/latest.json"])["run_date"], "2026-11-14")
+        self.assertTrue(repo(store).put_company_facts("2026-11-14", None, [{"symbol": "C"}]))
+
     def test_history_archive_reads_back_whole(self):
         store = MemoryStore()
         rows = [{"symbol": "A", "observed_on": "2026-11-14", "investment_rank": 3}]
