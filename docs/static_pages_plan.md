@@ -105,6 +105,16 @@ Done:
 - **Flows** and **Home** are static. Home reads in `lib/home-data.ts`; the results and upcoming
   reads moved to `lib/result-reads.ts` and `lib/upcoming-reads.ts`, which the server modules wrap.
   `/api/objects` also serves the gzipped price series and calendar.
+- **Screener** is static (9 Dec 2026, branch `claude/cranky-joliot-eb9b9c`, preview alias `screener-static`).
+  `lib/screener-reads.ts` holds the grid read and its filters (`readSnapshotPage`), the run, the
+  unrated lists and the filter panel's sectors and industries, each taking the caller's client;
+  `lib/queries.ts` wraps them for the server pages that still use them (watchlists, breadth, index and
+  sector members). `components/screener/screener-view.tsx` keeps two values (`usePageData`): the
+  chrome, keyed by market, and the grid, keyed by the URL's query, so a sort or page change is a client
+  navigation to the same static page and its grid draws from the kept copy when it was seen before.
+  A custom score reads the whole run in parallel chunks once per weights and tab; call outlooks come
+  through `/api/d1` (`concall_feed` is D1-only), which `next dev` does not serve. Saved views moved
+  from server actions to the browser client (`lib/saved-view-reads.ts`), RLS owning them as before.
 
 Measured on the preview alias (one load at a time, India, Supabase reads):
 
@@ -125,9 +135,7 @@ Measured on the preview alias (one load at a time, India, Supabase reads):
    (Free plan pooler). Market-wide cards (pulse, breadth, season, lined-up, movers) are the same for
    every viewer: publish them as one R2 object per market from the evening run, read through
    `/api/objects`. The `live_market` RPC alone takes 2.3 s: read the live object instead.
-4. **Screener** (`/[market]/screener`): `lib/queries.ts getSnapshotPage` and its filters to a
-   browser reader over `screener_snapshot_visible` (or the search-index object for the grid),
-   paged at `PAGE_SIZE`; saved views already read in the browser.
+4. ~~**Screener**~~: done (see Status); production deploy pending with the rest.
 5. **Stock page** (`/[market]/stocks/[symbol]`): one static shell for every symbol, answered by
    `worker.mjs` for `/*/stocks/*`, the symbol read from the URL; the snapshot payload object,
    financials, filings, shareholding, price series through `/api/objects` and `/api/d1`.

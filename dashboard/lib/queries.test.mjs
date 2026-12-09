@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const source = readFileSync(new URL("./queries.ts", import.meta.url), "utf8");
+const reads = readFileSync(new URL("./screener-reads.ts", import.meta.url), "utf8");
 
 /**
  * Offset of an exported query, whichever form it is declared in.
@@ -12,24 +13,26 @@ const source = readFileSync(new URL("./queries.ts", import.meta.url), "utf8");
  * keeps this test about the query's behaviour rather than its declaration
  * style, so adding or removing a wrapper does not silently stop checking it.
  */
-function exportOffset(name) {
+function exportOffset(name, text = source) {
   const match = new RegExp(
     `export\\s+(?:async\\s+function\\s+${name}\\b|const\\s+${name}\\s*=)`,
-  ).exec(source);
+  ).exec(text);
   return match ? match.index : -1;
 }
 
-function functionSource(name, nextName) {
-  const start = exportOffset(name);
-  const end = exportOffset(nextName);
+function functionSource(name, nextName, text = source) {
+  const start = exportOffset(name, text);
+  const end = exportOffset(nextName, text);
   assert.notEqual(start, -1, `${name} must exist`);
   assert.notEqual(end, -1, `${nextName} must exist`);
   assert.ok(end > start, `${nextName} must follow ${name}`);
-  return source.slice(start, end);
+  return text.slice(start, end);
 }
 
 test("run selectors exclude incomplete publisher reservations", () => {
-  const latest = functionSource("getLatestRun", "getRecentRuns");
+  // getLatestRun reads through readLatestRun, which the static screener runs in the browser.
+  assert.match(functionSource("getLatestRun", "getRecentRuns"), /readLatestRun\(supabase, market\)/);
+  const latest = functionSource("readLatestRun", "readSnapshotPage", reads);
   const recent = functionSource("getRecentRuns", "getSnapshotPage");
 
   assert.match(latest, /\.gt\("row_count",\s*0\)/);
@@ -40,11 +43,11 @@ test("universe-wide reads page past the PostgREST row cap", () => {
   // getSectors and getSearchIndex both read the whole universe. Whether they
   // walk chunks sequentially or fan them out, every chunk must be bounded by
   // FETCH_CHUNK or the read silently truncates at PostgREST's default limit.
-  const sectors = functionSource("getSectors", "getMovers");
+  const sectors = functionSource("readSectors", "readIndustries", reads);
   const searchIndex = functionSource("getSearchIndex", "runUsesFactorModel");
 
   for (const [name, body] of [
-    ["getSectors", sectors],
+    ["readSectors", sectors],
     ["getSearchIndex", searchIndex],
   ]) {
     assert.match(
