@@ -43,7 +43,7 @@ import { PendingMarker } from "@/components/nav-pending";
 import { cn } from "@/lib/utils";
 import { useMarket, useShowRatings } from "@/components/market-provider";
 import { usesRatingFilter, usesVerdict } from "@/lib/ratings.mjs";
-import { deleteView, loadSavedViews, saveView } from "@/app/(app)/[market]/screener/actions";
+import { deleteView, loadSavedViews, saveView } from "@/lib/saved-view-reads";
 import { SAVED_VIEWS_MAX, unsentViews } from "@/lib/saved-views.mjs";
 import { groupViews, viewsButtonLabel } from "@/lib/view-groups.mjs";
 

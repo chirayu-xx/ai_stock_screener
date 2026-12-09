@@ -67,7 +67,24 @@ const NOT_A_FILTER = new Set(["q", "sort", "dir", "page", "hiddenColumns", "dens
 export function showsNotRated(filters) {
   return Object.entries(filters).every(([key, value]) => {
     if (NOT_A_FILTER.has(key)) return true;
+    // `ranges` is an object keyed by the ranges set: none set is `{}`, as parseFilters returns it.
     return value === undefined || value === null || value === false ||
-      (Array.isArray(value) && value.length === 0);
+      (Array.isArray(value) && value.length === 0) ||
+      (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0);
   });
+}
+
+/**
+ * Which lists follow the screener's grid: only after its last page, and only while no filter
+ * narrows it (an unrated row has nothing a score or sector filter could match). The recent
+ * listings not yet rated are NSE's alone (workers/new_listings.py).
+ *
+ * @param {string} market a market code
+ * @param {number} total the grid's row count under the filters
+ * @param {number} pageSize rows a page
+ * @param {Record<string, unknown> & { page?: number }} filters parsed screener filters
+ */
+export function trailingLists(market, total, pageSize, filters) {
+  const shown = (filters.page ?? 1) >= Math.ceil(total / pageSize) && showsNotRated(filters);
+  return { notRated: shown && market === "NSE", unrated: shown };
 }

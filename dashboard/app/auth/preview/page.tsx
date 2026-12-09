@@ -158,6 +158,7 @@ export default function PreviewPage() {
         <section className="flex flex-col gap-3">
           <h2 className="text-heading">Screener grid</h2>
           <ScreenerTable
+            admin={false}
             rows={previewRows}
             params={new URLSearchParams()}
             sort="investment_rank"
@@ -314,7 +315,7 @@ export default function PreviewPage() {
 
         <section className="flex flex-col gap-3">
           <h2 className="text-heading">Screener toolbar</h2>
-          {/* Same structure as screener/layout.tsx. Suspense because these
+          {/* Same structure as the screener (components/screener/screener-view.tsx). Suspense because these
               read the query string, which a static page only has on the client. */}
           <Suspense>
             <div data-screener className="space-y-2">

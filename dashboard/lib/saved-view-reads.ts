@@ -1,8 +1,5 @@
-"use server";
-
-import { getViewer } from "@/lib/auth";
 import { MARKET_LIST, type MarketCode } from "@/lib/markets";
-import { createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/client";
 import {
   SAVED_VIEWS_MAX,
   cleanViewName,
@@ -13,11 +10,11 @@ import {
 /**
  * Saved views in the viewer's account (storage/saved_views_schema.sql).
  *
- * Ownership is RLS's: `user_id` defaults to auth.uid() and is never sent. The
- * viewer check is getViewer() rather than requireAccess(): these run from the
- * screener's effects and clicks, where a redirect would be wrong. "Unavailable"
- * (no viewer, or the table not yet applied) sends the component back to
- * browser storage, so nothing breaks before the SQL is run.
+ * Read and written from the browser (the screener is a static page), so ownership
+ * and access are RLS's: `user_id` defaults to auth.uid() and is never sent, and the
+ * policy checks dashboard_has_access(). "Unavailable" (no session, or the table not
+ * yet applied) sends the component back to browser storage, so nothing breaks
+ * before the SQL is run.
  */
 
 export type AccountView = { id: string; label: string; query: string };
@@ -42,8 +39,9 @@ function failure(error: { code?: string; message: string }, what: string): Failu
 
 async function session(market: unknown) {
   if (!MARKET_CODES.includes(market as MarketCode)) return null;
-  if (!(await getViewer())) return null;
-  return createClient();
+  const supabase = createClient();
+  const { data } = await supabase.auth.getSession();
+  return data.session ? supabase : null;
 }
 
 const toView = (row: Row): AccountView => ({ id: row.id, label: row.name, query: row.query });

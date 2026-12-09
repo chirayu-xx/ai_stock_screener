@@ -22,7 +22,6 @@ export const SERVER_RENDERED_PAGES = [
   "(app)/[market]/health",
   "(app)/[market]/movers",
   "(app)/[market]/notifications",
-  "(app)/[market]/screener",
   "(app)/[market]/stocks/[symbol]",
   "(app)/[market]/watchlists",
 ];
