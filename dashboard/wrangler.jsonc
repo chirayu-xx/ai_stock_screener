@@ -22,7 +22,7 @@
   // scripts/static-pages.mjs fails the build if a static page is missing here. OpenNext then requires
   // html_handling "none" (no /foo for foo.html); the static pages are the only HTML in the assets, and
   // the Worker asks for their .html by name.
-  "assets": { "directory": ".open-next/assets", "binding": "ASSETS", "html_handling": "none", "run_worker_first": ["/ind", "/us", "/ind/flows", "/us/flows"] },
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS", "html_handling": "none", "run_worker_first": ["/ind", "/us", "/ind/flows", "/us/flows", "/ind/results", "/us/results"] },
   // Run the Worker near the database (the Supabase project is in ap-northeast-1, Tokyo).
   // An explicit host, not "smart": Smart Placement needs traffic to learn and stayed
   // INSUFFICIENT_INVOCATIONS. Measured from Bengaluru: data pages' first byte fell
