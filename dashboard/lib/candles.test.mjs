@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { INDEX_INTERVALS, candleRequest, indexBars, indexWithQuote, periodBars, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
+import { INDEX_INTERVALS, candleRequest, indexBars, indexWithQuote, lacksPreviousSession, periodBars, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withMissingSessions, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
 
 const IST = "Asia/Kolkata";
 const at = (iso) => Date.parse(iso);
@@ -322,4 +322,30 @@ test("periodBars folds daily bars into Monday-to-Friday weeks and calendar month
 
 test("an index offers the intervals NSE publishes", () => {
   assert.deepEqual(INDEX_INTERVALS, ["D", "W", "M"]);
+});
+
+// In session Yahoo served many NSE names without yesterday's daily bar (8-9 Dec 2026).
+const gapDays = [bar("2026-12-07T03:45:00Z", 240), bar("2026-12-09T03:45:00Z", 274)];
+const live = { ...quote("2026-12-09T06:00:00Z", 274, "2026-12-09"), previous_close: 250 };
+
+test("lacksPreviousSession: the bar before today's does not close at the previous close", () => {
+  assert.equal(lacksPreviousSession(gapDays, live, IST), true);
+  const whole = [gapDays[0], bar("2026-12-08T03:45:00Z", 250), gapDays[1]];
+  assert.equal(lacksPreviousSession(whole, live, IST), false);
+  assert.equal(lacksPreviousSession(gapDays, { ...live, previous_close: null }, IST), false);
+  assert.equal(lacksPreviousSession(gapDays, null, IST), false);
+});
+
+test("withMissingSessions folds the missing session from its hours, closing at the previous close", () => {
+  const hour = (iso, open, high, low, close, volume) => ({ timestamp: at(iso), open, high, low, close, volume });
+  const hours = [
+    hour("2026-12-07T09:45:00Z", 240, 241, 239, 240, 10), // already a daily bar
+    hour("2026-12-08T03:45:00Z", 241, 246, 238, 245, 100),
+    hour("2026-12-08T04:45:00Z", 245, 252, 244, 251, 200),
+    hour("2026-12-09T03:45:00Z", 260, 284, 259, 274, 900), // today's: the live bar's
+  ];
+  const filled = withMissingSessions(gapDays, hours, live, IST);
+  assert.deepEqual(filled.map((b) => new Date(b.timestamp).toISOString().slice(0, 10)), ["2026-12-07", "2026-12-08", "2026-12-09"]);
+  assert.deepEqual(filled[1], { timestamp: at("2026-12-08T03:45:00Z"), open: 241, high: 252, low: 238, close: 250, volume: 300 });
+  assert.equal(withMissingSessions(gapDays, hours.slice(0, 1), live, IST), gapDays);
 });

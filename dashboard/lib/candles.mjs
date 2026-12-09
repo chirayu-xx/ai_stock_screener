@@ -302,6 +302,65 @@ export function withQuote(last, quote, interval, timeZone) {
   return dayVolume({ timestamp: start, open, high, low, close: p, volume: 0 });
 }
 
+/** The newest daily bar from a session before the quote's. */
+const lastBefore = (days, session, timeZone) => days.findLast((bar) => exchangeDate(bar.timestamp, timeZone) < session);
+
+/**
+ * Whether daily bars lack the session before the quote's: their last earlier bar does not
+ * close at the quote's previous close. During the NSE session Yahoo serves many names
+ * without yesterday's daily bar and adds it later (8-9 Dec 2026); a stray mismatch only
+ * costs one hourly read that finds nothing to add.
+ *
+ * @param {{ timestamp: number, close: number }[]} days ascending daily
+ * @param {Parameters<typeof withQuote>[1] | null} quote
+ * @param {string} timeZone
+ */
+export function lacksPreviousSession(days, quote, timeZone) {
+  if (!quote || !price(quote.previous_close)) return false;
+  const before = lastBefore(days, quote.session, timeZone);
+  return Boolean(before) && Math.abs(before.close / Number(quote.previous_close) - 1) > 0.002;
+}
+
+/**
+ * Daily bars with the sessions between their last earlier bar and the quote's session
+ * filled from hourly bars, each session folded from its hours. The newest takes the quote's
+ * previous close: the exchange's official close (NSE's is the last half hour's average,
+ * not the last trade). The same array when nothing is missing.
+ *
+ * @param {{ timestamp: number, open: number, high: number, low: number, close: number, volume: number }[]} days ascending daily
+ * @param {{ timestamp: number, open: number, high: number, low: number, close: number, volume: number }[]} hours ascending hourly
+ * @param {Parameters<typeof withQuote>[1]} quote
+ * @param {string} timeZone
+ */
+export function withMissingSessions(days, hours, quote, timeZone) {
+  const at = days.findLastIndex((bar) => exchangeDate(bar.timestamp, timeZone) < quote.session);
+  if (at < 0) return days;
+  const from = exchangeDate(days[at].timestamp, timeZone);
+  // From the newest hour back to the gap's start: only today's and the gap's hours are read.
+  const sessions = [];
+  const dates = [];
+  for (let i = hours.length - 1; i >= 0; i--) {
+    const bar = hours[i];
+    const date = exchangeDate(bar.timestamp, timeZone);
+    if (date <= from) break;
+    if (date >= quote.session) continue;
+    const day = dates[0] === date ? sessions[0] : null;
+    if (day) {
+      sessions[0] = { ...day, timestamp: bar.timestamp, open: bar.open, high: Math.max(day.high, bar.high), low: Math.min(day.low, bar.low), volume: day.volume + bar.volume };
+    } else {
+      sessions.unshift({ ...bar });
+      dates.unshift(date);
+    }
+  }
+  if (!sessions.length) return days;
+  const latest = sessions.at(-1);
+  if (price(quote.previous_close)) {
+    const close = Number(quote.previous_close);
+    sessions[sessions.length - 1] = { ...latest, close, high: Math.max(latest.high, close), low: Math.min(latest.low, close) };
+  }
+  return [...days.slice(0, at + 1), ...sessions, ...days.slice(at + 1)];
+}
+
 /**
  * An index's last bar at `interval` after a live quote, from its daily bars: the quote
  * moves or adds the day, and W and M are folded again, so Monday's quote opens a new
