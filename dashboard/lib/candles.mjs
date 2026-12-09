@@ -333,26 +333,32 @@ export function lacksPreviousSession(days, quote, timeZone) {
  * @param {string} timeZone
  */
 export function withMissingSessions(days, hours, quote, timeZone) {
-  const before = lastBefore(days, quote.session, timeZone);
-  if (!before) return days;
-  const from = exchangeDate(before.timestamp, timeZone);
-  const found = new Map();
-  for (const bar of hours) {
+  const at = days.findLastIndex((bar) => exchangeDate(bar.timestamp, timeZone) < quote.session);
+  if (at < 0) return days;
+  const from = exchangeDate(days[at].timestamp, timeZone);
+  // From the newest hour back to the gap's start: only today's and the gap's hours are read.
+  const sessions = [];
+  const dates = [];
+  for (let i = hours.length - 1; i >= 0; i--) {
+    const bar = hours[i];
     const date = exchangeDate(bar.timestamp, timeZone);
-    if (date <= from || date >= quote.session) continue;
-    const day = found.get(date);
-    found.set(date, day
-      ? { ...day, high: Math.max(day.high, bar.high), low: Math.min(day.low, bar.low), close: bar.close, volume: day.volume + bar.volume }
-      : { ...bar });
+    if (date <= from) break;
+    if (date >= quote.session) continue;
+    const day = dates[0] === date ? sessions[0] : null;
+    if (day) {
+      sessions[0] = { ...day, timestamp: bar.timestamp, open: bar.open, high: Math.max(day.high, bar.high), low: Math.min(day.low, bar.low), volume: day.volume + bar.volume };
+    } else {
+      sessions.unshift({ ...bar });
+      dates.unshift(date);
+    }
   }
-  if (!found.size) return days;
-  const sessions = [...found.values()];
+  if (!sessions.length) return days;
   const latest = sessions.at(-1);
   if (price(quote.previous_close)) {
     const close = Number(quote.previous_close);
     sessions[sessions.length - 1] = { ...latest, close, high: Math.max(latest.high, close), low: Math.min(latest.low, close) };
   }
-  return [...days, ...sessions].sort((a, b) => a.timestamp - b.timestamp);
+  return [...days.slice(0, at + 1), ...sessions, ...days.slice(at + 1)];
 }
 
 /**
