@@ -7,8 +7,6 @@
  * the Worker first so a client navigation's RSC request gets the prerendered payload rather than
  * the HTML (lib/static-pages.mjs); their HTML is read from the assets by its file name.
  */
-// @ts-expect-error: written by `opennextjs-cloudflare build`, resolved by wrangler.
-import openNext from "./.open-next/worker.js";
 // @ts-expect-error: written by scripts/static-pages.mjs after the build.
 import STATIC_PAGES from "./.open-next/static-pages.json";
 import { CANDLES_PATH, serveCandles } from "./lib/candle-gate.mjs";
@@ -16,9 +14,13 @@ import { D1_PATH, serveD1, tablesCookie } from "./lib/d1-gate.mjs";
 import { OBJECTS_PATH, serveObject, tokenVerifier } from "./lib/object-gate.mjs";
 import { RSC_VARY, rscAsset } from "./lib/static-pages.mjs";
 
-// The Durable Object classes OpenNext's entry exports (none is bound today; kept so one can be).
-// @ts-expect-error: as above.
-export * from "./.open-next/worker.js";
+// The Next server is evaluated on the first request that needs it, so a new isolate's first
+// static page, object or candle request does not pay for it. Its Durable Object classes are not
+// re-exported: none is bound (a binding would need `export * from` it again).
+let openNext;
+const nextServer = () =>
+  // @ts-expect-error: written by `opennextjs-cloudflare build`, resolved by wrangler.
+  (openNext ??= import("./.open-next/worker.js").then((module) => module.default));
 
 let verify;
 
@@ -36,7 +38,7 @@ const worker = {
     }
     const served = Object.hasOwn(STATIC_PAGES, pathname)
       ? serveStatic(request, env.ASSETS, pathname, STATIC_PAGES[pathname])
-      : openNext.fetch(request, env, ctx);
+      : nextServer().then((next) => next.fetch(request, env, ctx));
     // A page load tells the browser where the market tables are (lib/db/browser-tables.mjs).
     const cookie = request.headers.get("sec-fetch-dest") === "document" ? tablesCookie(setting, request.headers.get("cookie")) : null;
     return cookie ? Promise.resolve(served).then((response) => withCookie(response, cookie)) : served;
