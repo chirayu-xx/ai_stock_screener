@@ -16,7 +16,6 @@ export const SERVER_RENDERED_PAGES = [
   "(app)/[market]/(tools)/concalls",
   "(app)/[market]/(tools)/ipos",
   "(app)/[market]/(tools)/ipos/[symbol]",
-  "(app)/[market]/(tools)/results",
   "(app)/[market]/(tools)/results/analysis",
   "(app)/[market]/(tools)/returns",
   "(app)/[market]/health",
