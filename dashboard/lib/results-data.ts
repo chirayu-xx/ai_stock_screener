@@ -14,7 +14,8 @@ import {
   type QuarterFiling,
   type ResultFeedEntry,
 } from "@/lib/result-reads";
-import { GROWTH_SCAN, US_QUARTERS, shownCount } from "@/lib/results-page.mjs";
+import { readObject } from "@/lib/browser-objects";
+import { GROWTH_SCAN, US_QUARTERS, factsFromObject, shownCount } from "@/lib/results-page.mjs";
 import { chosenQuarter, groupByAnnouncedDay, passesGrowth, quarterEnds, quarterLabel, quarterWindow, resultCard } from "@/lib/results.mjs";
 import { searchTerm } from "@/lib/concalls.mjs";
 import { PUSH_DOWN_MAX } from "@/lib/symbol-scope.mjs";
@@ -43,6 +44,7 @@ type Fact = {
   logo_domain: string | null;
 };
 type List = { id: string; name: string; symbols: string[] };
+type FactsObject = Parameters<typeof factsFromObject>[0];
 export type ResultsCard = ResultCardData & { announced_at: string | null };
 
 export type ResultsData = {
@@ -164,9 +166,14 @@ export async function loadResults(db: Db, market: Market, query: Query, today: s
   const us = code === "US";
   const offered = us ? quarterEnds(today, US_QUARTERS) : quarterEnds(today);
 
-  // One round of reads that need nothing from each other; the facts wait only on the run.
+  // One round of reads that need nothing from each other. The facts come from the run's object when it
+  // is the run's own (one read beside the run's); else from the snapshot, which waits on the run.
   const runP = quiet(readRun(db, code), null, "run");
-  const factsP = runP.then((run) => (run ? quiet(readFacts(db, code, run), null, "facts") : null));
+  const factsP = Promise.all([runP, readObject<FactsObject>(code, "facts")]).then(([run, object]) => {
+    if (!run) return null;
+    const kept = object?.run_date === run.run_date ? factsFromObject(object) : null;
+    return kept ?? quiet(readFacts(db, code, run), null, "facts");
+  });
   // The lined-up tile's reads are off the feed's path: the declared list is the slowest read (pages of the view).
   const upcomingP = quiet(readUpcoming(db, code, "results", today), null, "upcoming");
   // The quarter that ended most recently: its filers are the ones the upcoming dates belong to.

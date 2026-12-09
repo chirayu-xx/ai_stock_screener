@@ -30,6 +30,9 @@ logger = logging.getLogger(__name__)
 
 #: The search object's fields: never a rating, rank or score (lib/ratings.mjs).
 SEARCH_FIELDS = ("symbol", "company", "logo_domain", "sector")
+# What a feed page filters and labels a company by (dashboard/lib/event-filters.mjs, the Results
+# cards): no rating, rank or score, since every viewer reads the object.
+FACT_FIELDS = ("symbol", "company", "industry", "market_cap", "median_turnover_20d_inr", "pe_ratio", "logo_domain")
 
 # A snapshot row is ~150 typed columns, so a batch of rows is large in bytes
 # even though the row count is modest. Chunks are sized for request-body
@@ -1386,6 +1389,33 @@ class DashboardRepository:
         entries = [{key: row.get(key) for key in SEARCH_FIELDS} for row in ordered]
         path = f"search-index/{self.market}/{run_date}.json"
         store.put(path, json.dumps({"market": self.market, "run_date": run_date, "rows": entries}, separators=(",", ":")).encode(), "application/json")
+        return True
+
+    def put_company_facts(self, run_date: str, price_bar_as_of: Any, rows: list[dict[str, Any]]) -> bool:
+        """``facts/{market}/latest.json``: the newest run's company facts, one read for a static page.
+
+        Rows are arrays in ``FACT_FIELDS`` order. A publish of an older run (a re-publish
+        or backfill) leaves a newer object alone. False without R2 or when skipped.
+        """
+        store = self._cloudflare()
+        if store is None:
+            return False
+        path = f"facts/{self.market}/latest.json"
+        try:
+            held = json.loads(store.get(path) or b"null")
+        except ValueError:
+            held = None
+        if isinstance(held, dict) and str(held.get("run_date") or "") > run_date:
+            logger.info("%s holds run %s; run %s not written over it", path, held["run_date"], run_date)
+            return False
+        body = {
+            "market": self.market,
+            "run_date": run_date,
+            "price_bar_as_of": price_bar_as_of,
+            "fields": list(FACT_FIELDS),
+            "rows": [[row.get(field) for field in FACT_FIELDS] for row in sorted(rows, key=lambda row: row["symbol"])],
+        }
+        store.put(path, json.dumps(body, separators=(",", ":"), default=str).encode(), "application/json")
         return True
 
     def archive_history(self, run_date: str, rows: list[dict[str, Any]]) -> str | None:

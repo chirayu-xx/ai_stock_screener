@@ -40,6 +40,8 @@ const OBJECTS = {
   // NSE's issues (workers/ipos.py): Home's last-day card.
   ipos: (market) => (market === "NSE" ? "live/NSE/ipos.json" : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
+  // The newest run's company facts, no rating (workers/dashboard_publisher.py put_company_facts): Results.
+  facts: (market) => `facts/${market}/latest.json`,
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
   "price-calendar": (market) => `price-series/${market}/calendar.json.gz`,
   "price-series": (market, symbol) => (symbol ? `price-series/${market}/symbols/${symbol}.json.gz` : null),

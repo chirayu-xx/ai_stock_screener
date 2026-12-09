@@ -47,3 +47,25 @@ export function moreQuery(params, shown) {
   next.set("shown", String(shown + PAGE_SIZE));
   return next.toString();
 }
+
+/**
+ * The run's company facts from `facts/{MARKET}/latest.json` (storage/dashboard_repository.py
+ * put_company_facts): rows are arrays in `fields` order. Null for an object of another shape.
+ * @param {{ run_date?: string, fields?: string[], rows?: unknown[][] } | null} object
+ * @returns {{ symbol: string, company: string | null, industry: string | null, market_cap: number | null, turnover: number | null, pe_ratio: number | null, logo_domain: string | null }[] | null}
+ */
+export function factsFromObject(object) {
+  const fields = object?.fields;
+  if (!Array.isArray(fields) || !Array.isArray(object?.rows) || !fields.includes("symbol")) return null;
+  const at = (name) => fields.indexOf(name);
+  const value = (row, name) => (at(name) < 0 ? null : (row[at(name)] ?? null));
+  return object.rows.map((row) => ({
+    symbol: /** @type {string} */ (value(row, "symbol")),
+    company: value(row, "company"),
+    industry: value(row, "industry"),
+    market_cap: value(row, "market_cap"),
+    turnover: value(row, "median_turnover_20d_inr"),
+    pe_ratio: value(row, "pe_ratio"),
+    logo_domain: value(row, "logo_domain"),
+  }));
+}
