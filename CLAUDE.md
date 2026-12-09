@@ -66,6 +66,20 @@ the scheduled workflows set the same flag.
   server render is the last resort, only for what needs a secret (billing,
   webhook, admin), and never on a timer. A new feature states which of these it
   uses. Detail and measurements: "Boundaries that matter" below.
+- **Every page readable in under 2 s, ideally under 1 s** (owner, 7 Nov and
+  9 Dec 2026). A change that leaves a page slower than that is not done, as a
+  failing test would not be. CI enforces what can be checked without a browser
+  (`dashboard/lib/page-speed.test.mjs`, in `npm test`): no new server-rendered
+  page (`SERVER_RENDERED_PAGES` in `lib/page-speed.mjs` may only shrink; a page
+  that moves to `app/(static)` leaves it), every static page `force-static`,
+  hashed build files cached `immutable` (`public/_headers`), and the Next
+  server loaded lazily in `worker.mjs`. The time itself needs a signed-in
+  browser, so a change to a page is measured on its preview alias before the PR
+  (navigation and resource timing: first paint and the last data read, a few
+  loads spaced out, never a burst on production) and the figures go in the PR.
+  Measured 9 Dec 2026 (preview, India): stock and market pages paint in 0.5 s;
+  Home's data is done at 4.1 s, Screener's at 6.0 s and Results' at 7.1 s, so
+  those are the work left.
 - **No explanatory footnotes in the dashboard.** A card or chart does not end
   in a sentence telling the viewer how to read it ("Net buying (buys less
   sells)…", "Both rows share one scale", "point at a session to read it"). The
