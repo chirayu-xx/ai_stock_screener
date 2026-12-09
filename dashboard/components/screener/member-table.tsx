@@ -2,6 +2,7 @@ import { LiveSearch } from "@/components/filters/live-search";
 import { ClearFiltersLink } from "@/components/screener/clear-filters-link";
 import { Pagination } from "@/components/screener/pagination";
 import { ScreenerTable } from "@/components/screener/screener-table";
+import { isAdmin } from "@/lib/auth";
 import { ViewOptions } from "@/components/screener/view-options";
 import { parseFilters, toSearchParams } from "@/lib/filters";
 import type { MarketCode } from "@/lib/markets";
@@ -38,7 +39,7 @@ export async function readMembers(market: MarketCode, run: ScreenerRun | null, m
  * The screener's grid for a set of stocks, with its search, column picker and
  * pagination, and the members it does not rate listed under it.
  */
-export function MemberTable({
+export async function MemberTable({
   id,
   title,
   noun,
@@ -71,6 +72,7 @@ export function MemberTable({
       </div>
 
       <ScreenerTable
+        admin={await isAdmin()}
         rows={page.rows}
         params={params}
         sort={sort}

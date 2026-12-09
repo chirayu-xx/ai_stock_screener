@@ -5,7 +5,6 @@ import { GridKeyboard } from "@/components/screener/grid-keyboard";
 import { GridScroll } from "@/components/screener/grid-scroll";
 import { ScreenerRows } from "@/components/screener/screener-rows";
 import { PlainHeader, SortHeader } from "@/components/screener/sort-header";
-import { isAdmin } from "@/lib/auth";
 import { publicText } from "@/lib/ratings.mjs";
 import { ADMIN_ONLY_COLUMNS, VERDICT_COLUMNS, visibleColumns, type ColumnId, type Density } from "@/lib/columns";
 import { cn } from "@/lib/utils";
@@ -38,8 +37,9 @@ export type RowAction = {
   render: (row: SnapshotRow) => ReactNode;
 };
 
-export async function ScreenerTable({
+export function ScreenerTable({
   rows,
+  admin,
   params,
   sort,
   dir,
@@ -49,6 +49,8 @@ export async function ScreenerTable({
   emptyState,
 }: {
   rows: SnapshotRow[];
+  /** Whether the viewer is an admin: ratings are admin-only, rank and score nobody's (lib/ratings.mjs). */
+  admin: boolean;
   params: URLSearchParams;
   sort: string;
   dir: "asc" | "desc";
@@ -69,7 +71,6 @@ export async function ScreenerTable({
   const factorModel = rows.some((row) => row.factor_model_applied === true);
   // Ratings are admin-only, rank and score nobody's (lib/ratings.mjs); the rows arrive without them.
   // Header and rows share one hidden list, or the cells shift under the headers.
-  const admin = await isAdmin();
   const hidden: ColumnId[] = [...hiddenColumns, ...(admin ? VERDICT_COLUMNS : ADMIN_ONLY_COLUMNS)];
   // "Your score" shows only while the viewer has built one: the rows then carry it.
   const custom = rows.some((row) => "custom_score" in row);

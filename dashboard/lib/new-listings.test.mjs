@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { STATUS_LABEL, historyProgress, showsNotRated, statusDetail } from "./new-listings.mjs";
+import { STATUS_LABEL, historyProgress, showsNotRated, statusDetail, trailingLists } from "./new-listings.mjs";
 
 const rupees = (value) => (value == null ? "—" : `₹${value / 1e5} L`);
 
@@ -49,4 +49,26 @@ test("Not rated rows follow a name search but no other filter", () => {
   assert.equal(showsNotRated({ ...plain, minScore: 0 }), false);
   assert.equal(showsNotRated({ ...plain, buyEligibleOnly: true }), false);
   assert.equal(showsNotRated({ ...plain, sector: ["Banks"] }), false);
+});
+
+test("the unrated lists follow only the grid's last page", () => {
+  assert.deepEqual(trailingLists("NSE", 250, 100, { page: 2 }), { notRated: false, unrated: false });
+  assert.deepEqual(trailingLists("NSE", 250, 100, { page: 3 }), { notRated: true, unrated: true });
+  // No page in the URL is page 1; an empty grid's only page is its last.
+  assert.deepEqual(trailingLists("NSE", 80, 100, {}), { notRated: true, unrated: true });
+  assert.deepEqual(trailingLists("NSE", 0, 100, {}), { notRated: true, unrated: true });
+});
+
+test("recent listings not yet rated are NSE's alone", () => {
+  assert.deepEqual(trailingLists("US", 80, 100, {}), { notRated: false, unrated: true });
+});
+
+test("a filter that narrows the grid drops both lists; a search or sort does not", () => {
+  assert.deepEqual(trailingLists("NSE", 80, 100, { sector: ["Energy"] }), { notRated: false, unrated: false });
+  assert.deepEqual(trailingLists("NSE", 80, 100, { q: "tata", sort: "symbol", sector: [] }), { notRated: true, unrated: true });
+});
+
+test("no range set is no filter: parseFilters always returns `ranges: {}`", () => {
+  assert.equal(showsNotRated({ ranges: {}, sector: [], weights: undefined }), true);
+  assert.equal(showsNotRated({ ranges: { pe: { max: 20 } } }), false);
 });

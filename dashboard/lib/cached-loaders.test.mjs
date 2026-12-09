@@ -34,14 +34,18 @@ function body(source, name) {
   return source.slice(start, end === -1 ? undefined : end);
 }
 
-for (const file of readdirSync(dir).filter((name) => /\.tsx?$/.test(name) && !/\.test\./.test(name))) {
-  const source = readFileSync(new URL(file, dir), "utf8");
+const files = readdirSync(dir).filter((name) => /\.tsx?$/.test(name) && !/\.test\./.test(name));
+const sources = Object.fromEntries(files.map((file) => [file, readFileSync(new URL(file, dir), "utf8")]));
+
+for (const file of files) {
+  const source = sources[file];
   // `sharedRead("x", market, 300, (db) => readX(...)` -- the named loader and its body.
   const named = [...source.matchAll(/(?:sharedRead|cachedOr)\s*\([^)]*?\(\s*db\s*\)\s*=>\s*(\w+)\s*\(/gs)].map((m) => m[1]);
   for (const name of new Set(named)) {
     test(`${file}: cached loader ${name} reads no session`, () => {
-      const text = body(source, name);
-      assert.ok(text, `${name} must be a function in ${file}`);
+      // A loader shared with the browser lives in a reads module (lib/screener-reads.ts).
+      const text = body(source, name) ?? files.map((other) => body(sources[other], name)).find(Boolean);
+      assert.ok(text, `${name} must be a function in lib/`);
       for (const pattern of SESSION_READS) {
         // getResultFeed asks for company names only on a search, and getResultFeedShared never caches a search.
         if (name === "getResultFeed" && /runCompanyNames/.test(String(pattern))) continue;

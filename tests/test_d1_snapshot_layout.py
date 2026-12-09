@@ -29,11 +29,11 @@ class SnapshotLayoutTest(unittest.TestCase):
         # Range filters may be keys of "extra": the D1 compiler reads those through
         # json_extract (dashboard/lib/db/table-query.mjs), so a filter needs no column.
         columns = (LIB / "columns.ts").read_text()
-        queries = (LIB / "queries.ts").read_text()
+        reads = (LIB / "screener-reads.ts").read_text()
         wanted = set().union(
             *(_quoted(block) for block in re.findall(r"fields:\s*\[([^\]]*)\]", columns)),
             _quoted(re.search(r"BASE_FIELDS[^=]*=\s*\[(.*?)\]", columns, re.S).group(1)),
-            _quoted(re.search(r"const SORTABLE = new Set\(\[(.*?)\]\)", queries, re.S).group(1)),
+            _quoted(re.search(r"const SORTABLE = new Set\(\[(.*?)\]\)", reads, re.S).group(1)),
         )
         self.assertEqual(wanted - _snapshot_columns(), set())
 
@@ -41,7 +41,7 @@ class SnapshotLayoutTest(unittest.TestCase):
         # Every literal select on the snapshot (search, facts, Not rated, stage breaks, movers, Returns)
         # and the "Your score" run read; the stock page and CSV export read `extra` and are not here.
         wanted: set[str] = set()
-        for name in ("queries.ts", "home-data.ts", "returns-data.ts"):
+        for name in ("queries.ts", "screener-reads.ts", "home-data.ts", "returns-data.ts"):
             text = (LIB / name).read_text()
             selects = re.findall(r'screener_snapshot(?:_visible)?"\)\s*\.select\(\s*"([^"]*)', text)
             selects += re.findall(r"\.select\(`(symbol, industry[^`]*)", text)  # company facts: from(table)

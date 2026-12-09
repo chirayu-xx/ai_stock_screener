@@ -6,6 +6,7 @@ import type { GroupKey } from "@/components/market/group-picker";
 import { FlowsSummary } from "@/components/market/flows-summary";
 import { Pagination } from "@/components/screener/pagination";
 import { ScreenerTable } from "@/components/screener/screener-table";
+import { isAdmin } from "@/lib/auth";
 import { parseFilters, toSearchParams } from "@/lib/filters";
 import { formatDate } from "@/lib/format";
 import { sectorExtremes } from "@/lib/fpi-flows.mjs";
@@ -150,6 +151,7 @@ async function breadthList(
     content: (
       <>
         <ScreenerTable
+          admin={await isAdmin()}
           rows={rows}
           params={urlParams}
           sort={sort}

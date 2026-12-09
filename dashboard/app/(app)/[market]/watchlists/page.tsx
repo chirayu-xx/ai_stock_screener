@@ -3,6 +3,7 @@ import { BookmarkPlus, ListPlus } from "lucide-react";
 
 import { Pagination } from "@/components/screener/pagination";
 import { ScreenerTable } from "@/components/screener/screener-table";
+import { isAdmin } from "@/lib/auth";
 import { StageBreakAlert } from "@/components/watchlist/stage-break-alert";
 import { WatchlistRowAction } from "@/components/watchlist/watchlist-row-action";
 import { WatchlistSearch } from "@/components/watchlist/watchlist-search";
@@ -145,6 +146,7 @@ export default async function WatchlistsPage({
           <StageBreakAlert breaks={breaks} market={market} />
 
           <ScreenerTable
+            admin={await isAdmin()}
             rows={rows}
             params={urlParams}
             sort={filters.sort ?? "market_cap"}

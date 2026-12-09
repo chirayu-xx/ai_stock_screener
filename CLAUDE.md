@@ -742,7 +742,7 @@ the scheduled workflows set the same flag.
   (50, `dashboard/lib/saved-views.mjs`) per user and market, enforced by a trigger;
   a test keeps the two equal. Until it is applied the screener keeps views in
   localStorage; after, a viewer's browser views move to the account on their next
-  visit (`screener/actions.ts`).
+  visit (`lib/saved-view-reads.ts`).
 - **The model's rank and score are shown to no one, admins included.** The
   pipeline still writes them; the dashboard strips them on the server
   (`isVerdictField`, `withoutVerdict` in `dashboard/lib/ratings.mjs`) until the

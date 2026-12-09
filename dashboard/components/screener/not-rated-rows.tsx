@@ -2,7 +2,7 @@ import { HistoryBar, NotRatedBadge } from "@/components/new-listing";
 import { StockIdentity } from "@/components/stock-identity";
 import { formatDate, formatMoney, formatMoneyCompact, formatPercent } from "@/lib/format";
 import type { Market } from "@/lib/markets";
-import { UNRATED_LIST_LIMIT, type NewListingRow, type UnratedRow } from "@/lib/queries";
+import { UNRATED_LIST_LIMIT, type NewListingRow, type UnratedRow } from "@/lib/screener-reads";
 import { cn } from "@/lib/utils";
 
 /**
