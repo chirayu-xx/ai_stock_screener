@@ -277,7 +277,7 @@ export function CandleChart({
   // Whether these daily bars were checked for a session Yahoo has not added yet.
   const filled = useRef(false);
   const handlers = useRef<Partial<OverlayCreate>>({});
-  const save = useRef<() => void>(() => undefined);
+  const save = useRef<(removed?: string) => void>(() => undefined);
 
   const [interval, setChoice] = useState<Interval>(DEFAULT_INTERVAL as Interval);
   const [chartType, setChartType] = useState<ChartType>("candles");
@@ -369,9 +369,9 @@ export function CandleChart({
     // Disposing removes every overlay; saving then would erase what the viewer drew.
     let disposing = false;
 
-    save.current = () => {
+    save.current = (removed) => {
       if (disposing) return;
-      const kept = keptDrawings(chart.getOverlays());
+      const kept = keptDrawings(chart.getOverlays(), removed);
       setDrawn(kept.length);
       try {
         if (kept.length) localStorage.setItem(key, JSON.stringify(kept));
@@ -394,8 +394,8 @@ export function CandleChart({
         else setTool(null);
       },
       onPressedMoveEnd: () => save.current(),
-      onRemoved: () => {
-        save.current();
+      onRemoved: ({ overlay }) => {
+        save.current(overlay.id);
         setSelected(null);
       },
       onSelected: ({ overlay }) => setSelected(overlay.id),

@@ -105,16 +105,18 @@ const finite = (value) => typeof value === "number" && Number.isFinite(value);
 /**
  * The drawings worth keeping, as `{ name, points: [{ timestamp, value }], extendData? }`:
  * a known tool with at least one whole point and a text tool's words, the newest
- * `MAX_DRAWINGS`.
+ * `MAX_DRAWINGS`. `removed` is left out: the chart calls `onRemoved` before it takes the
+ * overlay out of its list, so a save from there would write the deleted drawing back.
  *
  * @param {unknown} overlays the chart's overlays, or what was stored
+ * @param {string | null} [removed] the id of the overlay being removed
  * @returns {{ name: string, points: { timestamp: number, value: number }[], extendData?: string }[]}
  */
-export function keptDrawings(overlays) {
+export function keptDrawings(overlays, removed = null) {
   if (!Array.isArray(overlays)) return [];
   const kept = [];
   for (const overlay of overlays) {
-    if (!overlay || !TOOL_NAMES.has(overlay.name) || !Array.isArray(overlay.points)) continue;
+    if (!overlay || overlay.id === removed || !TOOL_NAMES.has(overlay.name) || !Array.isArray(overlay.points)) continue;
     const points = overlay.points
       .filter((point) => finite(point?.timestamp) && finite(point?.value))
       .map(({ timestamp, value }) => ({ timestamp, value }));
