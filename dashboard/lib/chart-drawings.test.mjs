@@ -60,3 +60,10 @@ test("every drawing tool is registered: the library's by klinecharts, ours by ch
     else assert.ok(registered?.includes(name), name);
   }
 });
+
+test("keptDrawings leaves out the overlay being removed (onRemoved fires before the chart drops it)", () => {
+  const line = (id) => ({ id, name: DRAWING_TOOLS[0].name, points: [{ timestamp: 1, value: 2 }] });
+  assert.equal(keptDrawings([line("a"), line("b")], "a").length, 1);
+  // Remove all: the last overlay's own save must leave nothing.
+  assert.deepEqual(keptDrawings([line("c")], "c"), []);
+});
