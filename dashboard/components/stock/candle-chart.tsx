@@ -37,12 +37,14 @@ import {
   candlePulses,
   indexBars,
   indexWithQuote,
+  lacksPreviousSession,
   periodBars,
   ratingPoints,
   ratingSeries,
   relativeStrength,
   sectorLevels,
   signedPercent,
+  withMissingSessions,
   withQuote,
   yahooBars,
 } from "@/lib/candles.mjs";
@@ -272,6 +274,8 @@ export function CandleChart({
   // The same bars once read: a live quote moves the day and refolds W and M from them.
   const days = useRef<Bar[] | null>(null);
   const push = useRef<((bar: KLineData) => void) | null>(null);
+  // Whether these daily bars were checked for a session Yahoo has not added yet.
+  const filled = useRef(false);
   const handlers = useRef<Partial<OverlayCreate>>({});
   const save = useRef<() => void>(() => undefined);
 
@@ -426,6 +430,7 @@ export function CandleChart({
         }
         if (mine !== seq) return;
         raw.current = bars ? { interval: current, bars } : null;
+        filled.current = false;
         callback(shown(bars ?? []), false);
         setState(bars === null ? "error" : bars.length ? "ready" : "empty");
         if (!restored && bars?.length) {
@@ -515,13 +520,24 @@ export function CandleChart({
     const next = slug && days.current?.length && INDEX_INTERVALS.includes(live.current.interval)
       ? (indexWithQuote(days.current, quote, live.current.interval, TIME_ZONES[market]) as Bar | null)
       : withQuote(bars?.at(-1), quote, live.current.interval, TIME_ZONES[market]);
+    if (bars && quote && !slug && !filled.current && raw.current?.interval === "D" && lacksPreviousSession(bars, quote, TIME_ZONES[market])) {
+      filled.current = true;
+      void readCandles(market, ticker, "1h").then((hours) => {
+        const current = raw.current;
+        if (!hours || current?.interval !== "D") return;
+        const merged = withMissingSessions(current.bars, hours, quote, TIME_ZONES[market]) as Bar[];
+        if (merged === current.bars) return;
+        raw.current = { ...current, bars: merged };
+        chartRef.current?.resetData();
+      });
+    }
     if (!raw.current || !bars || !next || !push.current) return;
     const updated = next.timestamp === bars.at(-1)?.timestamp ? [...bars.slice(0, -1), next] : [...bars, next];
     raw.current = { ...raw.current, bars: updated };
     push.current(shown(updated).at(-1) as KLineData);
     setMovedAt(next.timestamp);
     // `state`: a quote read before the bars arrived is applied once they have.
-  }, [quote, market, state, slug]);
+  }, [quote, market, state, slug, ticker]);
 
   // The heartbeat: the line chart's ring, at the last bar's close while the quote that
   // moved it is live (candlePulses); placed a frame later, once the chart has redrawn.
