@@ -58,7 +58,7 @@ export default async function NotificationsPage({
 
   return (
     <div className="space-y-4 px-4 py-5 sm:px-6">
-      <MarkNotificationsSeen slug={market.slug} />
+      <MarkNotificationsSeen market={market.code} />
 
       <div>
         <Link

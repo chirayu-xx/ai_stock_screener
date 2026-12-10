@@ -113,11 +113,18 @@ grant select (user_id, plan_id, status, trial_ends_at, current_period_end, offer
 -- Users that already exist have no trial: a row with status 'expired' gives them
 -- somewhere for delete-request and checkout to write. Allowlisted users keep
 -- access through the allowlist branch of the hook, whatever their row says.
+-- A user not yet confirmed is left out: their trial starts when they confirm.
 insert into subscriptions (user_id, status)
 select id, 'expired' from auth.users
+where email_confirmed_at is not null
 on conflict (user_id) do nothing;
 
--- The trial starts when the user is first created.
+-- The trial starts when the address is first confirmed, not when the user is created:
+-- asking for a sign-in code creates the auth user, so a mistyped address would get a
+-- trial it never signs in to. Google sign-ups are created confirmed (the insert trigger);
+-- a code or an invite confirms later (the update trigger).
+-- admin_plans_schema.sql replaces this function to read trial_days(): apply it after
+-- this file, every time, or the trial length is fixed at 7 days again (10 Dec 2026).
 create or replace function billing_start_trial()
 returns trigger
 language plpgsql
@@ -137,7 +144,16 @@ revoke all on function billing_start_trial() from public, anon, authenticated;
 drop trigger if exists billing_start_trial_on_signup on auth.users;
 create trigger billing_start_trial_on_signup
     after insert on auth.users
-    for each row execute function billing_start_trial();
+    for each row
+    when (new.email_confirmed_at is not null)
+    execute function billing_start_trial();
+
+drop trigger if exists billing_start_trial_on_confirm on auth.users;
+create trigger billing_start_trial_on_confirm
+    after update of email_confirmed_at on auth.users
+    for each row
+    when (old.email_confirmed_at is null and new.email_confirmed_at is not null)
+    execute function billing_start_trial();
 
 -- ---------------------------------------------------------------------
 -- The access token hook. Runs as supabase_auth_admin each time a token is

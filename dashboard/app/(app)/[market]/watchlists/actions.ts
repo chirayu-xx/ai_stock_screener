@@ -5,7 +5,14 @@ import { revalidatePath } from "next/cache";
 import { requireAccess } from "@/lib/auth";
 import { MARKET_SLUGS, marketFromSlug } from "@/lib/markets";
 import { createClient } from "@/lib/supabase/server";
-import { WATCHLIST_MAX_LISTS, WATCHLIST_MAX_SYMBOLS } from "@/lib/types";
+import { WATCHLIST_MAX_LISTS } from "@/lib/types";
+import {
+  addSymbol,
+  cleanSymbol,
+  quickAddToWatchlist as quickAdd,
+  touchWatchlist,
+  type ActionResult,
+} from "@/lib/watchlist-writes";
 
 /**
  * Watchlist mutations.
@@ -20,8 +27,6 @@ import { WATCHLIST_MAX_LISTS, WATCHLIST_MAX_SYMBOLS } from "@/lib/types";
  * with-check refuses any other value, so ownership is not something this file
  * can get wrong.
  */
-
-export type ActionResult = { ok: true } | { ok: false; error: string };
 
 /**
  * Both watchlist surfaces read the same rows, so both must be revalidated.
@@ -41,10 +46,6 @@ function revalidateWatchlistViews(symbol?: string): void {
 
 function cleanName(raw: FormDataEntryValue | null): string {
   return String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
-}
-
-function cleanSymbol(raw: FormDataEntryValue | null): string {
-  return String(raw ?? "").trim().toUpperCase().slice(0, 32);
 }
 
 export async function createWatchlist(formData: FormData): Promise<ActionResult> {
@@ -146,33 +147,9 @@ export async function addToWatchlist(formData: FormData): Promise<ActionResult> 
   const symbol = cleanSymbol(formData.get("symbol"));
   if (!watchlistId || !symbol) return { ok: false, error: "Missing list or symbol." };
 
-  const supabase = await createClient();
-
-  const { count } = await supabase
-    .from("watchlist_items")
-    .select("symbol", { count: "exact", head: true })
-    .eq("watchlist_id", watchlistId);
-  if ((count ?? 0) >= WATCHLIST_MAX_SYMBOLS) {
-    return {
-      ok: false,
-      error: `That list is full at ${WATCHLIST_MAX_SYMBOLS} symbols.`,
-    };
-  }
-
-  // upsert, not insert: adding a symbol that is already on the list is what a
-  // double click looks like, and it should be a no-op rather than an error.
-  const { error } = await supabase
-    .from("watchlist_items")
-    .upsert({ watchlist_id: watchlistId, symbol }, { onConflict: "watchlist_id,symbol" });
-
-  if (error) {
-    console.error("addToWatchlist failed", error.message);
-    return { ok: false, error: "Could not add to the list." };
-  }
-
-  await touch(watchlistId);
-  revalidateWatchlistViews(symbol);
-  return { ok: true };
+  const result = await addSymbol(await createClient(), watchlistId, symbol);
+  if (result.ok) revalidateWatchlistViews(symbol);
+  return result;
 }
 
 export async function removeFromWatchlist(
@@ -195,85 +172,18 @@ export async function removeFromWatchlist(
     return { ok: false, error: "Could not remove from the list." };
   }
 
-  await touch(watchlistId);
+  await touchWatchlist(supabase, watchlistId);
   revalidateWatchlistViews(symbol);
   return { ok: true };
 }
 
-/**
- * Bump `updated_at` after a membership change.
- *
- * Deliberately fire-and-forget: the selector orders by this, so a failure means
- * lists appear in a slightly stale order. Failing the whole add because the
- * timestamp did not move would be the wrong trade.
- */
-async function touch(watchlistId: string): Promise<void> {
-  const supabase = await createClient();
-  const { error } = await supabase
-    .from("watchlists")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", watchlistId);
-  if (error) console.error("watchlist touch failed", error.message);
-}
-
-/**
- * One tap from Home: put a symbol on the viewer's first list in this market,
- * making a list called "Watchlist" if they have none. Reuses
- * `addToWatchlist`, so the cap and the revalidation stay in one place.
- */
+/** One tap on the stock page (server-rendered); Home, a static page, calls `quickAdd` from the browser. */
 export async function quickAddToWatchlist(formData: FormData): Promise<ActionResult> {
   await requireAccess();
   const market = marketFromSlug(formData.get("market"));
+  if (!market) return { ok: false, error: "Missing market or symbol." };
   const symbol = cleanSymbol(formData.get("symbol"));
-  if (!market || !symbol) return { ok: false, error: "Missing market or symbol." };
-
-  const supabase = await createClient();
-  const { data: first } = await supabase
-    .from("watchlists")
-    .select("id")
-    .eq("market", market.code)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  let listId = (first as { id: string } | null)?.id ?? null;
-
-  if (!listId) {
-    const { data: created, error } = await supabase
-      .from("watchlists")
-      .insert({ name: "Watchlist", market: market.code })
-      .select("id")
-      .single();
-    if (error || !created) {
-      console.error("quickAddToWatchlist create failed", error?.message);
-      return { ok: false, error: "Could not create a list." };
-    }
-    listId = (created as { id: string }).id;
-  }
-
-  const form = new FormData();
-  form.set("watchlistId", listId);
-  form.set("symbol", symbol);
-  return addToWatchlist(form);
-}
-
-/** Undo of `quickAddToWatchlist`: take the symbol off every list of the viewer's in this market. */
-export async function quickRemoveFromWatchlist(formData: FormData): Promise<ActionResult> {
-  await requireAccess();
-  const market = marketFromSlug(formData.get("market"));
-  const symbol = cleanSymbol(formData.get("symbol"));
-  if (!market || !symbol) return { ok: false, error: "Missing market or symbol." };
-
-  const supabase = await createClient();
-  const { data: lists } = await supabase.from("watchlists").select("id").eq("market", market.code);
-  const ids = ((lists ?? []) as { id: string }[]).map((list) => list.id);
-  if (!ids.length) return { ok: true };
-  // One statement for every list in this market (never another market's: the
-  // same symbol can be a different company there).
-  const { error } = await supabase.from("watchlist_items").delete().in("watchlist_id", ids).eq("symbol", symbol);
-  if (error) {
-    console.error("quickRemoveFromWatchlist failed", error.message);
-    return { ok: false, error: "Could not remove from your lists." };
-  }
-  revalidateWatchlistViews(symbol);
-  return { ok: true };
+  const result = await quickAdd(await createClient(), market.code, symbol);
+  if (result.ok) revalidateWatchlistViews(symbol);
+  return result;
 }

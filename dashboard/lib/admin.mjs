@@ -10,7 +10,7 @@ const DAY_MS = 86_400_000;
 export const MAX_TRIAL_DAYS = 365;
 /** Statuses a subscriptions row can hold, in the order the filter lists them. */
 export const STATUSES = ["trialing", "active", "past_due", "cancelled", "expired"];
-export const FILTERS = ["all", ...STATUSES, "denied", "complimentary", "admin", "none"];
+export const FILTERS = ["all", ...STATUSES, "denied", "complimentary", "admin", "none", "unconfirmed"];
 
 /**
  * The one permission check. `viewer` is what getViewer() returns, built from a
@@ -69,6 +69,17 @@ export function guardResult(signal, sub) {
   return { result: denied ? "denied" : "granted", reason: signal?.reason ?? null };
 }
 
+/**
+ * The status as of `now`. The stored row stays "trialing" after the trial ends (nothing
+ * rewrites it), so a trial with no mandate whose end has passed reads as expired, as the
+ * token hook already treats it. One with a mandate keeps its status: its charge is due.
+ */
+export function statusOn(sub, now = Date.now()) {
+  if (!sub) return null;
+  const lapsed = sub.status === "trialing" && !sub.razorpay_subscription_id && !(Date.parse(sub.trial_ends_at) > now);
+  return lapsed ? "expired" : sub.status;
+}
+
 /** One table row from an auth user and the rows that belong to them. */
 export function buildRow(user, sub, signal, member, now = Date.now()) {
   const email = cleanEmail(user.email);
@@ -77,12 +88,15 @@ export function buildRow(user, sub, signal, member, now = Date.now()) {
     id: user.id,
     email,
     name: typeof name === "string" ? name : "",
+    // Asking for a sign-in code makes an auth user; a mistyped address is never confirmed.
+    confirmed: Boolean(user.email_confirmed_at),
     created_at: user.created_at ?? null,
     last_sign_in_at: user.last_sign_in_at ?? null,
     plan_claim: planClaim(member, sub, now),
     role: member?.role ?? null,
-    status: sub?.status ?? null,
-    trial_ends_at: sub?.trial_ends_at ?? null,
+    status: statusOn(sub, now),
+    // The end of the trial the row holds, running or run out; null once it is paid, cancelled or denied.
+    trial_ends_at: sub?.status === "trialing" ? (sub.trial_ends_at ?? null) : null,
     next_charge: nextCharge(sub),
     razorpay_subscription_id: sub?.razorpay_subscription_id ?? null,
     guard: guardResult(signal, sub),
@@ -90,12 +104,18 @@ export function buildRow(user, sub, signal, member, now = Date.now()) {
   };
 }
 
-/** Search by email or name; filter by status, trial denial, complimentary access, admin or no plan. */
+/**
+ * Search by email or name; filter by status, trial denial, complimentary access, admin or no plan.
+ * An address never confirmed is listed under "unconfirmed" only: it is not a user.
+ */
 export function filterRows(rows, { q = "", status = "all" } = {}) {
   const needle = String(q).trim().toLowerCase();
   return rows.filter((row) => {
     if (needle && !row.email.includes(needle) && !row.name.toLowerCase().includes(needle)) return false;
+    if (!row.confirmed) return status === "unconfirmed";
     switch (status) {
+      case "unconfirmed":
+        return false;
       case "all":
         return true;
       case "denied":
@@ -113,6 +133,73 @@ export function filterRows(rows, { q = "", status = "all" } = {}) {
 }
 
 export const asFilter = (value) => (FILTERS.includes(value) ? value : "all");
+
+/** @type {Record<string, string>} */
+export const STATE_LABEL = {
+  trialing: "Trialing", active: "Active", past_due: "Past due", cancelled: "Cancelled", expired: "Expired",
+  none: "No subscription", unconfirmed: "Not confirmed",
+};
+/** What a row's status mark says: an address never confirmed first, then the status as of today. */
+export const rowState = (row) => (!row.confirmed ? "unconfirmed" : (row.status ?? "none"));
+
+/** The person the detail pane shows: the one picked while still listed, else the first. */
+export const selectedRow = (rows, id) => rows.find((row) => row.id === id) ?? rows[0] ?? null;
+
+/** Arrow keys: one step through the list, stopping at either end. */
+export function stepSelection(ids, id, step) {
+  if (!ids.length) return null;
+  const at = ids.indexOf(id);
+  return at < 0 ? ids[0] : ids[Math.min(Math.max(at + step, 0), ids.length - 1)];
+}
+
+/** "in 3 d", "today", "8 d ago"; "" for a missing date. */
+export function relDays(value, now = Date.now()) {
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return "";
+  const days = Math.round((ms - now) / DAY_MS);
+  return days === 0 ? "today" : days > 0 ? `in ${days} d` : `${-days} d ago`;
+}
+
+export const lastSeen = (row, now = Date.now()) => (row.last_sign_in_at ? `signed in ${relDays(row.last_sign_in_at, now)}` : "never signed in");
+
+const AXIS_MIN_SPAN = 14 * DAY_MS;
+const LABEL_GAP = 24; // % of the axis two labels need side by side on a phone; a closer one drops to the second lane
+const at100 = (value) => Math.round(value * 10) / 10;
+
+/**
+ * A person's dates on one axis with today marked, positions in % of its width.
+ * The window runs from sign-up to the end of what they have: the trial, or the paid
+ * period up to the next charge; a trial that ran out is drawn muted.
+ */
+export function dateAxis(row, now = Date.now()) {
+  const trialing = row.status === "trialing";
+  const marks = [
+    { key: "signed_up", label: "Signed up", at: row.created_at, tone: "muted" },
+    { key: "last_sign_in", label: "Last sign-in", at: row.last_sign_in_at, tone: "muted" },
+    { key: "trial_end", label: trialing ? "Trial ends" : "Trial ended", at: row.trial_ends_at,
+      tone: !trialing ? "muted" : Date.parse(row.trial_ends_at) - now <= 3 * DAY_MS ? "caution" : "brand" },
+    { key: "next_charge", label: row.status === "past_due" ? "Charge due" : "Next charge", at: row.next_charge,
+      tone: row.status === "past_due" ? "negative" : "positive" },
+  ].filter((mark) => Number.isFinite(Date.parse(mark.at)));
+  const times = [...marks.map((mark) => Date.parse(mark.at)), now];
+  const lo = Math.min(...times);
+  const span = Math.max(Math.max(...times) - lo, AXIS_MIN_SPAN);
+  const x = (ms) => at100(2 + ((ms - lo) / span) * 96);
+  let laneStart = -Infinity;
+  const placed = marks
+    .map((mark) => ({ ...mark, x: x(Date.parse(mark.at)) }))
+    .sort((a, b) => a.x - b.x)
+    .map((mark) => {
+      const lane = mark.x - laneStart >= LABEL_GAP ? 0 : 1;
+      if (lane === 0) laneStart = mark.x;
+      return { ...mark, lane, align: mark.x < 9 ? "start" : mark.x > 91 ? "end" : "center" };
+    });
+  const end = trialing || row.status === "expired" ? row.trial_ends_at : ["active", "past_due"].includes(row.status) ? row.next_charge : null;
+  const window = row.confirmed && Number.isFinite(Date.parse(end)) && Number.isFinite(Date.parse(row.created_at))
+    ? { from: x(Date.parse(row.created_at)), to: x(Date.parse(end)), tone: { trialing: "brand", active: "positive", past_due: "negative" }[row.status] ?? "muted" }
+    : null;
+  return { marks: placed, today: x(now), todayLabel: Math.min(Math.max(x(now), 4), 96), window };
+}
 
 /** Razorpay dashboard record for a subscription. Test and live share one URL: the mode is a toggle in the dashboard. */
 export function razorpayUrl(subscriptionId) {
