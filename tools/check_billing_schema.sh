@@ -91,4 +91,21 @@ do $$ begin
 end $$;
 commit;
 SQL
+# The trial starts when the address is confirmed, not when the user is created.
+psql_ <<'SQL'
+insert into auth.users (id, email) values ('33333333-3333-3333-3333-333333333333', 'typo@example.con');
+do $$ begin
+  if exists (select 1 from subscriptions where user_id = '33333333-3333-3333-3333-333333333333') then
+    raise exception 'an unconfirmed user got a subscriptions row';
+  end if;
+end $$;
+update auth.users set email_confirmed_at = now() where id = '33333333-3333-3333-3333-333333333333';
+insert into auth.users (id, email, email_confirmed_at) values ('44444444-4444-4444-4444-444444444444', 'google@example.com', now());
+do $$ begin
+  if (select count(*) from subscriptions where status = 'trialing' and trial_ends_at > now()
+      and user_id in ('33333333-3333-3333-3333-333333333333', '44444444-4444-4444-4444-444444444444')) <> 2 then
+    raise exception 'confirming an address (or signing up confirmed) did not start a trial';
+  end if;
+end $$;
+SQL
 echo "billing schema check passed"

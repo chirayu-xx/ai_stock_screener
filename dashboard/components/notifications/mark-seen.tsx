@@ -2,8 +2,10 @@
 
 import { useEffect } from "react";
 
-import { markNotificationsSeen } from "@/app/(app)/[market]/notifications/actions";
 import { NOTIFICATIONS_SEEN_EVENT } from "@/components/notifications/bell";
+import { markNotificationsSeen } from "@/lib/bell-reads";
+import type { MarketCode } from "@/lib/markets";
+import { createClient } from "@/lib/supabase/client";
 
 /**
  * Arriving on the notifications page is reading it.
@@ -13,10 +15,10 @@ import { NOTIFICATIONS_SEEN_EVENT } from "@/components/notifications/bell";
  * for a page the viewer never opened. The window event is how the bell in the
  * header, which the layout rendered before this page existed, learns to clear.
  */
-export function MarkNotificationsSeen({ slug }: { slug: string }) {
+export function MarkNotificationsSeen({ market }: { market: MarketCode }) {
   useEffect(() => {
-    void markNotificationsSeen(slug);
+    void markNotificationsSeen(createClient(), market);
     window.dispatchEvent(new Event(NOTIFICATIONS_SEEN_EVENT));
-  }, [slug]);
+  }, [market]);
   return null;
 }

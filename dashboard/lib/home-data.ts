@@ -93,8 +93,12 @@ export type HomeData = {
   shareholding: ShareholdingFiling[];
   deals: { deals: WatchedDeal[]; newest: string | null };
   upcoming: UpcomingEvent[];
-  volumes: Record<string, number[]>;
   signals: SignalRow[];
+};
+
+/** Home's reads through the Worker's `/api/objects`, kept apart from HomeData (loadHomeObjects). */
+export type HomeObjects = {
+  volumes: Record<string, number[]>;
   /** NSE issues whose bidding ends today; the card drops them at 5 pm IST. */
   lastDay: Ipo[];
 };
@@ -335,11 +339,10 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
       watched.length ? settle(readRecentShareholding(db, code, watched, today), [], "shareholding") : [],
       watched.length ? settle(readRecentDeals(db, code, watched, today), noDeals, "deals") : noDeals,
       watched.length ? settle(readWatchedUpcoming(db, code, watched, today, run), [], "coming-up") : [],
-      watched.length ? settle(readRecentVolumes(code, watched.slice(0, SIGNAL_SERIES)), {}, "volumes") : {},
       watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals") : [],
     ]),
   );
-  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, lastDay, [shareholding, deals, upcoming, volumes, signals]] = await Promise.all([
+  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, signals]] = await Promise.all([
     watchedP,
     liveP,
     monthlyP,
@@ -348,8 +351,20 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
     settle(readBreadthNow(db, code), null, "breadth"),
     settle(readResultsSeason(db, code, today, market.timezone), null, "season"),
     settle(readLinedUp(db, code, today), null, "lined-up"),
-    settle(readLastDay(code, today), [] as Ipo[], "last-day"),
     watchP,
   ]);
-  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, lastDay, shareholding, deals, upcoming, volumes, signals };
+  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, shareholding, deals, upcoming, signals };
+}
+
+/**
+ * Home's reads through the Worker, which the page draws without: from India that route was
+ * 5-50 times slower than Supabase's (10 Dec 2026, Free-plan zone served from Paris), and 21
+ * of these reads are the watched stocks' price series.
+ */
+export async function loadHomeObjects(market: MarketCode, watched: string[], today: string): Promise<HomeObjects> {
+  const [volumes, lastDay] = await Promise.all([
+    watched.length ? settle(readRecentVolumes(market, watched.slice(0, SIGNAL_SERIES)), {}, "volumes") : {},
+    settle(readLastDay(market, today), [] as Ipo[], "last-day"),
+  ]);
+  return { volumes, lastDay };
 }

@@ -72,6 +72,19 @@ export async function querySeenAt(db: SupabaseClient, market: MarketCode): Promi
   return (data as { seen_at: string } | null)?.seen_at ?? null;
 }
 
+/**
+ * Record that the viewer has looked at this market's feed: everything recorded after it is
+ * unread. `user_id` is never sent -- it defaults to auth.uid() and RLS refuses any other value,
+ * and checks dashboard_has_access() -- so this cannot mark someone else's feed read. Written
+ * from the browser, not a server action: the bell is on static pages (lib/static-pages.mjs).
+ */
+export async function markNotificationsSeen(db: SupabaseClient, market: MarketCode): Promise<void> {
+  const { error } = await db
+    .from("notification_reads")
+    .upsert({ market, seen_at: new Date().toISOString() }, { onConflict: "user_id,market" });
+  if (error) console.error("markNotificationsSeen failed", error.message);
+}
+
 export async function countUnread(
   db: SupabaseClient,
   market: MarketCode,

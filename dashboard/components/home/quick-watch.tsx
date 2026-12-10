@@ -4,9 +4,10 @@ import { createContext, useContext, useState, useTransition } from "react";
 import { BookmarkCheck, BookmarkPlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { quickAddToWatchlist, quickRemoveFromWatchlist } from "@/app/(app)/[market]/watchlists/actions";
 import { useMarket } from "@/components/market-provider";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { quickAddToWatchlist, quickRemoveFromWatchlist } from "@/lib/watchlist-writes";
 
 /** The symbols the viewer already watches in this market, so a row shows its state. */
 const WatchedContext = createContext<ReadonlySet<string>>(new Set());
@@ -30,10 +31,8 @@ export function QuickWatch({ symbol, className }: { symbol: string; className?: 
 
   const toggle = () =>
     startTransition(async () => {
-      const form = new FormData();
-      form.set("market", market.slug);
-      form.set("symbol", symbol);
-      const result = await (done ? quickRemoveFromWatchlist(form) : quickAddToWatchlist(form));
+      // shortcut: no revalidatePath from the browser, so a watchlists page cached in the last minute (staleTimes.dynamic) shows the old list; router.refresh() if that bites.
+      const result = await (done ? quickRemoveFromWatchlist : quickAddToWatchlist)(createClient(), market.code, symbol);
       if (result.ok) {
         setOn(!done);
       } else {

@@ -571,7 +571,9 @@ the scheduled workflows set the same flag.
   no call audio (EDGAR takes no audio files). Same licence caveat as the calendar.
 - **Access is carried in the token; billing writes it.** `storage/billing_schema.sql`
   adds `plans` (price is data: `amount_paise`), `subscriptions` (a 7-day trial row
-  per new user) and a Supabase custom access token hook that puts `plan` (admin,
+  per new user, written when the address is first confirmed: asking for a sign-in code
+  creates an auth user, so a mistyped address is never confirmed and gets no trial; /admin
+  lists it under "Not confirmed" only, and shows a lapsed trial as expired) and a Supabase custom access token hook that puts `plan` (admin,
   allowlist, trial, a plan id, none) and `access_until` into the JWT.
   `dashboard_has_access()` and `getViewer()` read those claims; a token without
   `plan` falls back to `dashboard_allowlist` until it refreshes. The Razorpay

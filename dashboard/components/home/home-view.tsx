@@ -15,7 +15,7 @@ import { ResultsSeasonCard } from "@/components/home/results-season-card";
 import { SignalsCard } from "@/components/home/signals-card";
 import { StartWatchingCard } from "@/components/home/start-watching-card";
 import { useMarket } from "@/components/market-provider";
-import { loadHome, type HomeData } from "@/lib/home-data";
+import { loadHome, loadHomeObjects, type HomeData, type HomeObjects } from "@/lib/home-data";
 import { homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
@@ -39,9 +39,11 @@ function HomeSkeleton() {
  * Home, as a map (docs/static_pages_plan.md): the day's movers as a tape, the viewer's stocks
  * as a heat grid beside the headline indices and breadth, then what changed in their stocks,
  * results and the movers. Cards with nothing to say render nothing. The data is read in the
- * browser in one pass (lib/home-data.ts) and kept, so a return visit draws the last Home at
- * once and the fresh one replaces it. The screener used to live here; a link that still
- * carries filters (`/ind?rating=BUY`) is sent to its new path with them.
+ * browser (lib/home-data.ts) and kept, so a return visit draws the last Home at once and the
+ * fresh one replaces it; the reads through the Worker (volumes, last-day issues) are kept
+ * apart and fill in when they land, so the page never waits on them. The screener used to
+ * live here; a link that still carries filters (`/ind?rating=BUY`) is sent to its new path
+ * with them.
  */
 export function HomeView() {
   const market = useMarket();
@@ -50,6 +52,12 @@ export function HomeView() {
     const home = await loadHome(createClient(), market, marketToday(market), viewer?.role === "admin");
     return homeWasRead(home) ? home : null;
   });
+  // The watched symbols come from Home's own read (kept or fresh), so this pass adds no table read.
+  const watched = data?.watched.join(",") ?? null;
+  const objects = usePageData<HomeObjects>(viewer && watched !== null ? pageKey(viewer.id, market.code, `home-objects:${watched}`) : null, () =>
+    loadHomeObjects(market.code, watched ? watched.split(",") : [], marketToday(market)),
+  );
+  const volumes = objects?.volumes ?? {};
 
   useEffect(() => {
     const query = Object.fromEntries(new URLSearchParams(window.location.search));
@@ -67,7 +75,7 @@ export function HomeView() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
             {watching ? (
-              <HeatGrid data={data} className="flex-1" />
+              <HeatGrid data={data} volumes={volumes} className="flex-1" />
             ) : (
               <>
                 <StartWatchingCard market={market} live={data.live} />
@@ -80,13 +88,13 @@ export function HomeView() {
             <BreadthCard now={data.breadth} className="flex-1" />
           </div>
         </div>
-        <LastDayIposCard market={market} rows={data.lastDay} />
+        <LastDayIposCard market={market} rows={objects?.lastDay ?? []} />
         {watching ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <SignalsCard
               bell={data.bell}
               signals={data.signals ?? []}
-              volumes={data.volumes ?? {}}
+              volumes={volumes}
               shareholding={data.shareholding}
               deals={data.deals.deals}
               upcoming={data.upcoming}

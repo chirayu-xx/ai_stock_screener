@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState, useTransition } from "react";
-import { ExternalLink, Loader2, Search, UserPlus } from "lucide-react";
+import { Fragment, useActionState, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
+import { ChevronLeft, ExternalLink, Loader2, Search, UserPlus } from "lucide-react";
 
 import {
   changeTrial, deleteUser, inviteUser, previewRefund, refundAndEndAccess, renameUser, setComplimentary, undoTrialDenial,
@@ -10,16 +11,26 @@ import {
 } from "@/app/admin/actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FILTERS, razorpayLinkLabel, razorpayUrl } from "@/lib/admin.mjs";
+import {
+  FILTERS, STATE_LABEL, dateAxis, lastSeen, razorpayLinkLabel, razorpayUrl, relDays, rowState, selectedRow, stepSelection,
+} from "@/lib/admin.mjs";
 import { formatDate } from "@/lib/format";
 import { NAME_MAX } from "@/lib/display-name.mjs";
+import { cn } from "@/lib/utils";
 import type { AdminRow } from "@/lib/admin";
 
 const IDLE: AdminState = { status: "idle" };
 
 const FILTER_LABEL: Record<string, string> = {
   all: "All users", trialing: "Trialing", active: "Active", past_due: "Past due", cancelled: "Cancelled", expired: "Expired",
-  denied: "Trial denied", complimentary: "Complimentary", admin: "Admins", none: "No plan",
+  denied: "Trial denied", complimentary: "Complimentary", admin: "Admins", none: "No plan", unconfirmed: "Not confirmed",
+};
+
+/** Ink for a status mark and for the date axis tones lib/admin.mjs names. */
+const TONE: Record<string, string> = {
+  trialing: "text-brand", active: "text-positive", past_due: "text-destructive", cancelled: "text-caution",
+  expired: "text-muted-foreground", none: "text-muted-foreground", unconfirmed: "text-muted-foreground",
+  muted: "text-muted-foreground", brand: "text-brand", caution: "text-caution", positive: "text-positive", negative: "text-destructive",
 };
 
 function Result({ state }: { state: AdminState }) {
@@ -43,17 +54,25 @@ function Submit({ pending, disabled = false, children, variant = "default" }: { 
 function Invite() {
   const [state, action, pending] = useActionState(inviteUser, IDLE);
   return (
-    <form action={action} className="flex flex-col gap-2">
-      <label htmlFor="invite-email" className="text-sm font-medium">Invite a user</label>
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input key={state.status === "done" ? state.message : "new"} id="invite-email" name="email" type="email" required placeholder="name@example.com" autoComplete="off" className="h-9 sm:max-w-xs" />
-        <Button type="submit" size="sm" className="h-9" disabled={pending}>
-          {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <UserPlus className="size-3.5" aria-hidden />}
-          Send invite
-        </Button>
-      </div>
-      <Result state={state} />
+    <form action={action} className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+      <label htmlFor="invite-email" className="sr-only">Invite a user</label>
+      <Input key={state.status === "done" ? state.message : "new"} id="invite-email" name="email" type="email" required placeholder="name@example.com" autoComplete="off" className="h-9 min-w-0 flex-1 sm:w-64" />
+      <Button type="submit" size="sm" className="h-9" disabled={pending}>
+        {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <UserPlus className="size-3.5" aria-hidden />}
+        Send invite
+      </Button>
+      <div className="basis-full empty:hidden"><Result state={state} /></div>
     </form>
+  );
+}
+
+function State({ row }: { row: AdminRow }) {
+  const state = rowState(row);
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap font-medium", TONE[state])}>
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", state === "unconfirmed" ? "ring-1 ring-current ring-inset" : "bg-current")} />
+      {STATE_LABEL[state]}
+    </span>
   );
 }
 
@@ -80,9 +99,8 @@ function Manage({ row, adminId, razorpayKeyId, trialDays }: { row: AdminRow; adm
   const isAdminRow = row.role === "admin";
   const denied = row.guard?.result === "denied";
 
-  // Sticky and as wide as the screen, so on a phone the panel stays in view while the table scrolls under it.
   return (
-    <div className="sticky left-0 grid w-[calc(100vw-2rem-2px)] gap-6 border-t bg-(--control)/40 px-4 py-5 text-sm md:grid-cols-2 lg:w-auto">
+    <div className="grid gap-6 border-t p-5 text-sm md:grid-cols-2">
       <form action={renameAction} className="space-y-2">
         <input type="hidden" name="id" value={row.id} />
         <label htmlFor={`name-${row.id}`} className="font-medium">Display name</label>
@@ -102,42 +120,35 @@ function Manage({ row, adminId, razorpayKeyId, trialDays }: { row: AdminRow; adm
           <Button type="submit" name="mode" value="extend" size="sm" variant="outline" disabled={trialPending}>Extend</Button>
           <Button type="submit" name="mode" value="restart" size="sm" variant="outline" disabled={trialPending}>Restart</Button>
         </div>
-        <p className="text-muted-foreground">Extend adds to the current end; restart counts from today and lifts a denial.</p>
         <Result state={trial} />
       </form>
 
       <div className="space-y-2">
         <p className="font-medium">Complimentary access</p>
         {isAdminRow ? (
-          <p className="text-muted-foreground">An admin. The role is changed in SQL.</p>
+          <p className="text-muted-foreground">Admin · changed in SQL</p>
         ) : (
-          <form action={compAction} className="flex items-center gap-3">
+          <form action={compAction}>
             <input type="hidden" name="id" value={row.id} />
             <input type="hidden" name="grant" value={row.complimentary ? "0" : "1"} />
             <Submit pending={compPending} variant="outline">{row.complimentary ? "Remove access" : "Give access"}</Submit>
-            <span className="text-muted-foreground">{row.complimentary ? "Has it now, with no end date." : "Free access with no end date."}</span>
           </form>
         )}
         <Result state={comp} />
       </div>
 
-      <div className="space-y-2">
-        <p className="font-medium">Trial guard</p>
-        {row.guard ? (
-          <p className="text-muted-foreground">
-            {denied ? "Denied" : "Granted"}{row.guard.reason ? `: ${row.guard.reason}` : ""}
-          </p>
-        ) : (
-          <p className="text-muted-foreground">No record.</p>
-        )}
-        {denied ? (
-          <form action={undoAction}>
-            <input type="hidden" name="id" value={row.id} />
-            <Submit pending={undoPending} variant="outline">Undo denial ({trialDays}-day trial)</Submit>
-          </form>
-        ) : null}
-        <Result state={undo} />
-      </div>
+      {denied || undo.status !== "idle" ? (
+        <div className="space-y-2">
+          <p className="font-medium">Trial guard</p>
+          {denied ? (
+            <form action={undoAction}>
+              <input type="hidden" name="id" value={row.id} />
+              <Submit pending={undoPending} variant="outline">Undo denial ({trialDays}-day trial)</Submit>
+            </form>
+          ) : null}
+          <Result state={undo} />
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4 md:col-span-2">
         {link ? (
@@ -145,12 +156,12 @@ function Manage({ row, adminId, razorpayKeyId, trialDays }: { row: AdminRow; adm
             {razorpayLinkLabel(razorpayKeyId)} <ExternalLink className="size-3.5" aria-hidden />
           </a>
         ) : (
-          <span className="text-muted-foreground">No Razorpay subscription.</span>
+          <span className="text-muted-foreground">No Razorpay subscription</span>
         )}
         {row.id === adminId || isAdminRow ? (
           <span className="text-muted-foreground">{row.id === adminId ? "This is you." : "Admins are removed in SQL."}</span>
         ) : (
-          <>
+          <div className="flex flex-wrap gap-2">
             {row.razorpay_subscription_id ? (
               <>
                 <Button type="button" size="sm" variant="destructive" onClick={openRefund}>Refund &amp; end access</Button>
@@ -202,7 +213,7 @@ function Manage({ row, adminId, razorpayKeyId, trialDays }: { row: AdminRow; adm
                 </div>
               </form>
             </dialog>
-          </>
+          </div>
         )}
       </div>
     </div>
@@ -210,73 +221,170 @@ function Manage({ row, adminId, razorpayKeyId, trialDays }: { row: AdminRow; adm
 }
 
 const when = (value: string | null) => (value ? formatDate(value) : "–");
+const dayMonth = (value: string) => formatDate(value).replace(/ \d{4}$/, "");
 
-export function AdminView({ rows, total, q, status, adminId, razorpayKeyId, trialDays, initialOpen = null }: {
-  rows: AdminRow[]; total: number; q: string; status: string; adminId: string; razorpayKeyId: string; trialDays: number; initialOpen?: string | null;
+/** The person's dates on one axis, today marked. The facts below repeat every date, so it is hidden from screen readers. */
+function DateAxis({ row, now }: { row: AdminRow; now: number }) {
+  const axis = dateAxis(row, now);
+  return (
+    <div aria-hidden className="relative mx-5 mt-4 h-28">
+      <span className="absolute inset-x-0 top-8 h-px bg-border-strong" />
+      {axis.window ? (
+        <span className={cn("absolute top-[calc(2rem-1px)] h-[3px] rounded-full bg-current opacity-55", TONE[axis.window.tone])} style={{ left: `${axis.window.from}%`, width: `${axis.window.to - axis.window.from}%` }} />
+      ) : null}
+      <span className="absolute top-5 h-6 w-px bg-foreground" style={{ left: `${axis.today}%` }} />
+      <span className="absolute top-0 -translate-x-1/2 text-micro font-medium" style={{ left: `${axis.todayLabel}%` }}>Today</span>
+      {axis.marks.map((mark) => (
+        <Fragment key={mark.key}>
+          <span className={cn("absolute top-[calc(2rem-4px)] -ml-[4.5px] size-[9px] rounded-full bg-card ring-2 ring-current ring-inset", TONE[mark.tone])} style={{ left: `${mark.x}%` }} />
+          <span
+            className={cn("absolute whitespace-nowrap text-micro", mark.align === "start" ? "text-left" : mark.align === "end" ? "-translate-x-full text-right" : "-translate-x-1/2 text-center")}
+            style={{ left: `${mark.x}%`, top: mark.lane ? "4.85rem" : "2.6rem" }}
+          >
+            <span className="block font-medium text-muted-foreground">{mark.label}</span>
+            <span className="tabular">{dayMonth(mark.at)}</span>
+          </span>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+function Dated({ value, now, className }: { value: string | null; now: number; className?: string }) {
+  if (!value) return <>–</>;
+  return <><span className={className}>{formatDate(value)}</span> <span className="text-xs text-muted-foreground">{relDays(value, now)}</span></>;
+}
+
+function Detail({ row, now, onBack, ...manage }: { row: AdminRow; now: number; onBack: () => void; adminId: string; razorpayKeyId: string; trialDays: number }) {
+  const denied = row.guard?.result === "denied";
+  const facts: [string, React.ReactNode][] = [
+    ["Plan", row.plan_claim],
+    ["Status", <State key="s" row={row} />],
+    ["Signed up", when(row.created_at)],
+    ["Last sign-in", row.last_sign_in_at ? formatDate(row.last_sign_in_at) : "Never"],
+    ["Trial ends", <Dated key="t" value={row.trial_ends_at} now={now} />],
+    ["Next charge", <Dated key="n" value={row.next_charge} now={now} className={row.status === "past_due" ? "text-destructive" : ""} />],
+    ["Trial guard", <span key="g" className={denied ? "text-destructive" : ""}>{row.guard ? `${denied ? "Denied" : "Granted"}${row.guard.reason ? ` · ${row.guard.reason}` : ""}` : "–"}</span>],
+    ["Complimentary", row.role === "admin" ? "Admin" : row.complimentary ? "Yes" : "No"],
+    ["Razorpay", row.razorpay_subscription_id ?? "–"],
+  ];
+  return (
+    <>
+      <Button type="button" variant="ghost" size="sm" className="mx-3 mt-3 lg:hidden" onClick={onBack}>
+        <ChevronLeft aria-hidden /> Users
+      </Button>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 px-5 pt-5">
+        <div className="min-w-0">
+          <h2 id="admin-detail" className="text-heading break-all">{row.email}</h2>
+          {row.name ? <p className="text-sm text-muted-foreground">{row.name}</p> : null}
+        </div>
+        <div className="flex items-center gap-3 text-sm"><State row={row} /><span className="text-muted-foreground">{row.plan_claim}</span></div>
+      </div>
+      <DateAxis row={row} now={now} />
+      <dl className="grid grid-cols-2 gap-x-6 sm:grid-cols-4 gap-y-4 border-t p-5">
+        {facts.map(([term, value]) => (
+          <div key={term} className={cn("min-w-0", term === "Razorpay" && "col-span-full")}>
+            <dt className="text-xs text-muted-foreground">{term}</dt>
+            <dd className="tabular mt-0.5 text-sm break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Manage key={row.id} row={row} {...manage} />
+    </>
+  );
+}
+
+/** Two panes from lg up; below that, one at a time: the list, or the person picked from it. */
+export function AdminView({ rows, total, q, status, adminId, razorpayKeyId, trialDays, now, initialOpen = null }: {
+  rows: AdminRow[]; total: number; q: string; status: string; adminId: string; razorpayKeyId: string; trialDays: number; now: number; initialOpen?: string | null;
 }) {
-  const [open, setOpen] = useState<string | null>(initialOpen);
+  const [picked, setPicked] = useState<string | null>(initialOpen);
+  const [view, setView] = useState<"list" | "detail">(initialOpen ? "detail" : "list");
+  const list = useRef<HTMLUListElement>(null);
+  const detail = useRef<HTMLElement>(null);
+  const current = selectedRow(rows, picked);
+  const narrow = () => !window.matchMedia("(min-width: 64rem)").matches;
+  const focusItem = (id: string) => list.current?.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)?.focus();
+
+  // flushSync: the pane must be shown before it can be scrolled to or focused.
+  const pick = (id: string) => {
+    flushSync(() => { setPicked(id); setView("detail"); });
+    if (narrow()) detail.current?.scrollIntoView({ block: "start" });
+  };
+  const back = () => {
+    flushSync(() => setView("list"));
+    if (current) focusItem(current.id);
+  };
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const next = stepSelection(rows.map((row) => row.id), current?.id ?? null, event.key === "ArrowDown" ? 1 : -1);
+    if (!next) return;
+    setPicked(next);
+    focusItem(next);
+  };
+
   return (
     <div className="space-y-6">
-      <header>
-        <p className="mb-2 text-sm"><Link href="/admin/plans" className="underline underline-offset-2 hover:text-foreground">Plans and prices</Link></p>
-        <h1 className="text-title font-semibold tracking-tight">Users</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{rows.length === total ? `${total} users` : `${rows.length} of ${total} users`}. Every action here is logged.</p>
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+        <div>
+          <p className="mb-2 text-sm"><Link href="/admin/plans" className="underline underline-offset-2 hover:text-foreground">Plans and prices</Link></p>
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-title font-semibold tracking-tight">Users</h1>
+            <span className="tabular text-sm text-muted-foreground">{rows.length === total ? `${total} users` : `${rows.length} of ${total} users`}</span>
+          </div>
+        </div>
+        <Invite />
       </header>
 
-      <section className="panel p-4"><Invite /></section>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+        <aside aria-label="Users" className={cn("panel flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)]", view === "detail" && "max-lg:hidden")}>
+          <form method="get" role="search" className="grid gap-2 border-b p-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
+              <Input name="q" defaultValue={q} placeholder="Search email or name" aria-label="Search by email or name" className="h-9 pl-8" />
+            </div>
+            <div className="flex gap-2">
+              <select name="status" defaultValue={status} aria-label="Filter by status" className="h-9 min-w-0 flex-1 rounded-md border bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {FILTERS.map((f: string) => <option key={f} value={f}>{FILTER_LABEL[f]}</option>)}
+              </select>
+              <Button type="submit" size="sm" className="h-9">Apply</Button>
+            </div>
+          </form>
+          {rows.length ? (
+            <ul ref={list} onKeyDown={onKeyDown} className="min-h-0 flex-1 overflow-y-auto p-1.5">
+              {rows.map((row) => (
+                <li key={row.id}>
+                  <button
+                    type="button"
+                    data-id={row.id}
+                    aria-current={row.id === current?.id ? "true" : undefined}
+                    onClick={() => pick(row.id)}
+                    className="grid w-full min-w-0 gap-0.5 rounded-row px-2.5 py-2 text-left outline-none transition-colors duration-(--duration-fast) hover:bg-(--control) focus-visible:ring-3 focus-visible:ring-ring/50 aria-[current=true]:bg-(--lens) aria-[current=true]:shadow-(--lens-shadow)"
+                  >
+                    <span className="truncate text-sm font-medium">{row.email}</span>
+                    <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                      <State row={row} />
+                      <span className="truncate">{row.plan_claim} · {lastSeen(row, now)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="grid justify-items-center gap-3 px-4 py-8 text-center text-sm text-muted-foreground">
+              <p>No user matches.</p>
+              <a href="?" className="underline underline-offset-2 hover:text-foreground">Show all users</a>
+            </div>
+          )}
+        </aside>
 
-      <form method="get" className="flex flex-col gap-2 sm:flex-row" role="search">
-        <div className="relative sm:w-80">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
-          <Input name="q" defaultValue={q} placeholder="Search email or name" aria-label="Search by email or name" className="h-9 pl-8" />
-        </div>
-        <select name="status" defaultValue={status} aria-label="Filter by status" className="h-9 rounded-md border bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          {FILTERS.map((f: string) => <option key={f} value={f}>{FILTER_LABEL[f]}</option>)}
-        </select>
-        <Button type="submit" size="sm" className="h-9">Apply</Button>
-      </form>
-
-      <section className="panel overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[56rem] border-collapse text-sm">
-            <thead>
-              <tr className="text-left text-xs text-muted-foreground">
-                {["User", "Plan", "Status", "Signed up", "Last sign-in", "Trial ends", "Next charge", "Trial guard", ""].map((h) => (
-                  <th key={h || "manage"} scope="col" className="px-3 py-2 font-medium">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            {rows.map((row) => (
-              <tbody key={row.id} className="border-t">
-                <tr className="hover:bg-(--control)">
-                  <td className="max-w-[14rem] px-3 py-2.5">
-                    <span className="block truncate font-medium" title={row.email}>{row.email}</span>
-                    {row.name ? <span className="block truncate text-xs text-muted-foreground">{row.name}</span> : null}
-                  </td>
-                  <td className="px-3 py-2.5">{row.plan_claim}</td>
-                  <td className={`px-3 py-2.5 ${row.status === "active" ? "text-positive" : row.status === "past_due" ? "text-destructive" : ""}`}>{row.status ?? "–"}</td>
-                  <td className="tabular whitespace-nowrap px-3 py-2.5 text-muted-foreground">{when(row.created_at)}</td>
-                  <td className="tabular whitespace-nowrap px-3 py-2.5 text-muted-foreground">{when(row.last_sign_in_at)}</td>
-                  <td className="tabular whitespace-nowrap px-3 py-2.5 text-muted-foreground">{row.status === "trialing" ? when(row.trial_ends_at) : "–"}</td>
-                  <td className="tabular whitespace-nowrap px-3 py-2.5 text-muted-foreground">{when(row.next_charge)}</td>
-                  <td className={`max-w-[12rem] px-3 py-2.5 ${row.guard?.result === "denied" ? "text-destructive" : ""}`}>
-                    {row.guard ? `${row.guard.result === "denied" ? "Denied" : "Granted"}${row.guard.reason ? ` · ${row.guard.reason}` : ""}` : "–"}
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    <Button type="button" size="xs" variant="outline" aria-expanded={open === row.id} onClick={() => setOpen(open === row.id ? null : row.id)}>
-                      {open === row.id ? "Close" : "Manage"}
-                    </Button>
-                  </td>
-                </tr>
-                {open === row.id ? (
-                  <tr><td colSpan={9} className="p-0"><Manage row={row} adminId={adminId} razorpayKeyId={razorpayKeyId} trialDays={trialDays} /></td></tr>
-                ) : null}
-              </tbody>
-            ))}
-          </table>
-        </div>
-        {rows.length === 0 ? <p className="px-4 py-8 text-center text-sm text-muted-foreground">No user matches.</p> : null}
-      </section>
+        {current ? (
+          <section ref={detail} aria-labelledby="admin-detail" className={cn("panel min-w-0 scroll-mt-4", view === "list" && "max-lg:hidden")}>
+            <Detail row={current} now={now} onBack={back} adminId={adminId} razorpayKeyId={razorpayKeyId} trialDays={trialDays} />
+          </section>
+        ) : null}
+      </div>
     </div>
   );
 }

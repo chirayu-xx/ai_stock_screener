@@ -21,12 +21,12 @@ const SHOWN = 40;
  * The watched stocks as a heat grid: each tile coloured by its day's move (`heatShare`), the
  * stocks with news first and ringed, each with its strongest signal (lib/home-signals.mjs).
  */
-export function HeatGrid({ data, className }: { data: HomeData; className?: string }) {
+export function HeatGrid({ data, volumes, className }: { data: HomeData; volumes: Record<string, number[]>; className?: string }) {
   const market = useMarket();
   const signalled = homeSignals({
     today: marketToday(market),
     snapshot: data.signals ?? [],
-    volumes: data.volumes ?? {},
+    volumes,
     shareholding: shareholdingMoves(data.shareholding),
     deals: netByStock(data.deals.deals),
     events: data.bell.events,
