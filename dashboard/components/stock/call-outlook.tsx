@@ -1,6 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Minus } from "lucide-react";
 
 import { callOutlook, followThrough } from "@/lib/call-outlook.mjs";
+import { comparesWithPreviousCall } from "@/lib/concalls.mjs";
 import { formatDate, formatScore } from "@/lib/format";
 
 const MISSING = "—";
@@ -92,8 +93,11 @@ const CHANGE_LABELS: Record<string, string> = {
 export function CallOutlook({
   payload,
   pending = null,
+  kind = "earnings",
 }: {
   payload: Record<string, unknown>;
+  /** Which call this is (`callPanels`): the quarter's results call, or an investor call since. */
+  kind?: "earnings" | "investor";
   /**
    * Set when the payload is a call newer than the one the published run
    * scored (see callPanelSource): where its text came from and management's
@@ -111,13 +115,16 @@ export function CallOutlook({
     outlook.median === null ? null : Math.round((outlook.score - outlook.median) * 10) / 10;
   const kept = followThrough(outlook.previous);
   const previous = outlook.previous;
+  const compared = comparesWithPreviousCall(kind);
 
   return (
     <section className="panel p-5 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-lead font-semibold tracking-[-0.011em]">What management said</h2>
         <p className="text-[11px] text-muted-foreground">
-          {outlook.callDate ? `Call of ${formatDate(outlook.callDate)} · ` : ""}
+          {kind === "investor" ? "Investor call" : "Earnings call"}
+          {outlook.callDate ? ` of ${formatDate(outlook.callDate)}` : ""}
+          {" · "}
           {pending ? (
             <>
               <span title={pending.source.title}>{pending.source.label}</span>
@@ -138,7 +145,9 @@ export function CallOutlook({
         </p>
       </div>
 
-      <dl className="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-row bg-border sm:grid-cols-3">
+      <dl
+        className={`mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-row bg-border ${compared ? "sm:grid-cols-3" : ""}`}
+      >
         <div className="bg-muted/40 px-4 py-3">
           <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Outlook score</dt>
           <dd className="tabular mt-0.5 text-sm font-semibold">{formatScore(outlook.score)}</dd>
@@ -148,29 +157,33 @@ export function CallOutlook({
               : `${signed(against)} against the median call (${formatScore(outlook.median)})`}
           </dd>
         </div>
-        <div className="bg-muted/40 px-4 py-3">
-          <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Previous call</dt>
-          <dd className="tabular mt-0.5 text-sm font-semibold">
-            {previous ? formatScore(previous.score) : MISSING}
-          </dd>
-          <dd className="mt-0.5 text-[11px] text-muted-foreground">
-            {previous
-              ? `${previous.callDate ? `${formatDate(previous.callDate)} · ` : ""}${signed(previous.delta)} since`
-              : "No earlier call to compare with"}
-          </dd>
-        </div>
-        <div className="bg-muted/40 px-4 py-3">
-          <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Kept to its word</dt>
-          <dd className={`mt-0.5 text-sm font-semibold ${TONES[kept?.tone ?? "muted"]}`}>
-            {kept ? kept.label : MISSING}
-          </dd>
-          <dd className="mt-0.5 text-[11px] text-muted-foreground">
-            Call against call, not results against guidance
-          </dd>
-        </div>
+        {compared ? (
+          <>
+            <div className="bg-muted/40 px-4 py-3">
+              <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Previous call</dt>
+              <dd className="tabular mt-0.5 text-sm font-semibold">
+                {previous ? formatScore(previous.score) : MISSING}
+              </dd>
+              <dd className="mt-0.5 text-[11px] text-muted-foreground">
+                {previous
+                  ? `${previous.callDate ? `${formatDate(previous.callDate)} · ` : ""}${signed(previous.delta)} since`
+                  : "No earlier call to compare with"}
+              </dd>
+            </div>
+            <div className="bg-muted/40 px-4 py-3">
+              <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Kept to its word</dt>
+              <dd className={`mt-0.5 text-sm font-semibold ${TONES[kept?.tone ?? "muted"]}`}>
+                {kept ? kept.label : MISSING}
+              </dd>
+              <dd className="mt-0.5 text-[11px] text-muted-foreground">
+                Call against call, not results against guidance
+              </dd>
+            </div>
+          </>
+        ) : null}
       </dl>
 
-      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className={`mt-5 grid grid-cols-1 gap-6 ${compared ? "lg:grid-cols-2" : ""}`}>
         <div>
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="text-[11px] uppercase tracking-wider text-muted-foreground">
@@ -195,32 +208,34 @@ export function CallOutlook({
           )}
         </div>
 
-        <div>
-          <h3 className="text-[11px] uppercase tracking-wider text-muted-foreground">
-            Since the previous call
-          </h3>
-          {previous && previous.changes.length ? (
-            <ul className="mt-2 divide-y divide-border">
-              {previous.changes.map((item) => (
-                <li key={item.text} className="flex items-start gap-2 py-2 text-sm">
-                  <span className="mt-0.5 shrink-0">
-                    <ChangeIcon change={item.change} />
-                  </span>
-                  <span className="min-w-0 break-words">
-                    <span className="sr-only">{CHANGE_LABELS[item.change]}: </span>
-                    {item.text}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-muted-foreground">
-              {previous
-                ? "The two calls stated nothing in common to compare."
-                : "This is the first call on record for this company."}
-            </p>
-          )}
-        </div>
+        {compared ? (
+          <div>
+            <h3 className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              Since the previous call
+            </h3>
+            {previous && previous.changes.length ? (
+              <ul className="mt-2 divide-y divide-border">
+                {previous.changes.map((item) => (
+                  <li key={item.text} className="flex items-start gap-2 py-2 text-sm">
+                    <span className="mt-0.5 shrink-0">
+                      <ChangeIcon change={item.change} />
+                    </span>
+                    <span className="min-w-0 break-words">
+                      <span className="sr-only">{CHANGE_LABELS[item.change]}: </span>
+                      {item.text}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">
+                {previous
+                  ? "The two calls stated nothing in common to compare."
+                  : "This is the first call on record for this company."}
+              </p>
+            )}
+          </div>
+        ) : null}
       </div>
     </section>
   );

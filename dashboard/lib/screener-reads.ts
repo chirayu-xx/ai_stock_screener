@@ -448,7 +448,8 @@ export async function readSnapshotPage(
 const OUTLOOK_PAGE = 1000;
 
 /**
- * Each company's latest call outlook since `since`, by symbol (`latestOutlooks`).
+ * Each company's latest earnings call outlook since `since`, by symbol (`latestOutlooks`).
+ * An investor call is shown on the Concalls page, never scored.
  * Through `db`'s `from`, so it reads D1 wherever TABLE_BACKEND has moved
  * `concall_feed` there. Throws on a failed read, so nothing caches it.
  */
@@ -459,6 +460,7 @@ export async function readCallOutlooks(db: Reader, market: MarketCode, since: st
       .from("concall_feed")
       .select("symbol, call_date, outlook_score")
       .eq("market", market)
+      .eq("kind", "earnings")
       .gte("call_date", since)
       .not("outlook_score", "is", null)
       .order("call_date", { ascending: false })

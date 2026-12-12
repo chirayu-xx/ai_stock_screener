@@ -27,7 +27,8 @@ const FEED_LIMIT = 150;
 const FACETS = [{ param: "stance", label: "Mgmt Sentiment", options: STANCE_FILTERS }];
 
 /**
- * Earnings calls, newest first, grouped by the day each was held.
+ * Earnings and investor calls, newest first, grouped by the day each was held,
+ * each labelled by its kind (`callKindLabel`).
  *
  * A call appears the evening it is held, read from the recording the company
  * files with the exchange, and says so. When the company files its own
@@ -82,7 +83,7 @@ export default async function ConcallsPage({
             <>
                 <p>
                   {market.nseEvidence
-                    ? "Earnings calls the day they are held. A call is first read from the recording the company files that evening, then from its transcript once that is filed. "
+                    ? "Earnings and investor calls the day they are held. A call is first read from the recording the company files that evening, then from its transcript once that is filed. An investor call is one held away from the company's results; it is shown, not scored. "
                     : "Earnings calls of S&P 500 companies, read from each call's transcript. "}
                   Open a highlight for the sentence it came from.
                 </p>
@@ -129,8 +130,8 @@ export default async function ConcallsPage({
               </h2>
               <ul className="divide-y">
                 {group.calls.map((call) => (
-                  <li key={`${call.symbol}:${call.quarter}`}>
-                    <ConcallRow call={call} logoDomain={logos.get(call.symbol)} />
+                  <li key={`${call.symbol}:${call.quarter}:${call.kind ?? "earnings"}`}>
+                    <ConcallRow call={call} logoDomain={logos.get(call.symbol)} fiscal={market.code === "NSE"} />
                   </li>
                 ))}
               </ul>

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { STANCE_FILTERS, callPanelSource, groupByCallDate, highlightList, latestOutlooks, outlookSince, outlookTone, runHasCall, searchTerm, sourceLabel, stanceLabel } from "./concalls.mjs";
+import { STANCE_FILTERS, callKindLabel, callPanelSource, callPanels, comparesWithPreviousCall, groupByCallDate, highlightList, latestOutlooks, outlookSince, outlookTone, runHasCall, searchTerm, sourceLabel, stanceLabel } from "./concalls.mjs";
 
 test("management's stance is the outlook score's band, with its sentence", () => {
   assert.deepEqual(stanceLabel("optimistic", " We expect a strong second half. "), {
@@ -158,4 +158,68 @@ test("a ranking reads calls from 190 days before the run", () => {
 test("the stock page's transcript audit shows only when the run found a call", () => {
   for (const status of ["Available", "Prior-cycle", "Expired"]) assert.equal(runHasCall(status), true, status);
   for (const status of [null, undefined, "", "No transcript", "Not configured"]) assert.equal(runHasCall(status), false, String(status));
+});
+
+test("a call is labelled by its kind, and an earnings call by the quarter it explains", () => {
+  assert.deepEqual(callKindLabel("earnings", "2026-09-30", { fiscal: true }), {
+    label: "Earnings call",
+    period: "Sep 2026 · Q2 FY27",
+  });
+  assert.deepEqual(callKindLabel("earnings", "2026-09-30"), { label: "Earnings call", period: "Sep 2026" });
+  // A row stored before calls had a kind is an earnings call.
+  assert.deepEqual(callKindLabel(undefined, "2026-06-30", { fiscal: true }), {
+    label: "Earnings call",
+    period: "Jun 2026 · Q1 FY27",
+  });
+  assert.deepEqual(callKindLabel("investor", "2026-09-30", { fiscal: true }), { label: "Investor call", period: null });
+  assert.deepEqual(callKindLabel("earnings", null), { label: "Earnings call", period: null });
+});
+
+const EARNINGS = { ...NEWER, kind: "earnings" };
+const INVESTOR = {
+  kind: "investor",
+  call_date: "2026-12-10",
+  source: "transcript",
+  management_stance: "cautious",
+  outlook_detail: { Transcript_Call_Date: "2026-12-10", Transcript_Outlook_Score: 48 },
+};
+
+test("an investor call held since the earnings call shows beside it, each with its kind", () => {
+  const panels = callPanels(RUN, [INVESTOR, EARNINGS]);
+  assert.deepEqual(panels.map((panel) => [panel.kind, panel.payload.Transcript_Call_Date]), [
+    ["earnings", "2026-10-12"],
+    ["investor", "2026-12-10"],
+  ]);
+  assert.equal(panels[1].payload.Transcript_Outlook_Applied, false);
+  assert.equal(panels[1].payload.Transcript_Outlook_Neutral_Score, 66);
+  assert.equal(panels[1].pending.stance.label, "Cautious");
+});
+
+test("an investor call older than the earnings call shown is left out", () => {
+  const older = { ...INVESTOR, call_date: "2026-09-01" };
+  assert.deepEqual(callPanels(RUN, [EARNINGS, older]).map((panel) => panel.kind), ["earnings"]);
+});
+
+test("with no investor call, or no feed, the panel is the earnings call's alone", () => {
+  assert.deepEqual(callPanels(RUN, [EARNINGS]), [{ kind: "earnings", ...callPanelSource(RUN, EARNINGS) }]);
+  // A row stored before calls had a kind is an earnings call.
+  assert.deepEqual(callPanels(RUN, [NEWER]), [{ kind: "earnings", ...callPanelSource(RUN, NEWER) }]);
+  assert.deepEqual(callPanels(RUN, null), [{ kind: "earnings", payload: RUN, pending: null }]);
+});
+
+test("a run that scored the investor call shows it as one, beside the feed's earnings call", () => {
+  const run = { ...RUN, Transcript_Call_Date: "2026-12-10" };
+  const panels = callPanels(run, [INVESTOR, EARNINGS]);
+  assert.deepEqual(panels.map((panel) => [panel.kind, panel.payload.Transcript_Call_Date]), [
+    ["earnings", "2026-10-12"],
+    ["investor", "2026-12-10"],
+  ]);
+  assert.equal(panels[1].payload, run);
+  assert.equal(panels[1].pending, null);
+});
+
+test("an investor call's panel is compared with no previous call; an earnings call's, or one without a kind, is", () => {
+  assert.equal(comparesWithPreviousCall("investor"), false);
+  assert.equal(comparesWithPreviousCall("earnings"), true);
+  assert.equal(comparesWithPreviousCall(undefined), true);
 });

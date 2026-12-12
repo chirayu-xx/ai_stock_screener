@@ -1,17 +1,19 @@
-"""The dashboard's list of earnings calls, derived from the transcript tables.
+"""The dashboard's list of earnings and investor calls, derived from the transcript tables.
 
 The transcript tables hold the full text of every call and are private to the
 service role. The Concalls page needs none of the text: a row per call with
 its date, where its text came from, how it scored and the three things most
 worth knowing about it. This writes those rows to ``concall_feed``.
 
-One row is one call -- a company's call for a quarter. While only the
+One row is one call -- a company's earnings call for a quarter, or its
+investor call in that quarter (`call_kind`). While only the
 recording has been transcribed (`workers/call_recordings.py`) the row reads
 from that and says so; once the company files its transcript, the same row
 reads from the filed text and keeps the day the call was held.
 
 Display evidence only. Nothing scores from this table: the screener reads the
-tone score and the outlook from the transcript tables themselves.
+tone score and the outlook from the transcript tables themselves. The kind is
+the feed's alone: the screener does not read it.
 
 Usage::
 
@@ -44,6 +46,21 @@ FEED_DAYS = 200
 HIGHLIGHTS = 3
 SOURCE_RECORDING = "recording"
 SOURCE_TRANSCRIPT = "transcript"
+KIND_EARNINGS = "earnings"
+KIND_INVESTOR = "investor"
+#: A results call is held within days of the results, and its transcript is
+#: filed within five working days of the call (SEBI LODR 46(2)(oa)). A call
+#: stored later than this after the company's last results is about something else.
+EARNINGS_CALL_DAYS = 14
+# NSE files every call under one category, which names investor meets; only
+# what follows it says what this call was.
+_CATEGORY = re.compile(r"analysts?\s*/\s*institutional investor meet\s*/\s*con\.?\s*call updates", re.IGNORECASE)
+_INVESTOR_WORDS = re.compile(r"\b(?:investors?|analysts?|institutional|fund managers?)\b", re.IGNORECASE)
+# A results call, or a re-filed copy of one, says so.
+_EARNINGS_WORDS = re.compile(
+    r"earning|result|quarter|\bq[1-4]|\bh[12]\b|\bh[12] ?fy|financial|\bfy ?\d|revised|updated|corrigendum",
+    re.IGNORECASE,
+)
 
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -75,6 +92,42 @@ def _one(value: Any) -> dict[str, Any]:
 def _newest(rows: Any) -> dict[str, Any]:
     rows = [row for row in rows or [] if isinstance(row, dict)]
     return max(rows, key=lambda row: str(row.get("created_at") or ""), default={})
+
+
+def _description(transcript: dict[str, Any]) -> str:
+    """What the exchange's filings of a transcript's document said it was."""
+    links = _one(transcript.get("transcript_documents")).get("transcript_filing_documents") or []
+    if isinstance(links, dict):
+        links = [links]
+    return " ".join(
+        str(_one(link.get("transcript_filings")).get("description") or "") for link in links if isinstance(link, dict)
+    )
+
+
+def days_after_results(stored_on: str, results: list[str]) -> int | None:
+    """Days from the company's last results at or before ``stored_on``; None with none known."""
+    earlier = [day for day in results if day <= stored_on[:10]]
+    return _days_apart(max(earlier), stored_on) if earlier else None
+
+
+def call_kind(description: str, days_after: int | None, quarter_has_earnings_call: bool = False) -> str:
+    """``earnings`` or ``investor``: what a stored call was.
+
+    Wording alone cannot tell: most transcripts are filed as "Transcript", and
+    many results calls are worded "conference call with analysts/investors"
+    (Wipro, Nestle, DMart). So a call near the company's results is its
+    earnings call whatever it is called, and one far from them is an investor
+    call when its filing says so -- an investor or analyst meet, day or call --
+    or when the quarter already has a call near the results. Anything else,
+    and every call of a company with no stored results (the US), stays an
+    earnings call, as it was before calls had a kind.
+    """
+    if days_after is None or days_after <= EARNINGS_CALL_DAYS:
+        return KIND_EARNINGS
+    said = _CATEGORY.sub(" ", description or "")
+    if _EARNINGS_WORDS.search(said):
+        return KIND_EARNINGS
+    return KIND_INVESTOR if _INVESTOR_WORDS.search(said) or quarter_has_earnings_call else KIND_EARNINGS
 
 
 def _from_recording(transcript: dict[str, Any]) -> bool:
@@ -199,8 +252,9 @@ def build_feed(
     held: dict[tuple[str, str], str] | None = None,
     filings: dict[str, list[dict[str, Any]]] | None = None,
     today: date | None = None,
+    results: dict[str, list[str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """One row per (symbol, quarter) from the stored transcripts of a window.
+    """One row per (symbol, quarter, kind) from the stored transcripts of a window.
 
     ``held`` is the call date each row already carries. A filed transcript is
     dated by its filing and replaces the recording's, so without it a call
@@ -210,21 +264,35 @@ def build_feed(
     promise readings beside each call's outlook: whether the growth it guided
     came true, and whether it dropped guidance (`sentiment.promises`). Nothing
     scores them.
+
+    ``results`` (symbol -> the days its results were filed) tells an investor
+    call from an earnings call (`call_kind`); without it every call is an
+    earnings call. An investor call is compared with no earlier call: its
+    quarter-on-quarter is not the company's.
     """
     held = held or {}
-    calls: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    results = results or {}
+    dated: list[tuple[str, str, dict[str, Any], int | None]] = []
     for transcript in transcripts:
         symbol = str(transcript.get("symbol") or "").strip().upper()
         quarter = _quarter(transcript)
         if symbol and quarter and transcript.get("call_date"):
-            calls.setdefault((symbol, quarter), []).append(transcript)
+            days = days_after_results(str(transcript["call_date"]), results.get(symbol, []))
+            dated.append((symbol, quarter, transcript, days))
+    near = {
+        (symbol, quarter) for symbol, quarter, _, days in dated if days is not None and days <= EARNINGS_CALL_DAYS
+    }
+    calls: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for symbol, quarter, transcript, days in dated:
+        kind = call_kind(_description(transcript), days, (symbol, quarter) in near)
+        calls.setdefault((symbol, quarter, kind), []).append(transcript)
 
     rows = []
     # Each row's outlook and the date of the transcript it was read from, in
     # row order and again by company for finding the quarter before.
     read: list[tuple[str, dict[str, Any]]] = []
     outlooks: dict[str, list[tuple[str, dict[str, Any]]]] = {}
-    for (symbol, quarter), stored in calls.items():
+    for (symbol, quarter, kind), stored in calls.items():
         filed = [transcript for transcript in stored if not _from_recording(transcript)]
         # The filed transcript wins; among several of one kind, the latest.
         chosen = max(filed or stored, key=lambda transcript: str(transcript.get("call_date")))
@@ -240,12 +308,13 @@ def build_feed(
         rows.append({
             "symbol": symbol,
             "quarter": quarter,
+            "kind": kind,
             "company": companies.get(symbol),
             # The day the call was held is the earliest it was heard of: the
             # recording's date, where there was one.
             "call_date": min(
                 [str(transcript.get("call_date"))[:10] for transcript in stored]
-                + [known for known in [held.get((symbol, quarter))] if known]
+                + [known for known in [held.get((symbol, quarter, kind))] if known]
             ),
             "source": SOURCE_TRANSCRIPT if filed else SOURCE_RECORDING,
             "tone_score": None if tone is None else round_half_up(tone, 2),
@@ -261,15 +330,17 @@ def build_feed(
         # Dated as the screener dates it -- by the transcript read -- so "the
         # quarter before" is the same call here as in a run.
         read.append((read_on, outlook))
-        outlooks.setdefault(symbol, []).append(read[-1])
+        if kind == KIND_EARNINGS:
+            outlooks.setdefault(symbol, []).append(read[-1])
     for row, (call_date, outlook) in zip(rows, read):
-        row["outlook_detail"] = outlook_detail(
-            row["call_date"], outlook, _previous_call(outlooks[row["symbol"]], call_date)
+        previous = (
+            _previous_call(outlooks.get(row["symbol"], []), call_date) if row["kind"] == KIND_EARNINGS else None
         )
+        row["outlook_detail"] = outlook_detail(row["call_date"], outlook, previous)
     if filings is not None:
         _attach_promises(rows, read, filings, today or datetime.now(UTC).date())
     _rank_tone(rows)
-    return sorted(rows, key=lambda row: (row["call_date"], row["symbol"]), reverse=True)
+    return sorted(rows, key=lambda row: (row["call_date"], row["symbol"], row["kind"]), reverse=True)
 
 
 def _attach_promises(
@@ -334,7 +405,7 @@ def _rank_tone(rows: list[dict[str, Any]]) -> None:
 def run(repo, *, today: date | None = None, dry_run: bool = False) -> dict[str, int]:
     today = today or datetime.now(UTC).date()
     since = (today - timedelta(days=FEED_DAYS)).isoformat()
-    counts = {"calls": 0, "from_recording": 0, "written": 0}
+    counts = {"calls": 0, "from_recording": 0, "investor": 0, "written": 0}
     try:
         held = repo.concall_call_dates()
     except Exception as exc:  # noqa: BLE001 - nothing to write to either
@@ -347,17 +418,33 @@ def run(repo, *, today: date | None = None, dry_run: bool = False) -> dict[str, 
             filings = repo.quarterly_filings({str(call.get("symbol") or "").strip().upper() for call in calls})
         except Exception as exc:  # noqa: BLE001 - the feed is written without the promise readings
             logger.warning("%s promise tracking skipped, filings unreadable (%s)", repo.market, exc)
-    rows = build_feed(calls, repo.snapshot_companies(), held, filings, today)
+    rows = build_feed(calls, repo.snapshot_companies(), held, filings, today, _results(repo, since))
     counts["calls"] = len(rows)
     counts["from_recording"] = sum(1 for row in rows if row["source"] == SOURCE_RECORDING)
+    counts["investor"] = sum(1 for row in rows if row["kind"] == KIND_INVESTOR)
     if not dry_run:
         counts["written"] = _write(repo, rows, since)
     logger.info("%s concall feed: %s%s", repo.market, counts, " (dry run, nothing written)" if dry_run else "")
     return counts
 
 
+def _results(repo, since: str) -> dict[str, list[str]] | None:
+    """Symbol -> the days its results were filed, from a season before ``since``; None if unreadable."""
+    start = (date.fromisoformat(since) - timedelta(days=120)).isoformat()
+    try:
+        filed = repo.result_broadcasts_since(start)
+    except Exception as exc:  # noqa: BLE001 - every call is then an earnings call, as before kinds
+        logger.warning("%s results dates unreadable (%s); every call is an earnings call", repo.market, exc)
+        return None
+    results: dict[str, list[str]] = {}
+    for row in filed:
+        if row.get("broadcast_at"):
+            results.setdefault(str(row["symbol"]).strip().upper(), []).append(str(row["broadcast_at"])[:10])
+    return results
+
+
 # Columns added after the table first shipped, newest first.
-STANCE_COLUMNS = ("stored_at", "outlook_detail", "management_stance", "management_stance_quote")
+STANCE_COLUMNS = ("kind", "stored_at", "outlook_detail", "management_stance", "management_stance_quote")
 
 
 def _write(repo, rows: list[dict[str, Any]], since: str) -> int:
@@ -377,7 +464,12 @@ def _write(repo, rows: list[dict[str, Any]], since: str) -> int:
             exc,
         )
     try:
-        older = [{key: value for key, value in row.items() if key not in STANCE_COLUMNS} for row in rows]
+        # Keyed without its kind, a quarter holds one call: its earnings call.
+        older = [
+            {key: value for key, value in row.items() if key not in STANCE_COLUMNS}
+            for row in rows
+            if row["kind"] == KIND_EARNINGS
+        ]
         return repo.replace_concall_feed(older, since)
     except Exception as exc:  # noqa: BLE001 - the page keeps its previous rows
         logger.warning("%s concall feed not written (%s). Apply storage/concalls_schema.sql.", repo.market, exc)

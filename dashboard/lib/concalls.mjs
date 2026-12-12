@@ -5,6 +5,8 @@
  * thresholds can be tested directly (see the .test.mjs beside this).
  */
 
+import { quarterLabel } from "./results.mjs";
+
 function number(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "string" && value.trim() !== "") {
@@ -87,6 +89,27 @@ export function highlightList(value) {
     .filter((item) => item.text);
 }
 
+/**
+ * Whether a call's panel compares it with the company's previous call. An
+ * investor call explains no quarter, so the worker compares it with nothing
+ * (workers/concall_feed.build_feed) and its panel leaves the comparison out.
+ */
+export function comparesWithPreviousCall(kind) {
+  return kind !== "investor";
+}
+
+/**
+ * What kind of call a row is, and for a results call the quarter it explains:
+ * "Earnings call" with "Sep 2026 · Q2 FY27" (the fiscal quarter in India), or
+ * "Investor call", which explains no quarter. A row stored before calls had a
+ * kind is an earnings call.
+ */
+export function callKindLabel(kind, quarter, { fiscal = false } = {}) {
+  if (kind === "investor") return { label: "Investor call", period: null };
+  const end = isoDate(quarter);
+  return { label: "Earnings call", period: end ? quarterLabel(end, { fiscal }) : null };
+}
+
 /** Calls grouped by the day they were held, in the order given. */
 export function groupByCallDate(calls) {
   const groups = [];
@@ -120,18 +143,25 @@ export function groupByCallDate(calls) {
 export function callPanelSource(payload, call) {
   const run = payload ?? {};
   const fromRun = { payload: run, pending: null };
-  const isoDate = (value) => {
-    const text = typeof value === "string" ? value.trim().slice(0, 10) : "";
-    return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
-  };
   const held = isoDate(call?.call_date);
-  const detail = call?.outlook_detail;
   const scored = isoDate(run.Transcript_Call_Date);
   // A run can score a call's tone before its outlook is read; the feed's
   // outlook of that same call fills the panel until a run carries one.
   const runHasOutlook = number(run.Transcript_Outlook_Score) !== null;
   if (!held || held < scored || (held === scored && runHasOutlook)) return fromRun;
-  if (!detail || typeof detail !== "object" || number(detail.Transcript_Outlook_Score) === null) return fromRun;
+  return feedPanel(run, call) ?? fromRun;
+}
+
+/** "2026-10-12" from a date or timestamp string; "" for anything else. */
+function isoDate(value) {
+  const text = typeof value === "string" ? value.trim().slice(0, 10) : "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+}
+
+/** A feed call's own panel, laid over the run's median; null without an outlook to show. */
+function feedPanel(run, call) {
+  const detail = call?.outlook_detail;
+  if (!detail || typeof detail !== "object" || number(detail.Transcript_Outlook_Score) === null) return null;
   return {
     payload: {
       Transcript_Outlook_Neutral_Score: run.Transcript_Outlook_Neutral_Score,
@@ -143,6 +173,35 @@ export function callPanelSource(payload, call) {
       stance: stanceLabel(call.management_stance, call.management_stance_quote),
     },
   };
+}
+
+/**
+ * The stock page's "What management said" panels: the latest earnings call
+ * (`callPanelSource`), then an investor call held since, each with its kind.
+ *
+ * `calls` is the company's newest feed rows, newest first, any kind; a row
+ * without a kind is an earnings call. An investor call older than the earnings
+ * call shown is last quarter's news and is left out. A run that scored the
+ * investor call (the screener reads the newest transcript, whatever it was)
+ * shows it as the investor panel it is, and the earnings call comes from the feed.
+ *
+ * @returns {Array<{ kind: "earnings" | "investor", payload: Record<string, unknown>, pending: { source: { label: string, title: string }, stance: { label: string, quote: string } | null } | null }>}
+ */
+export function callPanels(payload, calls) {
+  const run = payload ?? {};
+  const list = Array.isArray(calls) ? calls : [];
+  const earnings = list.find((call) => (call?.kind ?? "earnings") === "earnings") ?? null;
+  const investor = list.find((call) => call?.kind === "investor") ?? null;
+  const runIsInvestor = Boolean(investor) && isoDate(run.Transcript_Call_Date) !== "" &&
+    isoDate(investor.call_date) === isoDate(run.Transcript_Call_Date);
+
+  const panels = [];
+  const main = runIsInvestor ? feedPanel(run, earnings) : callPanelSource(run, earnings);
+  if (main) panels.push({ kind: "earnings", ...main });
+  const extra = runIsInvestor ? { payload: run, pending: null } : feedPanel(run, investor);
+  const since = isoDate(main?.payload?.Transcript_Call_Date);
+  if (extra && (runIsInvestor || isoDate(investor.call_date) >= since)) panels.push({ kind: "investor", ...extra });
+  return panels;
 }
 
 /** The stances a call can be filtered by, in the order they are offered. */
