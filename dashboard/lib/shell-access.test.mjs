@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { objectKey, serveObject } from "./object-gate.mjs";
-import { loginPath, shellAccess, tokenClaims } from "./shell-access.mjs";
+import { APP_HOME, landingRedirect, loginPath, sessionToken, shellAccess, tokenClaims } from "./shell-access.mjs";
 
 const NOW = 1_800_000_000;
 const claims = (extra = {}) => ({
@@ -112,4 +112,41 @@ test("a token's claims are read locally, and anything unreadable is null", () =>
   for (const bad of [null, undefined, "", "one-part", "h.%%%.s", `h.${encode("text")}.s`]) {
     assert.equal(tokenClaims(bad), null);
   }
+});
+
+const b64url = (text) => Buffer.from(text).toString("base64url");
+const jwt = (payload) => `h.${b64url(JSON.stringify(payload))}.s`;
+const sessionCookie = (payload, name = "sb-proj-auth-token") =>
+  `${name}=base64-${b64url(JSON.stringify({ access_token: jwt(payload), refresh_token: "r" }))}`;
+
+test("the session token is read from one cookie, its chunks in order, or the older URI-encoded JSON", () => {
+  const whole = sessionCookie({ sub: "u1" });
+  assert.deepEqual(tokenClaims(sessionToken(`theme=dark; ${whole}`)), { sub: "u1" });
+  const value = whole.split("=")[1];
+  const chunked = `sb-proj-auth-token.1=${value.slice(40)}; other=1; sb-proj-auth-token.0=${value.slice(0, 40)}`;
+  assert.deepEqual(tokenClaims(sessionToken(chunked)), { sub: "u1" });
+  const legacy = `sb-proj-auth-token=${encodeURIComponent(JSON.stringify({ access_token: jwt({ sub: "u2" }) }))}`;
+  assert.deepEqual(tokenClaims(sessionToken(legacy)), { sub: "u2" });
+});
+
+test("no session cookie, a sign-in's code verifier alone, or a garbled one reads as no token", () => {
+  assert.equal(sessionToken(""), null);
+  assert.equal(sessionToken(undefined), null);
+  assert.equal(sessionToken("sb-proj-auth-token-code-verifier=abc"), null);
+  assert.equal(sessionToken("sb-proj-auth-token=base64-!!!"), null);
+  assert.equal(sessionToken("sb-proj-auth-token=base64-" + b64url("{}")), null);
+});
+
+test("the landing page sends only a viewer with access into the app", () => {
+  assert.equal(landingRedirect(sessionCookie(claims({ plan: "trial", access_until: NOW + 86_400 })), NOW), APP_HOME);
+  assert.equal(landingRedirect(sessionCookie(claims({ plan: "admin" })), NOW), APP_HOME);
+  assert.equal(APP_HOME, "/ind");
+  // Signed out, lapsed, over-age, a token from before the access hook, a token with no email: the landing page.
+  assert.equal(landingRedirect("theme=dark", NOW), null);
+  assert.equal(landingRedirect(sessionCookie(claims({ plan: "trial", access_until: NOW - 1 })), NOW), null);
+  assert.equal(landingRedirect(sessionCookie(claims({ plan: "none" })), NOW), null);
+  const old = claims({ plan: "admin", amr: [{ method: "otp", timestamp: NOW - 30 * 86_400 }] });
+  assert.equal(landingRedirect(sessionCookie(old), NOW), null);
+  assert.equal(landingRedirect(sessionCookie(claims()), NOW), null);
+  assert.equal(landingRedirect(sessionCookie(claims({ plan: "admin", email: "" })), NOW), null);
 });

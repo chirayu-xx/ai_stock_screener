@@ -32,6 +32,8 @@ from functools import partial
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import requests
+
 from screener import shareholding
 from screener.markets import resolve as resolve_market
 from screener.quarterly_results import REQUEST_HEADERS, read_boards
@@ -168,7 +170,13 @@ def store_deals(
     rows: dict[tuple, dict[str, Any]] = {}
     for kind in shareholding.DEAL_KINDS:
         for window_start, window_end in _windows(start, end, DEALS_WINDOW_DAYS):
-            for row in deals_loader(kind, window_start, window_end):
+            try:
+                deals = deals_loader(kind, window_start, window_end)
+            except requests.RequestException as exc:
+                # The archive refuses a run now and then (403); the next run reads the file again.
+                logger.warning("NSE %s deals not read: %s", kind, exc)
+                continue
+            for row in deals:
                 # The same trade printed twice would make one upsert touch a
                 # row twice, which Postgres refuses.
                 key = tuple(row[k] for k in (

@@ -102,6 +102,49 @@ class LiquidityMetricTests(unittest.TestCase):
         self.assertIn("NSE monthly", result.loc[0, "Liquidity_Methodology"])
         self.assertFalse(result["Liquidity_Rating_Capped"].any())
 
+    def test_turnover_grades_a_market_with_no_exchange_groups(self):
+        # US, Dec 2026: every row was "Proxy only", so the grade filter matched nothing.
+        source = pd.DataFrame({
+            "Symbol": ["BIG", "MID", "SMALL", "RARE", "BLANK"],
+            "Median_Turnover_20D_INR": [20_000_000, 5_000_000, 4_999_999, 90_000_000, None],
+            "Median_Turnover_60D_INR": [20_000_000, 5_000_000, 4_999_999, 90_000_000, None],
+            "Turnover_P10_20D_INR": [1, 1, 1, 1, None],
+            "Turnover_Top5_Share_60D": [0.2, 0.2, 0.2, 0.2, None],
+            "Trading_Frequency_60D": [1.0, 0.9, 1.0, 0.5, None],
+        })
+        config = SimpleNamespace(
+            LIQUIDITY_GRADE_LIQUID_TURNOVER_INR=20_000_000.0,
+            LIQUIDITY_GRADE_LESS_LIQUID_TURNOVER_INR=5_000_000.0,
+        )
+
+        result = LiquidityQualityEnricher(config).enrich(source)
+
+        self.assertEqual(result["Liquidity_Grade"].tolist(), [
+            "Turnover - liquid", "Turnover - less liquid", "Turnover - illiquid",
+            "Turnover - illiquid", "Unknown",
+        ])
+        self.assertEqual(result["Liquidity_Status"].tolist(), result["Liquidity_Grade"].tolist())
+
+    def test_exchange_group_wins_over_turnover_grade(self):
+        source = pd.DataFrame({
+            "Symbol": ["GROUP2", "NOGROUP"],
+            "Median_Turnover_20D_INR": [80_000_000, 80_000_000],
+            "Median_Turnover_60D_INR": [80_000_000, 80_000_000],
+            "Turnover_P10_20D_INR": [1, 1],
+            "Turnover_Top5_Share_60D": [0.2, 0.2],
+            "Trading_Frequency_60D": [1.0, 1.0],
+            "NSE_Liquidity_Category": [2, None],
+            "NSE_Impact_Cost_Pct": [1.4, None],
+        })
+        config = SimpleNamespace(
+            LIQUIDITY_GRADE_LIQUID_TURNOVER_INR=20_000_000.0,
+            LIQUIDITY_GRADE_LESS_LIQUID_TURNOVER_INR=5_000_000.0,
+        )
+
+        result = LiquidityQualityEnricher(config).enrich(source)
+
+        self.assertEqual(result["Liquidity_Grade"].tolist(), ["Group II - less liquid", "Turnover - liquid"])
+
     def test_larger_target_uses_position_sized_turnover_proxy(self):
         source = pd.DataFrame({
             "Symbol": ["SMALL"],

@@ -135,6 +135,12 @@ class NamedRecordTest(unittest.TestCase):
         self.assertEqual(self.symbols["NAVKAR URBANSTRUCTURE LIMITED"], "NAVKAR9")
         self.assertNotIn("UPL LIMITED", self.symbols)
 
+    def test_a_row_with_a_stray_field_is_read(self):
+        # 11 Dec 2026: a list row with one comma too many failed the feeds job.
+        symbols = nse_archive.company_symbols(EQUITY_L + "ABC,ABC Limited,EQ,extra\n")
+        self.assertEqual(symbols["ABC LIMITED"], "ABC")
+        self.assertEqual(symbols["CRYSTAL CROP PROTECTION LIMITED"], "CRYSTALCP")
+
     def test_an_item_is_placed_by_its_name_else_its_file_name(self):
         by_file = {"title": "Navkar Urban Structure", "link": ARCHIVE + "NAVKAR9_03122026165432_BM_Intimation.pdf"}
         self.assertEqual(nse_archive.symbol_for(by_file, self.symbols), "NAVKAR9")

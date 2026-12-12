@@ -16,6 +16,7 @@ import { SignalsCard } from "@/components/home/signals-card";
 import { StartWatchingCard } from "@/components/home/start-watching-card";
 import { useMarket } from "@/components/market-provider";
 import { loadHome, loadHomeObjects, type HomeData, type HomeObjects } from "@/lib/home-data";
+import { heatSpans } from "@/lib/home-signals.mjs";
 import { homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
@@ -66,6 +67,8 @@ export function HomeView() {
 
   if (!data) return <HomeSkeleton />;
   const watching = data.watched.length > 0;
+  // A few tiles keep their height and today's movers take the rest of the column.
+  const smallWatchlist = heatSpans(new Set(data.watched).size) != null;
 
   return (
     <WatchedProvider symbols={data.watched}>
@@ -74,7 +77,12 @@ export function HomeView() {
         {/* Rows stretch to their tallest card; the heat tiles and the breadth chart take the slack. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
-            {watching ? (
+            {smallWatchlist ? (
+              <>
+                <HeatGrid data={data} volumes={volumes} />
+                <MoversCard market={market} live={data.live} monthly={data.monthly} />
+              </>
+            ) : watching ? (
               <HeatGrid data={data} volumes={volumes} className="flex-1" />
             ) : (
               <>

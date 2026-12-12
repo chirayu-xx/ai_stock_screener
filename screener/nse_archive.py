@@ -149,7 +149,8 @@ def company_symbols(*lists: str) -> dict[str, str]:
     found: dict[str, set[str]] = {}
     for text in lists:
         for raw in csv.DictReader(io.StringIO(text.lstrip("\ufeff"))):
-            record = {(k or "").strip().replace("_", " "): (v or "").strip() for k, v in raw.items()}
+            # A row with more fields than the header keeps the extras under None, as a list.
+            record = {k.strip().replace("_", " "): (v or "").strip() for k, v in raw.items() if k is not None}
             key, symbol = _company_key(record.get("NAME OF COMPANY")), record.get("SYMBOL", "").upper()
             if key and symbol:
                 found.setdefault(key, set()).add(symbol)
