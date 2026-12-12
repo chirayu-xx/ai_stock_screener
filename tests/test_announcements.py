@@ -164,16 +164,18 @@ class FakeRepo:
     def prune_company_announcements(self, before):
         self.pruned.append(before)
 
-    object = None
+    def announcements_object(self, name="announcements"):
+        return self.__dict__.setdefault("objects", {}).get(name)
 
-    def announcements_object(self):
-        return self.object
-
-    def recent_announcements(self, since):
+    def recent_announcements(self, since, every=False):
         return []
 
-    def put_announcements_object(self, rows):
-        self.object = rows
+    def put_announcements_object(self, rows, name="announcements"):
+        self.__dict__.setdefault("objects", {})[name] = rows
+
+    @property
+    def object(self):
+        return self.announcements_object()
 
 
 class WorkerTests(unittest.TestCase):
@@ -245,13 +247,29 @@ class WorkerTests(unittest.TestCase):
 
     def test_an_absent_object_is_rebuilt_from_the_table(self):
         class Stored(FakeRepo):
-            def recent_announcements(self, since):
-                return [{"symbol": "BBB", "seq_id": "b", "announced_at": "2026-12-01T00:00:00+00:00",
+            def recent_announcements(self, since, every=False):
+                rows = [{"symbol": "BBB", "seq_id": "b", "announced_at": "2026-12-01T00:00:00+00:00",
                          "category": "pledge", "direction": -1, "summary": "pledge created", "url": None}]
+                neutral = [{"symbol": "CCC", "seq_id": "c", "announced_at": "2026-12-02T00:00:00+00:00",
+                            "category": "results", "direction": 0, "summary": "results", "url": None}]
+                return rows + neutral if every else rows
 
         repo = Stored()
         worker.record(repo, [feed("AAA", "Buyback", "Buyback of shares")], now=self.NOW)
         self.assertEqual([row["symbol"] for row in repo.object], ["AAA", "BBB"])
+        self.assertEqual([row["symbol"] for row in repo.objects["announcements-all"]], ["AAA", "CCC", "BBB"])
+
+    def test_the_all_object_keeps_thirty_days_of_every_row(self):
+        since = self.NOW - pd.Timedelta(days=worker.ALL_OBJECT_DAYS)
+        kept = [
+            {"symbol": "OLD", "seq_id": "o", "announced_at": "2026-11-01T00:00:00+00:00", "category": "results", "direction": 0, "title": "x"},
+            {"symbol": "BBB", "seq_id": "b", "announced_at": "2026-12-01T00:00:00+00:00", "category": "results", "direction": 0, "title": "y"},
+        ]
+        fresh = [{"symbol": "AAA", "seq_id": "a", "announced_at": "2026-12-12T10:00:00+05:30", "category": "orders", "direction": 1,
+                  "subject": "Bagging", "summary": "an order"}]
+        rows = worker.merged_object(kept, fresh, since=since, every=True)
+        self.assertEqual([row["symbol"] for row in rows], ["AAA", "BBB"], "neutral rows kept; older than 30 days dropped")
+        self.assertEqual(worker.OBJECTS["announcements-all"], (30, True))
 
 
 class D1Tests(unittest.TestCase):
@@ -304,9 +322,10 @@ class D1Tests(unittest.TestCase):
         self.assertEqual(worker.record(repo, records, now=self.NOW), 3)  # sent again, written once
         stored = db.execute("select symbol, category, direction from company_announcements order by symbol, category").fetchall()
         self.assertEqual(stored, [("AAA", "orders", 1), ("AAA", "results", 0), ("BBB", "governance", -1)])
-        (body,) = repo._r2.objects.values()
-        rows = json.loads(body)["rows"]
+        rows = json.loads(repo._r2.objects["live/NSE/announcements.json"])["rows"]
         self.assertEqual(sorted((row["symbol"], row["direction"]) for row in rows), [("AAA", 1), ("BBB", -1)])
+        every = json.loads(repo._r2.objects["live/NSE/announcements-all.json"])["rows"]
+        self.assertEqual(sorted((row["symbol"], row["direction"]) for row in every), [("AAA", 0), ("AAA", 1), ("BBB", -1)])
 
     def test_the_bell_reads_the_week_of_positive_and_negative_rows(self):
         repo, db, _ = self.repo()

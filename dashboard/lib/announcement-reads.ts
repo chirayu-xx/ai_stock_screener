@@ -17,16 +17,20 @@ export type RecentAnnouncement = {
 };
 
 /**
- * The last 90 days of positive and negative announcements, from the R2 object through
- * /api/objects (no D1 or Supabase read). [] outside NSE and before the worker first writes
- * it; a failed read (network, 401, 5xx) throws.
+ * Recent announcements from an R2 object through /api/objects (no D1 or Supabase read):
+ * `announcements`, the last 90 days of positive and negative ones, or `announcements-all`,
+ * every kept one of the last 30 days. [] outside NSE and before the worker first writes it;
+ * a failed read (network, 401, 5xx) throws.
  */
-export async function readRecentAnnouncements(market: MarketCode): Promise<RecentAnnouncement[]> {
+export async function readRecentAnnouncements(
+  market: MarketCode,
+  name: "announcements" | "announcements-all" = "announcements",
+): Promise<RecentAnnouncement[]> {
   if (market !== "NSE") return [];
   const { data } = await createClient().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("announcements: no session");
-  const query = new URLSearchParams({ market, name: "announcements" });
+  const query = new URLSearchParams({ market, name });
   const response = await fetch(`${OBJECTS_PATH}?${query}`, { headers: { authorization: `Bearer ${token}` } }).catch(() => null);
   const outcome = objectOutcome(response?.status ?? 0);
   if (outcome === "missing") return [];

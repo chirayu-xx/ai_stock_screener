@@ -8,6 +8,7 @@ import {
   DEFAULT_ANNOUNCEMENT_DAYS,
   announcementScreenerQuery,
   eventLabel,
+  filingLink,
   homeAnnouncementState,
   homeSections,
   impactTone,
@@ -45,6 +46,18 @@ test("tabs are the groups in fixed order with counts, All first, empty groups le
 test("nothing stored means no tabs", () => {
   assert.deepEqual(announcementTabs([]).tabs, []);
   assert.deepEqual(announcementTabs(null).tabs, []);
+});
+
+test("a filing links its PDF; an XBRL file links NSE's filings page for the company instead", () => {
+  assert.equal(filingLink("HAL", "https://nsearchives.nseindia.com/corporate/HAL_1.pdf"), "https://nsearchives.nseindia.com/corporate/HAL_1.pdf");
+  const page = "https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=M%26M";
+  assert.equal(filingLink("m&m", "https://nsearchives.nseindia.com/corporate/xbrl/REG30_1.XML"), page);
+  assert.equal(filingLink("M&M", "https://nsearchives.nseindia.com/corporate/xbrl/a.xml?v=2"), page);
+  assert.equal(filingLink(null, "https://x/a.xml"), null, "no symbol, no page to send it to");
+  assert.equal(filingLink("HAL", "javascript:alert(1)"), null);
+  assert.equal(filingLink("HAL", null), null);
+  const { items } = announcementTabs([row("results", "2026-12-01T10:00:00Z", { url: "https://x/a.xml" })], "HAL");
+  assert.equal(items[0].url, "https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=HAL");
 });
 
 test("an unknown category reads as Other, the summary is the title, a non-http link is dropped", () => {

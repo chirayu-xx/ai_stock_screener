@@ -15,9 +15,9 @@ import {
   DIGEST_INDICES,
   DIGEST_KINDS,
   DIGEST_SORTS,
-  DIGEST_WINDOWS,
   digest,
   digestEvents,
+  digestWindows,
   eventChip,
   factsBySymbol,
   moveSince,
@@ -39,6 +39,9 @@ const SELECT =
   "h-9 rounded-md border bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
 const LINK =
   "inline-flex items-baseline gap-1 rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+// Green, red, or muted for a filing with no impact (the "All" kind's results, meetings, ...).
+const CHIP = { positive: "bg-positive/10 text-positive", negative: "bg-negative/10 text-negative", none: "bg-muted text-muted-foreground" };
+const TEXT = { positive: "text-positive", negative: "text-negative", none: "text-muted-foreground" };
 const COLUMNS = "lg:grid-cols-[2rem_minmax(12rem,1.4fr)_minmax(8rem,1fr)_4.5rem_minmax(14rem,2.2fr)_6.5rem]";
 
 type Row = Parameters<typeof digest>[0][number];
@@ -137,12 +140,29 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
   const [query, setQuery] = useState("");
   const [shownCount, setShownCount] = useState(PAGE);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
+  // Every announcement of 30 days: its own object, read only once "All" is picked.
+  const [allRows, setAllRows] = useState<Row[] | "error" | null>(null);
+  useEffect(() => {
+    if (kind !== "all" || allRows) return;
+    let live = true;
+    readRecentAnnouncements(market.code, "announcements-all").then(
+      (rows) => live && setAllRows(rows),
+      () => live && setAllRows("error"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [kind, allRows, market.code]);
+  const loadingAll = kind === "all" && !Array.isArray(allRows);
+  const rows = useMemo(() => (kind === "all" ? (Array.isArray(allRows) ? allRows : []) : data.rows), [kind, allRows, data.rows]);
+  const windowed = useMemo(() => digestWindows(kind, days), [kind, days]);
+  const shownDays = windowed.days;
 
   const list = useMemo(
     () =>
-      digest(data.rows, {
+      digest(rows, {
         kind,
-        days,
+        days: shownDays,
         event,
         query,
         sort,
@@ -153,9 +173,9 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
         watched: watchedOnly ? (data.watched ?? []) : null,
         factsOf: data.facts,
       }),
-    [data, kind, days, event, query, sort, index, sector, watchedOnly],
+    [data, rows, kind, shownDays, event, query, sort, index, sector, watchedOnly],
   );
-  const eventKinds = useMemo(() => digestEvents(data.rows, { days }), [data.rows, days]);
+  const eventKinds = useMemo(() => digestEvents(rows, { days: shownDays, kind }), [rows, shownDays, kind]);
   const shown = list.slice(0, shownCount);
   const closes = useCloses(shown.map((row) => row.symbol));
   const sectorName = useMemo(() => new Map(data.sectors.map((s) => [s.slug, s.name])), [data.sectors]);
@@ -190,9 +210,9 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
         </div>
         <SegmentedControl
           label="Window"
-          value={String(days)}
+          value={String(shownDays)}
           onChange={narrow((value: string) => setDays(Number(value)))}
-          options={DIGEST_WINDOWS.map((w) => ({ value: String(w.value), label: w.label }))}
+          options={windowed.windows.map((w) => ({ value: String(w.value), label: w.label }))}
         />
       </div>
 
@@ -246,7 +266,20 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
         </select>
       </div>
 
-      {list.length ? (
+      {allRows === "error" && kind === "all" ? (
+        <div role="alert" className="panel flex flex-col items-center gap-2 px-5 py-12 text-center">
+          <p className="text-sm font-medium">All announcements could not be loaded.</p>
+          <button
+            type="button"
+            onClick={() => setAllRows(null)}
+            className="rounded text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Retry
+          </button>
+        </div>
+      ) : loadingAll ? (
+        <Skeleton className="h-[520px] w-full rounded-lg" />
+      ) : list.length ? (
         <div className="panel overflow-hidden">
           <div className={cn("hidden gap-3 border-b px-3 py-2 text-xs font-medium text-muted-foreground lg:grid", COLUMNS)}>
             <span />
@@ -291,7 +324,7 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
                           key={event.label}
                           className={cn(
                             "rounded px-1.5 py-0.5 text-xs font-medium",
-                            event.tone === "positive" ? "bg-positive/10 text-positive" : "bg-negative/10 text-negative",
+                            CHIP[event.tone ?? "none"],
                           )}
                         >
                           {eventChip(event)}
@@ -314,7 +347,7 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
                           <time dateTime={filing.date} className="tabular shrink-0 text-xs text-muted-foreground sm:w-36">
                             {formatDateTimeIST(filing.date)}
                           </time>
-                          <span className={cn("shrink-0 text-xs font-medium sm:w-40", filing.tone === "positive" ? "text-positive" : "text-negative")}>
+                          <span className={cn("shrink-0 text-xs font-medium sm:w-40", TEXT[filing.tone ?? "none"])}>
                             {filing.event}
                           </span>
                           {filing.url ? (
@@ -348,9 +381,9 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
         </div>
       ) : (
         <div className="panel px-5 py-12 text-center">
-          <p className="text-sm font-medium">{data.rows.length ? "No announcements match these filters." : "No announcements yet."}</p>
+          <p className="text-sm font-medium">{rows.length ? "No announcements match these filters." : "No announcements yet."}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {data.rows.length ? "Widen the window or clear a filter." : "They appear after the next filings run. Reload later."}
+            {rows.length ? "Widen the window or clear a filter." : "They appear after the next filings run. Reload later."}
           </p>
         </div>
       )}

@@ -10,8 +10,10 @@ Fed by the announcements feed ``workers.upcoming_events`` already reads each run
   Rows are written once: a rule change applies to rows stored after it, and
   ``classifier_version`` says which rule read a row.
 * ``live/NSE/announcements.json``: the positive and negative ones of the last
-  ``OBJECT_DAYS``, for the Home card and the screener's filter, so neither reads D1.
-  Each run merges its fresh rows into the object; an absent one is rebuilt from the table.
+  ``OBJECT_DAYS``, for the Home card, the screener's filter and the Market page, so none reads D1.
+* ``live/NSE/announcements-all.json``: every kept one of the last ``ALL_OBJECT_DAYS``, for the
+  Market page's "All" (some 350 a day, so a shorter window than the directional object's).
+  Each run merges its fresh rows into each object; an absent one is rebuilt from the table.
 
 A run that finds the table empty for its market (the first after it is laid) stores the
 feed's whole window, ``nse_feeds.KEEP_DAYS``, so the pages open on two weeks, not two days.
@@ -37,6 +39,10 @@ FRESH_DAYS = 2
 SUMMARY_CHARS = 500
 #: The R2 object's window: the screener filter's longest.
 OBJECT_DAYS = 90
+#: The every-announcement object's window (owner, 12 Dec 2026): ~10k rows, ~500 KB compressed.
+ALL_OBJECT_DAYS = 30
+#: Each object by name: its window, and whether it keeps the neutral rows too.
+OBJECTS = {"announcements": (OBJECT_DAYS, False), "announcements-all": (ALL_OBJECT_DAYS, True)}
 TITLE_CHARS = 160
 
 
@@ -89,23 +95,26 @@ def _instant(text: str) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
-def merged_object(kept: Iterable[dict[str, Any]], fresh: Iterable[dict[str, Any]], *, since: datetime) -> list[dict[str, Any]]:
-    """The object's rows: kept and fresh directional rows since ``since``, once each, newest first."""
+def merged_object(
+    kept: Iterable[dict[str, Any]], fresh: Iterable[dict[str, Any]], *, since: datetime, every: bool = False
+) -> list[dict[str, Any]]:
+    """The object's rows: kept and fresh rows since ``since`` (directional ones unless ``every``), once each, newest first."""
     rows: dict[tuple[str, str], dict[str, Any]] = {}
     for row in [*kept, *map(object_row, fresh)]:
-        if int(row.get("direction") or 0) != 0 and _instant(row["announced_at"]) >= since:
+        if (every or int(row.get("direction") or 0) != 0) and _instant(row["announced_at"]) >= since:
             rows[(row["symbol"], row["seq_id"])] = row
     return sorted(rows.values(), key=lambda row: (_instant(row["announced_at"]), row["symbol"]), reverse=True)
 
 
-def publish_object(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:
-    """Merge the run's rows into the R2 object; an absent object is rebuilt from the table's last ``OBJECT_DAYS``."""
-    since = now - timedelta(days=OBJECT_DAYS)
-    kept = repo.announcements_object()
+def publish_object(repo, fresh: list[dict[str, Any]], *, now: datetime, name: str = "announcements") -> int:
+    """Merge the run's rows into the R2 object ``name``; an absent object is rebuilt from the table's window."""
+    days, every = OBJECTS[name]
+    since = now - timedelta(days=days)
+    kept = repo.announcements_object(name)
     if kept is None:
-        kept = [object_row(row) for row in repo.recent_announcements(since.isoformat(timespec="seconds"))]
-    rows = merged_object(kept, fresh, since=since)
-    repo.put_announcements_object(rows)
+        kept = [object_row(row) for row in repo.recent_announcements(since.isoformat(timespec="seconds"), every=every)]
+    rows = merged_object(kept, fresh, since=since, every=every)
+    repo.put_announcements_object(rows, name)
     return len(rows)
 
 
@@ -126,8 +135,8 @@ def record(repo, announcements: list[dict[str, Any]], *, now: datetime, dry_run:
         if rows:
             repo.upsert_company_announcements(rows)
         repo.prune_company_announcements((now - timedelta(days=RETENTION_DAYS)).isoformat())
-        shown = publish_object(repo, rows, now=now)
-        logger.info("Announcements: %d fresh rows written, %d in the R2 object", len(rows), shown)
+        shown = {name: publish_object(repo, rows, now=now, name=name) for name in OBJECTS}
+        logger.info("Announcements: %d fresh rows written; rows in the R2 objects: %s", len(rows), shown)
         return len(rows)
     except Exception as exc:  # noqa: BLE001 -- display evidence: never fail the step that fetched the announcements
         logger.warning("Announcements not recorded (%s). The D1 table is laid by `python -m tools.d1_tables apply`.", exc)

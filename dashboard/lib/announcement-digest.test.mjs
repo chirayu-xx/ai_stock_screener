@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DIGEST_KINDS, DIGEST_SORTS, digest, digestEvents, eventChip, factsBySymbol } from "./announcement-digest.mjs";
+import { DIGEST_KINDS, DIGEST_SORTS, digest, digestEvents, digestWindows, eventChip, factsBySymbol } from "./announcement-digest.mjs";
 
 const now = new Date("2026-12-12T10:00:00Z");
 const rows = [
@@ -66,7 +66,30 @@ test("company name, industry and logo come from the facts object's arrays", () =
 test("a chip counts an event filed more than once; kinds are named by their events", () => {
   assert.equal(eventChip({ label: "Order win", count: 2 }), "Order win ×2");
   assert.equal(eventChip({ label: "Buyback", count: 1 }), "Buyback");
-  assert.deepEqual(DIGEST_KINDS.map((kind) => kind.label), ["Wins & upgrades", "Defaults & exits", "Both"]);
+  assert.deepEqual(DIGEST_KINDS.map((kind) => kind.label), ["Wins & upgrades", "Defaults & exits", "Both", "All"]);
+});
+
+test("All keeps every filing, neutral ones uncoloured, and offers their events too", () => {
+  const all = digest(rows, { now, kind: "all" });
+  assert.deepEqual(all.map((row) => row.symbol), ["ZEEL", "LT", "NEU", "HAL"]);
+  const neu = all.find((row) => row.symbol === "NEU");
+  assert.deepEqual(neu.events.map((event) => [event.label, event.tone]), [["Results", null]]);
+  assert.deepEqual(digest(rows, { now, kind: "all", event: "Results" }).map((row) => row.symbol), ["NEU"]);
+  assert.equal(digestEvents(rows, { now }).length, 2, "Both offers no filing it cannot show");
+  assert.deepEqual(digestEvents(rows, { now, kind: "all" }).at(-1), { tone: "neutral", label: "Other filings", events: [{ label: "Results", count: 1 }] });
+});
+
+test("All stops at 30 days: a longer window falls back to 30D, the others keep theirs", () => {
+  assert.deepEqual(digestWindows("all", 90).windows.map((w) => w.value), [1, 7, 30]);
+  assert.equal(digestWindows("all", 90).days, 30);
+  assert.equal(digestWindows("all", 7).days, 7);
+  assert.equal(digestWindows("both", 90).days, 90);
+  assert.equal(digestWindows("pos", 90).windows.length, 4);
+});
+
+test("an XBRL filing opens NSE's filings page for the company, not the raw XML", () => {
+  const [row] = digest([{ ...rows[0], url: "https://nsearchives.nseindia.com/corporate/xbrl/REG30_1.xml" }], { now });
+  assert.equal(row.filings[0].url, "https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=HAL");
 });
 
 test("the move is measured from the last close before the filing could move the price", async () => {
