@@ -16,6 +16,11 @@ so a generic subject is read from the summary text.
 filing states counts (an order won, a downgrade, an auditor resigning); a results
 filing or a dividend is neutral here, since a dividend is routine and a result's
 impact is in its numbers.
+
+``event`` names what happened ("order_win", "auditor_resigned"), from the rule that
+read it, or None where the category says it all. The dashboard shows the event, never
+the direction: the viewer filters by impact, the product does not call news good or
+bad. Its words are in dashboard/lib/announcements.mjs (``EVENTS``).
 """
 
 from __future__ import annotations
@@ -28,7 +33,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 #: Bump when a rule changes; stored rows carry the version that read them.
-CLASSIFIER_VERSION = 1
+CLASSIFIER_VERSION = 2
 
 #: (id, label), in the order the dashboard shows them.
 CATEGORIES = (
@@ -56,10 +61,28 @@ CATEGORY_IDS = tuple(category for category, _ in CATEGORIES)
 NOT_STORED = frozenset({"routine"})
 
 
+#: Every event id ``classify`` can name; tests keep dashboard/lib/announcements.mjs equal.
+EVENTS = (
+    "order_win", "capacity_added", "operations_resumed", "project_delayed",
+    "approval_granted", "launch", "patent", "approval_withdrawn",
+    "operations_disrupted", "strike",
+    "auditor_resigned", "payment_default", "insolvency", "fraud", "results_delayed",
+    "trading_suspended", "governance_flag",
+    "buyback", "bonus", "stock_split", "dividend",
+    "open_offer", "delisting_offer",
+    "rating_upgrade", "rating_downgrade", "outlook_raised", "outlook_lowered",
+    "pledge_invoked", "pledge_released", "shares_pledged",
+    "ruling_for_company", "clean_inspection", "action_lifted", "award",
+    "regulator_warning", "penalty", "show_cause", "inspection_observations", "tax_search", "regulatory_restraint",
+    "ceo_resigned", "md_resigned", "cfo_resigned", "coo_resigned", "chair_resigned", "director_resigned",
+)
+
+
 @dataclass(frozen=True)
 class Reading:
     category: str
     direction: int = 0
+    event: str | None = None
 
 
 # --- subjects ------------------------------------------------------------
@@ -355,9 +378,95 @@ def _rating_direction(text: str) -> int:
     return 0
 
 
+def _first(text: str, rules: tuple[tuple[str, str], ...]) -> str | None:
+    """The event of the first pattern that matches ``text``."""
+    return next((event for event, pattern in rules if re.search(pattern, text, re.IGNORECASE)), None)
+
+
+_GOVERNANCE_EVENTS = (
+    ("auditor_resigned", r"auditor"),
+    ("payment_default", r"default"),
+    ("insolvency", r"insolvency"),
+    ("fraud", r"fraud|forensic|arrest"),
+    ("results_delayed", r"delay|non-submission"),
+    ("trading_suspended", r"suspension of trading"),
+)
+_FAVOURABLE_EVENTS = (
+    ("award", r"\baward\b"),
+    ("clean_inspection", r"observation|\beir\b|establishment inspection|voluntary action|\bvai\b"),
+    ("action_lifted", r"closure of|lifted|withdrawn"),
+)
+_ADVERSE_EVENTS = (
+    ("show_cause", r"show cause"),
+    ("inspection_observations", r"form\s*483|observation"),
+    ("tax_search", r"search|survey|raid"),
+    ("regulatory_restraint", r"attach|freez|debar|restrain|\bban\b|suspen"),
+    ("penalty", r"penalt|demand|\bfine\b|levied|impos"),
+)
+_ROLES = (
+    ("ceo_resigned", r"\bceo\b|chief executive"),
+    ("cfo_resigned", r"\bcfo\b|chief financial"),
+    ("coo_resigned", r"\bcoo\b|chief operating"),
+    ("md_resigned", r"managing director|\bm\.?d\.?\b"),
+    ("chair_resigned", r"chairman|chairperson"),
+    ("director_resigned", r"director"),
+)
+
+
+def _event(category: str, direction: int, subject: str, text: str) -> str | None:
+    """What happened, by the rule that set the category and direction; None where the category is enough."""
+    both = f"{subject} {text}"
+    if category == "orders":
+        return "order_win"
+    if category == "capacity":
+        if not direction:
+            return "project_delayed"
+        return "operations_resumed" if _RESUMPTION.search(both) else "capacity_added"
+    if category == "approvals":
+        if direction < 0:
+            return "approval_withdrawn"
+        if direction > 0:
+            return _first(both, (("patent", r"\bpatent\b"), ("launch", r"\blaunch"))) or "approval_granted"
+        return None
+    if category == "disruption":
+        return "strike" if re.search(r"\bstrike|lock-?out", both, re.IGNORECASE) else "operations_disrupted"
+    if category == "governance":
+        return _first(both, _GOVERNANCE_EVENTS) or "governance_flag"
+    if category == "payouts":
+        if _FOLLOW_UP.search(both):
+            return None
+        if _BUYBACK.search(both):
+            return "buyback"
+        if re.search(r"\bbonus\b", both, re.IGNORECASE):
+            return "bonus"
+        if _BONUS_SPLIT.search(both):
+            return "stock_split"
+        return "dividend" if _DIVIDEND.search(both) else None
+    if category == "deals" and direction > 0:
+        return "delisting_offer" if re.search(r"delist", both, re.IGNORECASE) else "open_offer"
+    if category == "rating" and direction:
+        if re.search(r"upgrad|downgrad", both, re.IGNORECASE):
+            return "rating_upgrade" if direction > 0 else "rating_downgrade"
+        return "outlook_raised" if direction > 0 else "outlook_lowered"
+    if category == "pledge" and direction:
+        if direction > 0:
+            return "pledge_released"
+        return "pledge_invoked" if re.search(r"invo(?:k|cation)", both, re.IGNORECASE) else "shares_pledged"
+    if category == "legal" and direction:
+        if direction > 0:
+            return _first(both, _FAVOURABLE_EVENTS) or "ruling_for_company"
+        if _SEVERE_REGULATOR.search(both):
+            return "regulator_warning"
+        return _first(both, _ADVERSE_EVENTS) or "penalty"
+    if category == "management" and direction < 0:
+        return _first(both, _ROLES) or "director_resigned"
+    return None
+
+
 def classify(record: dict[str, Any]) -> Reading:
-    """An NSE announcement record (API or archive feed shape) read into its category and impact."""
+    """An NSE announcement record (API or archive feed shape) read into its category, impact and event."""
     subject = re.sub(r"\s+", " ", str(record.get("desc") or "")).strip().lower()
     text = summary_text(record)
     category = _category(subject, text)
-    return Reading(category, _direction(category, subject, text))
+    direction = _direction(category, subject, text)
+    return Reading(category, direction, _event(category, direction, subject, text))

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from screener.announcements import CATEGORY_IDS, classify
+from screener.announcements import CATEGORY_IDS, EVENTS, classify
 from workers import announcements as worker
 
 
@@ -90,6 +90,46 @@ class ClassifierTests(unittest.TestCase):
         for subject in ("Updates", "Press Release", "General Updates", "Outcome of Board Meeting", ""):
             self.assertIn(read(subject, "").category, CATEGORY_IDS)
 
+    def test_each_rule_names_its_event(self):
+        cases = (
+            (("Bagging/Receiving of orders/contracts", "an order worth Rs. 120 crore"), "order_win"),
+            (("Updates", "Intimation of Further Delay In Commissioning Of The 9.9 MW Hybrid Power Project"), "project_delayed"),
+            (("Updates", "Resumption of commercial production at the Hosur plant"), "operations_resumed"),
+            (("Capacity addition", "setting up of new manufacturing unit at Bakrol"), "capacity_added"),
+            (("Updates", "receipt of final approval from USFDA for the ANDA"), "approval_granted"),
+            (("Updates", "Launch of new product in the US market"), "launch"),
+            (("Updates", "Fire incident at the plant"), "operations_disrupted"),
+            (("Strikes/Lockouts/Disturbances", "Strike at the Pune plant"), "strike"),
+            (("General Updates", "Resignation Of Statutory Auditor"), "auditor_resigned"),
+            (("Defaults on Payment of Interest/Principal", "default in payment of interest on NCDs"), "payment_default"),
+            (("Updates", "Board approved buyback of equity shares"), "buyback"),
+            (("Bonus", "Recommendation of bonus issue"), "bonus"),
+            (("Dividend", "Declaration of interim dividend"), "dividend"),
+            (("Credit Rating", "CRISIL has upgraded the rating"), "rating_upgrade"),
+            (("Credit Rating", "ICRA has downgraded the long term rating"), "rating_downgrade"),
+            (("Credit Rating", "outlook revised to Negative"), "outlook_lowered"),
+            (("Updates", "invocation of pledge on promoter shares"), "pledge_invoked"),
+            (("Updates", "creation of Pledge of shares by the promoter"), "shares_pledged"),
+            (("Updates", "USFDA issued a warning letter for the Halol facility"), "regulator_warning"),
+            (("Updates", "Demand Notice received from Dy. Commissioner, State Tax"), "penalty"),
+            (("Updates", "USFDA inspection concluded with zero observations"), "clean_inspection"),
+            (("Resignation", "Resignation of Mr. X as Chief Financial Officer"), "cfo_resigned"),
+            (("Resignation", "Resignation of Mr. Y as Managing Director"), "md_resigned"),
+        )
+        for (subject, summary), event in cases:
+            with self.subTest(event):
+                self.assertEqual(read(subject, summary).event, event)
+                self.assertIn(event, EVENTS)
+
+    def test_a_category_that_says_it_all_names_no_event(self):
+        self.assertIsNone(read("Financial Result Updates", "Financial results for the quarter").event)
+        self.assertIsNone(read("Analysts/Institutional Investor Meet/Con. Call Updates", "Schedule of analyst meet").event)
+
+    def test_dashboard_names_every_event(self):
+        source = (Path(__file__).resolve().parents[1] / "dashboard/lib/announcements.mjs").read_text()
+        for event in EVENTS:
+            self.assertTrue(f'{event}: "' in source, event)
+
     def test_dashboard_tabs_name_the_same_categories(self):
         source = (Path(__file__).resolve().parents[1] / "dashboard/lib/announcements.mjs").read_text()
         for category in CATEGORY_IDS:
@@ -146,7 +186,7 @@ class WorkerTests(unittest.TestCase):
         repo = FakeRepo()
         self.assertEqual(worker.record(repo, records, now=self.NOW), 1)
         (row,) = repo.written
-        self.assertEqual((row["symbol"], row["category"], row["direction"]), ("AAA", "orders", 1))
+        self.assertEqual((row["symbol"], row["category"], row["direction"], row["event"]), ("AAA", "orders", 1, "order_win"))
         self.assertEqual(row["summary"], "an order worth Rs. 120 crore")
         self.assertTrue(row["url"].startswith("https://"))
         self.assertEqual(len(repo.pruned), 1)
@@ -235,7 +275,7 @@ class D1Tests(unittest.TestCase):
 
     def test_rows_are_written_once_pruned_and_published(self):
         repo, db, json = self.repo()
-        db.execute("insert into company_announcements values ('NSE','BBB','old','2026-01-01T00:00:00+05:30','orders',1,'s','t',null,1)")
+        db.execute("insert into company_announcements values ('NSE','BBB','old','2026-01-01T00:00:00+05:30','orders',1,null,'s','t',null,1)")
         records = [
             feed("AAA", "Bagging/Receiving of orders/contracts", "an order worth Rs. 120 crore"),
             feed("BBB", "Updates", "Resignation of statutory auditor"),

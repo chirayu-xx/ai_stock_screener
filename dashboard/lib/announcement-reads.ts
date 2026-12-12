@@ -10,6 +10,7 @@ export type RecentAnnouncement = {
   announced_at: string;
   category: string;
   direction: number;
+  event?: string | null;
   title: string;
 };
 

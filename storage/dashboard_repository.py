@@ -1478,7 +1478,7 @@ class DashboardRepository:
         return self._paged(
             "company_announcements",
             {
-                "select": "symbol,seq_id,announced_at,category,direction,summary,url",
+                "select": "symbol,seq_id,announced_at,category,direction,event,summary,url",
                 "announced_at": f"gte.{since}",
                 "direction": "neq.0",
                 "order": "announced_at.asc,symbol.asc,seq_id.asc",

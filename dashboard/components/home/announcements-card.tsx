@@ -3,17 +3,27 @@
 import { useState } from "react";
 import Link from "next/link";
 
-import { HomeCard } from "@/components/home/home-card";
+import { HomeCard, HomeCardSkeleton } from "@/components/home/home-card";
 import { SegmentedControl } from "@/components/segmented-control";
-import { ANNOUNCEMENT_IMPACTS, categoryLabel, homeAnnouncements } from "@/lib/announcements.mjs";
+import {
+  ANNOUNCEMENT_IMPACTS,
+  announcementScreenerQuery,
+  eventLabel,
+  homeAnnouncementState,
+  homeAnnouncements,
+  homeSections,
+} from "@/lib/announcements.mjs";
 import { formatDate } from "@/lib/format";
 import type { RecentAnnouncement } from "@/lib/announcement-reads";
 import { marketPath, type Market } from "@/lib/markets";
-import { cn } from "@/lib/utils";
 
-const IMPACTS = ANNOUNCEMENT_IMPACTS.map(({ value, label }) => ({ value, label }));
+const IMPACTS = ANNOUNCEMENT_IMPACTS.map(({ value, short }) => ({ value, label: short }));
 
-/** The market's latest positive or negative announcements, each opening the stock's Announcements tab. */
+/**
+ * The week's announcements of one kind (order wins and upgrades, or defaults and exits),
+ * watched stocks first, each naming what happened and opening the stock's Announcements tab.
+ * `rows` is undefined while read, null when the read failed (lib/announcements.mjs).
+ */
 export function AnnouncementsCard({
   market,
   rows,
@@ -21,42 +31,69 @@ export function AnnouncementsCard({
   className,
 }: {
   market: Market;
-  rows: RecentAnnouncement[] | undefined;
+  rows: RecentAnnouncement[] | null | undefined;
   watched: string[];
   className?: string;
 }) {
-  const [impact, setImpact] = useState("pos");
-  if (!rows?.length) return null;
-  const shown = homeAnnouncements(rows, impact, watched);
+  const [impact, setImpact] = useState("neg");
+  if (market.code !== "NSE") return null;
+  const state = homeAnnouncementState(rows);
+  if (state === "loading") return <HomeCardSkeleton rows={4} className={className} />;
+  const sections = homeSections(homeAnnouncements(rows ?? [], impact, watched), watched);
+  const screener = `${marketPath(market.slug, "/screener")}?${announcementScreenerQuery(impact)}`;
   return (
     <HomeCard
       title="Announcements"
       className={className}
-      note={<SegmentedControl label="Announcement impact" value={impact} onChange={setImpact} options={IMPACTS} />}
+      note={
+        state === "ready" ? (
+          <Link prefetch={false} href={screener} className="rounded font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            All
+          </Link>
+        ) : null
+      }
     >
-      {shown.length ? (
-        <ul className="-mx-4 -mb-4 divide-y border-t sm:-mx-5 sm:-mb-5">
-          {shown.map((row) => (
-            <li key={`${row.symbol}-${row.seq_id}`}>
-              <Link
-                href={marketPath(market.slug, `/stocks/${encodeURIComponent(row.symbol)}`) + "?tab=announcements"}
-                prefetch={false}
-                className="flex items-baseline gap-3 px-4 py-2 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
-              >
-                <span className={cn("w-24 shrink-0 truncate text-sm font-medium", watched.includes(row.symbol) && "font-semibold")}>
-                  {row.symbol}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-sm" title={row.title}>
-                  <span className="text-muted-foreground">{categoryLabel(row.category)} · </span>
-                  {row.title}
-                </span>
-                <span className="tabular shrink-0 text-xs text-muted-foreground">{formatDate(row.announced_at)}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      {state === "error" ? (
+        <p role="alert" className="text-sm text-muted-foreground">
+          Announcements could not be loaded. Reload the page to try again.
+        </p>
       ) : (
-        <p className="text-sm text-muted-foreground">No {impact === "pos" ? "positive" : "negative"} announcements this week.</p>
+        <>
+          <SegmentedControl label="Announcement kind" value={impact} onChange={setImpact} options={IMPACTS} className="mb-3 self-start" />
+          {sections.length ? (
+            <div className="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5">
+              {sections.map((section) => (
+                <section key={section.id} aria-label={section.label ?? undefined}>
+                  {section.label ? (
+                    <h3 className="border-t bg-muted/40 px-4 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:px-5">
+                      {section.label}
+                    </h3>
+                  ) : null}
+                  <ul className="divide-y border-t">
+                    {section.rows.map((row) => (
+                      <li key={`${row.symbol}-${row.seq_id}`}>
+                        <Link
+                          href={marketPath(market.slug, `/stocks/${encodeURIComponent(row.symbol)}`) + "?tab=announcements"}
+                          prefetch={false}
+                          className="group block px-4 py-2 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
+                        >
+                          <span className="flex items-baseline gap-2">
+                            <span className="shrink-0 font-mono text-xs font-medium underline-offset-2 group-hover:underline">{row.symbol}</span>
+                            <span className="min-w-0 flex-1 truncate text-xs">{eventLabel(row)}</span>
+                            <span className="tabular shrink-0 font-mono text-[11px] text-muted-foreground">{formatDate(row.announced_at)}</span>
+                          </span>
+                          <span className="line-clamp-2 text-xs text-muted-foreground">{row.title}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">None this week.</p>
+          )}
+        </>
       )}
     </HomeCard>
   );

@@ -1,6 +1,6 @@
 # Announcement categories
 
-How NSE announcements are split by category and given a positive or negative
+How NSE announcements are split by category, named by event and given a positive or negative
 impact, for the stock page's Announcements tab, the screener filter, the Home
 card and the bell. The rule is `screener/announcements.py`
 (`classify`, `CATEGORIES`); this note says where its shape came from and what
@@ -13,6 +13,21 @@ can skip the routine filings. The earlier session read its public pages, with no
 sign-in. It left no notes, and this session could not fetch the pages again.
 So the category list below is ours, built to be useful rather than to copy
 theirs, and no claim is made here about Equisense's exact tabs.
+
+## What a row shows (12 Dec 2026)
+
+A row names what happened, in neutral ink: "Order win", "Rating upgrade", "Auditor
+resigned". The classifier stores the event of the rule that fired (`event`,
+`screener.announcements.EVENTS`, null where the category says it all); its words are
+`EVENTS` in `dashboard/lib/announcements.mjs` (`eventLabel`, falling back to the
+category). No row, card or bell entry says "Positive" or "Negative": the viewer ranks,
+the product does not recommend, and the service is not SEBI-registered. The direction
+survives only as a filter the viewer picks, named by the events it covers: "Order wins,
+upgrades, approvals" and "Defaults, resignations, downgrades" on the screener, "Wins &
+upgrades" and "Defaults & exits" on the Home card, which opens on the latter.
+
+The stock tab groups the categories in five (Business, Capital, Results & calls, People &
+governance, Risk; Other when used), `ANNOUNCEMENT_GROUPS`.
 
 ## Our categories (tab order)
 Orders, Capacity, Approvals & launches, M&A, Tie-ups, Fund raise, Dividend &

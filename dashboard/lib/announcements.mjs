@@ -1,6 +1,7 @@
 // Announcements as stored by workers/announcements.py: the stock page's tab (by
-// category, searchable), the screener's impact filter, the Home card and the bell.
-// Pure, so node --test can check it.
+// category group, searchable), the screener's impact filter, the Home card and the bell.
+// A row names what happened (its event), never whether it is good or bad news: the
+// impact is only a filter the viewer chooses. Pure, so node --test can check it.
 
 /**
  * Tab order and names. The ids are screener.announcements.CATEGORIES less
@@ -33,10 +34,89 @@ export function categoryLabel(id) {
   return LABELS.get(id) ?? "Other";
 }
 
-/** The stored direction as the impact shown: 1 positive, -1 negative, else none. */
+/**
+ * The stock tab's groups, in order; each category is in one. "Other" shows only
+ * when something is in it.
+ */
+export const ANNOUNCEMENT_GROUPS = [
+  { id: "business", label: "Business", categories: ["orders", "capacity", "approvals", "deals", "tie_ups"] },
+  { id: "capital", label: "Capital", categories: ["fund_raise", "payouts", "rating", "pledge", "insider"] },
+  { id: "results", label: "Results & calls", categories: ["results", "calls"] },
+  { id: "people", label: "People & governance", categories: ["management", "governance"] },
+  { id: "risk", label: "Risk", categories: ["legal", "disruption"] },
+  { id: "other", label: "Other", categories: ["other"] },
+];
+const GROUP_OF = new Map(ANNOUNCEMENT_GROUPS.flatMap((group) => group.categories.map((category) => [category, group.id])));
+
+/**
+ * What happened, in words, by the event the classifier named
+ * (screener.announcements.EVENTS; tests/test_announcements.py keeps the two equal).
+ */
+export const EVENTS = {
+  order_win: "Order win",
+  capacity_added: "Capacity added",
+  operations_resumed: "Operations resumed",
+  project_delayed: "Project delayed",
+  approval_granted: "Approval granted",
+  launch: "Launch",
+  patent: "Patent granted",
+  approval_withdrawn: "Licence withdrawn",
+  operations_disrupted: "Operations disrupted",
+  strike: "Strike or lockout",
+  auditor_resigned: "Auditor resigned",
+  payment_default: "Payment default",
+  insolvency: "Insolvency process",
+  fraud: "Fraud or forensic audit",
+  results_delayed: "Results delayed",
+  trading_suspended: "Trading suspended",
+  governance_flag: "Governance issue",
+  buyback: "Buyback",
+  bonus: "Bonus issue",
+  stock_split: "Stock split",
+  dividend: "Dividend",
+  open_offer: "Open offer",
+  delisting_offer: "Delisting offer",
+  rating_upgrade: "Rating upgrade",
+  rating_downgrade: "Rating downgrade",
+  outlook_raised: "Rating outlook raised",
+  outlook_lowered: "Rating outlook lowered",
+  pledge_invoked: "Pledge invoked",
+  pledge_released: "Pledge released",
+  shares_pledged: "Shares pledged",
+  ruling_for_company: "Ruling for the company",
+  clean_inspection: "Inspection cleared",
+  action_lifted: "Regulatory action lifted",
+  award: "Award won",
+  regulator_warning: "Warning letter or import alert",
+  penalty: "Penalty or tax demand",
+  show_cause: "Show-cause notice",
+  inspection_observations: "Inspection observations",
+  tax_search: "Tax search",
+  regulatory_restraint: "Regulatory restraint",
+  ceo_resigned: "CEO resigned",
+  md_resigned: "MD resigned",
+  cfo_resigned: "CFO resigned",
+  coo_resigned: "COO resigned",
+  chair_resigned: "Chair resigned",
+  director_resigned: "Director resigned",
+};
+
+/**
+ * A row's name for what happened: its event, or its category where the
+ * classifier named none (or the row predates events).
+ * @param {{event?: string | null, category?: string | null} | null | undefined} row
+ */
+export function eventLabel(row) {
+  return (row?.event && Object.hasOwn(EVENTS, row.event) ? EVENTS[row.event] : null) ?? categoryLabel(row?.category);
+}
+
+/**
+ * The impact as a filter: 1 or -1 stored. Named by the events each covers, never
+ * as a verdict; `short` is the Home card's toggle.
+ */
 export const ANNOUNCEMENT_IMPACTS = [
-  { value: "pos", label: "Positive", direction: 1 },
-  { value: "neg", label: "Negative", direction: -1 },
+  { value: "pos", label: "Order wins, upgrades, approvals", short: "Wins & upgrades", direction: 1 },
+  { value: "neg", label: "Defaults, resignations, downgrades", short: "Defaults & exits", direction: -1 },
 ];
 
 /** @param {number | string | null | undefined} direction */
@@ -102,12 +182,12 @@ export function objectOutcome(status) {
 }
 
 /**
- * rows: {seq_id, announced_at, category, subject, summary, url?}. Returns the
- * tabs that have something, "all" first, each with its count, and the rows
+ * rows: {seq_id, announced_at, category, event?, subject, summary, url?}. Returns the
+ * groups that have something, "all" first, each with its count, and the rows
  * newest first. A category the dashboard does not know goes under Other; a url
  * that is not http(s) is dropped, since it is rendered as a link.
- * @param {{seq_id: string, announced_at: string, category: string, direction?: number, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
- * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, category: string, label: string, impact: string | null, title: string, subject: string, url: string | null}[]}}
+ * @param {{seq_id: string, announced_at: string, category: string, event?: string | null, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
+ * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, group: string, event: string, category: string, title: string, subject: string, url: string | null}[]}}
  */
 export function announcementTabs(rows) {
   const items = (rows ?? [])
@@ -117,9 +197,9 @@ export function announcementTabs(rows) {
       return {
         key: row.seq_id,
         date: row.announced_at,
-        category,
-        label: LABELS.get(category),
-        impact: impactOf(row.direction)?.value ?? null,
+        group: GROUP_OF.get(category) ?? "other",
+        event: eventLabel({ event: row.event, category }),
+        category: LABELS.get(category),
         // The exchange's summary says what happened; the subject alone is often "Updates".
         title: (row.summary || row.subject || "").trim(),
         subject: (row.subject ?? "").trim(),
@@ -128,30 +208,31 @@ export function announcementTabs(rows) {
     })
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const counts = new Map();
-  for (const item of items) counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
-  const tabs = ANNOUNCEMENT_CATEGORIES.filter((category) => counts.has(category.id)).map((category) => ({
-    ...category,
-    count: counts.get(category.id),
+  for (const item of items) counts.set(item.group, (counts.get(item.group) ?? 0) + 1);
+  const tabs = ANNOUNCEMENT_GROUPS.filter((group) => counts.has(group.id)).map((group) => ({
+    id: group.id,
+    label: group.label,
+    count: counts.get(group.id),
   }));
   return { tabs: items.length ? [{ id: "all", label: "All", count: items.length }, ...tabs] : [], items };
 }
 
 /**
  * The rows one tab shows; "all" or a tab that no longer exists shows everything.
- * @template {{category: string}} T
+ * @template {{group: string}} T
  * @param {T[]} items
  * @param {string} tab
  * @returns {T[]}
  */
 export function itemsFor(items, tab) {
-  const only = items.filter((item) => item.category === tab);
+  const only = items.filter((item) => item.group === tab);
   return only.length ? only : items;
 }
 
 /**
- * The rows a search keeps: every word must appear in the summary, the subject or
- * the category's name, any case. An empty search keeps everything.
- * @template {{title: string, subject: string, label: string}} T
+ * The rows a search keeps: every word must appear in the summary, the subject,
+ * the event or the category's name, any case. An empty search keeps everything.
+ * @template {{title: string, subject: string, event: string, category: string}} T
  * @param {T[]} items
  * @param {string} query
  * @returns {T[]}
@@ -160,7 +241,7 @@ export function searchAnnouncements(items, query) {
   const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return items;
   return items.filter((item) => {
-    const text = `${item.title} ${item.subject} ${item.label}`.toLowerCase();
+    const text = `${item.title} ${item.subject} ${item.event} ${item.category}`.toLowerCase();
     return words.every((word) => text.includes(word));
   });
 }
@@ -189,4 +270,40 @@ export function homeAnnouncements(rows, impact, watched = [], { shown = HOME_ANN
       Number(watching.has(b.symbol)) - Number(watching.has(a.symbol)) ||
       String(b.announced_at).localeCompare(String(a.announced_at)))
     .slice(0, shown);
+}
+
+/**
+ * The Home card's rows split where the watchlist ends: "Watchlist" then "Market",
+ * empty sections dropped. A viewer with no watchlist gets one unlabelled section.
+ * @template {{symbol: string}} T
+ * @param {T[]} rows homeAnnouncements' answer
+ * @param {string[]} [watched]
+ * @returns {{id: string, label: string | null, rows: T[]}[]}
+ */
+export function homeSections(rows, watched = []) {
+  if (!watched.length) return rows.length ? [{ id: "market", label: null, rows }] : [];
+  const watching = new Set(watched);
+  return [
+    { id: "watchlist", label: "Watchlist", rows: rows.filter((row) => watching.has(row.symbol)) },
+    { id: "market", label: "Market", rows: rows.filter((row) => !watching.has(row.symbol)) },
+  ].filter((section) => section.rows.length);
+}
+
+/**
+ * The Home card's state: still reading (undefined), a read that failed (null),
+ * or the rows, none of which is a quiet week.
+ * @param {unknown[] | null | undefined} rows
+ * @returns {"loading" | "error" | "ready"}
+ */
+export function homeAnnouncementState(rows) {
+  if (rows === undefined) return "loading";
+  return rows === null ? "error" : "ready";
+}
+
+/**
+ * The screener's query for one impact over the Home card's week, for its "All" link.
+ * @param {string} impact "pos" or "neg"
+ */
+export function announcementScreenerQuery(impact) {
+  return new URLSearchParams({ ann: impact, annDays: String(HOME_ANNOUNCEMENT_DAYS) }).toString();
 }

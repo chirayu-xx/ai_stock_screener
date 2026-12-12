@@ -55,6 +55,7 @@ def announcement_rows(records: Iterable[dict[str, Any]], *, since: datetime, uni
             "announced_at": filed.isoformat(),
             "category": reading.category,
             "direction": reading.direction,
+            "event": reading.event,
             "subject": str(record.get("desc") or "").strip()[:200],
             "summary": summary_text(record)[:SUMMARY_CHARS],
             "url": url if url.startswith("http") else None,
@@ -71,6 +72,7 @@ def object_row(row: dict[str, Any]) -> dict[str, Any]:
         "announced_at": row["announced_at"],
         "category": row["category"],
         "direction": int(row["direction"]),
+        "event": row.get("event"),
         # The exchange's summary says what happened; the subject alone is often "Updates".
         "title": str(row.get("summary") or row.get("subject") or "")[:TITLE_CHARS],
     }

@@ -202,6 +202,7 @@ def announcement_events(
         detail = {
             "category": row.get("category"),
             "impact": impact,
+            "event": row.get("event"),
             "summary": str(row.get("summary") or "")[:200],
             "url": row.get("url"),
         }

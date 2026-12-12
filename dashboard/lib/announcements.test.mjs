@@ -3,7 +3,13 @@ import test from "node:test";
 
 import {
   ANNOUNCEMENT_CATEGORIES,
+  ANNOUNCEMENT_GROUPS,
+  ANNOUNCEMENT_IMPACTS,
   DEFAULT_ANNOUNCEMENT_DAYS,
+  announcementScreenerQuery,
+  eventLabel,
+  homeAnnouncementState,
+  homeSections,
   announcementDays,
   announcedSymbols,
   announcementTabs,
@@ -25,13 +31,13 @@ const row = (category, announced_at, extra = {}) => ({
   ...extra,
 });
 
-test("tabs in the fixed order with counts, All first, empty categories left out", () => {
+test("tabs are the groups in fixed order with counts, All first, empty groups left out", () => {
   const { tabs, items } = announcementTabs([
     row("legal", "2026-11-01T10:00:00Z"),
     row("orders", "2026-10-01T10:00:00Z"),
-    row("orders", "2026-12-01T10:00:00Z"),
+    row("capacity", "2026-12-01T10:00:00Z"),
   ]);
-  assert.deepEqual(tabs.map((t) => [t.id, t.count]), [["all", 3], ["orders", 2], ["legal", 1]]);
+  assert.deepEqual(tabs.map((t) => [t.id, t.count]), [["all", 3], ["business", 2], ["risk", 1]]);
   assert.deepEqual(items.map((i) => i.date), ["2026-12-01T10:00:00Z", "2026-11-01T10:00:00Z", "2026-10-01T10:00:00Z"]);
 });
 
@@ -47,14 +53,34 @@ test("an unknown category reads as Other, the summary is the title, a non-http l
   assert.deepEqual(tabs.map((t) => t.id), ["all", "other"]);
   assert.equal(items[0].title, "Updates");
   assert.equal(items[0].url, null);
-  assert.equal(items[0].label, "Other");
+  assert.equal(items[0].category, "Other");
+  assert.equal(items[0].event, "Other");
 });
 
-test("a tab shows its own rows; All, or a tab gone after a refresh, shows every row", () => {
+test("a tab shows its own group's rows; All, or a tab gone after a refresh, shows every row", () => {
   const { items } = announcementTabs([row("orders", "2026-12-01T10:00:00Z"), row("pledge", "2026-11-01T10:00:00Z")]);
-  assert.deepEqual(itemsFor(items, "pledge").map((i) => i.category), ["pledge"]);
+  assert.deepEqual(itemsFor(items, "capital").map((i) => i.category), ["Pledge"]);
   assert.equal(itemsFor(items, "all").length, 2);
-  assert.equal(itemsFor(items, "governance").length, 2);
+  assert.equal(itemsFor(items, "people").length, 2);
+});
+
+test("every stored category is in exactly one group", () => {
+  const grouped = ANNOUNCEMENT_GROUPS.flatMap((group) => group.categories);
+  assert.deepEqual([...grouped].sort(), ANNOUNCEMENT_CATEGORIES.map((c) => c.id).sort());
+});
+
+test("a row names its event, or its category when the classifier named none", () => {
+  assert.equal(eventLabel({ event: "order_win", category: "orders" }), "Order win");
+  assert.equal(eventLabel({ event: "auditor_resigned", category: "governance" }), "Auditor resigned");
+  assert.equal(eventLabel({ event: null, category: "results" }), "Results");
+  assert.equal(eventLabel({ event: "toString", category: "calls" }), "Calls & meets");
+  assert.equal(eventLabel({ event: "not_yet_known", category: "nope" }), "Other");
+});
+
+test("the impact filters are named by the events they cover, never as a verdict", () => {
+  for (const impact of ANNOUNCEMENT_IMPACTS) {
+    assert.doesNotMatch(`${impact.label} ${impact.short}`, /positive|negative|good|bad/i);
+  }
 });
 
 test("routine notices are never a tab", () => {
@@ -97,13 +123,15 @@ test("an object not written yet is missing, not a failure", () => {
   assert.equal(objectOutcome(0), "error");
 });
 
-test("an item carries its impact, and search matches every word in summary, subject or category", () => {
+test("an item names its event, carries no impact, and search matches summary, subject, event or category", () => {
   const { items } = announcementTabs([
-    { seq_id: "a", announced_at: "2026-12-10T05:00:00Z", category: "orders", direction: 1, subject: "Bagging of order", summary: "Order from NHAI worth Rs 120 crore", url: "https://x/a.pdf" },
-    { seq_id: "b", announced_at: "2026-12-09T05:00:00Z", category: "governance", direction: -1, subject: "Resignation", summary: "Auditor resigns", url: null },
+    { seq_id: "a", announced_at: "2026-12-10T05:00:00Z", category: "orders", direction: 1, event: "order_win", subject: "Bagging of order", summary: "Order from NHAI worth Rs 120 crore", url: "https://x/a.pdf" },
+    { seq_id: "b", announced_at: "2026-12-09T05:00:00Z", category: "governance", direction: -1, event: "auditor_resigned", subject: "Resignation", summary: "Statutory auditor quits", url: null },
     { seq_id: "c", announced_at: "2026-12-08T05:00:00Z", category: "results", direction: 0, subject: "Outcome", summary: "", url: null },
   ]);
-  assert.deepEqual(items.map((item) => item.impact), ["pos", "neg", null]);
+  assert.deepEqual(items.map((item) => item.event), ["Order win", "Auditor resigned", "Results"]);
+  assert.ok(items.every((item) => !("impact" in item)));
+  assert.deepEqual(searchAnnouncements(items, "resigned").map((item) => item.key), ["b"]);
   assert.deepEqual(searchAnnouncements(items, "nhai crore").map((item) => item.key), ["a"]);
   assert.deepEqual(searchAnnouncements(items, "GOVERNANCE").map((item) => item.key), ["b"]);
   assert.deepEqual(searchAnnouncements(items, "outcome").map((item) => item.key), ["c"]);
@@ -124,4 +152,25 @@ test("the Home card shows one impact of the last week, watched stocks first, new
   assert.deepEqual(homeAnnouncements(all, "pos", ["BBB"], { now }).map((row) => row.symbol), ["BBB", "DDD", "AAA"]);
   assert.deepEqual(homeAnnouncements(all, "neg", [], { now }).map((row) => row.symbol), ["CCC"]);
   assert.equal(homeAnnouncements(all, "pos", [], { now, shown: 1 }).length, 1);
+});
+
+test("the Home card labels where the watchlist ends; no watchlist, no labels", () => {
+  const rows = [{ symbol: "BBB" }, { symbol: "DDD" }, { symbol: "AAA" }];
+  assert.deepEqual(homeSections(rows, ["BBB"]).map((s) => [s.label, s.rows.map((r) => r.symbol)]), [
+    ["Watchlist", ["BBB"]],
+    ["Market", ["DDD", "AAA"]],
+  ]);
+  assert.deepEqual(homeSections(rows, ["ZZZ"]).map((s) => s.label), ["Market"]);
+  assert.deepEqual(homeSections(rows, []).map((s) => s.label), [null]);
+  assert.deepEqual(homeSections([], ["BBB"]), []);
+});
+
+test("Home tells a failed read from a quiet week", () => {
+  assert.equal(homeAnnouncementState(undefined), "loading");
+  assert.equal(homeAnnouncementState(null), "error");
+  assert.equal(homeAnnouncementState([]), "ready");
+});
+
+test("the Home card's All link opens the screener on the same impact and week", () => {
+  assert.equal(announcementScreenerQuery("neg"), "ann=neg&annDays=7");
 });

@@ -655,14 +655,14 @@ export function FilterBar({
                 })()
               : null}
 
-            {market.code === "NSE" && matches(needle, "announcement", "impact", "positive", "negative")
+            {market.code === "NSE" && matches(needle, "announcement", "order", "upgrade", "approval", "default", "resignation", "downgrade")
               ? (() => {
                   const open = isOpen("announcements", announcementCount);
                   return (
                     <Section title="Announcements" count={announcementCount} open={open} onToggle={() => flip("announcements", open)}>
                       <div className="space-y-1.5">
-                        <span className="text-sm">Impact</span>
-                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Announcement impact">
+                        <span className="text-sm">Kind</span>
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Announcement kind">
                           {ANNOUNCEMENT_IMPACTS.map((impact) => (
                             <Pill key={impact.value} active={searchParams.getAll("ann").includes(impact.value)} onClick={() => toggleValue("ann", impact.value)}>
                               {impact.label}

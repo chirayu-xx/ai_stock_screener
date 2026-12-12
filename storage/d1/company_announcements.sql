@@ -2,7 +2,8 @@
 -- (workers/announcements.py). Created by `python -m tools.d1_tables apply`.
 -- One row per NSE announcement the classifier keeps (routine notices are not
 -- stored), 180 days by announced_at. "category" is screener.announcements.CATEGORIES;
--- "direction" the impact: 1 positive, -1 negative, 0 neutral. Written once: a rule
+-- "direction" the impact: 1 positive, -1 negative, 0 neutral; "event" what happened
+-- (screener.announcements.EVENTS, null where the category says it all). Written once: a rule
 -- change applies to rows stored after it ("classifier_version").
 CREATE TABLE IF NOT EXISTS "company_announcements" (
     "market" TEXT NOT NULL DEFAULT 'NSE',
@@ -11,6 +12,7 @@ CREATE TABLE IF NOT EXISTS "company_announcements" (
     "announced_at" TEXT NOT NULL,
     "category" TEXT NOT NULL,
     "direction" INTEGER NOT NULL DEFAULT 0,
+    "event" TEXT,
     "subject" TEXT NOT NULL,
     "summary" TEXT NOT NULL,
     "url" TEXT,

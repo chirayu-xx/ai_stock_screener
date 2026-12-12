@@ -102,8 +102,8 @@ export type HomeObjects = {
   volumes: Record<string, number[]>;
   /** NSE issues whose bidding ends today; the card drops them at 5 pm IST. */
   lastDay: Ipo[];
-  /** The last 90 days of positive and negative announcements (live/NSE/announcements.json). */
-  announcements: RecentAnnouncement[];
+  /** The last 90 days of positive and negative announcements (live/NSE/announcements.json); null when the read failed. */
+  announcements: RecentAnnouncement[] | null;
 };
 
 /** NSE issues on their last day of bidding (live/NSE/ipos.json); [] elsewhere. */
@@ -368,7 +368,7 @@ export async function loadHomeObjects(market: MarketCode, watched: string[], tod
   const [volumes, lastDay, announcements] = await Promise.all([
     watched.length ? settle(readRecentVolumes(market, watched.slice(0, SIGNAL_SERIES)), {}, "volumes") : {},
     settle(readLastDay(market, today), [] as Ipo[], "last-day"),
-    settle(readRecentAnnouncements(market), [] as RecentAnnouncement[], "announcements"),
+    settle<RecentAnnouncement[] | null>(readRecentAnnouncements(market), null, "announcements"),
   ]);
   return { volumes, lastDay, announcements };
 }

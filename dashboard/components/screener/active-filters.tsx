@@ -99,7 +99,7 @@ export function ActiveFilters() {
   const annWindow = ANNOUNCEMENT_WINDOWS.find((item) => item.value === announcementDays(searchParams.get("annDays")));
   for (const value of searchParams.getAll("ann")) {
     const impact = ANNOUNCEMENT_IMPACTS.find((item) => item.value === value);
-    if (impact) chips.push({ keys: ["ann"], value, label: `${impact.label} announcement, ${annWindow?.label}` });
+    if (impact) chips.push({ keys: ["ann"], value, label: `${impact.label} · ${annWindow?.label}` });
   }
   for (const industry of searchParams.getAll("industry")) {
     chips.push({ keys: ["industry"], value: industry, label: industry });
