@@ -39,7 +39,7 @@ export function EventRow({
   time: string | null;
   onNavigate?: () => void;
 }) {
-  const { title, summary, tab } = describeEvent(event);
+  const { title, summary, tab, tone } = describeEvent(event);
   const Icon = ICONS[event.kind] ?? FileText;
   const href =
     marketPath(market.slug, `/stocks/${encodeURIComponent(event.symbol)}`) +
@@ -95,7 +95,7 @@ export function EventRow({
           ) : null}
         </span>
         <span className="block truncate text-xs text-muted-foreground">
-          <span className="text-foreground/90">{title}</span>
+          <span className={cn("text-foreground/90", tone === "positive" && "text-positive", tone === "negative" && "text-negative")}>{title}</span>
           {summary ? ` · ${summary}` : ""}
         </span>
       </span>

@@ -7,7 +7,7 @@
  * worker can start writing a new kind before the dashboard learns its wording.
  */
 
-import { eventLabel } from "./announcements.mjs";
+import { eventLabel, impactTone } from "./announcements.mjs";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -57,11 +57,11 @@ export function describeEvent(event) {
     };
   }
   if (event?.kind === "announcement") {
-    // What happened, never whether it is good news: the bell does not call it.
     return {
       title: eventLabel(detail),
       summary: detail.summary || null,
       tab: "announcements",
+      tone: impactTone(detail.impact),
     };
   }
   const kind = String(event?.kind ?? "event").replace(/_/g, " ");

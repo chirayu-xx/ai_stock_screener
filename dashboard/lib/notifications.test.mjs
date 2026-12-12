@@ -151,10 +151,10 @@ test("the tab title carries the unread count, replaced rather than stacked", () 
   assert.equal(titleWithUnread("(Q2) Results · Cupel", 0), "(Q2) Results · Cupel");
 });
 
-test("an announcement says what happened, never its impact, and points at the Announcements tab", () => {
+test("an announcement says what happened, coloured by its impact, and points at the Announcements tab", () => {
   assert.deepEqual(
     describeEvent(event({ kind: "announcement", detail: { impact: 1, category: "orders", event: "order_win", summary: "an order worth Rs. 120 crore" } })),
-    { title: "Order win", summary: "an order worth Rs. 120 crore", tab: "announcements" },
+    { title: "Order win", summary: "an order worth Rs. 120 crore", tab: "announcements", tone: "positive" },
   );
   assert.equal(describeEvent(event({ kind: "announcement", detail: { impact: -1, category: "governance", event: "auditor_resigned" } })).title, "Auditor resigned");
   // An event recorded before events were named reads as its category.

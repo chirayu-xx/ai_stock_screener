@@ -12,10 +12,12 @@ import {
   homeAnnouncementState,
   homeAnnouncements,
   homeSections,
+  impactTone,
 } from "@/lib/announcements.mjs";
 import { formatDate } from "@/lib/format";
 import type { RecentAnnouncement } from "@/lib/announcement-reads";
 import { marketPath, type Market } from "@/lib/markets";
+import { cn } from "@/lib/utils";
 
 const IMPACTS = ANNOUNCEMENT_IMPACTS.map(({ value, short }) => ({ value, label: short }));
 
@@ -79,7 +81,15 @@ export function AnnouncementsCard({
                         >
                           <span className="flex items-baseline gap-2">
                             <span className="shrink-0 font-mono text-xs font-medium underline-offset-2 group-hover:underline">{row.symbol}</span>
-                            <span className="min-w-0 flex-1 truncate text-xs">{eventLabel(row)}</span>
+                            <span
+                              className={cn(
+                                "min-w-0 flex-1 truncate text-xs font-medium",
+                                impactTone(row.direction) === "positive" && "text-positive",
+                                impactTone(row.direction) === "negative" && "text-negative",
+                              )}
+                            >
+                              {eventLabel(row)}
+                            </span>
                             <span className="tabular shrink-0 font-mono text-[11px] text-muted-foreground">{formatDate(row.announced_at)}</span>
                           </span>
                           <span className="line-clamp-2 text-xs text-muted-foreground">{row.title}</span>

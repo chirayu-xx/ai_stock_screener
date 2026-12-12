@@ -10,6 +10,7 @@ import {
   eventLabel,
   homeAnnouncementState,
   homeSections,
+  impactTone,
   announcementDays,
   announcedSymbols,
   announcementTabs,
@@ -123,14 +124,14 @@ test("an object not written yet is missing, not a failure", () => {
   assert.equal(objectOutcome(0), "error");
 });
 
-test("an item names its event, carries no impact, and search matches summary, subject, event or category", () => {
+test("an item names its event and its colour, and search matches summary, subject, event or category", () => {
   const { items } = announcementTabs([
     { seq_id: "a", announced_at: "2026-12-10T05:00:00Z", category: "orders", direction: 1, event: "order_win", subject: "Bagging of order", summary: "Order from NHAI worth Rs 120 crore", url: "https://x/a.pdf" },
     { seq_id: "b", announced_at: "2026-12-09T05:00:00Z", category: "governance", direction: -1, event: "auditor_resigned", subject: "Resignation", summary: "Statutory auditor quits", url: null },
     { seq_id: "c", announced_at: "2026-12-08T05:00:00Z", category: "results", direction: 0, subject: "Outcome", summary: "", url: null },
   ]);
   assert.deepEqual(items.map((item) => item.event), ["Order win", "Auditor resigned", "Results"]);
-  assert.ok(items.every((item) => !("impact" in item)));
+  assert.deepEqual(items.map((item) => item.tone), ["positive", "negative", null]);
   assert.deepEqual(searchAnnouncements(items, "resigned").map((item) => item.key), ["b"]);
   assert.deepEqual(searchAnnouncements(items, "nhai crore").map((item) => item.key), ["a"]);
   assert.deepEqual(searchAnnouncements(items, "GOVERNANCE").map((item) => item.key), ["b"]);
@@ -173,4 +174,11 @@ test("Home tells a failed read from a quiet week", () => {
 
 test("the Home card's All link opens the screener on the same impact and week", () => {
   assert.equal(announcementScreenerQuery("neg"), "ann=neg&annDays=7");
+});
+
+test("an event is green when it reads as good news, red as bad, plain otherwise", () => {
+  assert.equal(impactTone(1), "positive");
+  assert.equal(impactTone("-1"), "negative");
+  assert.equal(impactTone(0), null);
+  assert.equal(impactTone(null), null);
 });

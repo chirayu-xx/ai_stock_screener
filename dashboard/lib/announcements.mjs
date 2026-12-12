@@ -1,7 +1,8 @@
 // Announcements as stored by workers/announcements.py: the stock page's tab (by
 // category group, searchable), the screener's impact filter, the Home card and the bell.
-// A row names what happened (its event), never whether it is good or bad news: the
-// impact is only a filter the viewer chooses. Pure, so node --test can check it.
+// A row names what happened (its event), coloured by its impact (owner, 12 Dec 2026):
+// green where the filing reads as good news, red as bad, plain ink otherwise. Pure, so
+// node --test can check it.
 
 /**
  * Tab order and names. The ids are screener.announcements.CATEGORIES less
@@ -119,6 +120,16 @@ export const ANNOUNCEMENT_IMPACTS = [
   { value: "neg", label: "Defaults, resignations, downgrades", short: "Defaults & exits", direction: -1 },
 ];
 
+/**
+ * The colour an event is drawn in: "positive" (green), "negative" (red) or null (plain).
+ * @param {number | string | null | undefined} direction
+ * @returns {"positive" | "negative" | null}
+ */
+export function impactTone(direction) {
+  const value = Number(direction);
+  return value > 0 ? "positive" : value < 0 ? "negative" : null;
+}
+
 /** @param {number | string | null | undefined} direction */
 export function impactOf(direction) {
   return ANNOUNCEMENT_IMPACTS.find((impact) => impact.direction === Number(direction)) ?? null;
@@ -186,8 +197,8 @@ export function objectOutcome(status) {
  * groups that have something, "all" first, each with its count, and the rows
  * newest first. A category the dashboard does not know goes under Other; a url
  * that is not http(s) is dropped, since it is rendered as a link.
- * @param {{seq_id: string, announced_at: string, category: string, event?: string | null, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
- * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, group: string, event: string, category: string, title: string, subject: string, url: string | null}[]}}
+ * @param {{seq_id: string, announced_at: string, category: string, direction?: number, event?: string | null, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
+ * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, group: string, event: string, tone: "positive" | "negative" | null, category: string, title: string, subject: string, url: string | null}[]}}
  */
 export function announcementTabs(rows) {
   const items = (rows ?? [])
@@ -199,6 +210,7 @@ export function announcementTabs(rows) {
         date: row.announced_at,
         group: GROUP_OF.get(category) ?? "other",
         event: eventLabel({ event: row.event, category }),
+        tone: impactTone(row.direction),
         category: LABELS.get(category),
         // The exchange's summary says what happened; the subject alone is often "Updates".
         title: (row.summary || row.subject || "").trim(),

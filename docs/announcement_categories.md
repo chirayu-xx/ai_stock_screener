@@ -16,15 +16,15 @@ theirs, and no claim is made here about Equisense's exact tabs.
 
 ## What a row shows (12 Dec 2026)
 
-A row names what happened, in neutral ink: "Order win", "Rating upgrade", "Auditor
-resigned". The classifier stores the event of the rule that fired (`event`,
-`screener.announcements.EVENTS`, null where the category says it all); its words are
-`EVENTS` in `dashboard/lib/announcements.mjs` (`eventLabel`, falling back to the
-category). No row, card or bell entry says "Positive" or "Negative": the viewer ranks,
-the product does not recommend, and the service is not SEBI-registered. The direction
-survives only as a filter the viewer picks, named by the events it covers: "Order wins,
-upgrades, approvals" and "Defaults, resignations, downgrades" on the screener, "Wins &
-upgrades" and "Defaults & exits" on the Home card, which opens on the latter.
+A row names what happened: "Order win", "Rating upgrade", "Auditor resigned". The
+classifier stores the event of the rule that fired (`event`, `screener.announcements.EVENTS`,
+null where the category says it all); its words are `EVENTS` in
+`dashboard/lib/announcements.mjs` (`eventLabel`, falling back to the category). The event is
+drawn green where the filing reads as good news and red as bad (`impactTone`; owner, 12 Dec
+2026), on the stock tab, the Home card and the bell; no row carries the words "Positive" or
+"Negative". The filters are named by the events they cover: "Order wins, upgrades, approvals"
+and "Defaults, resignations, downgrades" on the screener, "Wins & upgrades" and "Defaults &
+exits" on the Home card, which opens on the latter.
 
 The stock tab groups the categories in five (Business, Capital, Results & calls, People &
 governance, Risk; Other when used), `ANNOUNCEMENT_GROUPS`.

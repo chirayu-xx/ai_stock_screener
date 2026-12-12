@@ -8,6 +8,7 @@ import { SegmentedControl } from "@/components/segmented-control";
 import { announcementTabs, itemsFor, readOutcome, searchAnnouncements } from "@/lib/announcements.mjs";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
+import { cn } from "@/lib/utils";
 
 const SHOWN = 20;
 const LINK =
@@ -18,7 +19,7 @@ type State = { status: "loading" } | { status: "error" } | { status: "ready"; ro
 
 /**
  * The Announcements tab: a company's NSE announcements by group, searchable, each
- * naming what happened and linking the filing, read in the browser after the page
+ * naming what happened (green or red by its impact) and linking the filing, read in the browser after the page
  * renders (company_announcements, D1 alone, through /api/d1), so the server render
  * does no extra work. Rules in lib/announcements.mjs.
  */
@@ -33,7 +34,7 @@ export function Announcements({ symbol }: { symbol: string }) {
     let live = true;
     createClient()
       .from("company_announcements")
-      .select("seq_id, announced_at, category, event, subject, summary, url")
+      .select("seq_id, announced_at, category, direction, event, subject, summary, url")
       .eq("market", "NSE")
       .eq("symbol", symbol.toUpperCase())
       .order("announced_at", { ascending: false })
@@ -130,7 +131,9 @@ export function Announcements({ symbol }: { symbol: string }) {
             <time dateTime={item.date} className="tabular shrink-0 text-xs text-muted-foreground sm:w-24">
               {formatDate(item.date)}
             </time>
-            <span className="shrink-0 text-xs font-medium sm:w-44">{item.event}</span>
+            <span className={cn("shrink-0 text-xs font-medium sm:w-44", item.tone === "positive" && "text-positive", item.tone === "negative" && "text-negative")}>
+              {item.event}
+            </span>
             {item.url ? (
               <a href={item.url} target="_blank" rel="noopener noreferrer" className={`${LINK} min-w-0`}>
                 <span className="min-w-0 break-words">{item.title}</span>
