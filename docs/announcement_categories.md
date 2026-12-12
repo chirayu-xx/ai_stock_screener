@@ -39,6 +39,22 @@ stored.
 Routine 35%, calls 17%, other 15%, results 9%, management 8%, insider 3%,
 deals 2%, legal 2%, the rest under 2% each. About 4% carry a direction.
 
+## Where it is stored (12 Dec 2026: Cloudflare only)
+
+Announcements are written every Quarterly filings run (~120,000 kept a year,
+180 days held), so they follow the IPO and FII/DII pattern and never touch Supabase:
+
+| Store | What | Read by |
+|---|---|---|
+| D1 `company_announcements` (cupel-evidence, `storage/d1/company_announcements.sql`) | every kept row, 180 days | the stock page's tab through `/api/d1`, one symbol by `(market, symbol, announced_at)`; the bell, a week by `(market, announced_at)` |
+| R2 `live/NSE/announcements.json` | positive and negative rows of the last 90 days, short title | the Home card and the screener filter through `/api/objects`: zero D1 reads a load |
+
+The screener filter takes its symbols from the R2 object and asks Supabase for those
+rows through `snapshot_for_symbols(text, text[])`, a POST that carries the symbols and no
+announcement data (a URL `in` filter would not hold a 90-day list). An empty table, a table
+not laid yet and an object not written yet all show as empty; only a failed read is an error
+(`readOutcome`, `objectOutcome` in `dashboard/lib/announcements.mjs`).
+
 ## Overlap to reconcile
 `workers/concall_feed.call_kind` (branch `claude/concalls-investor-calls-5f1d9c`)
 labels a stored call as earnings or investor from its notice text and timing.

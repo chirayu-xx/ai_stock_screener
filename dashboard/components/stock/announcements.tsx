@@ -6,7 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { SearchInput } from "@/components/filters/live-search";
 import { ImpactTag } from "@/components/stock/impact-tag";
 import { SegmentedControl } from "@/components/segmented-control";
-import { announcementTabs, itemsFor, searchAnnouncements } from "@/lib/announcements.mjs";
+import { announcementTabs, itemsFor, readOutcome, searchAnnouncements } from "@/lib/announcements.mjs";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 
@@ -38,8 +38,8 @@ export function Announcements({ symbol }: { symbol: string }) {
       .eq("symbol", symbol.toUpperCase())
       .order("announced_at", { ascending: false })
       .limit(300)
-      .then(({ data, error }) => {
-        if (live) setState(error ? { status: "error" } : { status: "ready", rows: (data ?? []) as Rows });
+      .then((result) => {
+        if (live) setState(readOutcome(result) as State);
       });
     return () => {
       live = false;

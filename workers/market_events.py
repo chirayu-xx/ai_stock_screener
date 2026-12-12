@@ -293,7 +293,7 @@ def run(
         )
     except Exception as exc:
         logger.warning(
-            "Announcements unavailable (%s). Apply storage/company_announcements_schema.sql.", exc
+            "Announcements unavailable (%s). Lay storage/d1/company_announcements.sql and route the table to D1.", exc
         )
 
     for event in events:

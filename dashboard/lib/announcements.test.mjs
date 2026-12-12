@@ -5,11 +5,13 @@ import {
   ANNOUNCEMENT_CATEGORIES,
   DEFAULT_ANNOUNCEMENT_DAYS,
   announcementDays,
-  announcementQuery,
+  announcedSymbols,
   announcementTabs,
   categoryLabel,
   homeAnnouncements,
   itemsFor,
+  objectOutcome,
+  readOutcome,
   searchAnnouncements,
 } from "./announcements.mjs";
 
@@ -59,16 +61,40 @@ test("routine notices are never a tab", () => {
   assert.ok(!ANNOUNCEMENT_CATEGORIES.some((c) => c.id === "routine"));
 });
 
-test("the impact filter maps to directions and a window; no impact is no filter", () => {
+test("the impact filter keeps the symbols announced in the window; no impact is no filter", () => {
   const now = new Date("2026-12-12T10:37:00Z");
-  assert.equal(announcementQuery([], 7, now), null);
-  assert.equal(announcementQuery(undefined, 7, now), null);
-  assert.deepEqual(announcementQuery(["pos"], 30, now), { directions: [1], since: "2026-11-12T10:00:00.000Z" });
-  assert.deepEqual(announcementQuery(["neg", "pos"], 1, now).directions, [1, -1]);
-  // A window not offered falls back to the default.
-  assert.equal(announcementQuery(["pos"], 45, now).since, "2026-12-05T10:00:00.000Z");
+  const rows = [
+    { symbol: "AAA", announced_at: "2026-12-11T05:00:00Z", direction: 1 },
+    { symbol: "AAA", announced_at: "2026-12-10T05:00:00Z", direction: 1 },
+    { symbol: "BBB", announced_at: "2026-12-12T05:00:00Z", direction: -1 },
+    { symbol: "CCC", announced_at: "2026-11-01T05:00:00Z", direction: 1 },
+  ];
+  assert.equal(announcedSymbols(rows, [], 7, now), null);
+  assert.equal(announcedSymbols(rows, undefined, 7, now), null);
+  assert.deepEqual(announcedSymbols(rows, ["pos"], 7, now), ["AAA"]);
+  assert.deepEqual(announcedSymbols(rows, ["pos", "neg"], 90, now), ["AAA", "BBB", "CCC"]);
+  // A window not offered falls back to the default (7 days).
+  assert.deepEqual(announcedSymbols(rows, ["pos"], 45, now), ["AAA"]);
+  // Nothing published yet: the filter matches nothing, it does not lift.
+  assert.deepEqual(announcedSymbols([], ["neg"], 7, now), []);
   assert.equal(announcementDays("90"), 90);
   assert.equal(announcementDays(null), DEFAULT_ANNOUNCEMENT_DAYS);
+});
+
+test("no rows, and a D1 table not laid yet, are the empty state; a failed read is the error", () => {
+  assert.deepEqual(readOutcome({ data: [], error: null }), { status: "ready", rows: [] });
+  assert.deepEqual(readOutcome({ data: [{ seq_id: "a" }], error: null }), { status: "ready", rows: [{ seq_id: "a" }] });
+  assert.deepEqual(readOutcome({ data: null, error: { message: "D1_ERROR: no such table: company_announcements: SQLITE_ERROR" } }), { status: "ready", rows: [] });
+  assert.deepEqual(readOutcome({ data: null, error: { message: "/api/d1 503" } }), { status: "error" });
+  assert.deepEqual(readOutcome({ data: null, error: { message: "Failed to fetch" } }), { status: "error" });
+});
+
+test("an object not written yet is missing, not a failure", () => {
+  assert.equal(objectOutcome(200), "ok");
+  assert.equal(objectOutcome(404), "missing");
+  assert.equal(objectOutcome(401), "error");
+  assert.equal(objectOutcome(503), "error");
+  assert.equal(objectOutcome(0), "error");
 });
 
 test("an item carries its impact, and search matches every word in summary, subject or category", () => {
@@ -85,15 +111,17 @@ test("an item carries its impact, and search matches every word in summary, subj
   assert.equal(categoryLabel("nope"), "Other");
 });
 
-test("the Home card shows one impact, watched stocks first, newest first", () => {
+test("the Home card shows one impact of the last week, watched stocks first, newest first", () => {
   const rows = [
     { symbol: "AAA", announced_at: "2026-12-11T05:00:00Z", direction: 1 },
     { symbol: "BBB", announced_at: "2026-12-10T05:00:00Z", direction: 1 },
     { symbol: "CCC", announced_at: "2026-12-12T05:00:00Z", direction: -1 },
     { symbol: "DDD", announced_at: "2026-12-12T04:00:00Z", direction: 1 },
   ];
-  assert.deepEqual(homeAnnouncements(rows, "pos").map((row) => row.symbol), ["DDD", "AAA", "BBB"]);
-  assert.deepEqual(homeAnnouncements(rows, "pos", ["BBB"]).map((row) => row.symbol), ["BBB", "DDD", "AAA"]);
-  assert.deepEqual(homeAnnouncements(rows, "neg").map((row) => row.symbol), ["CCC"]);
-  assert.equal(homeAnnouncements(rows, "pos", [], 1).length, 1);
+  const now = new Date("2026-12-12T10:00:00Z");
+  const all = [...rows, { symbol: "OLD", announced_at: "2026-11-20T05:00:00Z", direction: 1 }];
+  assert.deepEqual(homeAnnouncements(all, "pos", [], { now }).map((row) => row.symbol), ["DDD", "AAA", "BBB"]);
+  assert.deepEqual(homeAnnouncements(all, "pos", ["BBB"], { now }).map((row) => row.symbol), ["BBB", "DDD", "AAA"]);
+  assert.deepEqual(homeAnnouncements(all, "neg", [], { now }).map((row) => row.symbol), ["CCC"]);
+  assert.equal(homeAnnouncements(all, "pos", [], { now, shown: 1 }).length, 1);
 });

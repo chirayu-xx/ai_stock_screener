@@ -7,7 +7,7 @@ import { HomeCard } from "@/components/home/home-card";
 import { SegmentedControl } from "@/components/segmented-control";
 import { ANNOUNCEMENT_IMPACTS, categoryLabel, homeAnnouncements } from "@/lib/announcements.mjs";
 import { formatDate } from "@/lib/format";
-import type { HomeAnnouncement } from "@/lib/home-data";
+import type { RecentAnnouncement } from "@/lib/announcement-reads";
 import { marketPath, type Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +21,7 @@ export function AnnouncementsCard({
   className,
 }: {
   market: Market;
-  rows: HomeAnnouncement[] | undefined;
+  rows: RecentAnnouncement[] | undefined;
   watched: string[];
   className?: string;
 }) {
@@ -46,9 +46,9 @@ export function AnnouncementsCard({
                 <span className={cn("w-24 shrink-0 truncate text-sm font-medium", watched.includes(row.symbol) && "font-semibold")}>
                   {row.symbol}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-sm" title={row.summary || row.subject}>
+                <span className="min-w-0 flex-1 truncate text-sm" title={row.title}>
                   <span className="text-muted-foreground">{categoryLabel(row.category)} · </span>
-                  {row.summary || row.subject}
+                  {row.title}
                 </span>
                 <span className="tabular shrink-0 text-xs text-muted-foreground">{formatDate(row.announced_at)}</span>
               </Link>

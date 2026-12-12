@@ -103,7 +103,7 @@ export function HomeView() {
             <MoversCard market={market} live={data.live} monthly={data.monthly} />
           </div>
         ) : null}
-        <AnnouncementsCard market={market} rows={data.announcements} watched={data.watched} />
+        <AnnouncementsCard market={market} rows={objects?.announcements} watched={data.watched} />
         <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} />
       </div>
     </WatchedProvider>

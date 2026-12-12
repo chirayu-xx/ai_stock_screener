@@ -21,6 +21,8 @@ import { ViewOptions } from "@/components/screener/view-options";
 import { TableSkeleton } from "@/components/skeletons";
 import { SummaryTiles } from "@/components/summary-tiles";
 import { Skeleton } from "@/components/ui/skeleton";
+import { readRecentAnnouncements } from "@/lib/announcement-reads";
+import { announcedSymbols } from "@/lib/announcements.mjs";
 import { parseFilters } from "@/lib/filters";
 import type { MarketCode } from "@/lib/markets";
 import { formatWeights } from "@/lib/custom-score.mjs";
@@ -129,7 +131,18 @@ export function ScreenerView() {
   // shortcut: one kept grid per filter set, never pruned (~60 KB each); prune in lib/page-cache.mjs if a device's store grows.
   const grid = usePageData<ScreenerGrid>(viewer ? pageKey(viewer.id, market.code, `screener?${search}`) : null, async () => {
     const run = await latestRun(market.code);
-    return loadScreenerGrid(createClient(), market.code, admin, run, filters, run ? (weights) => runScores(run, market.code, weights) : undefined);
+    const announced = filters.announcement?.length
+      ? announcedSymbols(await readRecentAnnouncements(market.code), filters.announcement, filters.announcementDays)
+      : null;
+    return loadScreenerGrid(
+      createClient(),
+      market.code,
+      admin,
+      run,
+      filters,
+      run ? (weights) => runScores(run, market.code, weights) : undefined,
+      announced,
+    );
   });
   // The grid a filter change leaves, drawn until the new one lands.
   const [lastGrid, setLastGrid] = useState<ScreenerGrid | null>(null);

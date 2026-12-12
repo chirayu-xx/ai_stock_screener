@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readWatchedSymbols, readBellState, type BellState } from "@/lib/bell-reads";
-import { HOME_ANNOUNCEMENT_DAYS } from "@/lib/announcements.mjs";
+import { readRecentAnnouncements, type RecentAnnouncement } from "@/lib/announcement-reads";
 import { readObject } from "@/lib/browser-objects";
 import type { Ipo } from "@/lib/ipos";
 import { issueStatus } from "@/lib/ipos.mjs";
@@ -95,40 +95,15 @@ export type HomeData = {
   deals: { deals: WatchedDeal[]; newest: string | null };
   upcoming: UpcomingEvent[];
   signals: SignalRow[];
-  announcements: HomeAnnouncement[];
 };
-
-export type HomeAnnouncement = {
-  seq_id: string;
-  symbol: string;
-  announced_at: string;
-  category: string;
-  direction: number;
-  summary: string;
-  subject: string;
-  url: string | null;
-};
-
-/** The market's positive and negative announcements of the last week (NSE only; workers/announcements.py). */
-async function readRecentAnnouncements(db: Db, market: MarketCode, today: string): Promise<HomeAnnouncement[]> {
-  if (market !== "NSE") return [];
-  const { data, error } = await db
-    .from("company_announcements")
-    .select("seq_id, symbol, announced_at, category, direction, summary, subject, url")
-    .eq("market", market)
-    .neq("direction", 0)
-    .gte("announced_at", addDays(today, -HOME_ANNOUNCEMENT_DAYS))
-    .order("announced_at", { ascending: false })
-    .limit(400);
-  if (error) throw new Error(error.message);
-  return (data ?? []) as HomeAnnouncement[];
-}
 
 /** Home's reads through the Worker's `/api/objects`, kept apart from HomeData (loadHomeObjects). */
 export type HomeObjects = {
   volumes: Record<string, number[]>;
   /** NSE issues whose bidding ends today; the card drops them at 5 pm IST. */
   lastDay: Ipo[];
+  /** The last 90 days of positive and negative announcements (live/NSE/announcements.json). */
+  announcements: RecentAnnouncement[];
 };
 
 /** NSE issues on their last day of bidding (live/NSE/ipos.json); [] elsewhere. */
@@ -370,7 +345,7 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
       watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals") : [],
     ]),
   );
-  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, signals], announcements] = await Promise.all([
+  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, signals]] = await Promise.all([
     watchedP,
     liveP,
     monthlyP,
@@ -380,9 +355,8 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
     settle(readResultsSeason(db, code, today, market.timezone), null, "season"),
     settle(readLinedUp(db, code, today), null, "lined-up"),
     watchP,
-    settle(readRecentAnnouncements(db, code, today), [] as HomeAnnouncement[], "announcements"),
   ]);
-  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, shareholding, deals, upcoming, signals, announcements };
+  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, shareholding, deals, upcoming, signals };
 }
 
 /**
@@ -391,9 +365,10 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
  * of these reads are the watched stocks' price series.
  */
 export async function loadHomeObjects(market: MarketCode, watched: string[], today: string): Promise<HomeObjects> {
-  const [volumes, lastDay] = await Promise.all([
+  const [volumes, lastDay, announcements] = await Promise.all([
     watched.length ? settle(readRecentVolumes(market, watched.slice(0, SIGNAL_SERIES)), {}, "volumes") : {},
     settle(readLastDay(market, today), [] as Ipo[], "last-day"),
+    settle(readRecentAnnouncements(market), [] as RecentAnnouncement[], "announcements"),
   ]);
-  return { volumes, lastDay };
+  return { volumes, lastDay, announcements };
 }

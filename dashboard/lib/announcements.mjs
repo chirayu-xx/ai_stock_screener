@@ -60,20 +60,45 @@ export function announcementDays(raw) {
 }
 
 /**
- * The screener filter as announcement_snapshot's arguments, or null when no
- * impact is chosen (no filter). `since` is cut to the hour so a page's reads in
- * the same hour ask the same question.
+ * The symbols the screener filter keeps, from the R2 object's rows
+ * (live/NSE/announcements.json), or null when no impact is chosen (no filter).
+ * @param {{symbol: string, announced_at: string, direction: number}[]} rows
  * @param {string[] | undefined} impacts "pos" and/or "neg"
  * @param {number | undefined} days
  * @param {Date} [now]
- * @returns {{ directions: number[], since: string } | null}
+ * @returns {string[] | null}
  */
-export function announcementQuery(impacts, days, now = new Date()) {
+export function announcedSymbols(rows, impacts, days, now = new Date()) {
   const directions = ANNOUNCEMENT_IMPACTS.filter((impact) => impacts?.includes(impact.value)).map((impact) => impact.direction);
   if (!directions.length) return null;
-  const since = new Date(now.getTime() - announcementDays(days) * 864e5);
-  since.setUTCMinutes(0, 0, 0);
-  return { directions, since: since.toISOString() };
+  const since = now.getTime() - announcementDays(days) * 864e5;
+  const kept = rows.filter((row) => directions.includes(Number(row.direction)) && Date.parse(row.announced_at) >= since);
+  return [...new Set(kept.map((row) => row.symbol))].sort();
+}
+
+// D1's answer before storage/d1/company_announcements.sql is laid: nothing stored yet.
+const NOT_LAID = /no such table/i;
+
+/**
+ * What the stock page's tab shows for its read: the rows (none is the empty
+ * state, and so is a table not laid yet), or a read that failed.
+ * @param {{ data: unknown[] | null, error: { message?: string } | null } | null | undefined} result
+ * @returns {{ status: "ready", rows: any[] } | { status: "error" }}
+ */
+export function readOutcome(result) {
+  if (result?.error) return NOT_LAID.test(result.error.message ?? "") ? { status: "ready", rows: [] } : { status: "error" };
+  return { status: "ready", rows: result?.data ?? [] };
+}
+
+/**
+ * An /api/objects answer: the object, one not written yet (404: nothing to show),
+ * or a failed read (network, 401, 5xx).
+ * @param {number} status the HTTP status, 0 for a request that never got one
+ * @returns {"ok" | "missing" | "error"}
+ */
+export function objectOutcome(status) {
+  if (status >= 200 && status < 300) return "ok";
+  return status === 404 ? "missing" : "error";
 }
 
 /**
@@ -145,19 +170,21 @@ export const HOME_ANNOUNCEMENT_DAYS = 7;
 export const HOME_ANNOUNCEMENTS_SHOWN = 8;
 
 /**
- * The Home card's rows for one impact: newest first, watched stocks before the
- * rest of the market when the viewer has a watchlist, at most `shown`.
+ * The Home card's rows for one impact, of the last `HOME_ANNOUNCEMENT_DAYS`: newest
+ * first, watched stocks before the rest of the market when the viewer has a
+ * watchlist, at most `shown`.
  * @template {{symbol: string, announced_at: string, direction: number}} T
  * @param {T[]} rows
  * @param {string} impact "pos" or "neg"
  * @param {string[]} [watched]
- * @param {number} [shown]
+ * @param {{ shown?: number, now?: Date }} [options]
  * @returns {T[]}
  */
-export function homeAnnouncements(rows, impact, watched = [], shown = HOME_ANNOUNCEMENTS_SHOWN) {
+export function homeAnnouncements(rows, impact, watched = [], { shown = HOME_ANNOUNCEMENTS_SHOWN, now = new Date() } = {}) {
   const watching = new Set(watched);
+  const since = now.getTime() - HOME_ANNOUNCEMENT_DAYS * 864e5;
   return rows
-    .filter((row) => impactOf(row.direction)?.value === impact)
+    .filter((row) => impactOf(row.direction)?.value === impact && Date.parse(row.announced_at) >= since)
     .sort((a, b) =>
       Number(watching.has(b.symbol)) - Number(watching.has(a.symbol)) ||
       String(b.announced_at).localeCompare(String(a.announced_at)))
