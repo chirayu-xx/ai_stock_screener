@@ -1,6 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, Check, ChevronRight, Minus } from "lucide-react";
 
 import { callOutlook, followThrough } from "@/lib/call-outlook.mjs";
+import { previousCallLabels } from "@/lib/concalls.mjs";
 import { formatDate, formatScore } from "@/lib/format";
 
 const MISSING = "—";
@@ -92,8 +93,14 @@ const CHANGE_LABELS: Record<string, string> = {
 export function CallOutlook({
   payload,
   pending = null,
+  kind = "earnings",
+  bare = false,
 }: {
   payload: Record<string, unknown>;
+  /** Which call this is (`callPanels`): the quarter's results call, or an investor call since. */
+  kind?: "earnings" | "investor";
+  /** Without its own panel and heading: one tab of `CallTabs`. */
+  bare?: boolean;
   /**
    * Set when the payload is a call newer than the one the published run
    * scored (see callPanelSource): where its text came from and management's
@@ -109,35 +116,37 @@ export function CallOutlook({
 
   const against =
     outlook.median === null ? null : Math.round((outlook.score - outlook.median) * 10) / 10;
-  const kept = followThrough(outlook.previous);
+  const labels = previousCallLabels(kind);
+  const kept = followThrough(outlook.previous, labels.against);
   const previous = outlook.previous;
 
-  return (
-    <section className="panel p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-lead font-semibold tracking-[-0.011em]">What management said</h2>
-        <p className="text-[11px] text-muted-foreground">
-          {outlook.callDate ? `Call of ${formatDate(outlook.callDate)} · ` : ""}
-          {pending ? (
+  const meta = (
+    <p className="text-[11px] text-muted-foreground">
+      {kind === "investor" ? "Investor call" : "Earnings call"}
+      {outlook.callDate ? ` of ${formatDate(outlook.callDate)}` : ""}
+      {" · "}
+      {pending ? (
+        <>
+          <span title={pending.source.title}>{pending.source.label}</span>
+          {pending.stance ? (
             <>
-              <span title={pending.source.title}>{pending.source.label}</span>
-              {pending.stance ? (
-                <>
-                  {" · "}
-                  <span title={pending.stance.quote ? `\u201c${pending.stance.quote}\u201d` : undefined}>
-                    Management {pending.stance.label.toLowerCase()}
-                  </span>
-                </>
-              ) : null}
+              {" · "}
+              <span title={pending.stance.quote ? `\u201c${pending.stance.quote}\u201d` : undefined}>
+                Management {pending.stance.label.toLowerCase()}
+              </span>
             </>
-          ) : outlook.applied ? (
-            "Read with the tone of the call"
-          ) : (
-            "Shown for context"
-          )}
-        </p>
-      </div>
+          ) : null}
+        </>
+      ) : outlook.applied ? (
+        "Read with the tone of the call"
+      ) : (
+        "Shown for context"
+      )}
+    </p>
+  );
 
+  const body = (
+    <>
       <dl className="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-row bg-border sm:grid-cols-3">
         <div className="bg-muted/40 px-4 py-3">
           <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Outlook score</dt>
@@ -149,14 +158,14 @@ export function CallOutlook({
           </dd>
         </div>
         <div className="bg-muted/40 px-4 py-3">
-          <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Previous call</dt>
+          <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{labels.tile}</dt>
           <dd className="tabular mt-0.5 text-sm font-semibold">
             {previous ? formatScore(previous.score) : MISSING}
           </dd>
           <dd className="mt-0.5 text-[11px] text-muted-foreground">
             {previous
               ? `${previous.callDate ? `${formatDate(previous.callDate)} · ` : ""}${signed(previous.delta)} since`
-              : "No earlier call to compare with"}
+              : labels.missing}
           </dd>
         </div>
         <div className="bg-muted/40 px-4 py-3">
@@ -196,9 +205,7 @@ export function CallOutlook({
         </div>
 
         <div>
-          <h3 className="text-[11px] uppercase tracking-wider text-muted-foreground">
-            Since the previous call
-          </h3>
+          <h3 className="text-[11px] uppercase tracking-wider text-muted-foreground">{labels.since}</h3>
           {previous && previous.changes.length ? (
             <ul className="mt-2 divide-y divide-border">
               {previous.changes.map((item) => (
@@ -215,13 +222,29 @@ export function CallOutlook({
             </ul>
           ) : (
             <p className="mt-2 text-sm text-muted-foreground">
-              {previous
-                ? "The two calls stated nothing in common to compare."
-                : "This is the first call on record for this company."}
+              {previous ? "The two calls stated nothing in common to compare." : labels.first}
             </p>
           )}
         </div>
       </div>
+    </>
+  );
+
+  if (bare) {
+    return (
+      <>
+        {meta}
+        {body}
+      </>
+    );
+  }
+  return (
+    <section className="panel p-5 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lead font-semibold tracking-[-0.011em]">What management said</h2>
+        {meta}
+      </div>
+      {body}
     </section>
   );
 }

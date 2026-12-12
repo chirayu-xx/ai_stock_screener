@@ -1,5 +1,5 @@
 -- =====================================================================
--- Concalls: one row per earnings call, for the dashboard's Concalls page
+-- Concalls: one row per earnings or investor call, for the dashboard's Concalls page
 -- =====================================================================
 --
 -- The transcript tables hold each call's full text and are readable by the
@@ -15,6 +15,12 @@
 -- A row starts as the first and becomes the second when the transcript is
 -- filed; call_date stays the day the call was held.
 --
+--   kind = 'earnings'       the quarter's results call
+--   kind = 'investor'       an investor or analyst meet that quarter, away from
+--                           the results (workers/concall_feed.call_kind)
+--
+-- A quarter holds at most one of each.
+--
 -- Display evidence only. No score, rating or rank is read from this table:
 -- the screener reads transcript_sentiments and transcript_outlooks, and
 -- recommendation.py stays the only writer of decisions.
@@ -28,6 +34,7 @@ create table if not exists concall_feed (
     symbol text not null,
     -- The reporting period the call explains: its quarter end.
     quarter date not null,
+    kind text not null default 'earnings' check (kind in ('earnings', 'investor')),
     company text,
     call_date date not null,
     source text not null check (source in ('recording', 'transcript')),
@@ -57,7 +64,7 @@ create table if not exists concall_feed (
     stored_at timestamptz,
     updated_at timestamptz not null default now(),
 
-    primary key (market, symbol, quarter)
+    primary key (market, symbol, quarter, kind)
 );
 
 -- `create table if not exists` above is a no-op on an existing deployment, so
@@ -66,6 +73,12 @@ alter table concall_feed add column if not exists management_stance text;
 alter table concall_feed add column if not exists management_stance_quote text;
 alter table concall_feed add column if not exists outlook_detail jsonb;
 alter table concall_feed add column if not exists stored_at timestamptz;
+alter table concall_feed add column if not exists kind text not null default 'earnings';
+alter table concall_feed drop constraint if exists concall_feed_kind_check;
+alter table concall_feed add constraint concall_feed_kind_check check (kind in ('earnings', 'investor'));
+-- The kind joined the key (12 Dec 2026): a quarter holds an earnings and an investor call.
+alter table concall_feed drop constraint if exists concall_feed_pkey;
+alter table concall_feed add constraint concall_feed_pkey primary key (market, symbol, quarter, kind);
 
 create index if not exists concall_feed_recent_idx
     on concall_feed (market, call_date desc);

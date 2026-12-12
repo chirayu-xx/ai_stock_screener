@@ -1476,13 +1476,13 @@ class DashboardRepository:
     # -- concall feed ----------------------------------------------------------
 
     def calls_since(self, since: str) -> list[dict[str, Any]]:
-        """Stored calls held on or after ``since``, with their scores and no text."""
+        """Stored calls held on or after ``since``, with their scores, their filings' descriptions and no text."""
         return self._paged(
             "transcripts",
             {
                 "select": (
                     "id,symbol,quarter,call_date,created_at,"
-                    "transcript_documents(extraction_method),"
+                    "transcript_documents(extraction_method,transcript_filing_documents(transcript_filings(description))),"
                     "transcript_sentiments(overall_score,guidance_direction,created_at),"
                     "transcript_outlooks(outlook_score,verified_fields,extraction,analysis_version,created_at)"
                 ),
@@ -1492,19 +1492,33 @@ class DashboardRepository:
             page=200,
         )
 
-    def concall_call_dates(self) -> dict[tuple[str, str], str]:
-        """The call date each feed row carries, keyed by (symbol, quarter)."""
-        rows = self._paged(
-            "concall_feed", {"select": "symbol,quarter,call_date", "order": "symbol.asc,quarter.asc"}
-        )
-        return {(str(row["symbol"]), str(row["quarter"])[:10]): str(row["call_date"])[:10] for row in rows}
+    def concall_call_dates(self) -> dict[tuple[str, str, str], str]:
+        """The call date each feed row carries, keyed by (symbol, quarter, kind).
+
+        A table without ``kind`` yet (storage/concalls_schema.sql not re-applied)
+        holds earnings calls only.
+        """
+        order = {"order": "symbol.asc,quarter.asc"}
+        try:
+            rows = self._paged("concall_feed", {"select": "symbol,quarter,kind,call_date", **order})
+        except Exception:  # noqa: BLE001 - Supabase or D1, an unknown column; a missing table fails again below
+            rows = self._paged("concall_feed", {"select": "symbol,quarter,call_date", **order})
+        return {
+            (str(row["symbol"]), str(row["quarter"])[:10], str(row.get("kind") or "earnings")): str(row["call_date"])[:10]
+            for row in rows
+        }
 
     def replace_concall_feed(self, rows: list[dict[str, Any]], since: str, chunk_size: int = 200) -> int:
-        """Write the feed's rows and drop calls older than ``since``."""
+        """Write the feed's rows and drop calls older than ``since``.
+
+        Keyed by kind where the rows carry it; rows written without it (a table
+        not migrated yet) are earnings calls, one a quarter.
+        """
+        key = "market,symbol,quarter,kind" if any("kind" in row for row in rows) else "market,symbol,quarter"
         for chunk in chunked(rows, chunk_size):
             self._request(
                 "POST",
-                "concall_feed?on_conflict=market,symbol,quarter",
+                f"concall_feed?on_conflict={key}",
                 json=self._stamped(chunk),
                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
                 retries=2,
