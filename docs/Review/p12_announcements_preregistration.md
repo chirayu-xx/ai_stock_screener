@@ -57,5 +57,30 @@ no directional event reads 0.
         --horizons 1 --no-pdf --no-comparison --fills-out reports_advanced/p12_fills.csv
     python -m tools.p12_report reports_advanced/p12_fills.csv
 
-## Result
-Pending.
+## Result (12 Dec 2026) -- KILL, nothing adopted
+Run at `74b2e91` (clean tree), 94 signals. `p12_fills.csv` sha256 `e38a975d9b33579b...`.
+One run before it was stopped part-way and thrown away, because it had loaded the
+classifier before the "Disclosure" fix (`_FOLLOW_UP` matched the "closure" inside
+"Disclosure", so every "Disclosure ..." buyback or open offer was silenced). No
+result from it was looked at. The fix went in before this run.
+
+| strategy | net CAGR | Dec18-Sep22 | Oct22-Sep26 | max DD | Sharpe |
+|---|---|---|---|---|---|
+| model_5 | 43.2 | 50.7 | 36.3 | -26.0 | 1.58 |
+| events 0.10 | 39.8 | 49.6 | 30.8 | -28.0 | 1.49 |
+| events 0.20 | 40.8 | 53.6 | 29.2 | -28.0 | 1.46 |
+
+- Placement: 45,533 directional records, 460 placed on no security (99.0%; floor 85%).
+- Both variants lose net CAGR (-3.4 and -2.4 points) and the second half
+  (-5.5 and -7.1). The 0.20 weight is ahead in the first half only. Drawdown is
+  2 points deeper, inside the limit. Both fail.
+- 32.0% of universe stock-months carry a non-zero signal.
+- Diagnostic: the signal does predict next month's return, weakly. Rank IC is
+  +0.022 (t 4.5, 93 months). Over the month's median, next-month return is +1.96%
+  after good news, +1.74% after none and +1.34% after bad news. As with P11's group
+  RS, the effect is real across the universe but does not help model_5's Top 20
+  after costs: the block moves names into the Top 20 on news the price already
+  carries.
+- `ANNOUNCEMENT_SCORE_ENABLED` stays off. Any retry needs a new pre-registration,
+  for example the signal as a veto on bad news (governance, pledge invoked,
+  downgrade) rather than a weighted block.
