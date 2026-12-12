@@ -20,7 +20,7 @@ type State = { status: "loading" } | { status: "error" } | { status: "ready"; ro
 /**
  * The Announcements tab: a company's NSE announcements by category, searchable, each
  * with its impact and a link to the filing, read in the
- * browser after the page renders (company_announcements, RLS decides access), so
+ * browser after the page renders (company_announcements, D1 alone, through /api/d1), so
  * the server render does no extra work. Rules in lib/announcements.mjs.
  */
 export function Announcements({ symbol }: { symbol: string }) {

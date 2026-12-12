@@ -363,7 +363,9 @@ class D1OnlyTests(unittest.TestCase):
         source = Path("dashboard/lib/db/table-backend.mjs").read_text()
         listed = set(re.findall(r'"(\w+)"', re.search(r"D1_ONLY = new Set\(\[(.*?)\]\)", source).group(1)))
         frozen_twins = set(d1_tables.TABLES) - set(d1_tables.ORDER) - set(d1_tables.HAND_LAID)
-        self.assertEqual(listed, frozen_twins)
+        # Every frozen twin, and otherwise only a D1-only table the dashboard reads through /api/d1.
+        self.assertLessEqual(frozen_twins, listed)
+        self.assertLessEqual(listed - frozen_twins, set(d1_tables.HAND_LAID))
 
     def test_every_step_that_publishes_the_feed_writes_d1_alone(self):
         from pathlib import Path

@@ -119,6 +119,17 @@ class FakeRepo:
     def prune_company_announcements(self, before):
         self.pruned.append(before)
 
+    object = None
+
+    def announcements_object(self):
+        return self.object
+
+    def recent_announcements(self, since):
+        return []
+
+    def put_announcements_object(self, rows):
+        self.object = rows
+
 
 class WorkerTests(unittest.TestCase):
     NOW = pd.Timestamp("2026-12-12 12:00:00Z").to_pydatetime()
@@ -154,6 +165,119 @@ class WorkerTests(unittest.TestCase):
         repo.market = "US"
         self.assertEqual(worker.record(repo, [feed("AAA", "Buyback", "Buyback")], now=self.NOW), 0)
         self.assertEqual(repo.written, [])
+
+
+    def test_the_object_keeps_ninety_days_of_positive_and_negative_rows_newest_first(self):
+        since = self.NOW - pd.Timedelta(days=worker.OBJECT_DAYS)
+        kept = [
+            {"symbol": "OLD", "seq_id": "o", "announced_at": "2026-09-01T00:00:00+00:00", "category": "orders", "direction": 1, "title": "x"},
+            {"symbol": "BBB", "seq_id": "b", "announced_at": "2026-12-01T00:00:00+00:00", "category": "pledge", "direction": -1, "title": "y"},
+        ]
+        fresh = [
+            {"symbol": "AAA", "seq_id": "a", "announced_at": "2026-12-12T10:00:00+05:30", "category": "orders", "direction": 1,
+             "subject": "Bagging", "summary": "an order " * 40},
+            {"symbol": "CCC", "seq_id": "c", "announced_at": "2026-12-12T09:00:00+05:30", "category": "results", "direction": 0,
+             "subject": "Results", "summary": ""},
+        ]
+        rows = worker.merged_object(kept, fresh, since=since)
+        self.assertEqual([row["symbol"] for row in rows], ["AAA", "BBB"])
+        self.assertEqual(len(rows[0]["title"]), worker.TITLE_CHARS)
+        self.assertNotIn("summary", rows[0])
+
+    def test_an_absent_object_is_rebuilt_from_the_table(self):
+        class Stored(FakeRepo):
+            def recent_announcements(self, since):
+                return [{"symbol": "BBB", "seq_id": "b", "announced_at": "2026-12-01T00:00:00+00:00",
+                         "category": "pledge", "direction": -1, "summary": "pledge created", "url": None}]
+
+        repo = Stored()
+        worker.record(repo, [feed("AAA", "Buyback", "Buyback of shares")], now=self.NOW)
+        self.assertEqual([row["symbol"] for row in repo.object], ["AAA", "BBB"])
+
+
+class D1Tests(unittest.TestCase):
+    """The worker against the hand-laid D1 table, through the repository's D1 session."""
+
+    NOW = WorkerTests.NOW
+
+    def repo(self):
+        import json
+        import sqlite3
+
+        from storage.d1_backend import D1Session
+        from storage.dashboard_repository import DashboardRepository
+
+        db = sqlite3.connect(":memory:")
+        db.executescript((Path(__file__).resolve().parents[1] / "storage/d1/company_announcements.sql").read_text())
+
+        def execute(table, sql, args):
+            before = db.total_changes
+            cursor = db.execute(sql, args)
+            columns = [c[0] for c in cursor.description or ()]
+            rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+            db.commit()
+            return rows, db.total_changes - before
+
+        class Store:
+            objects = {}
+
+            def put(self, path, body, content_type):
+                self.objects[path] = body
+
+            def get(self, path):
+                return self.objects.get(path)
+
+        repo = DashboardRepository("https://example.supabase.co", "key", market="NSE")
+        repo.session = D1Session(execute)
+        repo._r2 = Store()
+        repo.snapshot_companies = lambda: {"AAA": None, "BBB": None}
+        return repo, db, json
+
+    def test_rows_are_written_once_pruned_and_published(self):
+        repo, db, json = self.repo()
+        db.execute("insert into company_announcements values ('NSE','BBB','old','2026-01-01T00:00:00+05:30','orders',1,'s','t',null,1)")
+        records = [
+            feed("AAA", "Bagging/Receiving of orders/contracts", "an order worth Rs. 120 crore"),
+            feed("BBB", "Updates", "Resignation of statutory auditor"),
+            feed("AAA", "Financial Result Updates", "Financial results for the quarter"),
+        ]
+        self.assertEqual(worker.record(repo, records, now=self.NOW), 3)
+        self.assertEqual(worker.record(repo, records, now=self.NOW), 3)  # sent again, written once
+        stored = db.execute("select symbol, category, direction from company_announcements order by symbol, category").fetchall()
+        self.assertEqual(stored, [("AAA", "orders", 1), ("AAA", "results", 0), ("BBB", "governance", -1)])
+        (body,) = repo._r2.objects.values()
+        rows = json.loads(body)["rows"]
+        self.assertEqual(sorted((row["symbol"], row["direction"]) for row in rows), [("AAA", 1), ("BBB", -1)])
+
+    def test_the_bell_reads_the_week_of_positive_and_negative_rows(self):
+        repo, db, _ = self.repo()
+        worker.record(repo, [feed("AAA", "Bagging/Receiving of orders/contracts", "an order"),
+                             feed("BBB", "Financial Result Updates", "Financial results")], now=self.NOW)
+        rows = repo.recent_announcements("2026-12-05T00:00:00+00:00")
+        self.assertEqual([(row["symbol"], row["direction"]) for row in rows], [("AAA", 1)])
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_every_step_that_touches_the_table_routes_it_to_d1(self):
+        import yaml
+
+        from storage.d1_layout import HAND_LAID, TABLES
+
+        self.assertEqual(TABLES["company_announcements"], "evidence")
+        self.assertIn("company_announcements", HAND_LAID)
+        root = Path(__file__).resolve().parents[1]
+        steps = [
+            (path.name, step)
+            for path in sorted((root / ".github/workflows").glob("*.yml"))
+            for job in (yaml.safe_load(path.read_text()).get("jobs") or {}).values()
+            for step in job.get("steps") or []
+            if any(f"workers.{name}" in str(step.get("run", "")) for name in ("upcoming_events", "market_events"))
+        ]
+        self.assertGreaterEqual(len(steps), 4)
+        for name, step in steps:
+            with self.subTest(workflow=name, step=step.get("name")):
+                env = step.get("env") or {}
+                self.assertIn("company_announcements", str(env.get("TABLE_BACKEND_D1", "")).split(","))
 
 
 if __name__ == "__main__":

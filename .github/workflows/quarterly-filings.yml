@@ -269,13 +269,16 @@ jobs:
       - name: Record events for notifications
         if: ${{ !cancelled() }}
         env:
+          TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         # --no-statements: the Financial statements workflow records statement events
         # and prunes; every 15 minutes here that would read two whole tables (D1 reads).
         run: python -m workers.market_events --market NSE --no-statements ${DRY_RUN}
 
       # Who reports next and who has announced an earnings call
-      # (workers/upcoming_events.py, storage/upcoming_events_schema.sql).
+      # (workers/upcoming_events.py, storage/upcoming_events_schema.sql), and the
+      # classified announcements (workers/announcements.py), to D1 alone
+      # (TABLE_BACKEND_D1) and live/NSE/announcements.json.
       # Independent of the filings above; reads the board-meeting and
       # announcement feeds kept in R2 (workers/nse_feeds.py) and the call
       # notices filed since it last looked, at most 60 PDFs a run.
@@ -283,6 +286,7 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 8
         env:
+          TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

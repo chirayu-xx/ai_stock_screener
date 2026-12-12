@@ -39,6 +39,8 @@ const OBJECTS = {
   "period-movers": (market) => `live/${market}/period-movers.json`,
   // NSE's issues (workers/ipos.py): Home's last-day card.
   ipos: (market) => (market === "NSE" ? "live/NSE/ipos.json" : null),
+  // The last 90 days of positive and negative announcements (workers/announcements.py): Home and the screener filter.
+  announcements: (market) => (market === "NSE" ? "live/NSE/announcements.json" : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
   // The newest run's company facts, no rating (workers/dashboard_publisher.py put_company_facts): Results.
   facts: (market) => `facts/${market}/latest.json`,
