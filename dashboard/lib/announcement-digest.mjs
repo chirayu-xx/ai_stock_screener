@@ -2,13 +2,17 @@
 // the window. Read from live/NSE/announcements.json (workers/announcements.py), so only
 // the announcements that read as good or bad news are here. Pure, so node --test can check it.
 
-import { ANNOUNCEMENT_IMPACTS, eventLabel, impactTone } from "./announcements.mjs";
+import { ANNOUNCEMENT_IMPACTS, eventLabel, filingLink, impactTone } from "./announcements.mjs";
 
-/** The kinds the page offers: the Home card's two, and both. */
+/** The kinds the page offers: the Home card's two, both, and every announcement ("all"). */
 export const DIGEST_KINDS = [
   ...ANNOUNCEMENT_IMPACTS.map(({ value, short }) => ({ value, label: short })),
   { value: "both", label: "Both" },
+  { value: "all", label: "All" },
 ];
+
+/** "All" reads live/NSE/announcements-all.json, which keeps 30 days (workers.announcements.ALL_OBJECT_DAYS). */
+export const ALL_KIND_DAYS = 30;
 
 /** How far back the page looks; the object keeps 90 days. */
 export const DIGEST_WINDOWS = [
@@ -29,6 +33,16 @@ export const DIGEST_INDICES = [
   { value: "nifty-microcap-250", label: "Nifty Microcap 250" },
 ];
 
+/**
+ * The windows a kind can use, and the window a kind change keeps: "All" stops at 30 days.
+ * @param {string} kind
+ * @param {number} days
+ */
+export function digestWindows(kind, days) {
+  const windows = kind === "all" ? DIGEST_WINDOWS.filter((w) => w.value <= ALL_KIND_DAYS) : DIGEST_WINDOWS;
+  return { windows, days: windows.some((w) => w.value === days) ? days : windows.at(-1).value };
+}
+
 export const DIGEST_SORTS = [
   { value: "latest", label: "Latest" },
   { value: "count", label: "Most filings" },
@@ -39,23 +53,29 @@ export const DIGEST_SORTS = [
  * kind's heading, most filed first. Counted over the window alone, so an event stays
  * offered while the other filters change.
  * @param {Row[]} rows
- * @param {{days?: number, now?: Date}} options
- * @returns {{tone: "positive" | "negative", label: string, events: {label: string, count: number}[]}[]}
+ * @param {{days?: number, kind?: string, now?: Date}} options
+ * @returns {{tone: "positive" | "negative" | "neutral", label: string, events: {label: string, count: number}[]}[]}
  */
-export function digestEvents(rows, { days = 7, now = new Date() } = {}) {
+export function digestEvents(rows, { days = 7, kind = "both", now = new Date() } = {}) {
   const since = now.getTime() - days * 864e5;
-  const counts = { positive: new Map(), negative: new Map() };
+  const counts = { positive: new Map(), negative: new Map(), neutral: new Map() };
   for (const row of rows ?? []) {
-    const tone = impactTone(row.direction);
-    if (!tone || !row.symbol || Date.parse(row.announced_at) < since) continue;
+    const tone = impactTone(row.direction) ?? "neutral";
+    if (!row.symbol || Date.parse(row.announced_at) < since) continue;
     const label = eventLabel(row);
     counts[tone].set(label, (counts[tone].get(label) ?? 0) + 1);
   }
-  return ANNOUNCEMENT_IMPACTS.map(({ direction, short }) => {
-    const tone = direction > 0 ? "positive" : "negative";
-    const events = [...counts[tone]].map(([label, count]) => ({ label, count }));
-    return { tone, label: short, events: events.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)) };
-  }).filter((kind) => kind.events.length);
+  const kinds = [
+    ...ANNOUNCEMENT_IMPACTS.map(({ direction, short }) => ({ tone: direction > 0 ? "positive" : "negative", label: short })),
+    // Filings with no impact are only in the "All" kind's rows.
+    ...(kind === "all" ? [{ tone: "neutral", label: "Other filings" }] : []),
+  ];
+  return kinds
+    .map(({ tone, label }) => {
+      const events = [...counts[tone]].map(([event, count]) => ({ label: event, count }));
+      return { tone, label, events: events.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)) };
+    })
+    .filter((kind) => kind.events.length);
 }
 
 /**
@@ -66,10 +86,10 @@ export function digestEvents(rows, { days = 7, now = new Date() } = {}) {
  *   indicesOf?: Record<string, string[]> | null, index?: string,
  *   factsOf?: Record<string, {company: string | null, industry?: string | null, logo?: string | null}>, now?: Date,
  * }} Options
- * @typedef {{key: string, date: string, event: string, tone: "positive" | "negative", title: string, url: string | null}} Filing
+ * @typedef {{key: string, date: string, event: string, tone: "positive" | "negative" | null, title: string, url: string | null}} Filing
  * @typedef {{
  *   symbol: string, company: string | null, logo: string | null, filings: Filing[], count: number, latest: string,
- *   events: {label: string, tone: "positive" | "negative", count: number}[],
+ *   events: {label: string, tone: "positive" | "negative" | null, count: number}[],
  * }} Company
  */
 
@@ -91,8 +111,8 @@ export function digest(rows, options = {}) {
   const companies = new Map();
   for (const row of rows ?? []) {
     const tone = impactTone(row.direction);
-    if (!tone || !row.symbol || Date.parse(row.announced_at) < since) continue;
-    if (kind !== "both" && tone !== (kind === "pos" ? "positive" : "negative")) continue;
+    if ((!tone && kind !== "all") || !row.symbol || Date.parse(row.announced_at) < since) continue;
+    if (kind !== "both" && kind !== "all" && tone !== (kind === "pos" ? "positive" : "negative")) continue;
     if (watching && !watching.has(row.symbol)) continue;
     if (options.sector && options.sectorOf?.[row.symbol] !== options.sector) continue;
     if (options.index && !options.indicesOf?.[row.symbol]?.includes(options.index)) continue;
@@ -109,7 +129,7 @@ export function digest(rows, options = {}) {
       event,
       tone,
       title: row.title ?? "",
-      url: /^https?:\/\//i.test(row.url ?? "") ? row.url : null,
+      url: filingLink(row.symbol, row.url),
     };
     const entry = companies.get(row.symbol) ?? { symbol: row.symbol, company, logo, filings: [] };
     entry.filings.push(filing);

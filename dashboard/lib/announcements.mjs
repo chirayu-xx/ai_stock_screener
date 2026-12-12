@@ -193,14 +193,30 @@ export function objectOutcome(status) {
 }
 
 /**
+ * The link a filing opens. A third of NSE's announcements link the structured XBRL
+ * file, which a browser shows as raw XML; those open NSE's announcements page for the
+ * company instead, which lists each filing with its PDF. Null for a link that is not
+ * http(s), since it is rendered as a link.
+ * @param {string | null | undefined} symbol
+ * @param {string | null | undefined} url
+ * @returns {string | null}
+ */
+export function filingLink(symbol, url) {
+  if (!/^https?:\/\//i.test(url ?? "")) return null;
+  if (!/\.xml$/i.test(String(url).split(/[?#]/)[0])) return url;
+  return symbol ? `https://www.nseindia.com/companies-listing/corporate-filings-announcements?symbol=${encodeURIComponent(symbol.toUpperCase())}` : null;
+}
+
+/**
  * rows: {seq_id, announced_at, category, event?, subject, summary, url?}. Returns the
  * groups that have something, "all" first, each with its count, and the rows
- * newest first. A category the dashboard does not know goes under Other; a url
- * that is not http(s) is dropped, since it is rendered as a link.
+ * newest first. A category the dashboard does not know goes under Other; each link
+ * is `filingLink`'s.
  * @param {{seq_id: string, announced_at: string, category: string, direction?: number, event?: string | null, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
+ * @param {string} [symbol]
  * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, group: string, event: string, tone: "positive" | "negative" | null, category: string, title: string, subject: string, url: string | null}[]}}
  */
-export function announcementTabs(rows) {
+export function announcementTabs(rows, symbol) {
   const items = (rows ?? [])
     .filter((row) => row?.announced_at && row.seq_id)
     .map((row) => {
@@ -215,7 +231,7 @@ export function announcementTabs(rows) {
         // The exchange's summary says what happened; the subject alone is often "Updates".
         title: (row.summary || row.subject || "").trim(),
         subject: (row.subject ?? "").trim(),
-        url: /^https?:\/\//i.test(row.url ?? "") ? row.url : null,
+        url: filingLink(symbol, row.url),
       };
     })
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));

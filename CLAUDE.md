@@ -476,7 +476,10 @@ the scheduled workflows set the same flag.
   (`storage/d1/company_announcements.sql`, evidence database, hand-laid, no Supabase twin;
   laid 12 Dec 2026; 180 days, routine notices dropped; every step that runs `upcoming_events`
   or `market_events` sets `TABLE_BACKEND_D1`), and merges the run's positive and negative rows
-  into `live/NSE/announcements.json` (90 days; rebuilt from the table when absent). A row shows
+  into `live/NSE/announcements.json` (90 days) and every kept row into
+  `live/NSE/announcements-all.json` (30 days, ~350 a day; the Market page's "All", read only when
+  picked), each rebuilt from the table when absent. A filing linked to NSE's XBRL file (a third)
+  opens NSE's announcements page for the company instead (`filingLink`). A row shows
   its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words
   "Positive"/"Negative"; the filters are named by the events they cover. Five readers: the
   stock page's Announcements tab (D1 through `/api/d1`, bounded by the symbol index; five

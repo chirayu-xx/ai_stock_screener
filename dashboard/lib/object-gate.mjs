@@ -41,6 +41,8 @@ const OBJECTS = {
   ipos: (market) => (market === "NSE" ? "live/NSE/ipos.json" : null),
   // The last 90 days of positive and negative announcements (workers/announcements.py): Home and the screener filter.
   announcements: (market) => (market === "NSE" ? "live/NSE/announcements.json" : null),
+  // Every kept announcement of the last 30 days: the Market page's "All".
+  "announcements-all": (market) => (market === "NSE" ? "live/NSE/announcements-all.json" : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
   // Each stock's sector page (workers/sectors.py) and NSE indices (workers/index_bars.py): the Announcements page's filters.
   "sector-symbols": (market) => `sectors/${market}/symbols.json`,

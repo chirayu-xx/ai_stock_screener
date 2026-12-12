@@ -1473,17 +1473,16 @@ class DashboardRepository:
             },
         )
 
-    def recent_announcements(self, since: str) -> list[dict[str, Any]]:
-        """Positive and negative announcements made at or after ``since`` (an ISO timestamp)."""
-        return self._paged(
-            "company_announcements",
-            {
-                "select": "symbol,seq_id,announced_at,category,direction,event,summary,url",
-                "announced_at": f"gte.{since}",
-                "direction": "neq.0",
-                "order": "announced_at.asc,symbol.asc,seq_id.asc",
-            },
-        )
+    def recent_announcements(self, since: str, *, every: bool = False) -> list[dict[str, Any]]:
+        """Announcements made at or after ``since`` (an ISO timestamp): the positive and negative ones, or ``every`` one."""
+        params = {
+            "select": "symbol,seq_id,announced_at,category,direction,event,summary,url",
+            "announced_at": f"gte.{since}",
+            "order": "announced_at.asc,symbol.asc,seq_id.asc",
+        }
+        if not every:
+            params["direction"] = "neq.0"
+        return self._paged("company_announcements", params)
 
     # -- concall feed ----------------------------------------------------------
 
@@ -1658,21 +1657,21 @@ class DashboardRepository:
             headers={"Prefer": "return=minimal"},
         )
 
-    def announcements_object(self) -> list[dict[str, Any]] | None:
-        """The rows of ``live/{market}/announcements.json``; None when R2 is off, or the object absent or unreadable."""
+    def announcements_object(self, name: str = "announcements") -> list[dict[str, Any]] | None:
+        """The rows of ``live/{market}/{name}.json``; None when R2 is off, or the object absent or unreadable."""
         store = self._cloudflare()
         if store is None:
             return None
         try:
-            body = store.get(self._live_path("announcements"))
+            body = store.get(self._live_path(name))
             return json.loads(body)["rows"] if body else None
         except Exception as exc:  # noqa: BLE001 -- rebuilt from the table instead
             logger.warning("R2 announcements object unreadable: %s", exc)
             return None
 
-    def put_announcements_object(self, rows: list[dict[str, Any]]) -> bool:
-        """``live/{market}/announcements.json``: the recent positive and negative ones, for Home and the screener."""
-        return self._cloudflare_put("announcements", rows)
+    def put_announcements_object(self, rows: list[dict[str, Any]], name: str = "announcements") -> bool:
+        """``live/{market}/{name}.json``: the recent announcements (workers.announcements.OBJECTS says which)."""
+        return self._cloudflare_put(name, rows)
 
     def prune_market_events(self, before: str) -> None:
         """Drop events first seen before ``before`` (an ISO timestamp)."""

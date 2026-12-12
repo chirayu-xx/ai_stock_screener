@@ -69,7 +69,7 @@ export function Announcements({ symbol }: { symbol: string }) {
         </button>
       </div>
     );
-  const { tabs, items } = announcementTabs(state.rows);
+  const { tabs, items } = announcementTabs(state.rows, symbol);
   if (!tabs.length) return <p className="text-sm text-muted-foreground">No announcements in the last six months.</p>;
   const current = tabs.some((t) => t.id === tab) ? tab : "all";
   const rows = searchAnnouncements(itemsFor(items, current), query);
