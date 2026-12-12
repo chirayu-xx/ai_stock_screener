@@ -467,6 +467,16 @@ the scheduled workflows set the same flag.
   (both boards in one feed); it holds two weeks of intimations, not every meeting ahead,
   so it only sets result dates and a stock it does not name keeps its date. Display evidence; the table is in
   `storage/upcoming_events_schema.sql`, applied by hand.
+- **NSE announcements are stored with a category; scoring them is off.**
+  `workers/announcements.py` (called by `workers/upcoming_events.py` beside the company
+  documents, on the same feed) classifies each record with `screener.announcements.classify`,
+  the one owner of a category and a direction, and writes `company_announcements` (180 days,
+  routine notices dropped; `storage/company_announcements_schema.sql`, applied by hand). The
+  stock page's Announcements tab reads it in the browser by category (`lib/announcements.mjs`;
+  a test keeps its ids equal to `CATEGORIES`). `ANNOUNCEMENT_SCORE_ENABLED` adds an Events
+  block (50 + 50 x `announcement_signal`) to Model 5; it stays off because the point-in-time
+  study did not clear its bar (`docs/Review/p12_announcements_preregistration.md`). History
+  for the backtest: `tools.fetch_announcement_history` into `backtest_ext/announcements/`.
 - **Company documents are links to the exchange's archive, one row each.**
   `workers/company_documents.py` writes `company_documents` (NSE): investor
   presentations, transcripts, recording notices and credit ratings classified from

@@ -1597,6 +1597,27 @@ class DashboardRepository:
             headers={"Prefer": "return=minimal"},
         )
 
+    def upsert_company_announcements(self, rows: list[dict[str, Any]], chunk_size: int = 500) -> int:
+        """Write classified announcements; one already stored is left as it is."""
+        for chunk in chunked(rows, chunk_size):
+            self._request(
+                "POST",
+                "company_announcements?on_conflict=market,symbol,seq_id",
+                json=self._stamped(chunk),
+                headers={"Prefer": "resolution=ignore-duplicates,return=minimal"},
+                retries=2,
+            )
+        return len(rows)
+
+    def prune_company_announcements(self, before: str) -> None:
+        """Drop announcements made before ``before`` (an ISO timestamp)."""
+        self._request(
+            "DELETE",
+            "company_announcements",
+            params=self._scoped({"announced_at": f"lt.{before}"}),
+            headers={"Prefer": "return=minimal"},
+        )
+
     def prune_market_events(self, before: str) -> None:
         """Drop events first seen before ``before`` (an ISO timestamp)."""
         self._request(

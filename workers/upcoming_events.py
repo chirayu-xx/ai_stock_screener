@@ -47,6 +47,7 @@ from zoneinfo import ZoneInfo
 from screener import nse_archive
 from transcripts.collector import is_earnings_transcript
 from transcripts.recordings import is_recording_notice
+from workers import announcements as announcements_worker
 from workers import nse_feeds
 from workers.company_documents import record_announcements
 
@@ -417,6 +418,7 @@ def run(
             records = [record for record in announcements if is_call_notice(record)]
             # The same feed also lists a company's decks, transcripts, recordings and ratings.
             record_announcements(repo, announcements, now=now, dry_run=dry_run)
+            announcements_worker.record(repo, announcements, now=now, dry_run=dry_run)
         except Exception as exc:  # the result dates are already written
             logger.warning("Call notices unavailable (%s)", exc)
             records = []

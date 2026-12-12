@@ -427,6 +427,13 @@ class Config:
     FACTOR_WEIGHT_VALUE = _env_float("FACTOR_WEIGHT_VALUE", 0.15)
     FACTOR_WEIGHT_MOMENTUM = _env_float("FACTOR_WEIGHT_MOMENTUM", 0.30)
     FACTOR_WEIGHT_RISK = _env_float("FACTOR_WEIGHT_RISK", 0.05)
+    # Exchange announcements as a sixth block (screener/announcements.py): read
+    # only with ANNOUNCEMENT_SCORE_ENABLED, and only where the market profile names
+    # a source (NSE). Off: the frame carries no signal and the model is the five
+    # blocks above, unchanged. Not turned on: the point-in-time study did not
+    # clear its bar (docs/Review/p12_announcements_preregistration.md).
+    ANNOUNCEMENT_SCORE_ENABLED = _env_bool("ANNOUNCEMENT_SCORE_ENABLED", False)
+    FACTOR_WEIGHT_EVENTS = _env_float("FACTOR_WEIGHT_EVENTS", 0.10)
     # Within-block weight override for the growth block, keyed by the input
     # names in screener.factors.GROWTH_FEATURES. `None` means "use the module
     # defaults", so production is unchanged unless this is set deliberately.
