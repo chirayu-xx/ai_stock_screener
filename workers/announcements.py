@@ -20,18 +20,27 @@ Fed by the announcements feed ``workers.upcoming_events`` already reads each run
 
 A run that finds the table empty for its market (the first after it is laid) stores the
 feed's whole window, ``nse_feeds.KEEP_DAYS``, so the pages open on two weeks, not two days.
+
+``python -m workers.announcements --backfill`` (the daily full run of the Quarterly filings
+workflow) reaches back to ``RETENTION_DAYS`` a run at a time: the ``BACKFILL_WEEKS`` before
+the oldest stored row, from the exchange's dated index, each row dated by its broadcast time
+(``an_dt``) and keyed by its link, as the feed's are. It stops once the table reaches retention.
 """
 
 from __future__ import annotations
 
+import argparse
 import logging
+import time
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
+from tempfile import TemporaryDirectory
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from screener.announcements import CLASSIFIER_VERSION, NOT_STORED, classify, summary_text
-from workers.company_documents import _announced_at
+from screener.quarterly_results import INDEX_MAINBOARD, read_boards
+from workers.company_documents import SWEEP_PAUSE_SECONDS, _announced_at
 from workers.nse_feeds import KEEP_DAYS as FEED_DAYS
 
 logger = logging.getLogger(__name__)
@@ -48,6 +57,13 @@ DAY_OBJECT_DAYS = 30
 DAYS_INDEX = "announcements-days"
 IST = ZoneInfo("Asia/Kolkata")
 TITLE_CHARS = 160
+#: The backfill's reach a run (owner, 12 Dec 2026: six months, filled daily): ~9,500 rows, under
+#: 30,000 D1 rows written with the two indexes, beside the account's 100,000 a day.
+BACKFILL_WEEKS = 4
+#: The exchange's dated index, read a week at a time.
+BACKFILL_CHUNK_DAYS = 7
+#: Done once the oldest row is this close to retention: a long weekend files nothing.
+BACKFILL_SLACK_DAYS = 5
 
 
 def announcement_rows(records: Iterable[dict[str, Any]], *, since: datetime, universe: set[str]) -> list[dict[str, Any]]:
@@ -103,12 +119,17 @@ def _newest_first(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(rows, key=lambda row: (_instant(row["announced_at"]), row["symbol"]), reverse=True)
 
 
+def compact(row: dict[str, Any]) -> dict[str, Any]:
+    """An object row whose id is its link (every archive filing) carries the link alone: a quarter of the bytes."""
+    return {key: value for key, value in row.items() if key != "seq_id"} if row.get("seq_id") == row.get("url") else row
+
+
 def merged_object(kept: Iterable[dict[str, Any]], fresh: Iterable[dict[str, Any]], *, since: datetime) -> list[dict[str, Any]]:
     """The object's rows: kept and fresh directional rows since ``since``, once each, newest first."""
     rows: dict[tuple[str, str], dict[str, Any]] = {}
-    for row in [*kept, *map(object_row, fresh)]:
+    for row in [*map(compact, kept), *map(day_row, fresh)]:
         if int(row.get("direction") or 0) != 0 and _instant(row["announced_at"]) >= since:
-            rows[(row["symbol"], row["seq_id"])] = row
+            rows[(row["symbol"], row.get("seq_id") or row["url"])] = row
     return _newest_first(rows.values())
 
 
@@ -117,7 +138,7 @@ def publish_object(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:
     since = now - timedelta(days=OBJECT_DAYS)
     kept = repo.announcements_object()
     if kept is None:
-        kept = [object_row(row) for row in repo.recent_announcements(since.isoformat(timespec="seconds"))]
+        kept = [day_row(row) for row in repo.recent_announcements(since.isoformat(timespec="seconds"))]
     rows = merged_object(kept, fresh, since=since)
     repo.put_announcements_object(rows)
     return len(rows)
@@ -130,10 +151,7 @@ def day_of(row: dict[str, Any]) -> str:
 
 def day_row(row: dict[str, Any]) -> dict[str, Any]:
     """A stored row as a day object carries it; its id is left out where it is the link (every archive filing)."""
-    shown = object_row(row)
-    if shown["seq_id"] == shown["url"]:
-        del shown["seq_id"]
-    return shown
+    return compact(object_row(row))
 
 
 def publish_days(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:
@@ -160,6 +178,16 @@ def publish_days(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:
     return len(wanted)
 
 
+def store(repo, rows: list[dict[str, Any]], *, now: datetime) -> None:
+    """Write classified rows, drop those past retention, and redraw the objects their days fall in."""
+    if rows:
+        repo.upsert_company_announcements(rows)
+    repo.prune_company_announcements((now - timedelta(days=RETENTION_DAYS)).isoformat())
+    shown = publish_object(repo, rows, now=now)
+    days = publish_days(repo, rows, now=now)
+    logger.info("Announcements: %d rows written, %d in the R2 object, %d day objects rebuilt", len(rows), shown, days)
+
+
 def record(repo, announcements: list[dict[str, Any]], *, now: datetime, dry_run: bool = False) -> int:
     """Store the fresh announcements and drop those past retention; a failure warns and writes nothing."""
     if repo.market != "NSE":
@@ -174,13 +202,76 @@ def record(repo, announcements: list[dict[str, Any]], *, now: datetime, dry_run:
         rows = announcement_rows(announcements, since=now - timedelta(days=days), universe=universe)
         if dry_run:
             return 0
-        if rows:
-            repo.upsert_company_announcements(rows)
-        repo.prune_company_announcements((now - timedelta(days=RETENTION_DAYS)).isoformat())
-        shown = publish_object(repo, rows, now=now)
-        days = publish_days(repo, rows, now=now)
-        logger.info("Announcements: %d fresh rows written, %d in the R2 object, %d day objects rebuilt", len(rows), shown, days)
+        store(repo, rows, now=now)
         return len(rows)
     except Exception as exc:  # noqa: BLE001 -- display evidence: never fail the step that fetched the announcements
         logger.warning("Announcements not recorded (%s). The D1 table is laid by `python -m tools.d1_tables apply`.", exc)
         return 0
+
+
+def backfill_span(oldest: datetime | None, *, now: datetime) -> tuple[datetime, datetime] | None:
+    """What the next backfill reads: the ``BACKFILL_WEEKS`` before the oldest row, never past retention; None when done."""
+    floor = now - timedelta(days=RETENTION_DAYS)
+    if oldest is None or oldest - floor <= timedelta(days=BACKFILL_SLACK_DAYS):
+        return None  # an empty table is seeded by the run's own feed, not here
+    return max(oldest - timedelta(weeks=BACKFILL_WEEKS), floor), oldest
+
+
+def backfill(repo, nse, *, now: datetime, dry_run: bool = False, pause: float = SWEEP_PAUSE_SECONDS) -> int:
+    """Store the span ``backfill_span`` names from the exchange's dated index, both boards; the rows stored."""
+    oldest = repo.oldest_announcement()
+    span = backfill_span(_instant(oldest) if oldest else None, now=now)
+    if span is None:
+        logger.info("Announcements backfill: nothing to read (oldest stored %s)", oldest)
+        return 0
+    universe = set(repo.snapshot_companies())
+    if not universe:
+        logger.warning("Announcements backfill not run: the universe is empty")
+        return 0
+    start, end = span
+    records: list[dict[str, Any]] = []
+    first = start
+    while first < end:
+        last = min(first + timedelta(days=BACKFILL_CHUNK_DAYS), end)
+        records += read_boards(
+            lambda a, b, index=INDEX_MAINBOARD: nse.announcements(index=index, from_date=a, to_date=b),
+            first.astimezone(IST).replace(tzinfo=None),
+            last.astimezone(IST).replace(tzinfo=None),
+        )
+        first = last
+        time.sleep(pause)
+    # Keyed by the link, as the feed's rows are, so a filing read both ways is one row.
+    linked = [{**record, "seq_id": None} for record in records]
+    rows = [row for row in announcement_rows(linked, since=start, universe=universe) if _instant(row["announced_at"]) < end]
+    logger.info("Announcements backfill %s..%s: %d records, %d kept%s", start.date(), end.date(), len(records), len(rows), " (dry run)" if dry_run else "")
+    if rows and not dry_run:
+        store(repo, rows, now=now)
+    return len(rows)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Backfill NSE announcements toward retention, a few weeks a run.")
+    parser.add_argument("--market", default="NSE")
+    parser.add_argument("--backfill", action="store_true", help="read the weeks before the oldest stored row")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    from storage.dashboard_repository import DashboardRepository
+    from workers.upcoming_events import open_session
+
+    repo = DashboardRepository.from_environment(args.market)
+    if repo.market != "NSE" or not args.backfill:
+        logger.warning("Nothing to do: pass --backfill on the NSE")
+        return 0
+    with TemporaryDirectory(prefix="announcements_") as folder:
+        try:
+            with open_session(folder) as nse:
+                backfill(repo, nse, now=datetime.now(UTC), dry_run=args.dry_run)
+        except Exception as exc:  # noqa: BLE001 -- display evidence: a refused exchange or D1 warns, never fails the run
+            logger.warning("Announcements backfill not run (%s)", exc)
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
