@@ -8,6 +8,7 @@ import { EntryBadge } from "@/components/entry-badge";
 import { SymbolText } from "@/components/symbol-text";
 import { LiveChange, LivePrice, LiveRatio } from "@/components/live-quote";
 import { CallOutlook } from "@/components/stock/call-outlook";
+import { CallTabs } from "@/components/stock/call-tabs";
 import { getLatestConcalls } from "@/lib/concalls";
 import { callPanels, runHasCall } from "@/lib/concalls.mjs";
 import { ExpectationsGap } from "@/components/stock/expectations-gap";
@@ -336,6 +337,7 @@ export default async function StockPage({
   const industry = stockIndustry(sectorSymbols?.industries, row.symbol, row.industry);
 
   const payload = row.payload ?? {};
+  const callTabs = callPanels(payload, latestCalls);
   const valueAudit = valueInputAudit(pick(payload, "Value_Input_Audit"));
   const missingFundamentalFields = text(payload, "Fundamental_Missing_Fields");
   const missingTechnicalComponents = text(payload, "Technical_Missing_Components");
@@ -1123,9 +1125,13 @@ export default async function StockPage({
 
                   <ExpectationsGap data={expectations} market={market} />
 
-                  {callPanels(payload, latestCalls).map((panel) => (
-                    <CallOutlook key={panel.kind} {...panel} />
-                  ))}
+                  {callTabs.length > 1 ? (
+                    <CallTabs
+                      panels={callTabs.map((panel) => ({ kind: panel.kind, body: <CallOutlook {...panel} bare /> }))}
+                    />
+                  ) : callTabs.length ? (
+                    <CallOutlook {...callTabs[0]} />
+                  ) : null}
 
                   {factorModel ? (
                     <Panel

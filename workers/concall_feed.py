@@ -267,8 +267,9 @@ def build_feed(
 
     ``results`` (symbol -> the days its results were filed) tells an investor
     call from an earnings call (`call_kind`); without it every call is an
-    earnings call. An investor call is compared with no earlier call: its
-    quarter-on-quarter is not the company's.
+    earnings call. An investor call is compared with the earnings call it
+    follows, not the quarter before: what it adds is whether management held
+    to what it said at results.
     """
     held = held or {}
     results = results or {}
@@ -333,8 +334,9 @@ def build_feed(
         if kind == KIND_EARNINGS:
             outlooks.setdefault(symbol, []).append(read[-1])
     for row, (call_date, outlook) in zip(rows, read):
+        earnings = outlooks.get(row["symbol"], [])
         previous = (
-            _previous_call(outlooks.get(row["symbol"], []), call_date) if row["kind"] == KIND_EARNINGS else None
+            _previous_call(earnings, call_date) if row["kind"] == KIND_EARNINGS else _earnings_call_before(earnings, call_date)
         )
         row["outlook_detail"] = outlook_detail(row["call_date"], outlook, previous)
     if filings is not None:
@@ -382,6 +384,13 @@ def _previous_call(
         call for call in calls if _days_apart(call[0], call_date) >= PREVIOUS_CALL_MIN_GAP_DAYS
     ]
     return max(earlier, key=lambda call: call[0], default=None)
+
+
+def _earnings_call_before(
+    calls: list[tuple[str, dict[str, Any]]], call_date: str
+) -> tuple[str, dict[str, Any]] | None:
+    """The earnings call an investor call follows: the company's latest held on or before it."""
+    return max((call for call in calls if call[0] <= call_date), key=lambda call: call[0], default=None)
 
 
 def _rank_tone(rows: list[dict[str, Any]]) -> None:

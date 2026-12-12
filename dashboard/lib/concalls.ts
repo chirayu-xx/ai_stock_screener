@@ -5,7 +5,7 @@ import { digest, sharedRead } from "@/lib/home-cache";
 import type { Reader } from "@/lib/results";
 import { createClient } from "@/lib/supabase/server";
 import { readForSymbols } from "@/lib/symbol-scope.mjs";
-import { readCallOutlooks } from "@/lib/screener-reads";
+import { readCallOutlooks, type LatestCall } from "@/lib/screener-reads";
 
 /**
  * Reads for the Concalls page.
@@ -152,6 +152,6 @@ export async function getLatestConcalls(market: MarketCode, symbol: string): Pro
 }
 
 /** `readCallOutlooks` for the browser's score preview (`/api/live?kind=calls`), one shared read per market and day. */
-export async function getCallOutlooks(market: MarketCode, since: string): Promise<Record<string, number>> {
+export async function getCallOutlooks(market: MarketCode, since: string): Promise<Record<string, LatestCall>> {
   return sharedRead("call-outlooks", market, 300, async (db) => readCallOutlooks(db ?? (await createClient()), market, since), [since]);
 }

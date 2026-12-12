@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { STANCE_FILTERS, callKindLabel, callPanelSource, callPanels, comparesWithPreviousCall, groupByCallDate, highlightList, latestOutlooks, outlookSince, outlookTone, runHasCall, searchTerm, sourceLabel, stanceLabel } from "./concalls.mjs";
+import { STANCE_FILTERS, callKindLabel, callPanelSource, callPanels, previousCallLabels, groupByCallDate, highlightList, latestOutlooks, outlookSince, outlookTone, runHasCall, searchTerm, sourceLabel, stanceLabel } from "./concalls.mjs";
 
 test("management's stance is the outlook score's band, with its sentence", () => {
   assert.deepEqual(stanceLabel("optimistic", " We expect a strong second half. "), {
@@ -140,14 +140,17 @@ test("the stance filter offers the five stances, best first", () => {
   );
 });
 
-test("a company's outlook is its newest call's, and a call without one is passed over", () => {
+test("a company's call is its newest with an outlook, with that call's tone and date", () => {
   const feed = [
-    { symbol: "AAPL", call_date: "2026-11-01", outlook_score: 64 },
-    { symbol: "MSFT", call_date: "2026-10-28", outlook_score: null },
-    { symbol: "AAPL", call_date: "2026-08-01", outlook_score: 51 },
-    { symbol: "MSFT", call_date: "2026-07-25", outlook_score: "58.5" },
+    { symbol: "AAPL", call_date: "2026-11-01", outlook_score: 64, tone_score: 55.2 },
+    { symbol: "MSFT", call_date: "2026-10-28", outlook_score: null, tone_score: 70 },
+    { symbol: "AAPL", call_date: "2026-08-01", outlook_score: 51, tone_score: 40 },
+    { symbol: "MSFT", call_date: "2026-07-25", outlook_score: "58.5", tone_score: null },
   ];
-  assert.deepEqual(latestOutlooks(feed), { AAPL: 64, MSFT: 58.5 });
+  assert.deepEqual(latestOutlooks(feed), {
+    AAPL: { outlook: 64, tone: 55.2, callDate: "2026-11-01" },
+    MSFT: { outlook: 58.5, tone: null, callDate: "2026-07-25" },
+  });
   assert.deepEqual(latestOutlooks([]), {});
 });
 
@@ -207,6 +210,12 @@ test("with no investor call, or no feed, the panel is the earnings call's alone"
   assert.deepEqual(callPanels(RUN, null), [{ kind: "earnings", payload: RUN, pending: null }]);
 });
 
+test("a call with no outlook to show is no panel, so it is never an empty tab", () => {
+  assert.deepEqual(callPanels({}, null), []);
+  // A company with only an investor call (TAC, Dec 2026) gets that panel alone.
+  assert.deepEqual(callPanels({}, [INVESTOR]).map((panel) => panel.kind), ["investor"]);
+});
+
 test("a run that scored the investor call shows it as one, beside the feed's earnings call", () => {
   const run = { ...RUN, Transcript_Call_Date: "2026-12-10" };
   const panels = callPanels(run, [INVESTOR, EARNINGS]);
@@ -218,8 +227,10 @@ test("a run that scored the investor call shows it as one, beside the feed's ear
   assert.equal(panels[1].pending, null);
 });
 
-test("an investor call's panel is compared with no previous call; an earnings call's, or one without a kind, is", () => {
-  assert.equal(comparesWithPreviousCall("investor"), false);
-  assert.equal(comparesWithPreviousCall("earnings"), true);
-  assert.equal(comparesWithPreviousCall(undefined), true);
+test("an investor call's panel is compared with its earnings call; an earnings call's, or one without a kind, with the previous call", () => {
+  assert.equal(previousCallLabels("investor").since, "Since the earnings call");
+  assert.equal(previousCallLabels("investor").tile, "Earnings call");
+  assert.equal(previousCallLabels("investor").against, "earnings call");
+  assert.equal(previousCallLabels("earnings").since, "Since the previous call");
+  assert.deepEqual(previousCallLabels(undefined), previousCallLabels("earnings"));
 });

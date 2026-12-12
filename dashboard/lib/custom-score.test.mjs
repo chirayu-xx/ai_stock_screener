@@ -45,6 +45,10 @@ test("ranking puts the highest first and unscored rows last", () => {
   assert.equal(scores.get("B"), 0);
 });
 
+const RUN = "2026-12-01";
+const daysBefore = (days) => new Date(Date.parse(RUN) - days * 86_400_000).toISOString().slice(0, 10);
+const latest = (calls) => new Map(calls.filter((c) => c.outlook).map((c) => [c.symbol, c]));
+
 test("points: valuation from 50; the Earnings call is a measure in the mix, not points", () => {
   const rows = [
     { symbol: "A", quality_score: 60, dcf_valuation_score: 70, dcf_blend_eligible: true },
@@ -56,31 +60,44 @@ test("points: valuation from 50; the Earnings call is a measure in the mix, not 
   assert.equal(dcf.get("B"), 0);
 
   // 30 recent calls (LOW, MID, HIGH and 27 at the middle) and one too old: 85% outlook + 15% tone, ranked, faded by age.
-  const call = (symbol, tone, outlook, age) => ({ symbol, transcript_scoring_eligible: true, transcript_score: tone, transcript_age_days: age, outlook });
+  // Each row carries its latest earnings call's outlook, tone and date, as latestOutlooks gives them.
+  const call = (symbol, tone, outlook, age) => ({ symbol, transcript_scoring_eligible: true, run_date: RUN, tone, outlook, callDate: daysBefore(age) });
   const filler = Array.from({ length: 27 }, (_, i) => call(`F${i}`, 50, 60, 0));
   const calls = [call("LOW", 50, 40, 0), call("MID", 50, 60, 0), call("HIGH", 50, 80, 90), ...filler, call("OLD", 90, 90, 200), { symbol: "NONE" }];
-  const signals = callSignals(calls, new Map(calls.filter((c) => c.outlook).map((c) => [c.symbol, c.outlook])));
+  const signals = callSignals(calls, latest(calls));
   assert.equal(signals.get("LOW"), 0);
   assert.equal(signals.get("MID"), 50, "tied with the 27 at the middle");
   assert.ok(Math.abs(signals.get("HIGH") - 75) < 1e-9, "first of three, at half weight after 90 days: 50 + 0.5 * 50");
   assert.equal(signals.has("OLD"), false, "past 180 days: no value");
   assert.equal(signals.has("NONE"), false);
   // Under 30 calls (a new market): each blend against a fixed 50, faded by age, as the screener does.
-  const few = callSignals(calls.slice(0, 29), new Map(calls.map((c) => [c.symbol, c.outlook])));
+  const few = callSignals(calls.slice(0, 29), latest(calls));
   assert.equal(few.size, 29);
   assert.equal(few.get("LOW"), 41.5);
   assert.equal(few.get("MID"), 58.5);
   assert.ok(Math.abs(few.get("HIGH") - 62.75) < 1e-9, "75.5 at half weight after 90 days");
   // Only the Earnings call weighted, few calls: the companies with a call are scored and ranked.
-  const onlyCalls = rawScores(calls.slice(0, 3), { c: 100 }, new Map(calls.map((c) => [c.symbol, c.outlook])));
+  const onlyCalls = rawScores(calls.slice(0, 3), { c: 100 }, latest(calls));
   assert.deepEqual([...onlyCalls.values()], [0, 50, 100]);
 
   // In the mix: a stock with no call sits in the middle on that measure, never at zero.
   const rowsWithCalls = calls.map((c) => ({ ...c, quality_score: 50 }));
-  const outlooks = new Map(calls.filter((c) => c.outlook).map((c) => [c.symbol, c.outlook]));
+  const outlooks = latest(calls);
   const scores = scoreRun(rowsWithCalls, { q: 50, c: 50 }, outlooks);
   assert.ok(scores.get("HIGH") > scores.get("NONE") && scores.get("NONE") > scores.get("LOW"));
   assert.deepEqual(mixShares({ q: 20, c: 20 }, SCORE_FACTORS), [{ key: "q", share: 50 }, { key: "c", share: 50 }], "it joins the share bar");
+});
+
+test("the Earnings call reads the latest earnings call's tone and age, never the run's newer investor call", () => {
+  // The run scored a December investor call (tone 90, a day old); the latest earnings call is 90 days old.
+  const row = { symbol: "A", transcript_scoring_eligible: true, transcript_score: 90, transcript_age_days: 1, run_date: RUN };
+  const signals = callSignals([row], new Map([["A", { outlook: 60, tone: 50, callDate: daysBefore(90) }]]));
+  assert.ok(Math.abs(signals.get("A") - (50 + 0.5 * (58.5 - 50))) < 1e-9, "85% of 60 + 15% of 50, at half weight");
+  // An earnings call held after the run counts in full.
+  assert.equal(callSignals([row], new Map([["A", { outlook: 60, tone: 50, callDate: "2026-12-05" }]])).get("A"), 58.5);
+  // No tone or no date: no value, as with no call.
+  assert.equal(callSignals([row], new Map([["A", { outlook: 60, tone: null, callDate: daysBefore(5) }]])).has("A"), false);
+  assert.equal(callSignals([row], new Map([["A", { outlook: 60, tone: 50, callDate: "" }]])).has("A"), false);
 });
 
 test("a call halves in weight every 90 days and is gone after 180", () => {

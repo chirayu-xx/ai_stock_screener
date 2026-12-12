@@ -128,26 +128,27 @@ export function callOutlook(payload) {
 }
 
 /**
- * One line on whether management kept to the previous call.
+ * One line on whether management kept to the previous call, or to `against`
+ * (an investor call is held to its earnings call, `previousCallLabels`).
  *
  * "Kept" means the second call restated what the first said, not that reported
  * results matched the guidance -- the wording stays on the calls for that reason.
  */
-export function followThrough(previous) {
+export function followThrough(previous, against = "previous call") {
   if (!previous) return null;
   const compared = previous.kept + previous.better + previous.worse;
   if (compared === 0) return { tone: "muted", label: "Nothing comparable between the two calls" };
   if (previous.worse > 0) {
     return {
       tone: "negative",
-      label: `${previous.worse} of ${compared} items weaker than the previous call`,
+      label: `${previous.worse} of ${compared} items weaker than the ${against}`,
     };
   }
   if (previous.better > 0) {
     return {
       tone: "positive",
-      label: `Kept to the previous call and improved on ${previous.better} of ${compared} items`,
+      label: `Kept to the ${against} and improved on ${previous.better} of ${compared} items`,
     };
   }
-  return { tone: "default", label: `Kept to the previous call on all ${compared} items` };
+  return { tone: "default", label: `Kept to the ${against} on all ${compared} items` };
 }

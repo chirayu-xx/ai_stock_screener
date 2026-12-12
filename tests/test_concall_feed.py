@@ -293,10 +293,26 @@ class CallKindTests(unittest.TestCase):
             [(row["kind"], row["quarter"], row["call_date"]) for row in rows],
             [("investor", "2026-09-30", "2026-12-10"), ("earnings", "2026-09-30", "2026-10-22")],
         )
-        # The investor call is not the earnings call's quarter before, nor compared with one.
+        # The investor call is compared with the earnings call it follows; the
+        # earnings call is not given the investor call as its quarter before.
         investor, earnings = rows
-        self.assertNotIn("Transcript_Outlook_Previous_Score", investor["outlook_detail"])
+        self.assertEqual(
+            (
+                investor["outlook_detail"]["Transcript_Outlook_Previous_Call_Date"],
+                investor["outlook_detail"]["Transcript_Outlook_Previous_Score"],
+            ),
+            ("2026-10-22", 64.0),
+        )
         self.assertNotIn("Transcript_Outlook_Previous_Score", earnings["outlook_detail"])
+
+    def test_an_investor_call_before_any_earnings_call_is_compared_with_nothing(self):
+        rows = build_feed(
+            [call("ALPHA", "2026-12-10", tone=55, outlook=58, described="Transcript of the analyst and investor call")],
+            COMPANIES,
+            results={"ALPHA": ["2026-10-20"]},
+        )
+        self.assertEqual([row["kind"] for row in rows], ["investor"])
+        self.assertNotIn("Transcript_Outlook_Previous_Score", rows[0]["outlook_detail"])
 
     def test_without_results_the_feed_is_one_earnings_call_a_quarter_as_before(self):
         rows = build_feed(
