@@ -335,8 +335,10 @@ class CallKindTests(unittest.TestCase):
 class FakeRepository:
     market = "NSE"
 
-    def __init__(self, calls, readable=True, reject_stance=False, results=()):
+    def __init__(self, calls, readable=True, reject_stance=False, results=(), held=None):
         self.calls = calls
+        self.held = dict(held or {})
+        self.deleted = []
         self.results = list(results)
         self.readable = readable
         self.reject_stance = reject_stance
@@ -345,7 +347,7 @@ class FakeRepository:
     def concall_call_dates(self):
         if not self.readable:
             raise RuntimeError("relation concall_feed does not exist")
-        return {}
+        return self.held
 
     def calls_since(self, since):
         self.since = since
@@ -363,6 +365,9 @@ class FakeRepository:
             raise RuntimeError("Could not find the 'management_stance' column")
         self.written = (rows, since)
         return len(rows)
+
+    def delete_concall_calls(self, keys):
+        self.deleted.extend(keys)
 
 
 class RunTests(unittest.TestCase):
@@ -395,6 +400,35 @@ class RunTests(unittest.TestCase):
         repository = FakeRepository([call("ALPHA", "2026-10-12", tone=60)])
         self.assertEqual(run(repository, today=date(2026, 10, 12), dry_run=True)["written"], 0)
         self.assertIsNone(repository.written)
+
+    def test_a_stored_row_the_run_no_longer_derives_is_dropped(self):
+        # The migration kept the investor call's row as an earnings row; the run writes it as investor.
+        repository = FakeRepository(
+            [call("ALPHA", "2026-12-10", tone=55, described="Transcript of investor meet")],
+            results=[{"symbol": "ALPHA", "broadcast_at": "2026-10-20T19:00:00+05:30"}],
+            held={
+                ("ALPHA", "2026-09-30", "earnings"): "2026-12-10",
+                ("OLD", "2025-09-30", "earnings"): "2025-10-01",  # before the window: the date prune's
+            },
+        )
+        run(repository, today=date(2026, 12, 12))
+        self.assertEqual(repository.deleted, [("ALPHA", "2026-09-30", "earnings")])
+
+    def test_a_run_deriving_far_fewer_calls_drops_nothing(self):
+        held = {(f"S{i}", "2026-09-30", "earnings"): "2026-11-01" for i in range(30)}
+        repository = FakeRepository([call("ALPHA", "2026-10-12", tone=60)], held=held)
+        run(repository, today=date(2026, 10, 12))
+        self.assertEqual(repository.deleted, [])
+
+    def test_a_write_without_the_kind_column_drops_nothing(self):
+        repository = FakeRepository(
+            [call("ALPHA", "2026-11-20", tone=55, described="Transcript of investor meet")],
+            reject_stance=True,
+            results=[{"symbol": "ALPHA", "broadcast_at": "2026-10-10T18:00:00+05:30"}],
+            held={("ALPHA", "2026-09-30", "earnings"): "2026-11-20"},
+        )
+        run(repository, today=date(2026, 11, 20))
+        self.assertEqual(repository.deleted, [])
 
     def test_a_missing_table_is_a_warning_not_a_failure(self):
         repository = FakeRepository([call("ALPHA", "2026-10-12", tone=60)], readable=False)

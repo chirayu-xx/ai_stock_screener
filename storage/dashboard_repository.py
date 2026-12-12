@@ -1532,6 +1532,17 @@ class DashboardRepository:
         )
         return len(rows)
 
+    def delete_concall_calls(self, keys: list[tuple[str, str, str]]) -> None:
+        """Delete feed rows by (symbol, quarter, kind), one request each."""
+        for symbol, quarter, kind in keys:
+            self._request(
+                "DELETE",
+                "concall_feed",
+                params=self._scoped({"symbol": f"eq.{symbol}", "quarter": f"eq.{quarter}", "kind": f"eq.{kind}"}),
+                headers={"Prefer": "return=minimal"},
+                retries=2,
+            )
+
     def insert_market_events(
         self, rows: list[dict[str, Any]], chunk_size: int = 200
     ) -> int:
