@@ -9,7 +9,7 @@ import unittest
 from datetime import date
 
 from sentiment.outlook import OUTLOOK_VERSION
-from workers.concall_feed import build_feed, highlights, management_stance, run
+from workers.concall_feed import build_feed, call_kind, days_after_results, highlights, management_stance, run
 
 COMPANIES = {"ALPHA": "Alpha Ltd", "BETA": "Beta Ltd"}
 
@@ -26,13 +26,22 @@ EXTRACTION = {
 }
 
 
-def call(symbol, call_date, *, speech=False, tone=None, outlook=None, quarter="2026-09-30", verified=4, extraction=EXTRACTION):
+CATEGORY = "Analysts/Institutional Investor Meet/Con. Call Updates "
+
+
+def call(
+    symbol, call_date, *, speech=False, tone=None, outlook=None, quarter="2026-09-30", verified=4,
+    extraction=EXTRACTION, described="Transcript",
+):
     return {
         "id": f"{symbol}-{call_date}-{speech}",
         "symbol": symbol,
         "quarter": quarter,
         "call_date": call_date,
-        "transcript_documents": {"extraction_method": "speech:large-v3-turbo" if speech else "text"},
+        "transcript_documents": {
+            "extraction_method": "speech:large-v3-turbo" if speech else "text",
+            "transcript_filing_documents": [{"transcript_filings": {"description": CATEGORY + described}}],
+        },
         "transcript_sentiments": []
         if tone is None
         else [{"overall_score": tone, "guidance_direction": "raised", "created_at": "2026-10-12T15:00:00"}],
@@ -169,7 +178,7 @@ class FeedTests(unittest.TestCase):
 
     def test_the_day_held_survives_the_recording_transcript_being_removed(self):
         (row,) = build_feed(
-            [call("ALPHA", "2026-10-16", tone=58.0)], COMPANIES, {("ALPHA", "2026-09-30"): "2026-10-12"}
+            [call("ALPHA", "2026-10-16", tone=58.0)], COMPANIES, {("ALPHA", "2026-09-30", "earnings"): "2026-10-12"}
         )
         self.assertEqual((row["source"], row["call_date"]), ("transcript", "2026-10-12"))
 
@@ -226,11 +235,109 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(row["highlights"], [])
 
 
+class CallKindTests(unittest.TestCase):
+    """Investor calls are told apart for the page; nothing scores the kind."""
+
+    def test_a_call_near_the_results_is_the_earnings_call_whatever_it_is_called(self):
+        # Wipro files its results call as an "analyst / institutional investor meeting".
+        said = CATEGORY + "Transcript of the analyst / institutional investor meeting held on July 16, 2026."
+        self.assertEqual(call_kind(said, 1), "earnings")
+        self.assertEqual(call_kind(said, 14), "earnings")
+
+    def test_a_call_far_from_the_results_is_an_investor_call_when_its_filing_says_so(self):
+        for said in (
+            "Transcript of the analyst & investor call held on September 24, 2026.",
+            "transcript of investors / analysts meet held on Friday, September 4, 2026, on the recent developments",
+            "Transcript of investor meet.",
+            "Transcript of analyst / fund managers meeting held on 22nd May, 2026",
+        ):
+            with self.subTest(said=said):
+                self.assertEqual(call_kind(CATEGORY + said, 35), "investor")
+
+    def test_the_category_every_call_is_filed_under_names_no_investor_call(self):
+        self.assertEqual(call_kind(CATEGORY + "Transcript", 40), "earnings")
+
+    def test_a_late_or_refiled_results_call_stays_an_earnings_call(self):
+        for said in (
+            "Transcript of Q2 FY27 earnings call.",
+            "Revised transcript of the conference call with analysts/investors",
+            "Transcript of the conference call with analysts/investors in respect of the unaudited financial results",
+        ):
+            with self.subTest(said=said):
+                self.assertEqual(call_kind(CATEGORY + said, 30, quarter_has_earnings_call=True), "earnings")
+
+    def test_a_second_call_far_from_the_results_of_a_quarter_that_had_one_is_an_investor_call(self):
+        self.assertEqual(call_kind(CATEGORY + "Transcript", 31, quarter_has_earnings_call=True), "investor")
+
+    def test_with_no_results_known_every_call_is_an_earnings_call(self):
+        self.assertEqual(call_kind(CATEGORY + "Transcript of investor meet.", None), "earnings")
+        self.assertEqual(call_kind("", None, quarter_has_earnings_call=True), "earnings")
+
+    def test_days_are_counted_from_the_last_results_on_or_before_the_call(self):
+        results = ["2026-05-20", "2026-08-10", "2026-11-12"]
+        self.assertEqual(days_after_results("2026-09-10", results), 31)
+        self.assertEqual(days_after_results("2026-08-10", results), 0)
+        self.assertIsNone(days_after_results("2026-05-01", results))
+
+    def test_an_investor_call_is_its_own_row_beside_the_quarters_earnings_call(self):
+        results = {"ALPHA": ["2026-10-20"]}
+        rows = build_feed(
+            [
+                call("ALPHA", "2026-10-22", tone=60, outlook=64),
+                call("ALPHA", "2026-12-10", tone=55, outlook=58, described="Transcript of the analyst and investor call"),
+            ],
+            COMPANIES,
+            results=results,
+        )
+        self.assertEqual(
+            [(row["kind"], row["quarter"], row["call_date"]) for row in rows],
+            [("investor", "2026-09-30", "2026-12-10"), ("earnings", "2026-09-30", "2026-10-22")],
+        )
+        # The investor call is compared with the earnings call it follows; the
+        # earnings call is not given the investor call as its quarter before.
+        investor, earnings = rows
+        self.assertEqual(
+            (
+                investor["outlook_detail"]["Transcript_Outlook_Previous_Call_Date"],
+                investor["outlook_detail"]["Transcript_Outlook_Previous_Score"],
+            ),
+            ("2026-10-22", 64.0),
+        )
+        self.assertNotIn("Transcript_Outlook_Previous_Score", earnings["outlook_detail"])
+
+    def test_an_investor_call_before_any_earnings_call_is_compared_with_nothing(self):
+        rows = build_feed(
+            [call("ALPHA", "2026-12-10", tone=55, outlook=58, described="Transcript of the analyst and investor call")],
+            COMPANIES,
+            results={"ALPHA": ["2026-10-20"]},
+        )
+        self.assertEqual([row["kind"] for row in rows], ["investor"])
+        self.assertNotIn("Transcript_Outlook_Previous_Score", rows[0]["outlook_detail"])
+
+    def test_without_results_the_feed_is_one_earnings_call_a_quarter_as_before(self):
+        rows = build_feed(
+            [call("ALPHA", "2026-10-22", tone=60), call("ALPHA", "2026-12-10", tone=55, described="Transcript of investor meet")],
+            COMPANIES,
+        )
+        self.assertEqual([(row["kind"], row["call_date"]) for row in rows], [("earnings", "2026-10-22")])
+
+    def test_the_run_reads_results_from_a_season_before_the_window(self):
+        repository = FakeRepository(
+            [call("ALPHA", "2026-12-10", tone=55, described="Transcript of investor meet")],
+            results=[{"symbol": "ALPHA", "broadcast_at": "2026-10-20T19:00:00+05:30"}, {"symbol": "BETA", "broadcast_at": None}],
+        )
+        counts = run(repository, today=date(2026, 12, 12))
+        self.assertEqual(counts["investor"], 1)
+        self.assertEqual(repository.results_since, "2026-01-26")
+        self.assertEqual(repository.written[0][0]["kind"], "investor")
+
+
 class FakeRepository:
     market = "NSE"
 
-    def __init__(self, calls, readable=True, reject_stance=False):
+    def __init__(self, calls, readable=True, reject_stance=False, results=()):
         self.calls = calls
+        self.results = list(results)
         self.readable = readable
         self.reject_stance = reject_stance
         self.written = None
@@ -247,6 +354,10 @@ class FakeRepository:
     def snapshot_companies(self):
         return COMPANIES
 
+    def result_broadcasts_since(self, since):
+        self.results_since = since
+        return self.results
+
     def replace_concall_feed(self, rows, since):
         if self.reject_stance and any("management_stance" in row or "outlook_detail" in row for row in rows):
             raise RuntimeError("Could not find the 'management_stance' column")
@@ -258,14 +369,23 @@ class RunTests(unittest.TestCase):
     def test_the_window_is_written(self):
         repository = FakeRepository([call("ALPHA", "2026-10-12", speech=True, tone=60)])
         counts = run(repository, today=date(2026, 10, 12))
-        self.assertEqual(counts, {"calls": 1, "from_recording": 1, "written": 1})
+        self.assertEqual(counts, {"calls": 1, "from_recording": 1, "investor": 0, "written": 1})
         self.assertEqual(repository.since, "2026-03-26")
         self.assertEqual(repository.written[1], "2026-03-26")
 
     def test_a_table_without_the_stance_columns_still_gets_its_calls(self):
-        repository = FakeRepository([call("ALPHA", "2026-10-12", tone=60, outlook=64)], reject_stance=True)
-        self.assertEqual(run(repository, today=date(2026, 10, 12))["written"], 1)
+        repository = FakeRepository(
+            [
+                call("ALPHA", "2026-10-12", tone=60, outlook=64),
+                call("ALPHA", "2026-11-20", tone=55, described="Transcript of investor meet"),
+            ],
+            reject_stance=True,
+            results=[{"symbol": "ALPHA", "broadcast_at": "2026-10-10T18:00:00+05:30"}],
+        )
+        self.assertEqual(run(repository, today=date(2026, 11, 20))["written"], 1)
+        # Keyed without a kind, a quarter holds its earnings call alone.
         (row,) = repository.written[0]
+        self.assertNotIn("kind", row)
         self.assertNotIn("management_stance", row)
         self.assertNotIn("outlook_detail", row)
         self.assertNotIn("stored_at", row)
@@ -278,7 +398,9 @@ class RunTests(unittest.TestCase):
 
     def test_a_missing_table_is_a_warning_not_a_failure(self):
         repository = FakeRepository([call("ALPHA", "2026-10-12", tone=60)], readable=False)
-        self.assertEqual(run(repository, today=date(2026, 10, 12)), {"calls": 0, "from_recording": 0, "written": 0})
+        self.assertEqual(
+            run(repository, today=date(2026, 10, 12)), {"calls": 0, "from_recording": 0, "investor": 0, "written": 0}
+        )
 
 
 if __name__ == "__main__":

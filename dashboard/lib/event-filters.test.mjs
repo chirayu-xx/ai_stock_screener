@@ -33,7 +33,7 @@ test("a feed scoped to watchlists opens with no floor", () => {
   assert.deepEqual(filters.lists, ["a", "b"]);
   assert.deepEqual(filters.rules, []);
   assert.equal(isDefaultView(filters, watchlistsFirst), true);
-  assert.deepEqual(defaultRules("NSE", true), []);
+  assert.deepEqual(defaultRules({ market: "NSE" }, true), []);
 });
 
 test("scope=all still means the whole market, and brings the floor with it", () => {
@@ -135,11 +135,11 @@ test("a rule reads in the market's own unit", () => {
 
 test("choosing a list takes the default floor off; a rule the viewer set stays", () => {
   const open = parseEventFilters({}, wholeMarket);
-  assert.deepEqual(withLists(open, ["a"], "NSE").rules, []);
-  assert.deepEqual(withLists(withLists(open, ["a"], "NSE"), [], "NSE").rules, CAP_FLOOR);
+  assert.deepEqual(withLists(open, ["a"], wholeMarket).rules, []);
+  assert.deepEqual(withLists(withLists(open, ["a"], wholeMarket), [], wholeMarket).rules, CAP_FLOOR);
 
   const own = parseEventFilters({ f: "mcap.gte.5000" }, wholeMarket);
-  assert.deepEqual(withLists(own, ["a"], "NSE").rules, own.rules);
+  assert.deepEqual(withLists(own, ["a"], wholeMarket).rules, own.rules);
 });
 
 const LISTS = [
@@ -164,8 +164,23 @@ test("with no run to test against, rules are not applied rather than emptying th
 });
 
 test("each market's floor is stated in its own unit", () => {
-  assert.deepEqual(defaultRules("US", false), [{ metric: "mcap", op: "gte", value: 100 }]);
-  assert.equal(ruleLabel(defaultRules("US", false)[0], "US"), "Market cap ≥ $100 M");
+  assert.deepEqual(defaultRules({ market: "US" }, false), [{ metric: "mcap", op: "gte", value: 100 }]);
+  assert.equal(ruleLabel(defaultRules({ market: "US" }, false)[0], "US"), "Market cap ≥ $100 M");
+});
+
+test("a page without the floor opens on every company, the unsized and unlisted included", () => {
+  // Concalls: the floor hid every company under it and every one the run does not hold.
+  const noFloor = { ...wholeMarket, floor: false };
+  const filters = parseEventFilters({}, noFloor);
+  assert.deepEqual(filters.rules, []);
+  assert.equal(isDefaultView(filters, noFloor), true);
+  assert.equal(feedSymbols(filters, LISTS, COMPANIES, "NSE"), null);
+  // A floor the viewer sets is still theirs, and written to the URL.
+  const own = parseEventFilters({ f: "mcap.gte.1000" }, noFloor);
+  assert.deepEqual(own.rules, CAP_FLOOR);
+  assert.deepEqual(eventFilterEntries(own, noFloor), [["f", "mcap.gte.1000"]]);
+  assert.deepEqual(withLists(own, [], noFloor).rules, CAP_FLOOR);
+  assert.deepEqual(defaultRules(noFloor, false), []);
 });
 
 test("growth rules are read only where the page offers them, and never tested against the run", () => {

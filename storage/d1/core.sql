@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS "concall_feed" (
     "management_stance_quote" TEXT,
     "outlook_detail" TEXT,
     "stored_at" TEXT,
-    PRIMARY KEY ("market", "symbol", "quarter")
+    "kind" TEXT NOT NULL DEFAULT 'earnings',
+    PRIMARY KEY ("market", "symbol", "quarter", "kind")
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS "concall_feed_call_date_idx" ON "concall_feed" ("market", "call_date");
 

@@ -218,6 +218,7 @@ export function EventFilterBar({
   facets = [],
   factsAvailable = true,
   growth = false,
+  floor = true,
 }: {
   market: MarketCode;
   /** The filters the server rendered with. */
@@ -231,6 +232,8 @@ export function EventFilterBar({
   factsAvailable?: boolean;
   /** Offer rules on the growth of a result (Results only). */
   growth?: boolean;
+  /** Whether the whole market opens above the size floor (`defaultRules`). */
+  floor?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -239,8 +242,8 @@ export function EventFilterBar({
   const [shown, setShown] = useOptimistic(filters);
 
   const context = useMemo(
-    () => ({ market, listIds: watchlists.map((item) => item.value), defaultScope, facets, growth }),
-    [market, watchlists, defaultScope, facets, growth],
+    () => ({ market, listIds: watchlists.map((item) => item.value), defaultScope, facets, growth, floor }),
+    [market, watchlists, defaultScope, facets, growth, floor],
   );
 
   const apply = (next: EventFilters) => {
@@ -282,7 +285,7 @@ export function EventFilterBar({
         label="Watchlist"
         options={watchlists}
         selected={shown.lists}
-        onChange={(next) => apply(withLists(shown, next, market))}
+        onChange={(next) => apply(withLists(shown, next, context))}
         searchable={watchlists.length > 8}
         emptyText="No watchlists yet."
       />
