@@ -12,6 +12,8 @@ export type RecentAnnouncement = {
   direction: number;
   event?: string | null;
   title: string;
+  /** The filing's link; absent in rows written before 12 Dec 2026. */
+  url?: string | null;
 };
 
 /**

@@ -215,13 +215,14 @@ class WorkerTests(unittest.TestCase):
         ]
         fresh = [
             {"symbol": "AAA", "seq_id": "a", "announced_at": "2026-12-12T10:00:00+05:30", "category": "orders", "direction": 1,
-             "subject": "Bagging", "summary": "an order " * 40},
+             "subject": "Bagging", "summary": "an order " * 40, "url": "https://nsearchives.nseindia.com/a.pdf"},
             {"symbol": "CCC", "seq_id": "c", "announced_at": "2026-12-12T09:00:00+05:30", "category": "results", "direction": 0,
              "subject": "Results", "summary": ""},
         ]
         rows = worker.merged_object(kept, fresh, since=since)
         self.assertEqual([row["symbol"] for row in rows], ["AAA", "BBB"])
         self.assertEqual(len(rows[0]["title"]), worker.TITLE_CHARS)
+        self.assertEqual(rows[0]["url"], "https://nsearchives.nseindia.com/a.pdf")
         self.assertNotIn("summary", rows[0])
 
     def test_an_absent_object_is_rebuilt_from_the_table(self):

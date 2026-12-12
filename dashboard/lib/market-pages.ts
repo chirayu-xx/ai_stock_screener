@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, ArrowUpDown, ChartCandlestick, Grid3x3, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowUpDown, ChartCandlestick, Grid3x3, Megaphone, type LucideIcon } from "lucide-react";
 
 /**
  * The Market tab's pages: what is moving now, each index, how each sector is
@@ -15,4 +15,5 @@ export const MARKET_PAGES: readonly { path: string; label: string; icon: LucideI
   { path: "/sectors", label: "Sectors", icon: Grid3x3 },
   { path: "/breadth", label: "Breadth", icon: Activity },
   { path: "/flows", label: "Flows", icon: ArrowLeftRight },
+  { path: "/announcements", label: "Announcements", icon: Megaphone },
 ];

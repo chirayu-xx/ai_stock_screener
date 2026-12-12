@@ -42,6 +42,9 @@ const OBJECTS = {
   // The last 90 days of positive and negative announcements (workers/announcements.py): Home and the screener filter.
   announcements: (market) => (market === "NSE" ? "live/NSE/announcements.json" : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
+  // Each stock's sector page (workers/sectors.py) and NSE indices (workers/index_bars.py): the Announcements page's filters.
+  "sector-symbols": (market) => `sectors/${market}/symbols.json`,
+  "index-symbols": (market) => (market === "NSE" ? "index-members/NSE/symbols.json" : null),
   // The newest run's company facts, no rating (workers/dashboard_publisher.py put_company_facts): Results.
   facts: (market) => `facts/${market}/latest.json`,
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.

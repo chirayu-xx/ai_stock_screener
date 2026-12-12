@@ -478,13 +478,17 @@ the scheduled workflows set the same flag.
   or `market_events` sets `TABLE_BACKEND_D1`), and merges the run's positive and negative rows
   into `live/NSE/announcements.json` (90 days; rebuilt from the table when absent). A row shows
   its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words
-  "Positive"/"Negative"; the filters are named by the events they cover. Four readers: the
+  "Positive"/"Negative"; the filters are named by the events they cover. Five readers: the
   stock page's Announcements tab (D1 through `/api/d1`, bounded by the symbol index; five
   category groups, searchable, each linking its filing), the Home card (the week's wins and
   upgrades or defaults and exits, watched stocks first) and the screener's Announcements filter
   (1/7/30/90 days), both from the object through `/api/objects`, the filter passing its symbols
   to the Supabase function `snapshot_for_symbols` (`storage/snapshot_for_symbols_schema.sql`,
-  applied by hand after `rating_access_schema.sql`; it carries no announcement data); and the
+  applied by hand after `rating_access_schema.sql`; it carries no announcement data); the Market
+  tab's Announcements page (`app/(static)/[market]/announcements`, static: one row per company
+  with its events and filing links, filtered by kind, window, group, index, sector, watchlist and
+  search, from the object and the R2 symbol maps; its move since the first filing reads only the
+  shown stocks' price series; rules in `lib/announcement-digest.mjs`); and the
   bell (`market_events` kind `announcement`, read from D1 through the repository, for watched
   stocks only: `WATCHED_ONLY_KINDS`). A missing table or object reads as no announcements, any
   other failure as an error. Rules in `lib/announcements.mjs`; tests keep its category and

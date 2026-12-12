@@ -65,7 +65,7 @@ def announcement_rows(records: Iterable[dict[str, Any]], *, since: datetime, uni
 
 
 def object_row(row: dict[str, Any]) -> dict[str, Any]:
-    """A stored row as the R2 object carries it: no link or long text."""
+    """A stored row as the R2 object carries it: the filing's link, its title cut short."""
     return {
         "symbol": row["symbol"],
         "seq_id": row["seq_id"],
@@ -75,6 +75,8 @@ def object_row(row: dict[str, Any]) -> dict[str, Any]:
         "event": row.get("event"),
         # The exchange's summary says what happened; the subject alone is often "Updates".
         "title": str(row.get("summary") or row.get("subject") or "")[:TITLE_CHARS],
+        # The Market page's digest opens a stock's filings without a D1 read.
+        "url": row.get("url"),
     }
 
 
