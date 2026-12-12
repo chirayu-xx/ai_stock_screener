@@ -145,9 +145,14 @@ def feed(symbol, subject, summary, at="12-Dec-2026 10:00:00", link=None):
 class FakeRepo:
     market = "NSE"
 
-    def __init__(self, universe=("AAA", "BBB")):
+    def __init__(self, universe=("AAA", "BBB"), stored=True):
         self.universe = dict.fromkeys(universe)
         self.written, self.pruned = [], []
+        self.stored = stored
+
+    def has_rows(self, table):
+        assert table == "company_announcements"
+        return self.stored
 
     def snapshot_companies(self):
         return self.universe
@@ -190,6 +195,19 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(row["summary"], "an order worth Rs. 120 crore")
         self.assertTrue(row["url"].startswith("https://"))
         self.assertEqual(len(repo.pruned), 1)
+
+    def test_an_empty_table_is_seeded_with_the_feeds_window_and_a_stored_one_takes_the_fresh_days(self):
+        records = [
+            feed("AAA", "Bagging/Receiving of orders/contracts", "an order worth Rs. 50 crore", at="11-Dec-2026 10:00:00"),
+            feed("BBB", "Bagging/Receiving of orders/contracts", "an order worth Rs. 60 crore", at="01-Dec-2026 10:00:00"),
+            feed("AAA", "Bagging/Receiving of orders/contracts", "an order worth Rs. 70 crore", at="20-Nov-2026 10:00:00"),
+        ]
+        empty = FakeRepo(stored=False)
+        self.assertEqual(worker.record(empty, records, now=self.NOW), 2, "14 days: the 11 Dec and 1 Dec orders")
+        self.assertEqual(sorted(row["symbol"] for row in empty.written), ["AAA", "BBB"])
+        stored = FakeRepo(stored=True)
+        self.assertEqual(worker.record(stored, records, now=self.NOW), 1, "2 days: the 11 Dec order alone")
+        self.assertEqual(worker.FEED_DAYS, 14)
 
     def test_a_missing_table_warns_and_writes_nothing(self):
         class Broken(FakeRepo):

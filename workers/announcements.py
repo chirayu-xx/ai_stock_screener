@@ -12,6 +12,9 @@ Fed by the announcements feed ``workers.upcoming_events`` already reads each run
 * ``live/NSE/announcements.json``: the positive and negative ones of the last
   ``OBJECT_DAYS``, for the Home card and the screener's filter, so neither reads D1.
   Each run merges its fresh rows into the object; an absent one is rebuilt from the table.
+
+A run that finds the table empty for its market (the first after it is laid) stores the
+feed's whole window, ``nse_feeds.KEEP_DAYS``, so the pages open on two weeks, not two days.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from typing import Any
 
 from screener.announcements import CLASSIFIER_VERSION, NOT_STORED, classify, summary_text
 from workers.company_documents import _announced_at
+from workers.nse_feeds import KEEP_DAYS as FEED_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +118,9 @@ def record(repo, announcements: list[dict[str, Any]], *, now: datetime, dry_run:
         if not universe:  # no list to keep to: write nothing rather than every symbol the exchange names
             logger.warning("Announcements not recorded: the universe is empty")
             return 0
-        rows = announcement_rows(announcements, since=now - timedelta(days=FRESH_DAYS), universe=universe)
+        # An empty table is seeded with the feed's whole window; after that, the fresh days only.
+        days = FRESH_DAYS if repo.has_rows("company_announcements") else FEED_DAYS
+        rows = announcement_rows(announcements, since=now - timedelta(days=days), universe=universe)
         if dry_run:
             return 0
         if rows:
