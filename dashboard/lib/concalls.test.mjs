@@ -163,19 +163,13 @@ test("the stock page's transcript audit shows only when the run found a call", (
   for (const status of [null, undefined, "", "No transcript", "Not configured"]) assert.equal(runHasCall(status), false, String(status));
 });
 
-test("a call is labelled by its kind, and an earnings call by the quarter it explains", () => {
-  assert.deepEqual(callKindLabel("earnings", "2026-09-30", { fiscal: true }), {
-    label: "Earnings call",
-    period: "Sep 2026 · Q2 FY27",
-  });
-  assert.deepEqual(callKindLabel("earnings", "2026-09-30"), { label: "Earnings call", period: "Sep 2026" });
+test("only an investor call is labelled by its kind; an earnings call shows the quarter it explains", () => {
+  assert.deepEqual(callKindLabel("earnings", "2026-09-30", { fiscal: true }), { label: null, period: "Sep 2026 · Q2 FY27" });
+  assert.deepEqual(callKindLabel("earnings", "2026-09-30"), { label: null, period: "Sep 2026" });
   // A row stored before calls had a kind is an earnings call.
-  assert.deepEqual(callKindLabel(undefined, "2026-06-30", { fiscal: true }), {
-    label: "Earnings call",
-    period: "Jun 2026 · Q1 FY27",
-  });
+  assert.deepEqual(callKindLabel(undefined, "2026-06-30", { fiscal: true }), { label: null, period: "Jun 2026 · Q1 FY27" });
   assert.deepEqual(callKindLabel("investor", "2026-09-30", { fiscal: true }), { label: "Investor call", period: null });
-  assert.deepEqual(callKindLabel("earnings", null), { label: "Earnings call", period: null });
+  assert.deepEqual(callKindLabel("earnings", null), { label: null, period: null });
 });
 
 const EARNINGS = { ...NEWER, kind: "earnings" };

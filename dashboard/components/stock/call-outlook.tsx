@@ -128,6 +128,8 @@ export function CallOutlook({
       {pending ? (
         <>
           <span title={pending.source.title}>{pending.source.label}</span>
+          {" · "}
+          <span className="font-medium text-foreground">Not yet scored</span>
           {pending.stance ? (
             <>
               {" · "}
@@ -183,7 +185,7 @@ export function CallOutlook({
         <div>
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="text-[11px] uppercase tracking-wider text-muted-foreground">
-              Behind the score
+              {pending ? "What moved the outlook" : "Behind the score"}
             </h3>
             {outlook.points.some((item) => item.quote) ? (
               <p className="text-[11px] text-muted-foreground">Open an item for management&rsquo;s words</p>

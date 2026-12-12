@@ -118,15 +118,13 @@ export function ConcallRow({
       <div className="min-w-0">
         <StockIdentity symbol={call.symbol} company={call.company} logoDomain={logoDomain} />
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <span
-            className={cn(
-              "rounded-md px-2 py-0.5 text-[11px] font-medium",
-              call.kind === "investor" ? "bg-primary/10 text-primary" : "bg-(--control) text-foreground",
-            )}
-          >
-            {kind.label}
-            {kind.period ? <span className="font-normal text-muted-foreground"> · {kind.period}</span> : null}
-          </span>
+          {kind.label ? (
+            <span className="rounded-md border border-brand bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand">
+              {kind.label}
+            </span>
+          ) : kind.period ? (
+            <span className="rounded-md bg-(--control) px-2 py-0.5 text-[11px] text-muted-foreground">{kind.period}</span>
+          ) : null}
           <span
             title={source.title}
             className={cn(

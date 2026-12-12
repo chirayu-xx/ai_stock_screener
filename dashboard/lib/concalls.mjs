@@ -109,8 +109,9 @@ export function previousCallLabels(kind) {
  */
 export function callKindLabel(kind, quarter, { fiscal = false } = {}) {
   if (kind === "investor") return { label: "Investor call", period: null };
+  // Nearly every call is an earnings call, so only the exception is named; an earnings call shows its quarter.
   const end = isoDate(quarter);
-  return { label: "Earnings call", period: end ? quarterLabel(end, { fiscal }) : null };
+  return { label: null, period: end ? quarterLabel(end, { fiscal }) : null };
 }
 
 /** Calls grouped by the day they were held, in the order given. */
