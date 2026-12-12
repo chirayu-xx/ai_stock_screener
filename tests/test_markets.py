@@ -107,6 +107,8 @@ PROFILE_OVERRIDES = (
     "CUSTOM_WATCHLIST",
     "US_UNIVERSE_SOURCE",
     "NSE_UNIVERSE_SOURCE",
+    "LIQUIDITY_GRADE_LIQUID_TURNOVER_INR",
+    "LIQUIDITY_GRADE_LESS_LIQUID_TURNOVER_INR",
 )
 
 
@@ -179,6 +181,19 @@ class ConfigDefaultTests(unittest.TestCase):
         self.assertEqual(Config.BENCHMARK_INDEX_FALLBACK, profile.benchmark_fallback)
         self.assertEqual(Config.MARKET_CURRENCY, "INR")
         self.assertEqual(list(Config.CUSTOM_WATCHLIST), list(profile.fallback_symbols))
+        # NSE grades by its own impact-cost groups: no turnover grade.
+        self.assertIsNone(Config.LIQUIDITY_GRADE_LIQUID_TURNOVER_INR)
+        self.assertIsNone(Config.LIQUIDITY_GRADE_LESS_LIQUID_TURNOVER_INR)
+
+    def test_us_grades_liquidity_by_turnover_in_dollars(self):
+        scrubbed = {k: v for k, v in os.environ.items() if k not in PROFILE_OVERRIDES}
+        try:
+            with mock.patch.dict(os.environ, {**scrubbed, "MARKET": US}, clear=True):
+                Config = importlib.reload(runtime).Config
+        finally:
+            importlib.reload(runtime)
+        self.assertEqual(Config.LIQUIDITY_GRADE_LIQUID_TURNOVER_INR, 20_000_000.0)
+        self.assertEqual(Config.LIQUIDITY_GRADE_LESS_LIQUID_TURNOVER_INR, 5_000_000.0)
 
     def test_an_explicit_environment_still_overrides_the_profile(self):
         """The other half of the contract: defaults only, never a hard value."""
