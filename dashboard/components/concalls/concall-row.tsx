@@ -2,7 +2,7 @@ import { ChevronRight, Mic } from "lucide-react";
 
 import { StockIdentity } from "@/components/stock-identity";
 import { MISSING } from "@/lib/format";
-import { highlightList, outlookTone, sourceLabel, stanceLabel } from "@/lib/concalls.mjs";
+import { callKindLabel, highlightList, outlookTone, sourceLabel, stanceLabel } from "@/lib/concalls.mjs";
 import type { Concall } from "@/lib/concalls";
 import { cn } from "@/lib/utils";
 
@@ -99,11 +99,15 @@ function Measure({
 export function ConcallRow({
   call,
   logoDomain = null,
+  fiscal = false,
 }: {
   call: Concall;
   /** The company's web domain from the latest run, for its logo. */
   logoDomain?: string | null;
+  /** Name an earnings call's quarter by the Indian fiscal year too ("Q2 FY27"). */
+  fiscal?: boolean;
 }) {
+  const kind = callKindLabel(call.kind, call.quarter, { fiscal });
   const source = sourceLabel(call.source);
   const stance = stanceLabel(call.management_stance, call.management_stance_quote);
   const highlights = highlightList(call.highlights);
@@ -113,18 +117,27 @@ export function ConcallRow({
     <div className="grid gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_minmax(0,13rem)]">
       <div className="min-w-0">
         <StockIdentity symbol={call.symbol} company={call.company} logoDomain={logoDomain} />
-        <span
-          title={source.title}
-          className={cn(
-            "mt-1.5 inline-flex cursor-help items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
-            source.provisional
-              ? "bg-(--control) text-foreground"
-              : "text-muted-foreground ring-1 ring-inset ring-border",
-          )}
-        >
-          {source.provisional ? <Mic className="size-3" aria-hidden /> : null}
-          {source.label}
-        </span>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          {kind.label ? (
+            <span className="rounded-md border border-brand bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand">
+              {kind.label}
+            </span>
+          ) : kind.period ? (
+            <span className="rounded-md bg-(--control) px-2 py-0.5 text-[11px] text-muted-foreground">{kind.period}</span>
+          ) : null}
+          <span
+            title={source.title}
+            className={cn(
+              "inline-flex cursor-help items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium",
+              source.provisional
+                ? "bg-(--control) text-foreground"
+                : "text-muted-foreground ring-1 ring-inset ring-border",
+            )}
+          >
+            {source.provisional ? <Mic className="size-3" aria-hidden /> : null}
+            {source.label}
+          </span>
+        </div>
       </div>
 
       <div className="min-w-0 space-y-1.5 text-sm">

@@ -671,6 +671,10 @@ the scheduled workflows set the same flag.
   (`screener/liquidity.py`), transcript sentiment and the VIGIL red-flag feed
   have no US counterpart. They are switched off by env in the US workflow and
   the affected columns read "Unavailable" or stay neutral — never zero.
+  The liquidity grade has one: a US stock is graded by its 20-day median
+  turnover (`MarketProfile.turnover_grade_floors`, $20M / $5M; owner, 12 Dec
+  2026), as `Turnover - liquid / less liquid / illiquid`, and the screener's
+  grade filter offers each market its own values (`dashboard/lib/screener-choices.mjs`).
 
 ## Boundaries that matter
 

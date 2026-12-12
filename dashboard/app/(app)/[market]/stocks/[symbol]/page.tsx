@@ -8,8 +8,9 @@ import { EntryBadge } from "@/components/entry-badge";
 import { SymbolText } from "@/components/symbol-text";
 import { LiveChange, LivePrice, LiveRatio } from "@/components/live-quote";
 import { CallOutlook } from "@/components/stock/call-outlook";
-import { getLatestConcall } from "@/lib/concalls";
-import { callPanelSource, runHasCall } from "@/lib/concalls.mjs";
+import { CallTabs } from "@/components/stock/call-tabs";
+import { getLatestConcalls } from "@/lib/concalls";
+import { callPanels, runHasCall } from "@/lib/concalls.mjs";
 import { ExpectationsGap } from "@/components/stock/expectations-gap";
 import { decodeSeries, tailFromHistory, withTail } from "@/lib/price-series.mjs";
 import { decodeSymbolParam } from "@/lib/symbol.mjs";
@@ -246,7 +247,7 @@ export default async function StockPage({
     documents,
     watchlists,
     watchlistMembership,
-    latestCall,
+    latestCalls,
     upcomingResult,
     rankedCount,
     halfYears,
@@ -265,7 +266,7 @@ export default async function StockPage({
     getCompanyDocuments(market.code, symbol),
     getWatchlists(market.code),
     getWatchlistMembership(market.code, symbol),
-    getLatestConcall(market.code, symbol),
+    getLatestConcalls(market.code, symbol),
     getUpcomingResultDate(
       market.code,
       symbol,
@@ -337,6 +338,7 @@ export default async function StockPage({
   const industry = stockIndustry(sectorSymbols?.industries, row.symbol, row.industry);
 
   const payload = row.payload ?? {};
+  const callTabs = callPanels(payload, latestCalls);
   const valueAudit = valueInputAudit(pick(payload, "Value_Input_Audit"));
   const missingFundamentalFields = text(payload, "Fundamental_Missing_Fields");
   const missingTechnicalComponents = text(payload, "Technical_Missing_Components");
@@ -1124,7 +1126,13 @@ export default async function StockPage({
 
                   <ExpectationsGap data={expectations} market={market} />
 
-                  <CallOutlook {...callPanelSource(payload, latestCall)} />
+                  {callTabs.length > 1 ? (
+                    <CallTabs
+                      panels={callTabs.map((panel) => ({ kind: panel.kind, body: <CallOutlook {...panel} bare /> }))}
+                    />
+                  ) : callTabs.length ? (
+                    <CallOutlook {...callTabs[0]} />
+                  ) : null}
 
                   {factorModel ? (
                     <Panel

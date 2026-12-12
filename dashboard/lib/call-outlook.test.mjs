@@ -129,4 +129,6 @@ test("follow-through is worded by whether anything slipped", () => {
     label: "Kept to the previous call on all 3 items",
   });
   assert.equal(followThrough(base).tone, "muted");
+  // An investor call is held to its earnings call.
+  assert.equal(followThrough({ ...base, kept: 3 }, "earnings call").label, "Kept to the earnings call on all 3 items");
 });

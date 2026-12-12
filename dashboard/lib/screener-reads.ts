@@ -463,25 +463,30 @@ export async function readSnapshotPage(
 
 const OUTLOOK_PAGE = 1000;
 
+/** A company's latest earnings call, as the Earnings call measure reads it (`latestOutlooks`). */
+export type LatestCall = { outlook: number; tone: number | null; callDate: string };
+
 /**
- * Each company's latest call outlook since `since`, by symbol (`latestOutlooks`).
+ * Each company's latest earnings call with an outlook since `since`, by symbol (`latestOutlooks`).
+ * An investor call is shown on the Concalls page, never scored.
  * Through `db`'s `from`, so it reads D1 wherever TABLE_BACKEND has moved
  * `concall_feed` there. Throws on a failed read, so nothing caches it.
  */
-export async function readCallOutlooks(db: Reader, market: MarketCode, since: string): Promise<Record<string, number>> {
-  const feed: { symbol: unknown; outlook_score: unknown }[] = [];
+export async function readCallOutlooks(db: Reader, market: MarketCode, since: string): Promise<Record<string, LatestCall>> {
+  const feed: { symbol: unknown; call_date: unknown; outlook_score: unknown; tone_score: unknown }[] = [];
   for (let from = 0; ; from += OUTLOOK_PAGE) {
     const { data, error } = await db
       .from("concall_feed")
-      .select("symbol, call_date, outlook_score")
+      .select("symbol, call_date, outlook_score, tone_score")
       .eq("market", market)
+      .eq("kind", "earnings")
       .gte("call_date", since)
       .not("outlook_score", "is", null)
       .order("call_date", { ascending: false })
       .order("symbol", { ascending: true })
       .range(from, from + OUTLOOK_PAGE - 1);
     if (error) throw new Error(error.message);
-    const page = (data ?? []) as unknown as { symbol: unknown; outlook_score: unknown }[];
+    const page = (data ?? []) as unknown as typeof feed;
     feed.push(...page);
     if (page.length < OUTLOOK_PAGE) return latestOutlooks(feed);
   }

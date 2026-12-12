@@ -16,6 +16,7 @@ import { useMarket, useShowRatings } from "@/components/market-provider";
 import { PendingMarker } from "@/components/nav-pending";
 import { ANNOUNCEMENT_IMPACTS, ANNOUNCEMENT_WINDOWS, announcementDays } from "@/lib/announcements.mjs";
 import { RATING_FILTER_KEYS, publicText } from "@/lib/ratings.mjs";
+import { choicesFor } from "@/lib/screener-choices.mjs";
 import { RANGE_GROUPS, formatRange, rangeShown, readRanges, type RangeFilter } from "@/lib/screener-ranges.mjs";
 import { asText, trimmed } from "@/lib/url-draft.mjs";
 import { useUrlDraft } from "@/lib/use-url-draft";
@@ -73,46 +74,6 @@ export const LISTINGS = [
     value: "bse",
     label: "Listed on BSE only",
     hint: "Mostly thinly traded. Scored from vendor data; exchange filings not connected yet.",
-  },
-] as const;
-
-/** Pick-any choices on columns every viewer reads; the server matches any picked value. */
-export const CHOICES = [
-  {
-    key: "board",
-    label: "Board",
-    options: [
-      { value: "main", label: "Mainboard" },
-      { value: "sme", label: "SME" },
-    ],
-  },
-  {
-    key: "liq",
-    label: "Liquidity grade",
-    options: [
-      { value: "Group I - liquid", label: "Liquid" },
-      { value: "Group II - less liquid", label: "Less liquid" },
-      { value: "Group III - illiquid", label: "Illiquid" },
-      { value: "Proxy only", label: "Not graded" },
-    ],
-  },
-  {
-    key: "dcf",
-    label: "Reverse DCF",
-    options: [
-      { value: "Favorable", label: "Favourable" },
-      { value: "Neutral", label: "Neutral" },
-      { value: "Adverse", label: "Adverse" },
-    ],
-  },
-  {
-    key: "guide",
-    label: "Concall guidance",
-    options: [
-      { value: "raised", label: "Raised" },
-      { value: "maintained", label: "Maintained" },
-      { value: "lowered", label: "Lowered" },
-    ],
   },
 ] as const;
 
@@ -400,7 +361,7 @@ export function FilterBar({
   };
 
   const on = (key: string) => searchParams.get(key) === "1";
-  const choiceCount = CHOICES.reduce((sum, choice) => sum + searchParams.getAll(choice.key).length, 0);
+  const choiceCount = choicesFor(market.code).reduce((sum, choice) => sum + searchParams.getAll(choice.key).length, 0);
   const stageCount = searchParams.getAll("stage").length + FACTOR_TOGGLES.filter((toggle) => on(toggle.key)).length;
   const evidenceCount =
     choiceCount +
@@ -446,7 +407,7 @@ export function FilterBar({
     ranges: group.ranges.filter((range) => rangeShown(range, { market: market.code, factorModel }) && matches(needle, range.label, range.key, group.label)),
   })).filter((group) => group.ranges.length);
   const showStage = factorModel && matches(needle, "stage", "trend", "200-day average", ...STAGES.map((item) => item.value));
-  const shownChoices = CHOICES.filter((choice) => matches(needle, choice.label, ...choice.options.map((option) => option.label)));
+  const shownChoices = choicesFor(market.code).filter((choice) => matches(needle, choice.label, ...choice.options.map((option) => option.label)));
   const shownToggles = toggles.filter((toggle) => matches(needle, toggle.label));
   const showListing = exchanges && matches(needle, "exchange", "listed", "nse", "bse");
   const showEligibility = showRatings && factorModel && matches(needle, "eligibility");

@@ -3,7 +3,7 @@
  * OpenNext builds. `/api/objects` -- the R2 objects a static page reads in the browser
  * (lib/object-gate.mjs) -- and `/api/candles` (Yahoo's bars, lib/candle-gate.mjs) are answered here, before the Next server loads, so it costs about
  * a millisecond of the Free plan's 10 ms rather than a Next request's 60-600 ms. Everything
- * else goes to OpenNext unchanged, except the static pages (scripts/static-pages.mjs): they run
+ * else goes to OpenNext unchanged, except a signed-in viewer's landing page (sent into the app) and the static pages (scripts/static-pages.mjs): they run
  * the Worker first so a client navigation's RSC request gets the prerendered payload rather than
  * the HTML (lib/static-pages.mjs); their HTML is read from the assets by its file name.
  */
@@ -12,6 +12,7 @@ import STATIC_PAGES from "./.open-next/static-pages.json";
 import { CANDLES_PATH, serveCandles } from "./lib/candle-gate.mjs";
 import { D1_PATH, serveD1, tablesCookie } from "./lib/d1-gate.mjs";
 import { OBJECTS_PATH, serveObject, tokenVerifier } from "./lib/object-gate.mjs";
+import { landingRedirect } from "./lib/shell-access.mjs";
 import { RSC_VARY, rscAsset } from "./lib/static-pages.mjs";
 
 // The Next server is evaluated on the first request that needs it, so a new isolate's first
@@ -36,6 +37,11 @@ const worker = {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
       return serveCandles(request, verify, globalThis.caches?.default, ctx);
     }
+    // A signed-in viewer's load of the landing page goes into the app, decided from the cookie
+    // alone (no fetch, well under a millisecond) before the Next server loads. A client
+    // navigation's RSC request is left to components/landing/signed-in-redirect.tsx.
+    const home = pathname === "/" && !request.headers.has("rsc") && landingRedirect(request.headers.get("cookie"));
+    if (home) return new Response(null, { status: 307, headers: { location: home, "cache-control": "private, no-store" } });
     const served = Object.hasOwn(STATIC_PAGES, pathname)
       ? serveStatic(request, env.ASSETS, pathname, STATIC_PAGES[pathname])
       : nextServer().then((next) => next.fetch(request, env, ctx));
