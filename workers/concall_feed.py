@@ -433,8 +433,38 @@ def run(repo, *, today: date | None = None, dry_run: bool = False) -> dict[str, 
     counts["investor"] = sum(1 for row in rows if row["kind"] == KIND_INVESTOR)
     if not dry_run:
         counts["written"] = _write(repo, rows, since)
+        if counts["written"] == len(rows):
+            _drop_stale(repo, stale_keys(held, rows, since), len(rows))
     logger.info("%s concall feed: %s%s", repo.market, counts, " (dry run, nothing written)" if dry_run else "")
     return counts
+
+
+def stale_keys(
+    held: dict[tuple[str, str, str], str], rows: list[dict[str, Any]], since: str
+) -> list[tuple[str, str, str]]:
+    """Stored calls in the window that this run did not write.
+
+    The feed is rebuilt whole each run, so such a row is one the run no longer
+    derives: an earnings row the 12 Dec 2026 migration kept for a call now read
+    as an investor call, or a call whose company left the snapshot.
+    """
+    written = {(row["symbol"], row["quarter"], row["kind"]) for row in rows}
+    return sorted(key for key, held_on in held.items() if held_on >= since and key not in written)
+
+
+def _drop_stale(repo, keys: list[tuple[str, str, str]], written: int) -> None:
+    # A run that suddenly derives far fewer calls is more likely a bad read than
+    # a pruned feed: keep the rows rather than empty the page.
+    if not keys:
+        return
+    if len(keys) > max(25, written // 10):
+        logger.warning("%s concall feed: %d stale rows not dropped (over the limit)", repo.market, len(keys))
+        return
+    try:
+        repo.delete_concall_calls(keys)
+        logger.info("%s concall feed: dropped %d stale rows", repo.market, len(keys))
+    except Exception as exc:  # noqa: BLE001 - the page keeps a duplicate, not an error
+        logger.warning("%s concall feed: stale rows not dropped (%s)", repo.market, exc)
 
 
 def _results(repo, since: str) -> dict[str, list[str]] | None:
