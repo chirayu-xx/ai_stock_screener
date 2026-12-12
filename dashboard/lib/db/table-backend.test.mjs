@@ -14,3 +14,7 @@ test("TABLE_BACKEND moves the tables it names", () => {
 test("the concall feed is read from D1 whatever TABLE_BACKEND says: its Supabase copy is frozen", () => {
   for (const setting of ["", "supabase", "valuation_basis", "d1"]) assert.equal(readsOffSupabase(setting, "concall_feed"), true, setting);
 });
+
+test("announcements have no Supabase table: always read from D1", () => {
+  for (const setting of ["", "supabase", "d1"]) assert.equal(readsOffSupabase(setting, "company_announcements"), true, setting);
+});

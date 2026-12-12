@@ -1,0 +1,472 @@
+"""What an exchange announcement is about, and whether it reads as good or bad news.
+
+The one owner of an announcement's category and impact. ``workers.announcements``
+stores each NSE announcement with its reading; the dashboard shows and filters it.
+Nothing scores it: a point-in-time study found a score from it did not help the
+ranking (docs/Review/p12_announcements_preregistration.md).
+
+A reading comes from two fields every NSE announcement carries, in the API and
+in the archive's feed alike: the subject the company chose (``desc``) and the
+exchange's one-line summary (``attchmntText``). The PDF is not read. Since 2023
+SEBI's subjects name most material events ("Bagging/Receiving of
+orders/contracts"); before that most sat under "Updates" or "Press Release",
+so a generic subject is read from the summary text.
+
+``direction`` is the impact: +1 (positive), -1 (negative) or 0. Only an impact a
+filing states counts (an order won, a downgrade, an auditor resigning); a results
+filing or a dividend is neutral here, since a dividend is routine and a result's
+impact is in its numbers.
+
+``event`` names what happened ("order_win", "auditor_resigned"), from the rule that
+read it, or None where the category says it all. The dashboard shows the event, never
+the direction: the viewer filters by impact, the product does not call news good or
+bad. Its words are in dashboard/lib/announcements.mjs (``EVENTS``).
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+#: Bump when a rule changes; stored rows carry the version that read them.
+CLASSIFIER_VERSION = 2
+
+#: (id, label), in the order the dashboard shows them.
+CATEGORIES = (
+    ("orders", "Orders"),
+    ("capacity", "Capacity"),
+    ("approvals", "Approvals & launches"),
+    ("deals", "M&A"),
+    ("tie_ups", "Tie-ups"),
+    ("fund_raise", "Fund raise"),
+    ("payouts", "Dividend & buyback"),
+    ("results", "Results"),
+    ("calls", "Calls & meets"),
+    ("rating", "Credit rating"),
+    ("management", "Management"),
+    ("pledge", "Pledge"),
+    ("insider", "Insider & promoter"),
+    ("legal", "Legal & regulatory"),
+    ("disruption", "Disruption"),
+    ("governance", "Governance"),
+    ("other", "Other"),
+    ("routine", "Routine"),
+)
+CATEGORY_IDS = tuple(category for category, _ in CATEGORIES)
+#: Not stored: filings that say nothing about the business.
+NOT_STORED = frozenset({"routine"})
+
+
+#: Every event id ``classify`` can name; tests keep dashboard/lib/announcements.mjs equal.
+EVENTS = (
+    "order_win", "capacity_added", "operations_resumed", "project_delayed",
+    "approval_granted", "launch", "patent", "approval_withdrawn",
+    "operations_disrupted", "strike",
+    "auditor_resigned", "payment_default", "insolvency", "fraud", "results_delayed",
+    "trading_suspended", "governance_flag",
+    "buyback", "bonus", "stock_split", "dividend",
+    "open_offer", "delisting_offer",
+    "rating_upgrade", "rating_downgrade", "outlook_raised", "outlook_lowered",
+    "pledge_invoked", "pledge_released", "shares_pledged",
+    "ruling_for_company", "clean_inspection", "action_lifted", "award",
+    "regulator_warning", "penalty", "show_cause", "inspection_observations", "tax_search", "regulatory_restraint",
+    "ceo_resigned", "md_resigned", "cfo_resigned", "coo_resigned", "chair_resigned", "director_resigned",
+)
+
+
+@dataclass(frozen=True)
+class Reading:
+    category: str
+    direction: int = 0
+    event: str | None = None
+
+
+# --- subjects ------------------------------------------------------------
+# The subject decides where it is specific. A generic subject falls to the text rules.
+_SUBJECT_CATEGORY = {
+    "bagging/receiving of orders/contracts": "orders",
+    "award of order/receipt of order": "orders",
+    "awarding of order(s)/contract(s)": "orders",
+    "agreements": "tie_ups",
+    "incorporation": "deals",
+    "closure of operations": "disruption",
+    "granting/withdrawal/surrender/cancellation/suspension of key licenses/ regulatory approvals": "approvals",
+    "capacity addition": "capacity",
+    "commencement of commercial production/operations": "capacity",
+    "arrangements for strategic, technical, manufacturing, or marketing tie up": "tie_ups",
+    "memorandum of understanding/agreements": "tie_ups",
+    "acquisition": "deals",
+    "amalgamation/merger": "deals",
+    "scheme of arrangement": "deals",
+    "sale or disposal": "deals",
+    "diversification/disinvestment": "deals",
+    "open offer": "deals",
+    "public announcement-open offer": "deals",
+    "post offer public announcement": "deals",
+    "delisting": "deals",
+    "voluntary delisting": "deals",
+    "public announcement - delisting": "deals",
+    "public notice - compulsory delisting": "governance",
+    "issue of securities": "fund_raise",
+    "allotment of securities": "fund_raise",
+    "preferential issue": "fund_raise",
+    "qualified institutional placement": "fund_raise",
+    "rights issue": "fund_raise",
+    "raising of funds": "fund_raise",
+    "fund raising": "fund_raise",
+    "dividend": "payouts",
+    "dividend updates": "payouts",
+    "buyback": "payouts",
+    "public announcement - buyback of shares": "payouts",
+    "bonus": "payouts",
+    "stock split": "payouts",
+    "financial result updates": "results",
+    "financial results updates": "results",
+    "publish audited results": "results",
+    "board meeting intimation": "results",
+    "integrated filing- financial": "results",
+    "integrated filing - financial": "results",
+    "analysts/institutional investor meet/con. call updates": "calls",
+    "investor presentation": "calls",
+    "investor meet": "calls",
+    "credit rating": "rating",
+    "credit rating- revision": "rating",
+    "credit rating- others": "rating",
+    "resignation": "management",
+    "resignation of director/kmp/smp": "management",
+    "cessation": "management",
+    "change in director(s)": "management",
+    "change in management": "management",
+    "change in company secretary/compliance officer": "management",
+    "change in key managerial personnel": "management",
+    "appointment": "management",
+    "reappointment": "management",
+    "retirement": "management",
+    "demise": "management",
+    "change in auditors": "management",  # rotation; a resignation is caught first as governance
+    "disclosure under sebi takeover regulations": "insider",
+    "disc. under reg.30 of sebi (sast) reg.2011": "insider",
+    "disclosure under sebi (pit) reg 2015": "insider",
+    "insider trading": "insider",
+    "offer for sale": "insider",
+    "offer for sale-stock exchange mechanism": "insider",
+    "action(s) taken or orders passed": "legal",
+    "action(s) initiated or orders passed": "legal",
+    "pendency of litigation(s)/dispute(s) or the outcome impacting the company": "legal",
+    "litigation(s)/dispute(s)": "legal",
+    "strikes/lockouts/disturbances": "disruption",
+    "defaults on payment of interest/principal": "governance",
+    "corporate insolvency resolution process": "governance",
+    "reasons for delayed/non-submission of financial results": "governance",
+    "suspension of trading": "governance",
+    "fraud/default/arrest": "governance",
+    "statement on impact of audit qualifications": "governance",
+}
+_ROUTINE_SUBJECT = re.compile(
+    r"trading window|newspaper|share certificate|registrar|certificate under|regulation 74|address change|"
+    r"code of conduct|investor complaints|compliance certificate|related party|statement of deviation|"
+    r"monitoring agency|corrigendum|addendum|esop|esos|esps|interest rates updates|redemption|record date|"
+    r"book closure|date of payment|agm|annual general meeting|shareholders meeting|postal ballot|e-voting|"
+    r"committee meeting|price movement|spurt in volume|clarification|news verification|limited review|"
+    r"option to submit|submission of standalone|unmodified opinion|name change|name and symbol|"
+    r"amendment to aoa|authorised capital|trading plan|extinguishment|board meeting (adjourned|postponed|cancelled)|"
+    r"auditor'?s report|loss of share|options to purchase securities|structural digital database|rumou?r verification|"
+    r"integrated filing- governance|compliance report|utilisation of funds|duplicate share",
+    re.IGNORECASE,
+)
+_ROUTINE_TEXT = re.compile(
+    r"regulation\s*74\s*\(5\)|regulation\s*57|57\s*\(1\)|payment of (monthly )?interest|interest (and|&) principal|"
+    r"newspaper|news paper|share certificate|duplicate share|transaction in own shares|regulation\s*47|"
+    r"trading window|investor complaints|related party transactions|regulation\s*23\s*\(9\)|"
+    r"regulation\s*7\s*\(2\)|annual general meeting|e-voting|postal ballot|book closure|record date",
+    re.IGNORECASE,
+)
+# A company's name heads every summary: "X Limited has informed the Exchange about ...".
+_PREFIX = re.compile(r"^.*?has (?:informed|submitted to) the exchange\s*(?:about|regarding|that|of)?\s*", re.IGNORECASE | re.DOTALL)
+
+# --- text rules for a generic subject, first match wins --------------------
+_GOVERNANCE = re.compile(
+    r"resign\w*\s+(?:of\s+)?(?:the\s+)?(?:joint\s+)?(?:statutory|secretarial|internal)?\s*auditors?|auditors?\s+(?:has|have)\s+resigned|"
+    r"default\w*\s+(?:in|on)\s+(?:the\s+)?(?:re)?payment|forensic audit|\bfraud\b|insolvency resolution|admitted.{0,40}(?:nclt|insolvency)|"
+    r"delay(?:ed)? in (?:submission|declaration) of (?:the )?financial results|suspension of trading",
+    re.IGNORECASE,
+)
+_RATING = re.compile(r"credit rating|\brating(?:s)? (?:action|outlook|agency)|\b(?:crisil|icra|care|india ratings|brickwork|acuite|infomerics)\b.{0,60}\brat", re.IGNORECASE)
+_PLEDGE = re.compile(r"pledg|encumbranc", re.IGNORECASE)
+_LEGAL = re.compile(
+    r"warning letter|import alert|form\s*483|\b483\b|observations?\b|show cause|penalt|tax demand|demand (?:notice|order)|"
+    r"assessment order|adjudicat|arbitra|\bcourt\b|tribunal|\bnclat\b|\bsebi order|\brbi\b.{0,30}(?:penalt|order)|"
+    r"income tax (?:search|survey|department)|\bsearch\b.{0,30}(?:income tax|operation)|\braid\b|\bgst\b.{0,40}(?:order|demand|notice)",
+    re.IGNORECASE,
+)
+_APPROVAL = re.compile(
+    r"\b(?:usfda|fda|dcgi|ema|anda|nda)\b.{0,60}approv|approv\w*.{0,40}\b(?:usfda|fda|anda|dcgi)\b|final approval|tentative approval|"
+    r"\blaunch(?:es|ed)?\b|\bpatent\b",
+    re.IGNORECASE,
+)
+_ORDER = re.compile(
+    r"(?:bag(?:s|ged)?|receiv\w*|secur\w*|won|wins|award\w*|bag)\b.{0,50}\b(?:orders?|contracts?|lo[ai]s?|letters? of (?:award|acceptance|intent)|work orders?)\b|"
+    r"\b(?:orders?|contracts?)\b.{0,30}\b(?:worth|valued at|valuing|aggregating|amounting|of (?:rs|inr|₹|usd))|"
+    r"letters? of (?:award|acceptance)|\bl\.?o\.?a\.?\b|lowest bidder|\bl-?1 bidder",
+    re.IGNORECASE,
+)
+_DELAY = re.compile(r"\bdelay|postpone|defer", re.IGNORECASE)
+_RESUMPTION = re.compile(r"resum\w* (?:of )?(?:commercial )?(?:production|operations?)|restart\w*", re.IGNORECASE)
+_DISRUPTION = re.compile(
+    r"\bfire\b|explosion|blast|accident|flood|cyclone|earthquake|\bstrike\b|lock-?out|shut ?down|"
+    r"suspension of (?:production|operations?|manufacturing)|disruption|gas leak|plant (?:closure|closed)",
+    re.IGNORECASE,
+)
+_CAPACITY = re.compile(
+    r"commencement of (?:commercial )?(?:production|operations?)|commission(?:ed|ing)|"
+    r"capacity (?:addition|expansion|enhancement|increase)|expansion (?:project|plan)|new (?:plant|facility|unit|line)|"
+    r"greenfield|brownfield|\bcapex\b|capital expenditure",
+    re.IGNORECASE,
+)
+_DEAL = re.compile(r"acqui|amalgamat|merger|demerger|scheme of arrangement|takeover|open offer|divest|slump sale|stake sale|delist", re.IGNORECASE)
+_FUND = re.compile(r"\bqip\b|qualified institution|preferential (?:issue|allotment)|rights issue|fund ?rais|raising of funds|convertible warrants", re.IGNORECASE)
+_BUYBACK = re.compile(r"buy-?\s?back", re.IGNORECASE)
+_BONUS_SPLIT = re.compile(r"\bbonus\b|stock split|split of (?:equity )?shares|sub-?division", re.IGNORECASE)
+_DIVIDEND = re.compile(r"dividend", re.IGNORECASE)
+# What follows a buyback or bonus already decided: counted once, at the decision.
+_FOLLOW_UP = re.compile(
+    r"\bpost\b|\bclosure|completion|withdraw|allotment|record date|letter of offer|shareholders'? (?:resolution|approval)|"
+    r"extinguish|credit of|listing of|tender",
+    re.IGNORECASE,
+)
+_TIE_UP = re.compile(r"memorandum of understanding|\bmou\b|partnership|collaborat|joint venture|tie[- ]up|strategic alliance", re.IGNORECASE)
+_RESULTS = re.compile(r"financial results?|results for the (?:quarter|year|half)", re.IGNORECASE)
+_CALLS = re.compile(r"con\.? ?call|conference call|earnings call|investor (?:meet|presentation|conference)|analyst meet|transcript", re.IGNORECASE)
+_MANAGEMENT = re.compile(r"resign|appoint|cessation|retire|demise|change in (?:director|management|kmp)", re.IGNORECASE)
+_INSIDER = re.compile(r"regulation 29|regulation 31|sast|insider trading|\bpit\b", re.IGNORECASE)
+
+# --- direction ------------------------------------------------------------
+_SENIOR = re.compile(
+    r"\bceo\b|chief executive|managing director|\bm\.?d\.?\b|\bcfo\b|chief financial|whole[- ]?time director|"
+    r"executive director|independent director|chairman|\bcoo\b|chief operating",
+    re.IGNORECASE,
+)
+_FAVOURABLE = re.compile(
+    r"in favou?r of (?:the )?company|in (?:its|our|their) favou?r|quash|set aside|zero observation|no observations?|"
+    r"nil observation|\beir\b|establishment inspection report|voluntary action indicated|\bvai\b|"
+    r"closure of (?:the )?(?:warning letter|import alert)|lifted|withdrawn|\b(?:wins?|won|receives?|received)\b.{0,40}\baward\b",
+    re.IGNORECASE,
+)
+_SEVERE_REGULATOR = re.compile(r"warning letter|import alert|official action indicated|\boai\b", re.IGNORECASE)
+_ADVERSE = re.compile(
+    r"penalt|demand|show cause|form\s*483|observations?|search|survey|raid|attach|freez|debar|restrain|\bban\b|suspen|"
+    r"\bfine\b|levied|impos",
+    re.IGNORECASE,
+)
+
+def summary_text(record: dict[str, Any]) -> str:
+    """The exchange's one-line summary without the company's name in front."""
+    text = re.sub(r"\s+", " ", str(record.get("attchmntText") or "")).strip().strip("'\"").strip()
+    return _PREFIX.sub("", text, count=1).strip().strip("'\"").strip()
+
+
+def _category(subject: str, text: str) -> str:
+    """Where an announcement belongs, before its direction is read."""
+    both = f"{subject} {text}"
+    # A governance red flag wins whatever subject it was filed under.
+    if _GOVERNANCE.search(both):
+        return "governance"
+    if subject in _SUBJECT_CATEGORY:
+        category = _SUBJECT_CATEGORY[subject]
+        if category == "insider" and _PLEDGE.search(both):
+            return "pledge"
+        return category
+    if _ROUTINE_SUBJECT.search(subject) or _ROUTINE_TEXT.search(text):
+        return "routine"
+    for category, pattern in (
+        ("rating", _RATING),
+        ("pledge", _PLEDGE),
+        ("legal", _LEGAL),
+        ("approvals", _APPROVAL),
+        ("orders", _ORDER),
+        ("capacity", _RESUMPTION),
+        ("disruption", _DISRUPTION),
+        ("capacity", _CAPACITY),
+        ("deals", _DEAL),
+        ("fund_raise", _FUND),
+        ("payouts", _BUYBACK),
+        ("payouts", _BONUS_SPLIT),
+        ("payouts", _DIVIDEND),
+        ("tie_ups", _TIE_UP),
+        ("calls", _CALLS),
+        ("management", _MANAGEMENT),
+        ("insider", _INSIDER),
+        ("results", _RESULTS),
+    ):
+        if pattern.search(both):
+            return category
+    return "results" if subject.startswith("outcome of board meeting") else "other"
+
+
+def _direction(category: str, subject: str, text: str) -> int:
+    both = f"{subject} {text}"
+    if category == "orders":
+        return 1
+    if category == "capacity":
+        if _DELAY.search(both):
+            return 0
+        return 1
+    if category == "approvals":
+        # SEBI's subject names grant and withdrawal alike: only the summary says which,
+        # and a summary that repeats the subject says neither.
+        if not text or text.lower() == subject:
+            return 0
+        if re.search(r"withdraw|surrender|cancell|suspen|revok", text, re.IGNORECASE):
+            return -1
+        return 1
+    if category == "disruption":
+        return -1
+    if category == "governance":
+        return -1
+    if category == "payouts":
+        if _FOLLOW_UP.search(both):
+            return 0
+        return 1 if _BUYBACK.search(both) or _BONUS_SPLIT.search(both) else 0
+    if category == "deals":
+        if _FOLLOW_UP.search(both):
+            return 0
+        if re.search(r"open offer|voluntary delist", both, re.IGNORECASE) and not re.search(r"post offer", both, re.IGNORECASE):
+            return 1
+        return 0
+    if category == "rating":
+        return _rating_direction(both)
+    if category == "pledge":
+        if re.search(r"invo(?:k|cation)", both, re.IGNORECASE):
+            return -1
+        if re.search(r"reasons? for (?:the )?encumbrance", both, re.IGNORECASE):
+            return 0
+        if re.search(r"\breleas|revo(?:k|cation)|unpledg|\bclos(?:ure|ed)\b", both, re.IGNORECASE):
+            return 1
+        return -1
+    if category == "legal":
+        if _FAVOURABLE.search(both):
+            return 1
+        if _SEVERE_REGULATOR.search(both):
+            return -1
+        if _ADVERSE.search(both):
+            return -1
+        return 0
+    if category == "management":
+        exit_ = re.search(r"resign|step(?:ped|s)? down", both, re.IGNORECASE)
+        if exit_ and _SENIOR.search(both) and not re.search(r"auditor", both, re.IGNORECASE):
+            return -1
+        return 0
+    return 0
+
+
+def _rating_direction(text: str) -> int:
+    if re.search(r"upgrad", text, re.IGNORECASE):
+        return 1
+    if re.search(r"downgrad", text, re.IGNORECASE):
+        return -1
+    moved = re.search(r"\bto\s+['\"]?(positive|negative)\b", text, re.IGNORECASE)
+    if moved:
+        return 1 if moved.group(1).lower() == "positive" else -1
+    if re.search(r"(?:watch|implications?)\b.{0,20}negative|negative (?:implications?|watch|outlook)", text, re.IGNORECASE):
+        return -1
+    if re.search(r"(?:watch|implications?)\b.{0,20}positive|positive (?:implications?|watch|outlook)", text, re.IGNORECASE):
+        return 1
+    return 0
+
+
+def _first(text: str, rules: tuple[tuple[str, str], ...]) -> str | None:
+    """The event of the first pattern that matches ``text``."""
+    return next((event for event, pattern in rules if re.search(pattern, text, re.IGNORECASE)), None)
+
+
+_GOVERNANCE_EVENTS = (
+    ("auditor_resigned", r"auditor"),
+    ("payment_default", r"default"),
+    ("insolvency", r"insolvency"),
+    ("fraud", r"fraud|forensic|arrest"),
+    ("results_delayed", r"delay|non-submission"),
+    ("trading_suspended", r"suspension of trading"),
+)
+_FAVOURABLE_EVENTS = (
+    ("award", r"\baward\b"),
+    ("clean_inspection", r"observation|\beir\b|establishment inspection|voluntary action|\bvai\b"),
+    ("action_lifted", r"closure of|lifted|withdrawn"),
+)
+_ADVERSE_EVENTS = (
+    ("show_cause", r"show cause"),
+    ("inspection_observations", r"form\s*483|observation"),
+    ("tax_search", r"search|survey|raid"),
+    ("regulatory_restraint", r"attach|freez|debar|restrain|\bban\b|suspen"),
+    ("penalty", r"penalt|demand|\bfine\b|levied|impos"),
+)
+_ROLES = (
+    ("ceo_resigned", r"\bceo\b|chief executive"),
+    ("cfo_resigned", r"\bcfo\b|chief financial"),
+    ("coo_resigned", r"\bcoo\b|chief operating"),
+    ("md_resigned", r"managing director|\bm\.?d\.?\b"),
+    ("chair_resigned", r"chairman|chairperson"),
+    ("director_resigned", r"director"),
+)
+
+
+def _event(category: str, direction: int, subject: str, text: str) -> str | None:
+    """What happened, by the rule that set the category and direction; None where the category is enough."""
+    both = f"{subject} {text}"
+    if category == "orders":
+        return "order_win"
+    if category == "capacity":
+        if not direction:
+            return "project_delayed"
+        return "operations_resumed" if _RESUMPTION.search(both) else "capacity_added"
+    if category == "approvals":
+        if direction < 0:
+            return "approval_withdrawn"
+        if direction > 0:
+            return _first(both, (("patent", r"\bpatent\b"), ("launch", r"\blaunch"))) or "approval_granted"
+        return None
+    if category == "disruption":
+        return "strike" if re.search(r"\bstrike|lock-?out", both, re.IGNORECASE) else "operations_disrupted"
+    if category == "governance":
+        return _first(both, _GOVERNANCE_EVENTS) or "governance_flag"
+    if category == "payouts":
+        if _FOLLOW_UP.search(both):
+            return None
+        if _BUYBACK.search(both):
+            return "buyback"
+        if re.search(r"\bbonus\b", both, re.IGNORECASE):
+            return "bonus"
+        if _BONUS_SPLIT.search(both):
+            return "stock_split"
+        return "dividend" if _DIVIDEND.search(both) else None
+    if category == "deals" and direction > 0:
+        return "delisting_offer" if re.search(r"delist", both, re.IGNORECASE) else "open_offer"
+    if category == "rating" and direction:
+        if re.search(r"upgrad|downgrad", both, re.IGNORECASE):
+            return "rating_upgrade" if direction > 0 else "rating_downgrade"
+        return "outlook_raised" if direction > 0 else "outlook_lowered"
+    if category == "pledge" and direction:
+        if direction > 0:
+            return "pledge_released"
+        return "pledge_invoked" if re.search(r"invo(?:k|cation)", both, re.IGNORECASE) else "shares_pledged"
+    if category == "legal" and direction:
+        if direction > 0:
+            return _first(both, _FAVOURABLE_EVENTS) or "ruling_for_company"
+        if _SEVERE_REGULATOR.search(both):
+            return "regulator_warning"
+        return _first(both, _ADVERSE_EVENTS) or "penalty"
+    if category == "management" and direction < 0:
+        return _first(both, _ROLES) or "director_resigned"
+    return None
+
+
+def classify(record: dict[str, Any]) -> Reading:
+    """An NSE announcement record (API or archive feed shape) read into its category, impact and event."""
+    subject = re.sub(r"\s+", " ", str(record.get("desc") or "")).strip().lower()
+    text = summary_text(record)
+    category = _category(subject, text)
+    direction = _direction(category, subject, text)
+    return Reading(category, direction, _event(category, direction, subject, text))

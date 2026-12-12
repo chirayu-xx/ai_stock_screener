@@ -1473,6 +1473,18 @@ class DashboardRepository:
             },
         )
 
+    def recent_announcements(self, since: str) -> list[dict[str, Any]]:
+        """Positive and negative announcements made at or after ``since`` (an ISO timestamp)."""
+        return self._paged(
+            "company_announcements",
+            {
+                "select": "symbol,seq_id,announced_at,category,direction,event,summary,url",
+                "announced_at": f"gte.{since}",
+                "direction": "neq.0",
+                "order": "announced_at.asc,symbol.asc,seq_id.asc",
+            },
+        )
+
     # -- concall feed ----------------------------------------------------------
 
     def calls_since(self, since: str) -> list[dict[str, Any]]:
@@ -1621,6 +1633,46 @@ class DashboardRepository:
             params=self._scoped({"announced_at": f"lt.{before}", "kind": "neq.annual_report"}),
             headers={"Prefer": "return=minimal"},
         )
+
+    def upsert_company_announcements(self, rows: list[dict[str, Any]], chunk_size: int = 500) -> int:
+        """Write classified announcements; one already stored is left as it is.
+
+        A D1-only table (``storage/d1/company_announcements.sql``): its step sets
+        ``TABLE_BACKEND_D1=company_announcements``."""
+        for chunk in chunked(rows, chunk_size):
+            self._request(
+                "POST",
+                "company_announcements?on_conflict=market,symbol,seq_id",
+                json=self._stamped(chunk),
+                headers={"Prefer": "resolution=ignore-duplicates,return=minimal"},
+                retries=2,
+            )
+        return len(rows)
+
+    def prune_company_announcements(self, before: str) -> None:
+        """Drop announcements made before ``before`` (an ISO timestamp)."""
+        self._request(
+            "DELETE",
+            "company_announcements",
+            params=self._scoped({"announced_at": f"lt.{before}"}),
+            headers={"Prefer": "return=minimal"},
+        )
+
+    def announcements_object(self) -> list[dict[str, Any]] | None:
+        """The rows of ``live/{market}/announcements.json``; None when R2 is off, or the object absent or unreadable."""
+        store = self._cloudflare()
+        if store is None:
+            return None
+        try:
+            body = store.get(self._live_path("announcements"))
+            return json.loads(body)["rows"] if body else None
+        except Exception as exc:  # noqa: BLE001 -- rebuilt from the table instead
+            logger.warning("R2 announcements object unreadable: %s", exc)
+            return None
+
+    def put_announcements_object(self, rows: list[dict[str, Any]]) -> bool:
+        """``live/{market}/announcements.json``: the recent positive and negative ones, for Home and the screener."""
+        return self._cloudflare_put("announcements", rows)
 
     def prune_market_events(self, before: str) -> None:
         """Drop events first seen before ``before`` (an ISO timestamp)."""

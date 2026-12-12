@@ -467,6 +467,34 @@ the scheduled workflows set the same flag.
   (both boards in one feed); it holds two weeks of intimations, not every meeting ahead,
   so it only sets result dates and a stock it does not name keeps its date. Display evidence; the table is in
   `storage/upcoming_events_schema.sql`, applied by hand.
+- **NSE announcements carry a category, an event and an impact, on Cloudflare only;
+  nothing scores them.** `workers/announcements.py` (called by `workers/upcoming_events.py`
+  beside the company documents, on the same feed) classifies each record with
+  `screener.announcements.classify`, the one owner of a category, an impact (`direction`
+  1/-1/0) and an event (`EVENTS`: what happened, e.g. `order_win`, `auditor_resigned`; null
+  where the category says it all), into the D1 table `company_announcements`
+  (`storage/d1/company_announcements.sql`, evidence database, hand-laid, no Supabase twin;
+  laid 12 Dec 2026; 180 days, routine notices dropped; every step that runs `upcoming_events`
+  or `market_events` sets `TABLE_BACKEND_D1`), and merges the run's positive and negative rows
+  into `live/NSE/announcements.json` (90 days; rebuilt from the table when absent). A row shows
+  its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words
+  "Positive"/"Negative"; the filters are named by the events they cover. Five readers: the
+  stock page's Announcements tab (D1 through `/api/d1`, bounded by the symbol index; five
+  category groups, searchable, each linking its filing), the Home card (the week's wins and
+  upgrades or defaults and exits, watched stocks first) and the screener's Announcements filter
+  (1/7/30/90 days), both from the object through `/api/objects`, the filter passing its symbols
+  to the Supabase function `snapshot_for_symbols` (`storage/snapshot_for_symbols_schema.sql`,
+  applied by hand after `rating_access_schema.sql`; it carries no announcement data); the Market
+  tab's Announcements page (`app/(static)/[market]/announcements`, static: one row per company
+  with its events and filing links, filtered by kind, window, group, index, sector, watchlist and
+  search, from the object and the R2 symbol maps; its move since the first filing reads only the
+  shown stocks' price series; rules in `lib/announcement-digest.mjs`); and the
+  bell (`market_events` kind `announcement`, read from D1 through the repository, for watched
+  stocks only: `WATCHED_ONLY_KINDS`). A missing table or object reads as no announcements, any
+  other failure as an error. Rules in `lib/announcements.mjs`; tests keep its category and
+  event ids equal to Python's. A point-in-time study found no lift from scoring them
+  (`docs/Review/p12_announcements_preregistration.md`); the scoring code was removed and is at
+  commit d6c9ea2.
 - **Company documents are links to the exchange's archive, one row each.**
   `workers/company_documents.py` writes `company_documents` (NSE): investor
   presentations, transcripts, recording notices and credit ratings classified from

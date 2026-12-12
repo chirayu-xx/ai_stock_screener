@@ -162,12 +162,48 @@ class FakeRepository:
         return [{"symbol": "BBB", "quarter": "2026-09-30", "call_date": "2026-10-09",
                  "created_at": "2026-10-09T17:37:09+00:00"}]
 
+    announcements = ()
+
+    def recent_announcements(self, since):
+        return list(self.announcements)
+
     def insert_market_events(self, rows):
         self.inserted.extend(rows)
         return len(rows)
 
     def prune_market_events(self, before):
         self.pruned_before = before
+
+
+ANNOUNCEMENTS = [
+    {"symbol": "AAA", "seq_id": "https://x/a.pdf", "announced_at": "2026-10-09T05:00:00+00:00",
+     "category": "orders", "direction": 1, "summary": "an order worth Rs. 120 crore", "url": "https://x/a.pdf"},
+    {"symbol": "BBB", "seq_id": "https://x/b.pdf", "announced_at": "2026-10-09T06:00:00+00:00",
+     "category": "governance", "direction": -1, "summary": "Resignation of statutory auditor", "url": None},
+    {"symbol": "BBB", "seq_id": "https://x/c.pdf", "announced_at": "2026-10-09T07:00:00+00:00",
+     "category": "results", "direction": 0, "summary": "Financial results", "url": None},
+]
+
+
+class AnnouncementEventTests(unittest.TestCase):
+    def test_positive_and_negative_announcements_are_events_and_neutral_ones_are_not(self):
+        repo = FakeRepository("NSE")
+        repo.announcements = ANNOUNCEMENTS
+        counts = run(repo, now=NOW)
+        events = [e for e in repo.inserted if e["kind"] == "announcement"]
+        self.assertEqual([(e["symbol"], e["detail"]["impact"]) for e in events], [("AAA", 1), ("BBB", -1)])
+        self.assertEqual(events[0]["event_key"], "https://x/a.pdf")
+        self.assertEqual(events[0]["detail"]["category"], "orders")
+        self.assertEqual(counts["announcement"], 2)
+
+    def test_a_missing_table_leaves_the_other_kinds(self):
+        class NoTable(FakeRepository):
+            def recent_announcements(self, since):
+                raise RuntimeError("relation company_announcements does not exist")
+
+        repo = NoTable("NSE", filings=RunTests.filings)
+        run(repo, now=NOW)
+        self.assertTrue(any(e["kind"] == "results" for e in repo.inserted))
 
 
 class RunTests(unittest.TestCase):

@@ -1,0 +1,184 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  ANNOUNCEMENT_CATEGORIES,
+  ANNOUNCEMENT_GROUPS,
+  ANNOUNCEMENT_IMPACTS,
+  DEFAULT_ANNOUNCEMENT_DAYS,
+  announcementScreenerQuery,
+  eventLabel,
+  homeAnnouncementState,
+  homeSections,
+  impactTone,
+  announcementDays,
+  announcedSymbols,
+  announcementTabs,
+  categoryLabel,
+  homeAnnouncements,
+  itemsFor,
+  objectOutcome,
+  readOutcome,
+  searchAnnouncements,
+} from "./announcements.mjs";
+
+const row = (category, announced_at, extra = {}) => ({
+  seq_id: `https://x/${category}/${announced_at}`,
+  announced_at,
+  category,
+  subject: "Updates",
+  summary: `${category} on ${announced_at}`,
+  url: `https://x/${category}/${announced_at}.pdf`,
+  ...extra,
+});
+
+test("tabs are the groups in fixed order with counts, All first, empty groups left out", () => {
+  const { tabs, items } = announcementTabs([
+    row("legal", "2026-11-01T10:00:00Z"),
+    row("orders", "2026-10-01T10:00:00Z"),
+    row("capacity", "2026-12-01T10:00:00Z"),
+  ]);
+  assert.deepEqual(tabs.map((t) => [t.id, t.count]), [["all", 3], ["business", 2], ["risk", 1]]);
+  assert.deepEqual(items.map((i) => i.date), ["2026-12-01T10:00:00Z", "2026-11-01T10:00:00Z", "2026-10-01T10:00:00Z"]);
+});
+
+test("nothing stored means no tabs", () => {
+  assert.deepEqual(announcementTabs([]).tabs, []);
+  assert.deepEqual(announcementTabs(null).tabs, []);
+});
+
+test("an unknown category reads as Other, the summary is the title, a non-http link is dropped", () => {
+  const { tabs, items } = announcementTabs([
+    row("brand_new", "2026-12-01T10:00:00Z", { summary: "", url: "javascript:alert(1)" }),
+  ]);
+  assert.deepEqual(tabs.map((t) => t.id), ["all", "other"]);
+  assert.equal(items[0].title, "Updates");
+  assert.equal(items[0].url, null);
+  assert.equal(items[0].category, "Other");
+  assert.equal(items[0].event, "Other");
+});
+
+test("a tab shows its own group's rows; All, or a tab gone after a refresh, shows every row", () => {
+  const { items } = announcementTabs([row("orders", "2026-12-01T10:00:00Z"), row("pledge", "2026-11-01T10:00:00Z")]);
+  assert.deepEqual(itemsFor(items, "capital").map((i) => i.category), ["Pledge"]);
+  assert.equal(itemsFor(items, "all").length, 2);
+  assert.equal(itemsFor(items, "people").length, 2);
+});
+
+test("every stored category is in exactly one group", () => {
+  const grouped = ANNOUNCEMENT_GROUPS.flatMap((group) => group.categories);
+  assert.deepEqual([...grouped].sort(), ANNOUNCEMENT_CATEGORIES.map((c) => c.id).sort());
+});
+
+test("a row names its event, or its category when the classifier named none", () => {
+  assert.equal(eventLabel({ event: "order_win", category: "orders" }), "Order win");
+  assert.equal(eventLabel({ event: "auditor_resigned", category: "governance" }), "Auditor resigned");
+  assert.equal(eventLabel({ event: null, category: "results" }), "Results");
+  assert.equal(eventLabel({ event: "toString", category: "calls" }), "Calls & meets");
+  assert.equal(eventLabel({ event: "not_yet_known", category: "nope" }), "Other");
+});
+
+test("the impact filters are named by the events they cover, never as a verdict", () => {
+  for (const impact of ANNOUNCEMENT_IMPACTS) {
+    assert.doesNotMatch(`${impact.label} ${impact.short}`, /positive|negative|good|bad/i);
+  }
+});
+
+test("routine notices are never a tab", () => {
+  assert.ok(!ANNOUNCEMENT_CATEGORIES.some((c) => c.id === "routine"));
+});
+
+test("the impact filter keeps the symbols announced in the window; no impact is no filter", () => {
+  const now = new Date("2026-12-12T10:37:00Z");
+  const rows = [
+    { symbol: "AAA", announced_at: "2026-12-11T05:00:00Z", direction: 1 },
+    { symbol: "AAA", announced_at: "2026-12-10T05:00:00Z", direction: 1 },
+    { symbol: "BBB", announced_at: "2026-12-12T05:00:00Z", direction: -1 },
+    { symbol: "CCC", announced_at: "2026-11-01T05:00:00Z", direction: 1 },
+  ];
+  assert.equal(announcedSymbols(rows, [], 7, now), null);
+  assert.equal(announcedSymbols(rows, undefined, 7, now), null);
+  assert.deepEqual(announcedSymbols(rows, ["pos"], 7, now), ["AAA"]);
+  assert.deepEqual(announcedSymbols(rows, ["pos", "neg"], 90, now), ["AAA", "BBB", "CCC"]);
+  // A window not offered falls back to the default (7 days).
+  assert.deepEqual(announcedSymbols(rows, ["pos"], 45, now), ["AAA"]);
+  // Nothing published yet: the filter matches nothing, it does not lift.
+  assert.deepEqual(announcedSymbols([], ["neg"], 7, now), []);
+  assert.equal(announcementDays("90"), 90);
+  assert.equal(announcementDays(null), DEFAULT_ANNOUNCEMENT_DAYS);
+});
+
+test("no rows, and a D1 table not laid yet, are the empty state; a failed read is the error", () => {
+  assert.deepEqual(readOutcome({ data: [], error: null }), { status: "ready", rows: [] });
+  assert.deepEqual(readOutcome({ data: [{ seq_id: "a" }], error: null }), { status: "ready", rows: [{ seq_id: "a" }] });
+  assert.deepEqual(readOutcome({ data: null, error: { message: "D1_ERROR: no such table: company_announcements: SQLITE_ERROR" } }), { status: "ready", rows: [] });
+  assert.deepEqual(readOutcome({ data: null, error: { message: "/api/d1 503" } }), { status: "error" });
+  assert.deepEqual(readOutcome({ data: null, error: { message: "Failed to fetch" } }), { status: "error" });
+});
+
+test("an object not written yet is missing, not a failure", () => {
+  assert.equal(objectOutcome(200), "ok");
+  assert.equal(objectOutcome(404), "missing");
+  assert.equal(objectOutcome(401), "error");
+  assert.equal(objectOutcome(503), "error");
+  assert.equal(objectOutcome(0), "error");
+});
+
+test("an item names its event and its colour, and search matches summary, subject, event or category", () => {
+  const { items } = announcementTabs([
+    { seq_id: "a", announced_at: "2026-12-10T05:00:00Z", category: "orders", direction: 1, event: "order_win", subject: "Bagging of order", summary: "Order from NHAI worth Rs 120 crore", url: "https://x/a.pdf" },
+    { seq_id: "b", announced_at: "2026-12-09T05:00:00Z", category: "governance", direction: -1, event: "auditor_resigned", subject: "Resignation", summary: "Statutory auditor quits", url: null },
+    { seq_id: "c", announced_at: "2026-12-08T05:00:00Z", category: "results", direction: 0, subject: "Outcome", summary: "", url: null },
+  ]);
+  assert.deepEqual(items.map((item) => item.event), ["Order win", "Auditor resigned", "Results"]);
+  assert.deepEqual(items.map((item) => item.tone), ["positive", "negative", null]);
+  assert.deepEqual(searchAnnouncements(items, "resigned").map((item) => item.key), ["b"]);
+  assert.deepEqual(searchAnnouncements(items, "nhai crore").map((item) => item.key), ["a"]);
+  assert.deepEqual(searchAnnouncements(items, "GOVERNANCE").map((item) => item.key), ["b"]);
+  assert.deepEqual(searchAnnouncements(items, "outcome").map((item) => item.key), ["c"]);
+  assert.equal(searchAnnouncements(items, "  ").length, 3);
+  assert.equal(categoryLabel("nope"), "Other");
+});
+
+test("the Home card shows one impact of the last week, watched stocks first, newest first", () => {
+  const rows = [
+    { symbol: "AAA", announced_at: "2026-12-11T05:00:00Z", direction: 1 },
+    { symbol: "BBB", announced_at: "2026-12-10T05:00:00Z", direction: 1 },
+    { symbol: "CCC", announced_at: "2026-12-12T05:00:00Z", direction: -1 },
+    { symbol: "DDD", announced_at: "2026-12-12T04:00:00Z", direction: 1 },
+  ];
+  const now = new Date("2026-12-12T10:00:00Z");
+  const all = [...rows, { symbol: "OLD", announced_at: "2026-11-20T05:00:00Z", direction: 1 }];
+  assert.deepEqual(homeAnnouncements(all, "pos", [], { now }).map((row) => row.symbol), ["DDD", "AAA", "BBB"]);
+  assert.deepEqual(homeAnnouncements(all, "pos", ["BBB"], { now }).map((row) => row.symbol), ["BBB", "DDD", "AAA"]);
+  assert.deepEqual(homeAnnouncements(all, "neg", [], { now }).map((row) => row.symbol), ["CCC"]);
+  assert.equal(homeAnnouncements(all, "pos", [], { now, shown: 1 }).length, 1);
+});
+
+test("the Home card labels where the watchlist ends; no watchlist, no labels", () => {
+  const rows = [{ symbol: "BBB" }, { symbol: "DDD" }, { symbol: "AAA" }];
+  assert.deepEqual(homeSections(rows, ["BBB"]).map((s) => [s.label, s.rows.map((r) => r.symbol)]), [
+    ["Watchlist", ["BBB"]],
+    ["Market", ["DDD", "AAA"]],
+  ]);
+  assert.deepEqual(homeSections(rows, ["ZZZ"]).map((s) => s.label), ["Market"]);
+  assert.deepEqual(homeSections(rows, []).map((s) => s.label), [null]);
+  assert.deepEqual(homeSections([], ["BBB"]), []);
+});
+
+test("Home tells a failed read from a quiet week", () => {
+  assert.equal(homeAnnouncementState(undefined), "loading");
+  assert.equal(homeAnnouncementState(null), "error");
+  assert.equal(homeAnnouncementState([]), "ready");
+});
+
+test("the Home card's All link opens the screener on the same impact and week", () => {
+  assert.equal(announcementScreenerQuery("neg"), "ann=neg&annDays=7");
+});
+
+test("an event is green when it reads as good news, red as bad, plain otherwise", () => {
+  assert.equal(impactTone(1), "positive");
+  assert.equal(impactTone("-1"), "negative");
+  assert.equal(impactTone(0), null);
+  assert.equal(impactTone(null), null);
+});

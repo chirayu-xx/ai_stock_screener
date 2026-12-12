@@ -1,0 +1,321 @@
+// Announcements as stored by workers/announcements.py: the stock page's tab (by
+// category group, searchable), the screener's impact filter, the Home card and the bell.
+// A row names what happened (its event), coloured by its impact (owner, 12 Dec 2026):
+// green where the filing reads as good news, red as bad, plain ink otherwise. Pure, so
+// node --test can check it.
+
+/**
+ * Tab order and names. The ids are screener.announcements.CATEGORIES less
+ * "routine" (never stored); tests/test_announcements.py keeps the two equal.
+ */
+export const ANNOUNCEMENT_CATEGORIES = [
+  { id: "orders", label: "Orders" },
+  { id: "capacity", label: "Capacity" },
+  { id: "approvals", label: "Approvals & launches" },
+  { id: "deals", label: "M&A" },
+  { id: "tie_ups", label: "Tie-ups" },
+  { id: "fund_raise", label: "Fund raise" },
+  { id: "payouts", label: "Dividend & buyback" },
+  { id: "results", label: "Results" },
+  { id: "calls", label: "Calls & meets" },
+  { id: "rating", label: "Credit rating" },
+  { id: "management", label: "Management" },
+  { id: "pledge", label: "Pledge" },
+  { id: "insider", label: "Insider & promoter" },
+  { id: "legal", label: "Legal & regulatory" },
+  { id: "disruption", label: "Disruption" },
+  { id: "governance", label: "Governance" },
+  { id: "other", label: "Other" },
+];
+
+const LABELS = new Map(ANNOUNCEMENT_CATEGORIES.map((category) => [category.id, category.label]));
+
+/** A category's name; one the dashboard does not know reads as Other. */
+export function categoryLabel(id) {
+  return LABELS.get(id) ?? "Other";
+}
+
+/**
+ * The stock tab's groups, in order; each category is in one. "Other" shows only
+ * when something is in it.
+ */
+export const ANNOUNCEMENT_GROUPS = [
+  { id: "business", label: "Business", categories: ["orders", "capacity", "approvals", "deals", "tie_ups"] },
+  { id: "capital", label: "Capital", categories: ["fund_raise", "payouts", "rating", "pledge", "insider"] },
+  { id: "results", label: "Results & calls", categories: ["results", "calls"] },
+  { id: "people", label: "People & governance", categories: ["management", "governance"] },
+  { id: "risk", label: "Risk", categories: ["legal", "disruption"] },
+  { id: "other", label: "Other", categories: ["other"] },
+];
+const GROUP_OF = new Map(ANNOUNCEMENT_GROUPS.flatMap((group) => group.categories.map((category) => [category, group.id])));
+
+/**
+ * What happened, in words, by the event the classifier named
+ * (screener.announcements.EVENTS; tests/test_announcements.py keeps the two equal).
+ */
+export const EVENTS = {
+  order_win: "Order win",
+  capacity_added: "Capacity added",
+  operations_resumed: "Operations resumed",
+  project_delayed: "Project delayed",
+  approval_granted: "Approval granted",
+  launch: "Launch",
+  patent: "Patent granted",
+  approval_withdrawn: "Licence withdrawn",
+  operations_disrupted: "Operations disrupted",
+  strike: "Strike or lockout",
+  auditor_resigned: "Auditor resigned",
+  payment_default: "Payment default",
+  insolvency: "Insolvency process",
+  fraud: "Fraud or forensic audit",
+  results_delayed: "Results delayed",
+  trading_suspended: "Trading suspended",
+  governance_flag: "Governance issue",
+  buyback: "Buyback",
+  bonus: "Bonus issue",
+  stock_split: "Stock split",
+  dividend: "Dividend",
+  open_offer: "Open offer",
+  delisting_offer: "Delisting offer",
+  rating_upgrade: "Rating upgrade",
+  rating_downgrade: "Rating downgrade",
+  outlook_raised: "Rating outlook raised",
+  outlook_lowered: "Rating outlook lowered",
+  pledge_invoked: "Pledge invoked",
+  pledge_released: "Pledge released",
+  shares_pledged: "Shares pledged",
+  ruling_for_company: "Ruling for the company",
+  clean_inspection: "Inspection cleared",
+  action_lifted: "Regulatory action lifted",
+  award: "Award won",
+  regulator_warning: "Warning letter or import alert",
+  penalty: "Penalty or tax demand",
+  show_cause: "Show-cause notice",
+  inspection_observations: "Inspection observations",
+  tax_search: "Tax search",
+  regulatory_restraint: "Regulatory restraint",
+  ceo_resigned: "CEO resigned",
+  md_resigned: "MD resigned",
+  cfo_resigned: "CFO resigned",
+  coo_resigned: "COO resigned",
+  chair_resigned: "Chair resigned",
+  director_resigned: "Director resigned",
+};
+
+/**
+ * A row's name for what happened: its event, or its category where the
+ * classifier named none (or the row predates events).
+ * @param {{event?: string | null, category?: string | null} | null | undefined} row
+ */
+export function eventLabel(row) {
+  return (row?.event && Object.hasOwn(EVENTS, row.event) ? EVENTS[row.event] : null) ?? categoryLabel(row?.category);
+}
+
+/**
+ * The impact as a filter: 1 or -1 stored. Named by the events each covers, never
+ * as a verdict; `short` is the Home card's toggle.
+ */
+export const ANNOUNCEMENT_IMPACTS = [
+  { value: "pos", label: "Order wins, upgrades, approvals", short: "Wins & upgrades", direction: 1 },
+  { value: "neg", label: "Defaults, resignations, downgrades", short: "Defaults & exits", direction: -1 },
+];
+
+/**
+ * The colour an event is drawn in: "positive" (green), "negative" (red) or null (plain).
+ * @param {number | string | null | undefined} direction
+ * @returns {"positive" | "negative" | null}
+ */
+export function impactTone(direction) {
+  const value = Number(direction);
+  return value > 0 ? "positive" : value < 0 ? "negative" : null;
+}
+
+/** @param {number | string | null | undefined} direction */
+export function impactOf(direction) {
+  return ANNOUNCEMENT_IMPACTS.find((impact) => impact.direction === Number(direction)) ?? null;
+}
+
+/** How far back the screener's filter looks; the table keeps 180 days. */
+export const ANNOUNCEMENT_WINDOWS = [
+  { value: 1, label: "1 day" },
+  { value: 7, label: "7 days" },
+  { value: 30, label: "30 days" },
+  { value: 90, label: "90 days" },
+];
+export const DEFAULT_ANNOUNCEMENT_DAYS = 7;
+
+/** A window from the URL, or the default for anything not offered. */
+export function announcementDays(raw) {
+  const days = Number(raw);
+  return ANNOUNCEMENT_WINDOWS.some((window) => window.value === days) ? days : DEFAULT_ANNOUNCEMENT_DAYS;
+}
+
+/**
+ * The symbols the screener filter keeps, from the R2 object's rows
+ * (live/NSE/announcements.json), or null when no impact is chosen (no filter).
+ * @param {{symbol: string, announced_at: string, direction: number}[]} rows
+ * @param {string[] | undefined} impacts "pos" and/or "neg"
+ * @param {number | undefined} days
+ * @param {Date} [now]
+ * @returns {string[] | null}
+ */
+export function announcedSymbols(rows, impacts, days, now = new Date()) {
+  const directions = ANNOUNCEMENT_IMPACTS.filter((impact) => impacts?.includes(impact.value)).map((impact) => impact.direction);
+  if (!directions.length) return null;
+  const since = now.getTime() - announcementDays(days) * 864e5;
+  const kept = rows.filter((row) => directions.includes(Number(row.direction)) && Date.parse(row.announced_at) >= since);
+  return [...new Set(kept.map((row) => row.symbol))].sort();
+}
+
+// D1's answer before storage/d1/company_announcements.sql is laid: nothing stored yet.
+const NOT_LAID = /no such table/i;
+
+/**
+ * What the stock page's tab shows for its read: the rows (none is the empty
+ * state, and so is a table not laid yet), or a read that failed.
+ * @param {{ data: unknown[] | null, error: { message?: string } | null } | null | undefined} result
+ * @returns {{ status: "ready", rows: any[] } | { status: "error" }}
+ */
+export function readOutcome(result) {
+  if (result?.error) return NOT_LAID.test(result.error.message ?? "") ? { status: "ready", rows: [] } : { status: "error" };
+  return { status: "ready", rows: result?.data ?? [] };
+}
+
+/**
+ * An /api/objects answer: the object, one not written yet (404: nothing to show),
+ * or a failed read (network, 401, 5xx).
+ * @param {number} status the HTTP status, 0 for a request that never got one
+ * @returns {"ok" | "missing" | "error"}
+ */
+export function objectOutcome(status) {
+  if (status >= 200 && status < 300) return "ok";
+  return status === 404 ? "missing" : "error";
+}
+
+/**
+ * rows: {seq_id, announced_at, category, event?, subject, summary, url?}. Returns the
+ * groups that have something, "all" first, each with its count, and the rows
+ * newest first. A category the dashboard does not know goes under Other; a url
+ * that is not http(s) is dropped, since it is rendered as a link.
+ * @param {{seq_id: string, announced_at: string, category: string, direction?: number, event?: string | null, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
+ * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, group: string, event: string, tone: "positive" | "negative" | null, category: string, title: string, subject: string, url: string | null}[]}}
+ */
+export function announcementTabs(rows) {
+  const items = (rows ?? [])
+    .filter((row) => row?.announced_at && row.seq_id)
+    .map((row) => {
+      const category = LABELS.has(row.category) ? row.category : "other";
+      return {
+        key: row.seq_id,
+        date: row.announced_at,
+        group: GROUP_OF.get(category) ?? "other",
+        event: eventLabel({ event: row.event, category }),
+        tone: impactTone(row.direction),
+        category: LABELS.get(category),
+        // The exchange's summary says what happened; the subject alone is often "Updates".
+        title: (row.summary || row.subject || "").trim(),
+        subject: (row.subject ?? "").trim(),
+        url: /^https?:\/\//i.test(row.url ?? "") ? row.url : null,
+      };
+    })
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const counts = new Map();
+  for (const item of items) counts.set(item.group, (counts.get(item.group) ?? 0) + 1);
+  const tabs = ANNOUNCEMENT_GROUPS.filter((group) => counts.has(group.id)).map((group) => ({
+    id: group.id,
+    label: group.label,
+    count: counts.get(group.id),
+  }));
+  return { tabs: items.length ? [{ id: "all", label: "All", count: items.length }, ...tabs] : [], items };
+}
+
+/**
+ * The rows one tab shows; "all" or a tab that no longer exists shows everything.
+ * @template {{group: string}} T
+ * @param {T[]} items
+ * @param {string} tab
+ * @returns {T[]}
+ */
+export function itemsFor(items, tab) {
+  const only = items.filter((item) => item.group === tab);
+  return only.length ? only : items;
+}
+
+/**
+ * The rows a search keeps: every word must appear in the summary, the subject,
+ * the event or the category's name, any case. An empty search keeps everything.
+ * @template {{title: string, subject: string, event: string, category: string}} T
+ * @param {T[]} items
+ * @param {string} query
+ * @returns {T[]}
+ */
+export function searchAnnouncements(items, query) {
+  const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return items;
+  return items.filter((item) => {
+    const text = `${item.title} ${item.subject} ${item.event} ${item.category}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
+
+/** Days of announcements the Home card reads, and rows it shows per impact. */
+export const HOME_ANNOUNCEMENT_DAYS = 7;
+export const HOME_ANNOUNCEMENTS_SHOWN = 8;
+
+/**
+ * The Home card's rows for one impact, of the last `HOME_ANNOUNCEMENT_DAYS`: newest
+ * first, watched stocks before the rest of the market when the viewer has a
+ * watchlist, at most `shown`.
+ * @template {{symbol: string, announced_at: string, direction: number}} T
+ * @param {T[]} rows
+ * @param {string} impact "pos" or "neg"
+ * @param {string[]} [watched]
+ * @param {{ shown?: number, now?: Date }} [options]
+ * @returns {T[]}
+ */
+export function homeAnnouncements(rows, impact, watched = [], { shown = HOME_ANNOUNCEMENTS_SHOWN, now = new Date() } = {}) {
+  const watching = new Set(watched);
+  const since = now.getTime() - HOME_ANNOUNCEMENT_DAYS * 864e5;
+  return rows
+    .filter((row) => impactOf(row.direction)?.value === impact && Date.parse(row.announced_at) >= since)
+    .sort((a, b) =>
+      Number(watching.has(b.symbol)) - Number(watching.has(a.symbol)) ||
+      String(b.announced_at).localeCompare(String(a.announced_at)))
+    .slice(0, shown);
+}
+
+/**
+ * The Home card's rows split where the watchlist ends: "Watchlist" then "Market",
+ * empty sections dropped. A viewer with no watchlist gets one unlabelled section.
+ * @template {{symbol: string}} T
+ * @param {T[]} rows homeAnnouncements' answer
+ * @param {string[]} [watched]
+ * @returns {{id: string, label: string | null, rows: T[]}[]}
+ */
+export function homeSections(rows, watched = []) {
+  if (!watched.length) return rows.length ? [{ id: "market", label: null, rows }] : [];
+  const watching = new Set(watched);
+  return [
+    { id: "watchlist", label: "Watchlist", rows: rows.filter((row) => watching.has(row.symbol)) },
+    { id: "market", label: "Market", rows: rows.filter((row) => !watching.has(row.symbol)) },
+  ].filter((section) => section.rows.length);
+}
+
+/**
+ * The Home card's state: still reading (undefined), a read that failed (null),
+ * or the rows, none of which is a quiet week.
+ * @param {unknown[] | null | undefined} rows
+ * @returns {"loading" | "error" | "ready"}
+ */
+export function homeAnnouncementState(rows) {
+  if (rows === undefined) return "loading";
+  return rows === null ? "error" : "ready";
+}
+
+/**
+ * The screener's query for one impact over the Home card's week, for its "All" link.
+ * @param {string} impact "pos" or "neg"
+ */
+export function announcementScreenerQuery(impact) {
+  return new URLSearchParams({ ann: impact, annDays: String(HOME_ANNOUNCEMENT_DAYS) }).toString();
+}

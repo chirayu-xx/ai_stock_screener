@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readWatchedSymbols, readBellState, type BellState } from "@/lib/bell-reads";
+import { readRecentAnnouncements, type RecentAnnouncement } from "@/lib/announcement-reads";
 import { readObject } from "@/lib/browser-objects";
 import type { Ipo } from "@/lib/ipos";
 import { issueStatus } from "@/lib/ipos.mjs";
@@ -101,6 +102,8 @@ export type HomeObjects = {
   volumes: Record<string, number[]>;
   /** NSE issues whose bidding ends today; the card drops them at 5 pm IST. */
   lastDay: Ipo[];
+  /** The last 90 days of positive and negative announcements (live/NSE/announcements.json); null when the read failed. */
+  announcements: RecentAnnouncement[] | null;
 };
 
 /** NSE issues on their last day of bidding (live/NSE/ipos.json); [] elsewhere. */
@@ -362,9 +365,10 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
  * of these reads are the watched stocks' price series.
  */
 export async function loadHomeObjects(market: MarketCode, watched: string[], today: string): Promise<HomeObjects> {
-  const [volumes, lastDay] = await Promise.all([
+  const [volumes, lastDay, announcements] = await Promise.all([
     watched.length ? settle(readRecentVolumes(market, watched.slice(0, SIGNAL_SERIES)), {}, "volumes") : {},
     settle(readLastDay(market, today), [] as Ipo[], "last-day"),
+    settle<RecentAnnouncement[] | null>(readRecentAnnouncements(market), null, "announcements"),
   ]);
-  return { volumes, lastDay };
+  return { volumes, lastDay, announcements };
 }

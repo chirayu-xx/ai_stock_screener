@@ -451,6 +451,10 @@ export type ScreenerFilters = {
   stage?: string[];
   /** "nse" (listed on NSE, alone or with BSE) and/or "bse" (BSE alone); both or neither is every row. */
   listing?: string[];
+  /** Announcement impact, "pos" and/or "neg" (lib/announcements.mjs); none is no filter. */
+  announcement?: string[];
+  /** How many days back the announcement filter looks; set only with an impact. */
+  announcementDays?: number;
   sort?: string;
   dir?: "asc" | "desc";
   page?: number;

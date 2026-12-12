@@ -193,6 +193,12 @@ export type SnapshotPageOptions = {
    * list runs to ~2,000 symbols, well past what fits in a URL.
    */
   breadth?: string;
+  /**
+   * Restrict to the stocks the announcement filter kept (lib/announcements.mjs announcedSymbols,
+   * from the R2 object). Read through `snapshot_for_symbols`, a POST: hundreds of symbols do not
+   * fit in a URL, and Supabase holds no announcement rows to join.
+   */
+  announced?: readonly string[];
   industry?: string;
   /** The run's custom scores for `weights`; defaults to reading them through `db` (readRunScores). */
   scores?: (weights: Record<string, number>) => Promise<Map<string, number | null> | null>;
@@ -248,11 +254,13 @@ export async function readSnapshotPage(
 
   // An empty restriction means "nothing", never "everything" (see the symbols filter below).
   if (options.symbols && !options.symbols.length) return { rows: [], total: 0 };
+  if (options.announced && !options.announced.length) return { rows: [], total: 0 };
 
   /** The run's rows under these filters, reading `select`; the grid and the weighted ranking share it. */
   const build = (select: string, withCount: boolean) => {
     // PostgREST applies the same select, filters, order and range to a
     // set-returning function as to the table, so everything below is shared.
+    const announced = options.breadth ? null : options.announced;
     const source = options.breadth
       ? db
           .rpc(
@@ -261,7 +269,15 @@ export async function readSnapshotPage(
             withCount ? { count: "exact" } : undefined,
           )
           .select(select)
-      : db.from("screener_snapshot_visible").select(select, withCount ? { count: "exact" } : undefined);
+      : announced
+        ? db
+            .rpc(
+              "snapshot_for_symbols",
+              { p_market: market, p_symbols: [...announced] },
+              withCount ? { count: "exact" } : undefined,
+            )
+            .select(select)
+        : db.from("screener_snapshot_visible").select(select, withCount ? { count: "exact" } : undefined);
 
     let query = source.eq("market", market).eq("run_date", runDate);
 
@@ -828,9 +844,10 @@ export async function loadScreenerGrid(
   run: ScreenerRun | null,
   filters: ScreenerFilters,
   scores?: SnapshotPageOptions["scores"],
+  announced?: readonly string[] | null,
 ): Promise<ScreenerGrid> {
   if (!run) return { rows: [], total: 0, notRated: [], unrated: { rows: [], total: 0 } };
-  const { rows, total } = await readSnapshotPage(db, admin, market, run.run_date, filters, { scores });
+  const { rows, total } = await readSnapshotPage(db, admin, market, run.run_date, filters, { scores, announced: announced ?? undefined });
   const lists = trailingLists(market, total, PAGE_SIZE, filters);
   const [notRated, unrated] = await Promise.all([
     lists.notRated

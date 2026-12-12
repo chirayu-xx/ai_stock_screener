@@ -14,6 +14,7 @@ import { PanelSheet } from "@/components/panel-sheet";
 import { ELIGIBILITY_CLASSES, RATINGS, STAGES } from "@/lib/types";
 import { useMarket, useShowRatings } from "@/components/market-provider";
 import { PendingMarker } from "@/components/nav-pending";
+import { ANNOUNCEMENT_IMPACTS, ANNOUNCEMENT_WINDOWS, announcementDays } from "@/lib/announcements.mjs";
 import { RATING_FILTER_KEYS, publicText } from "@/lib/ratings.mjs";
 import { choicesFor } from "@/lib/screener-choices.mjs";
 import { RANGE_GROUPS, formatRange, rangeShown, readRanges, type RangeFilter } from "@/lib/screener-ranges.mjs";
@@ -367,6 +368,8 @@ export function FilterBar({
     searchParams.getAll("listing").length +
     searchParams.getAll("eligibility").length +
     toggles.filter((toggle) => on(toggle.key)).length;
+  const announcementCount = searchParams.getAll("ann").length;
+  const announcementWindow = announcementDays(searchParams.get("annDays"));
   // Counted whether or not this run offers the control, so a shared URL
   // carrying one still shows an accurate badge.
   const activeFilterCount =
@@ -375,7 +378,8 @@ export function FilterBar({
     activeIndustries.length +
     Object.keys(ranges).length +
     stageCount +
-    evidenceCount;
+    evidenceCount +
+    announcementCount;
 
   const clearAll = () => {
     setQuery("");
@@ -607,6 +611,41 @@ export function FilterBar({
                         Stage and RS are context: they never change a factor score. S2 Candidate is a Stage 2
                         structure pulled back under its 50-day average.
                       </p>
+                    </Section>
+                  );
+                })()
+              : null}
+
+            {market.code === "NSE" && matches(needle, "announcement", "order", "upgrade", "approval", "default", "resignation", "downgrade")
+              ? (() => {
+                  const open = isOpen("announcements", announcementCount);
+                  return (
+                    <Section title="Announcements" count={announcementCount} open={open} onToggle={() => flip("announcements", open)}>
+                      <div className="space-y-1.5">
+                        <span className="text-sm">Kind</span>
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Announcement kind">
+                          {ANNOUNCEMENT_IMPACTS.map((impact) => (
+                            <Pill key={impact.value} active={searchParams.getAll("ann").includes(impact.value)} onClick={() => toggleValue("ann", impact.value)}>
+                              {impact.label}
+                            </Pill>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <span className="text-sm">Announced in the last</span>
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Announced in the last">
+                          {ANNOUNCEMENT_WINDOWS.map((option) => (
+                            <Pill
+                              key={option.value}
+                              small
+                              active={announcementWindow === option.value}
+                              onClick={() => push((params) => params.set("annDays", String(option.value)))}
+                            >
+                              {option.label}
+                            </Pill>
+                          ))}
+                        </div>
+                      </div>
                     </Section>
                   );
                 })()

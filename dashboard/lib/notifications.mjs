@@ -7,6 +7,8 @@
  * worker can start writing a new kind before the dashboard learns its wording.
  */
 
+import { eventLabel, impactTone } from "./announcements.mjs";
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** The exchange's wall clock, for grouping events into its days. */
@@ -15,6 +17,7 @@ export const MARKET_TIME_ZONE = { NSE: "Asia/Kolkata", US: "America/New_York" };
 export const EVENT_KINDS = [
   { value: "results", label: "Results" },
   { value: "transcript", label: "Transcripts" },
+  { value: "announcement", label: "Announcements" },
 ];
 
 /**
@@ -51,6 +54,14 @@ export function describeEvent(event) {
       title: "Earnings call transcript",
       summary: quarter ? `${quarter} quarter` : null,
       tab: null,
+    };
+  }
+  if (event?.kind === "announcement") {
+    return {
+      title: eventLabel(detail),
+      summary: detail.summary || null,
+      tab: "announcements",
+      tone: impactTone(detail.impact),
     };
   }
   const kind = String(event?.kind ?? "event").replace(/_/g, " ");
@@ -180,6 +191,24 @@ export function groupBySymbol(events) {
     groups.set(event.symbol, group);
   }
   return [...groups.values()];
+}
+
+/**
+ * Kinds announced only for watched stocks: the whole market makes dozens of
+ * positive and negative announcements a day, which would bury its results.
+ */
+export const WATCHED_ONLY_KINDS = ["announcement"];
+
+/**
+ * The kinds a read leaves out: in the whole market's scope (no symbols), the
+ * watched-only kinds, unless the reader asked for one of them by name.
+ * @param {string[] | null | undefined} symbols
+ * @param {string[] | undefined} kinds
+ * @returns {string[]}
+ */
+export function excludedKinds(symbols, kinds = []) {
+  if (symbols) return [];
+  return WATCHED_ONLY_KINDS.filter((kind) => !kinds.includes(kind));
 }
 
 /** Events in the header's bell. */

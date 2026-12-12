@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { MarketCode } from "@/lib/markets";
-import { bellState } from "@/lib/notifications.mjs";
+import { bellState, excludedKinds } from "@/lib/notifications.mjs";
 import { readForSymbols } from "@/lib/symbol-scope.mjs";
 
 /**
@@ -14,7 +14,7 @@ export type MarketEvent = {
   id: number;
   symbol: string;
   company: string | null;
-  /** `results` | `transcript`; an unknown kind still renders by name. */
+  /** `results` | `transcript` | `announcement`; an unknown kind still renders by name. */
   kind: string;
   event_key: string;
   /** When it happened at the source. */
@@ -57,6 +57,8 @@ export async function queryEvents(
     let query = db.from("market_events").select(EVENT_COLUMNS).eq("market", market).eq("baseline", false);
     if (pushed) query = query.in("symbol", pushed);
     if (kinds.length) query = query.in("kind", kinds);
+    const excluded = excludedKinds(symbols, kinds);
+    if (excluded.length) query = query.not("kind", "in", `(${excluded.join(",")})`);
     return query.order("occurred_at", { ascending: false }).order("id", { ascending: false }).range(from, to);
   });
 }
@@ -99,6 +101,8 @@ export async function countUnread(
     .eq("baseline", false);
   if (seenAt) query = query.gt("detected_at", seenAt);
   if (symbols) query = query.in("symbol", symbols);
+  const excluded = excludedKinds(symbols);
+  if (excluded.length) query = query.not("kind", "in", `(${excluded.join(",")})`);
   const { count, error } = await query;
   if (error) {
     console.error("countUnread failed", error.message);

@@ -31,6 +31,7 @@ import { UpcomingResultChip } from "@/components/upcoming/upcoming-result-chip";
 import { getUpcomingResultDate } from "@/lib/upcoming";
 import { Shareholding } from "@/components/stock/shareholding";
 import { Documents } from "@/components/stock/documents";
+import { Announcements } from "@/components/stock/announcements";
 import { getCompanyDocuments } from "@/lib/documents";
 import { StockTabs } from "@/components/stock/stock-tabs";
 import { PriceChart } from "@/components/stock/price-chart";
@@ -1243,6 +1244,15 @@ export default async function StockPage({
             // NSE only: no other market has a source for them.
             ...(market.code === "NSE"
               ? [
+                  {
+                    key: "announcements",
+                    label: "Announcements",
+                    content: (
+                      <Panel title="Announcements">
+                        <Announcements symbol={row.symbol} />
+                      </Panel>
+                    ),
+                  },
                   {
                     key: "documents",
                     label: "Documents",

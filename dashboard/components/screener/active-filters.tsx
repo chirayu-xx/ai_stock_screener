@@ -8,6 +8,7 @@ import { PendingMarker } from "@/components/nav-pending";
 import { useMarket } from "@/components/market-provider";
 import { LISTINGS } from "@/components/screener/filter-bar";
 import { choicesFor } from "@/lib/screener-choices.mjs";
+import { ANNOUNCEMENT_IMPACTS, ANNOUNCEMENT_WINDOWS, announcementDays } from "@/lib/announcements.mjs";
 import { RANGES, readRanges, rangeLabel } from "@/lib/screener-ranges.mjs";
 import { ELIGIBILITY_CLASSES } from "@/lib/types";
 
@@ -96,6 +97,11 @@ export function ActiveFilters() {
   for (const value of searchParams.getAll("listing")) {
     const option = LISTINGS.find((item) => item.value === value);
     if (option) chips.push({ keys: ["listing"], value, label: option.label });
+  }
+  const annWindow = ANNOUNCEMENT_WINDOWS.find((item) => item.value === announcementDays(searchParams.get("annDays")));
+  for (const value of searchParams.getAll("ann")) {
+    const impact = ANNOUNCEMENT_IMPACTS.find((item) => item.value === value);
+    if (impact) chips.push({ keys: ["ann"], value, label: `${impact.label} · ${annWindow?.label}` });
   }
   for (const industry of searchParams.getAll("industry")) {
     chips.push({ keys: ["industry"], value: industry, label: industry });
