@@ -85,10 +85,6 @@ class MarketProfile:
     # the vendor republishing it. None where no such index is wired, and the
     # vendor's two growth figures are scored as served.
     quarterly_results_provider: str | None = None
-    # Key into ``screener.announcements``: the stored, classified exchange
-    # announcements a run reads for its Events block. None where no exchange
-    # feed is kept; the block is then absent, never a zero.
-    announcements_source: str | None = None
     # Key into ``screener.session_bars``: where the expected session's bar can
     # be taken from when the price vendor has not served it. NSE publishes the
     # bhavcopy every evening; no free US equivalent exists, so it is None there
@@ -159,7 +155,6 @@ _NSE_PROFILE = MarketProfile(
         ("NIFTYSMLCAP250.NS", "Nifty Smallcap 250"),
     ),
     quarterly_results_provider="nse_integrated_filings",
-    announcements_source="nse_announcements",
     session_bar_fallback="nse_bhavcopy",
     action_ledger="nse_actions",
     max_open_gap=1.30,

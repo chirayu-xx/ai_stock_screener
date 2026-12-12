@@ -3,9 +3,9 @@
 Fed by the announcements feed ``workers.upcoming_events`` already reads each run
 (``workers.nse_feeds``), so it costs no exchange call. Each record is read once by
 ``screener.announcements.classify`` and stored with its reading; routine notices are
-not stored. The dashboard's Announcements tab reads the table by category, and the
-screener's Events block (off unless ``ANNOUNCEMENT_SCORE_ENABLED``) reads the rows
-with a direction. Rows are written once: a rule change applies to rows stored after
+not stored. The stock page's Announcements tab reads the table by category and
+impact, and the screener filters on it (``announcement_snapshot``). Nothing scores
+it. Rows are written once: a rule change applies to rows stored after
 it, and ``classifier_version`` says which rule read a row.
 """
 
@@ -21,7 +21,7 @@ from workers.company_documents import _announced_at
 
 logger = logging.getLogger(__name__)
 
-#: Twice the signal's 90-day window; the tab shows the last six months.
+#: The tab shows six months; the screener's filter looks back at most 90 days.
 RETENTION_DAYS = 180
 #: Records newer than this are written each run; one already stored is left as it is.
 FRESH_DAYS = 2
@@ -47,8 +47,6 @@ def announcement_rows(records: Iterable[dict[str, Any]], *, since: datetime, uni
             "announced_at": filed.isoformat(),
             "category": reading.category,
             "direction": reading.direction,
-            "weight": reading.weight,
-            "amount_cr": reading.amount_cr,
             "subject": str(record.get("desc") or "").strip()[:200],
             "summary": summary_text(record)[:SUMMARY_CHARS],
             "url": url if url.startswith("http") else None,

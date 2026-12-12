@@ -1,25 +1,11 @@
-"""Announcement categories, a stock's signal, the Events block and the backtest's point in time."""
+"""Announcement categories and impact, and the worker that stores them."""
 
-import gzip
-import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 
-import numpy as np
 import pandas as pd
 
-from backtest.announcements import load_events, signal_moment
-from screener.announcements import (
-    CATEGORY_IDS,
-    AnnouncementEvidence,
-    amount_crore,
-    announcement_signal,
-    classify,
-    events_frame,
-)
-from screener.factors import FactorModel
-from tests.test_factors import CONTEXT, Config, universe
+from screener.announcements import CATEGORY_IDS, classify
 from workers import announcements as worker
 
 
@@ -41,7 +27,6 @@ class ClassifierTests(unittest.TestCase):
             '"VERSO ALTIMA INDIA PVT LIMITED has received an order valued at INR 46.0 Million"',
         )
         self.check(reading, "orders", 1)
-        self.assertAlmostEqual(reading.amount_cr, 4.6)
 
     def test_approval_direction_comes_from_the_summary_not_sebis_subject(self):
         subject = "Granting/withdrawal/surrender/cancellation/suspension of key licenses/ regulatory approvals"
@@ -105,185 +90,11 @@ class ClassifierTests(unittest.TestCase):
         for subject in ("Updates", "Press Release", "General Updates", "Outcome of Board Meeting", ""):
             self.assertIn(read(subject, "").category, CATEGORY_IDS)
 
-    def test_amounts(self):
-        self.assertAlmostEqual(amount_crore("an order worth Rs. 1,250 crore and Rs 3 lakh"), 1250.0)
-        self.assertAlmostEqual(amount_crore("INR 46.0 Million"), 4.6)
-        self.assertAlmostEqual(amount_crore("Rs. 25,00,00,000"), 25.0)
-        self.assertIsNone(amount_crore("Rs. 4.66 per share"))
-        self.assertIsNone(amount_crore("USD 10 million"))
-
     def test_dashboard_tabs_name_the_same_categories(self):
         source = (Path(__file__).resolve().parents[1] / "dashboard/lib/announcements.mjs").read_text()
         for category in CATEGORY_IDS:
             if category != "routine":  # never stored, so never a tab
                 self.assertIn(f'id: "{category}"', source, category)
-
-
-def events(*rows):
-    return events_frame(
-        {"symbol": s, "announced_at": at, "category": c, "direction": d, "weight": w, "amount_cr": a}
-        for s, at, c, d, w, a in rows
-    )
-
-
-class SignalTests(unittest.TestCase):
-    AS_OF = pd.Timestamp("2026-06-30 10:00:00Z")
-
-    def test_no_event_reads_zero_and_one_order_half_way(self):
-        frame = events(("AAA", "2026-06-29T10:00:00Z", "orders", 1, 1.0, None))
-        signal = announcement_signal(frame, ["AAA", "BBB"], self.AS_OF)
-        self.assertEqual(signal["BBB"], 0.0)
-        self.assertTrue(0.45 < signal["AAA"] < 0.5)  # shrunk by the prior, faded by a day
-
-    def test_an_event_after_the_moment_is_not_known(self):
-        frame = events(("AAA", "2026-06-30T10:00:01Z", "orders", 1, 1.0, None))
-        self.assertEqual(announcement_signal(frame, ["AAA"], self.AS_OF)["AAA"], 0.0)
-
-    def test_old_events_leave_the_window(self):
-        frame = events(("AAA", "2026-03-01T10:00:00Z", "governance", -1, 1.0, None))
-        self.assertEqual(announcement_signal(frame, ["AAA"], self.AS_OF)["AAA"], 0.0)
-
-    def test_a_repeat_counts_once(self):
-        once = events(("AAA", "2026-06-20T10:00:00Z", "orders", 1, 1.0, None))
-        twice = events(("AAA", "2026-06-20T10:00:00Z", "orders", 1, 1.0, None), ("AAA", "2026-06-22T10:00:00Z", "orders", 1, 1.0, None))
-        self.assertAlmostEqual(
-            announcement_signal(once, ["AAA"], self.AS_OF)["AAA"], announcement_signal(twice, ["AAA"], self.AS_OF)["AAA"]
-        )
-
-    def test_mixed_news_nets_and_size_against_market_cap_weighs(self):
-        frame = events(
-            ("AAA", "2026-06-29T10:00:00Z", "orders", 1, 1.0, 500.0),
-            ("AAA", "2026-06-29T10:00:00Z", "disruption", -1, 1.0, None),
-        )
-        plain = announcement_signal(frame, ["AAA"], self.AS_OF)["AAA"]
-        sized = announcement_signal(frame, ["AAA"], self.AS_OF, market_cap_cr=pd.Series({"AAA": 5000.0}))["AAA"]
-        self.assertAlmostEqual(plain, 0.0, places=6)
-        self.assertGreater(sized, 0.2)  # a 10% order counts triple
-        self.assertLess(sized, 1.0)
-
-
-class EvidenceTests(unittest.TestCase):
-    NOW = pd.Timestamp("2026-06-30 10:00:00Z")
-    ROWS = [{"symbol": "AAA", "announced_at": "2026-06-29T10:00:00+00:00", "category": "orders",
-             "direction": 1, "weight": 1.0, "amount_cr": None}]
-
-    def frame(self):
-        return pd.DataFrame({"Symbol": ["AAA", "BBB", "CCC.BO"], "Market_Cap": [1e11, 1e11, 1e11]})
-
-    def config(self, enabled=True, market="NSE"):
-        return SimpleNamespace(MARKET=market, ANNOUNCEMENT_SCORE_ENABLED=enabled)
-
-    def test_off_leaves_the_frame_alone(self):
-        evidence = AnnouncementEvidence(self.config(enabled=False), loader=lambda since: self.ROWS)
-        self.assertNotIn("Announcement_Signal", evidence.enrich(self.frame()))
-        self.assertEqual(evidence.diagnostics["announcement_source_status"], "disabled")
-
-    def test_a_market_with_no_source_is_off(self):
-        self.assertFalse(AnnouncementEvidence(self.config(market="US")).enabled)
-
-    def test_signal_attached_and_a_name_outside_the_source_is_nan(self):
-        evidence = AnnouncementEvidence(self.config(), loader=lambda since: self.ROWS, clock=lambda: self.NOW)
-        signal = evidence.enrich(self.frame()).set_index("Symbol")["Announcement_Signal"]
-        self.assertGreater(signal["AAA"], 0)
-        self.assertEqual(signal["BBB"], 0.0)
-        self.assertTrue(np.isnan(signal["CCC.BO"]))
-        self.assertEqual(evidence.diagnostics["announcement_symbols_with_signal"], 1)
-
-    def test_an_unreadable_store_means_no_block_not_a_failed_run(self):
-        def broken(since):
-            raise RuntimeError("relation company_announcements does not exist")
-
-        evidence = AnnouncementEvidence(self.config(), loader=broken, clock=lambda: self.NOW)
-        self.assertNotIn("Announcement_Signal", evidence.enrich(self.frame()))
-        self.assertEqual(evidence.diagnostics["announcement_source_status"], "unavailable")
-
-
-class EventsBlockTests(unittest.TestCase):
-    def score(self, frame):
-        return FactorModel(Config).score(frame, CONTEXT)
-
-    def test_without_the_column_the_model_is_the_five_blocks(self):
-        scored = self.score(universe())
-        self.assertNotIn("Events_Score", scored)
-        self.assertNotIn("Events_Weight", scored)
-
-    def test_all_zero_signal_leaves_the_ranking_unchanged(self):
-        base = self.score(universe())
-        frame = universe()
-        frame["Announcement_Signal"] = 0.0
-        scored = self.score(frame)
-        # Same order; the blend's 2-decimal rounding may tie two neighbours, never swap them.
-        ordered = scored["Research_Score"].loc[base["Research_Score"].sort_values(kind="stable").index]
-        self.assertTrue(ordered.is_monotonic_increasing)
-        self.assertEqual(scored["Factor_Coverage"].tolist(), base["Factor_Coverage"].tolist())
-
-    def test_absent_evidence_is_neutral_not_the_worst(self):
-        frame = universe()
-        frame["Announcement_Signal"] = 0.0
-        frame.loc[0, "Announcement_Signal"] = np.nan
-        frame.loc[1, "Announcement_Signal"] = -0.8
-        scored = self.score(frame)
-        self.assertEqual(scored.loc[0, "Events_Score"], 50.0)
-        self.assertEqual(scored.loc[0, "Events_Coverage"], 0.0)
-        self.assertAlmostEqual(scored.loc[1, "Events_Score"], 10.0)
-        base = self.score(universe())
-        # The unreported name keeps its rank among names with no news; the adverse one falls.
-        self.assertLess(scored.loc[1, "Research_Score"], base.loc[1, "Research_Score"])
-
-    def test_good_news_lifts_a_name(self):
-        base = self.score(universe())
-        frame = universe()
-        frame["Announcement_Signal"] = 0.0
-        low = base["Research_Score"].idxmin()
-        frame.loc[low, "Announcement_Signal"] = 0.9
-        self.assertGreater(self.score(frame).loc[low, "Research_Score"], base.loc[low, "Research_Score"])
-
-
-class StubMaster:
-    def security_id_for_isin(self, isin):
-        return {"INE000A01011": "SEC_A"}.get(isin)
-
-    def security_id_for_isin_core(self, isin):
-        return None
-
-    def resolve_symbol(self, symbol, as_of):
-        return "SEC_B" if symbol == "BBB" and as_of >= "2024-01-01" else None
-
-
-class BacktestLoaderTests(unittest.TestCase):
-    def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
-        folder = self.root / "announcements"
-        folder.mkdir()
-        rows = pd.DataFrame([
-            # Before the 31 Jan close: known.
-            {"symbol": "AAA", "sm_isin": "INE000A01011", "an_dt": "31-Jan-2025 15:29:00", "desc": "Bagging/Receiving of orders/contracts", "attchmntText": "", "seq_id": "1"},
-            # After the close on the signal day: not known that month.
-            {"symbol": "AAA", "sm_isin": "INE000A01011", "an_dt": "31-Jan-2025 15:31:00", "desc": "Updates", "attchmntText": "Fire incident at the plant", "seq_id": "2"},
-            # Next month: never known at the January signal.
-            {"symbol": "BBB", "sm_isin": "", "an_dt": "03-Feb-2025 10:00:00", "desc": "Bagging/Receiving of orders/contracts", "attchmntText": "", "seq_id": "3"},
-            # Placed on no security: dropped.
-            {"symbol": "ZZZ", "sm_isin": "", "an_dt": "10-Jan-2025 10:00:00", "desc": "Bagging/Receiving of orders/contracts", "attchmntText": "", "seq_id": "4"},
-            # Not directional: dropped.
-            {"symbol": "AAA", "sm_isin": "INE000A01011", "an_dt": "10-Jan-2025 10:00:00", "desc": "Trading Window", "attchmntText": "", "seq_id": "5"},
-        ])
-        with gzip.open(folder / "2025-01.csv.gz", "wt") as handle:
-            rows.to_csv(handle, index=False)
-
-    def test_keys_by_isin_then_symbol_and_drops_the_rest(self):
-        loaded = load_events(self.root, StubMaster())
-        self.assertEqual(sorted(loaded["symbol"]), ["SEC_A", "SEC_A", "SEC_B"])
-
-    def test_a_signal_never_sees_an_announcement_after_its_day(self):
-        loaded = load_events(self.root, StubMaster())
-        moment = signal_moment("2025-01-31")
-        signal = announcement_signal(loaded, ["SEC_A", "SEC_B"], moment)
-        self.assertGreater(signal["SEC_A"], 0)  # the order, not the fire after the close
-        self.assertEqual(signal["SEC_B"], 0.0)
-        self.assertTrue((loaded[loaded["symbol"].eq("SEC_A")]["announced_at"] < moment.tz_convert(None)).sum() == 1)
-
-    def test_signal_moment_is_the_india_close(self):
-        self.assertEqual(signal_moment("2025-01-31"), pd.Timestamp("2025-01-31 10:00:00Z"))
 
 
 def feed(symbol, subject, summary, at="12-Dec-2026 10:00:00", link=None):
@@ -324,7 +135,7 @@ class WorkerTests(unittest.TestCase):
         repo = FakeRepo()
         self.assertEqual(worker.record(repo, records, now=self.NOW), 1)
         (row,) = repo.written
-        self.assertEqual((row["symbol"], row["category"], row["direction"], row["amount_cr"]), ("AAA", "orders", 1, 120.0))
+        self.assertEqual((row["symbol"], row["category"], row["direction"]), ("AAA", "orders", 1))
         self.assertEqual(row["summary"], "an order worth Rs. 120 crore")
         self.assertTrue(row["url"].startswith("https://"))
         self.assertEqual(len(repo.pruned), 1)

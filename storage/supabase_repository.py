@@ -779,29 +779,3 @@ class SupabaseRepository:
             if len(batch) < page:
                 return rows
             offset += page
-
-    def announcement_events(self, since: datetime, page: int = 1000) -> list[dict[str, Any]]:
-        """This market's stored announcements with a direction, announced on or after ``since``.
-
-        Written by ``workers.announcements``; see storage/company_announcements_schema.sql.
-        """
-        rows: list[dict[str, Any]] = []
-        offset = 0
-        while True:
-            batch = self._request(
-                "GET",
-                "company_announcements",
-                params={
-                    "market": f"eq.{self.market}",
-                    "announced_at": f"gte.{since.isoformat()}",
-                    "direction": "neq.0",
-                    "select": "symbol,announced_at,category,direction,weight,amount_cr",
-                    "order": "announced_at.asc,symbol.asc,url.asc",
-                    "limit": str(page),
-                    "offset": str(offset),
-                },
-            ) or []
-            rows.extend(batch)
-            if len(batch) < page:
-                return rows
-            offset += page

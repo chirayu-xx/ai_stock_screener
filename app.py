@@ -16,7 +16,6 @@ from scoring.transcript_enricher import (
     TranscriptSentimentEnricher,
     rank_actionable_recommendations,
 )
-from screener.announcements import AnnouncementEvidence
 from screener.benchmark import BenchmarkProvider
 from screener.data_collection import (
     StockDataCollector,
@@ -402,10 +401,6 @@ def run_daily_analysis():
                 raise RuntimeError("Transcript sentiment enrichment failed") from e
             logger.warning(f"Transcript sentiment enrichment skipped: {e}")
 
-    # Exchange announcements as the Events block; off unless ANNOUNCEMENT_SCORE_ENABLED.
-    announcement_evidence = AnnouncementEvidence(config)
-    scored_df = announcement_evidence.enrich(scored_df)
-
     # Model 5.0: replace the 70/30 core score with five separable factor blocks.
     # The 4.x scorer above still runs, because the policy needs its coverage,
     # anomaly and specialist-model routing as evidence -- it just no longer
@@ -481,7 +476,6 @@ def run_daily_analysis():
     # reproducible while ranking different cross-sections.
     collection_diagnostics = dict(collector.collection_diagnostics)
     collection_diagnostics.update(quarterly_results.diagnostics)
-    collection_diagnostics.update(announcement_evidence.diagnostics)
     collection_diagnostics.update(
         {
             "analysis_as_of": analysis_now.isoformat(timespec="seconds"),

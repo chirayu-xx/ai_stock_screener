@@ -84,3 +84,10 @@ result from it was looked at. The fix went in before this run.
 - `ANNOUNCEMENT_SCORE_ENABLED` stays off. Any retry needs a new pre-registration,
   for example the signal as a veto on bad news (governance, pledge invoked,
   downgrade) rather than a weighted block.
+
+## After the result (12 Dec 2026)
+
+The owner asked for no score: announcements show a positive or negative impact on the stock
+page, the screener filter, the Home card and the bell, and nothing ranks on them. The Events
+block, its config, `backtest/announcements.py`, `tools/p12_report.py` and
+`tools/fetch_announcement_history.py` were removed. To re-run this study, check out `d6c9ea2`.

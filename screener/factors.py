@@ -192,13 +192,6 @@ def growth_features_with_quarter(frame, annual_features, quarter_share):
     return tuple(features), applicability
 
 
-# A stock's recent exchange announcements (`screener.announcements.announcement_signal`,
-# in (-1, 1), 0 when it filed nothing directional), attached by `AnnouncementEvidence`
-# only where a run reads a source. Scored as 50 + 50 x signal, not as a percentile:
-# most stocks file nothing directional in a quarter, and a percentile would rank that
-# silence below neutral. A frame without the column has no Events block at all.
-EVENTS_SIGNAL = "Announcement_Signal"
-
 BLOCKS = {
     "Quality": None,  # resolved per row: generic or financial
     "Growth": GROWTH_FEATURES,
@@ -654,11 +647,6 @@ class FactorModel:
             "Momentum": float(getattr(self.config, "FACTOR_WEIGHT_MOMENTUM", 0.25)),
             "Risk": float(getattr(self.config, "FACTOR_WEIGHT_RISK", 0.05)),
         }
-        events = _numeric(working, EVENTS_SIGNAL)
-        if events.notna().any():
-            weights["Events"] = float(getattr(self.config, "FACTOR_WEIGHT_EVENTS", 0.10))
-            working["Events_Score"] = (50.0 + 50.0 * events.clip(-1.0, 1.0)).fillna(50.0)
-            working["Events_Coverage"] = events.notna().astype(float)
         total = sum(weights.values()) or 1.0
         research = pd.Series(0.0, index=working.index)
         for name, weight in weights.items():
@@ -718,9 +706,7 @@ class FactorModel:
         working["DCF_Blend_Weight"] = 0.0
         working["DCF_In_Value_Block"] = True
         # Overall factor coverage drives the data-limited diagnostics.
-        # The five core blocks only: an announcement source that does not cover a
-        # name (a BSE-only listing) is not missing fundamentals.
-        coverage_columns = [f"{name}_Coverage" for name in BLOCKS]
+        coverage_columns = [f"{name}_Coverage" for name in weights]
         working["Factor_Coverage"] = round_series(
             working[coverage_columns].mean(axis=1), 4
         )

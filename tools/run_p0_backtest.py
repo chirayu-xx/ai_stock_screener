@@ -258,11 +258,6 @@ def main(argv=None):
         ),
     )
     parser.add_argument(
-        "--announcement-grid",
-        action="store_true",
-        help="also run model_5 with the announcement Events block (P12); needs announcements/ in the root",
-    )
-    parser.add_argument(
         "--timing-grid",
         action="store_true",
         help=(
@@ -425,13 +420,6 @@ def main(argv=None):
                 "blended into the Model 5 research score"
             )
         strategies.extend(timing_strategies())
-    if args.announcement_grid:
-        if not args.with_fundamentals:
-            raise SystemExit("--announcement-grid needs --with-fundamentals: it varies model_5")
-        from backtest.announcements import load_events
-        from backtest.strategies import announcement_strategies
-
-        strategies.extend(announcement_strategies(load_events(args.root, archive["master"])))
     logger.info(
         "Strategies: %s", ", ".join(strategy.name for strategy in strategies)
     )
