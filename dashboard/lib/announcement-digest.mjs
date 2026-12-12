@@ -2,7 +2,7 @@
 // the window. Read from live/NSE/announcements.json (workers/announcements.py), so only
 // the announcements that read as good or bad news are here. Pure, so node --test can check it.
 
-import { ANNOUNCEMENT_GROUPS, ANNOUNCEMENT_IMPACTS, eventLabel, impactTone } from "./announcements.mjs";
+import { ANNOUNCEMENT_IMPACTS, eventLabel, impactTone } from "./announcements.mjs";
 
 /** The kinds the page offers: the Home card's two, and both. */
 export const DIGEST_KINDS = [
@@ -30,16 +30,38 @@ export const DIGEST_INDICES = [
 ];
 
 export const DIGEST_SORTS = [
-  { value: "count", label: "Most filings" },
   { value: "latest", label: "Latest" },
+  { value: "count", label: "Most filings" },
 ];
 
-const GROUP_OF = new Map(ANNOUNCEMENT_GROUPS.flatMap((group) => group.categories.map((category) => [category, group.id])));
+/**
+ * The events the page can filter by: every event filed in the window, under its
+ * kind's heading, most filed first. Counted over the window alone, so an event stays
+ * offered while the other filters change.
+ * @param {Row[]} rows
+ * @param {{days?: number, now?: Date}} options
+ * @returns {{tone: "positive" | "negative", label: string, events: {label: string, count: number}[]}[]}
+ */
+export function digestEvents(rows, { days = 7, now = new Date() } = {}) {
+  const since = now.getTime() - days * 864e5;
+  const counts = { positive: new Map(), negative: new Map() };
+  for (const row of rows ?? []) {
+    const tone = impactTone(row.direction);
+    if (!tone || !row.symbol || Date.parse(row.announced_at) < since) continue;
+    const label = eventLabel(row);
+    counts[tone].set(label, (counts[tone].get(label) ?? 0) + 1);
+  }
+  return ANNOUNCEMENT_IMPACTS.map(({ direction, short }) => {
+    const tone = direction > 0 ? "positive" : "negative";
+    const events = [...counts[tone]].map(([label, count]) => ({ label, count }));
+    return { tone, label: short, events: events.sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)) };
+  }).filter((kind) => kind.events.length);
+}
 
 /**
  * @typedef {{symbol: string, seq_id: string, announced_at: string, category: string, direction: number, event?: string | null, title?: string, url?: string | null}} Row
  * @typedef {{
- *   kind?: string, days?: number, group?: string, query?: string, sort?: string,
+ *   kind?: string, days?: number, event?: string, query?: string, sort?: string,
  *   watched?: string[] | null, sectorOf?: Record<string, string> | null, sector?: string,
  *   indicesOf?: Record<string, string[]> | null, index?: string,
  *   factsOf?: Record<string, {company: string | null, industry?: string | null, logo?: string | null}>, now?: Date,
@@ -61,7 +83,7 @@ const GROUP_OF = new Map(ANNOUNCEMENT_GROUPS.flatMap((group) => group.categories
  * @returns {Company[]}
  */
 export function digest(rows, options = {}) {
-  const { kind = "both", days = 7, group = "all", query = "", sort = "count", now = new Date() } = options;
+  const { kind = "both", days = 7, event: only = "", query = "", sort = "latest", now = new Date() } = options;
   const since = now.getTime() - days * 864e5;
   const watching = options.watched ? new Set(options.watched) : null;
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -71,11 +93,11 @@ export function digest(rows, options = {}) {
     const tone = impactTone(row.direction);
     if (!tone || !row.symbol || Date.parse(row.announced_at) < since) continue;
     if (kind !== "both" && tone !== (kind === "pos" ? "positive" : "negative")) continue;
-    if (group !== "all" && (GROUP_OF.get(row.category) ?? "other") !== group) continue;
     if (watching && !watching.has(row.symbol)) continue;
     if (options.sector && options.sectorOf?.[row.symbol] !== options.sector) continue;
     if (options.index && !options.indicesOf?.[row.symbol]?.includes(options.index)) continue;
     const event = eventLabel(row);
+    if (only && event !== only) continue;
     const { company = null, logo = null } = factsOf[row.symbol] ?? {};
     if (words.length) {
       const text = `${row.symbol} ${company ?? ""} ${event} ${row.title ?? ""}`.toLowerCase();

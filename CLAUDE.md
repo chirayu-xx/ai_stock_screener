@@ -486,7 +486,7 @@ the scheduled workflows set the same flag.
   to the Supabase function `snapshot_for_symbols` (`storage/snapshot_for_symbols_schema.sql`,
   applied by hand after `rating_access_schema.sql`; it carries no announcement data); the Market
   tab's Announcements page (`app/(static)/[market]/announcements`, static: one row per company
-  with its events and filing links, filtered by kind, window, group, index, sector, watchlist and
+  with its events and filing links, latest first, filtered by kind, window, event, index, sector, watchlist and
   search, from the object and the R2 symbol maps; its move since the first filing reads only the
   shown stocks' price series; rules in `lib/announcement-digest.mjs`); and the
   bell (`market_events` kind `announcement`, read from D1 through the repository, for watched
