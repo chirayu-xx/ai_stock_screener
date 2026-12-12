@@ -197,6 +197,25 @@ class NSELiquidityProvider:
         return frame
 
 
+def _turnover_grades(config, median_20d, trading_frequency, minimum_frequency):
+    """Grade by 20-day median turnover where the exchange publishes no group.
+
+    "Proxy only" throughout when the market sets no floors (NSE). A stock trading
+    on fewer days than the minimum is illiquid whatever its turnover, as NSE's
+    Group III is.
+    """
+    liquid_floor = getattr(config, "LIQUIDITY_GRADE_LIQUID_TURNOVER_INR", None)
+    less_floor = getattr(config, "LIQUIDITY_GRADE_LESS_LIQUID_TURNOVER_INR", None)
+    grades = pd.Series("Proxy only", index=median_20d.index, dtype=object)
+    if liquid_floor is None or less_floor is None:
+        return grades
+    grades.loc[median_20d.notna()] = "Turnover - illiquid"
+    grades.loc[median_20d.ge(less_floor)] = "Turnover - less liquid"
+    grades.loc[median_20d.ge(liquid_floor)] = "Turnover - liquid"
+    grades.loc[trading_frequency.lt(minimum_frequency)] = "Turnover - illiquid"
+    return grades
+
+
 class LiquidityQualityEnricher:
     """Keep investment conviction separate from portfolio execution capacity."""
 
@@ -311,6 +330,9 @@ class LiquidityQualityEnricher:
         enriched.loc[nse_category.eq(1), "Liquidity_Grade"] = "Group I - liquid"
         enriched.loc[nse_category.eq(2), "Liquidity_Grade"] = "Group II - less liquid"
         enriched.loc[nse_category.eq(3), "Liquidity_Grade"] = "Group III - illiquid"
+        enriched.loc[~official_observed, "Liquidity_Grade"] = _turnover_grades(
+            self.config, median_20d, trading_frequency, minimum_frequency
+        ).loc[~official_observed]
         enriched.loc[~official_observed & ~fallback_observed, "Liquidity_Grade"] = "Unknown"
         enriched["Liquidity_Status"] = enriched["Liquidity_Grade"]
 
