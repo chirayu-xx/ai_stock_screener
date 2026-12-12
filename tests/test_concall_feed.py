@@ -182,6 +182,38 @@ class FeedTests(unittest.TestCase):
         )
         self.assertEqual((row["source"], row["call_date"]), ("transcript", "2026-10-12"))
 
+    def test_a_held_date_that_is_another_calls_day_is_not_this_calls(self):
+        # VIVIANA, Jun 2026 quarter: an investor call on 3 Jul and the results
+        # call on 13 Aug. Keyed before calls had a kind, the quarter's one row
+        # carried 3 Jul, and the migration kept it on the earnings key; so the
+        # results call showed on the investor call's day, beside it.
+        rows = build_feed(
+            [
+                call("ALPHA", "2026-07-03", tone=55, outlook=58, described="Transcript of the analyst and investor call"),
+                call("ALPHA", "2026-08-13", tone=60, outlook=64),
+            ],
+            COMPANIES,
+            {("ALPHA", "2026-09-30", "earnings"): "2026-07-03"},
+            results={"ALPHA": ["2026-05-25", "2026-08-04"]},
+        )
+        self.assertEqual(
+            [(row["kind"], row["call_date"]) for row in rows],
+            [("earnings", "2026-08-13"), ("investor", "2026-07-03")],
+        )
+
+    def test_a_recording_heard_before_another_kinds_call_keeps_its_day(self):
+        # The recording's day (10 Aug) is after the investor call (3 Jul): it is this call's.
+        rows = build_feed(
+            [
+                call("ALPHA", "2026-07-03", tone=55, described="Transcript of the analyst and investor call"),
+                call("ALPHA", "2026-08-13", tone=60),
+            ],
+            COMPANIES,
+            {("ALPHA", "2026-09-30", "earnings"): "2026-08-10"},
+            results={"ALPHA": ["2026-05-25", "2026-08-04"]},
+        )
+        self.assertEqual({row["kind"]: row["call_date"] for row in rows}, {"earnings": "2026-08-10", "investor": "2026-07-03"})
+
     def test_an_unscored_call_has_no_standing(self):
         rows = build_feed(
             [

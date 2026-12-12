@@ -246,10 +246,27 @@ def _days_apart(earlier: str, later: str) -> int:
         return -1
 
 
+def first_heard(own: list[str], held: str | None, others: list[str]) -> str:
+    """The day a call was held: the earliest it was heard of.
+
+    That is its earliest transcript, or the date its row already carries where
+    that is earlier -- the recording's, whose transcript the filed one replaced.
+    Not when another of the company's calls (``others``) was held from that date
+    up to this call's first transcript: the date is that call's. A row keyed
+    before calls had a kind carries the earliest of both its quarter's calls,
+    which put a results call on an investor call's day (ASTRAL, DRREDDY and
+    eight more, 12 Dec 2026).
+    """
+    first = min(own)
+    if held and held < first and not any(held <= other < first for other in others):
+        return held
+    return first
+
+
 def build_feed(
     transcripts: Iterable[dict[str, Any]],
     companies: dict[str, str | None],
-    held: dict[tuple[str, str], str] | None = None,
+    held: dict[tuple[str, str, str], str] | None = None,
     filings: dict[str, list[dict[str, Any]]] | None = None,
     today: date | None = None,
     results: dict[str, list[str]] | None = None,
@@ -288,6 +305,12 @@ def build_feed(
         kind = call_kind(_description(transcript), days, (symbol, quarter) in near)
         calls.setdefault((symbol, quarter, kind), []).append(transcript)
 
+    # Every stored call's date by company and kind, so a row's held date can be
+    # told from the date of another of the company's calls (`first_heard`).
+    days_by_kind: dict[str, list[tuple[str, str]]] = {}
+    for (symbol, _, kind), stored in calls.items():
+        days_by_kind.setdefault(symbol, []).extend((kind, str(t.get("call_date"))[:10]) for t in stored)
+
     rows = []
     # Each row's outlook and the date of the transcript it was read from, in
     # row order and again by company for finding the quarter before.
@@ -311,11 +334,10 @@ def build_feed(
             "quarter": quarter,
             "kind": kind,
             "company": companies.get(symbol),
-            # The day the call was held is the earliest it was heard of: the
-            # recording's date, where there was one.
-            "call_date": min(
-                [str(transcript.get("call_date"))[:10] for transcript in stored]
-                + [known for known in [held.get((symbol, quarter, kind))] if known]
+            "call_date": first_heard(
+                [str(transcript.get("call_date"))[:10] for transcript in stored],
+                held.get((symbol, quarter, kind)),
+                [day for other, day in days_by_kind[symbol] if other != kind],
             ),
             "source": SOURCE_TRANSCRIPT if filed else SOURCE_RECORDING,
             "tone_score": None if tone is None else round_half_up(tone, 2),
