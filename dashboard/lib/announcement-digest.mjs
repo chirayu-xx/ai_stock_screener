@@ -11,7 +11,7 @@ export const DIGEST_KINDS = [
   { value: "all", label: "All" },
 ];
 
-/** "All" reads live/NSE/announcements-all.json, which keeps 30 days (workers.announcements.ALL_OBJECT_DAYS). */
+/** "All" reads the day objects, which keep 30 days (workers.announcements.DAY_OBJECT_DAYS). */
 export const ALL_KIND_DAYS = 30;
 
 /** How far back the page looks; the object keeps 90 days. */
@@ -79,7 +79,7 @@ export function digestEvents(rows, { days = 7, kind = "both", now = new Date() }
 }
 
 /**
- * @typedef {{symbol: string, seq_id: string, announced_at: string, category: string, direction: number, event?: string | null, title?: string, url?: string | null}} Row
+ * @typedef {{symbol: string, seq_id?: string, announced_at: string, category: string, direction: number, event?: string | null, title?: string, url?: string | null}} Row
  * @typedef {{
  *   kind?: string, days?: number, event?: string, query?: string, sort?: string,
  *   watched?: string[] | null, sectorOf?: Record<string, string> | null, sector?: string,
@@ -124,7 +124,8 @@ export function digest(rows, options = {}) {
       if (!words.every((word) => text.includes(word))) continue;
     }
     const filing = {
-      key: row.seq_id,
+      // A day object leaves out an id that is the link (workers.announcements.day_row).
+      key: row.seq_id ?? row.url,
       date: row.announced_at,
       event,
       tone,
@@ -175,6 +176,16 @@ export function eventChip(event) {
 // NSE's session ends at 15:30 IST; a filing after it is news for the next session.
 const CLOSE_MINUTES_IST = 15 * 60 + 30;
 const IST_MS = 330 * 60e3;
+
+/**
+ * The India dates whose day objects cover the last `days` × 24 h, newest first: today back to
+ * the date the window starts on, so 1D is today and yesterday.
+ * @param {number} days
+ * @param {Date} [now]
+ */
+export function windowDates(days, now = new Date()) {
+  return Array.from({ length: days + 1 }, (_, back) => new Date(now.getTime() + IST_MS - back * 864e5).toISOString().slice(0, 10));
+}
 
 /**
  * The stock's move from the last close before a filing could move it to its latest

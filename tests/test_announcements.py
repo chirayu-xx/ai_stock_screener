@@ -172,6 +172,10 @@ class FakeRepo:
 
     def put_announcements_object(self, rows, name="announcements"):
         self.__dict__.setdefault("objects", {})[name] = rows
+        return True
+
+    def remove_live_objects(self, names):
+        self.__dict__.setdefault("removed", []).extend(names)
 
     @property
     def object(self):
@@ -257,19 +261,54 @@ class WorkerTests(unittest.TestCase):
         repo = Stored()
         worker.record(repo, [feed("AAA", "Buyback", "Buyback of shares")], now=self.NOW)
         self.assertEqual([row["symbol"] for row in repo.object], ["AAA", "BBB"])
-        self.assertEqual([row["symbol"] for row in repo.objects["announcements-all"]], ["AAA", "CCC", "BBB"])
+        self.assertEqual([row["symbol"] for row in repo.objects["announcements-day/2026-12-02"]], ["CCC"], "neutral rows in the day objects")
 
-    def test_the_all_object_keeps_thirty_days_of_every_row(self):
-        since = self.NOW - pd.Timedelta(days=worker.ALL_OBJECT_DAYS)
-        kept = [
-            {"symbol": "OLD", "seq_id": "o", "announced_at": "2026-11-01T00:00:00+00:00", "category": "results", "direction": 0, "title": "x"},
-            {"symbol": "BBB", "seq_id": "b", "announced_at": "2026-12-01T00:00:00+00:00", "category": "results", "direction": 0, "title": "y"},
+    def test_a_row_is_filed_on_its_india_date_and_drops_an_id_that_is_its_link(self):
+        self.assertEqual(worker.day_of({"announced_at": "2026-12-11T20:00:00+00:00"}), "2026-12-12", "01:30 IST")
+        stored = {"symbol": "AAA", "seq_id": "https://x/a.pdf", "announced_at": "2026-12-12T10:00:00+05:30", "category": "results",
+                  "direction": 0, "summary": "s", "url": "https://x/a.pdf"}
+        self.assertNotIn("seq_id", worker.day_row(stored))
+        self.assertEqual(worker.day_row({**stored, "seq_id": "if:1"})["seq_id"], "if:1")
+
+    def test_day_objects_fill_the_window_once_then_rebuild_only_the_days_a_run_touches(self):
+        table = [
+            {"symbol": "AAA", "seq_id": "a", "announced_at": "2026-12-12T10:00:00+05:30", "category": "orders", "direction": 1, "summary": "a", "url": None},
+            {"symbol": "BBB", "seq_id": "b", "announced_at": "2026-12-12T09:00:00+05:30", "category": "results", "direction": 0, "summary": "b", "url": None},
+            {"symbol": "CCC", "seq_id": "c", "announced_at": "2026-12-01T09:00:00+05:30", "category": "calls", "direction": 0, "summary": "c", "url": None},
         ]
-        fresh = [{"symbol": "AAA", "seq_id": "a", "announced_at": "2026-12-12T10:00:00+05:30", "category": "orders", "direction": 1,
-                  "subject": "Bagging", "summary": "an order"}]
-        rows = worker.merged_object(kept, fresh, since=since, every=True)
-        self.assertEqual([row["symbol"] for row in rows], ["AAA", "BBB"], "neutral rows kept; older than 30 days dropped")
-        self.assertEqual(worker.OBJECTS["announcements-all"], (30, True))
+
+        class Table(FakeRepo):
+            asked = []
+
+            def recent_announcements(self, since, every=False):
+                self.asked.append((since, every))
+                return [row for row in table if row["announced_at"] >= since]
+
+        repo = Table()
+        self.assertEqual(worker.publish_days(repo, [], now=self.NOW), 31, "an empty index: every day of the window")
+        self.assertEqual(repo.asked, [("2026-11-12T00:00:00+05:30", True)])
+        self.assertEqual([row["symbol"] for row in repo.objects["announcements-day/2026-12-12"]], ["AAA", "BBB"])
+        self.assertEqual(repo.objects["announcements-day/2026-12-11"], [], "a quiet day is written empty, not left missing")
+        self.assertEqual(len(repo.objects[worker.DAYS_INDEX]), 31)
+        self.assertEqual(repo.objects[worker.DAYS_INDEX][0], {"day": "2026-12-12"})
+        self.assertIn("announcements-all", repo.removed)
+
+        repo.asked.clear()
+        repo.objects[worker.DAYS_INDEX].append({"day": "2026-11-01"})  # past the window
+        self.assertEqual(worker.publish_days(repo, table[:1], now=self.NOW), 1, "only the day the run's rows fall on")
+        self.assertEqual(repo.asked, [("2026-12-12T00:00:00+05:30", True)])
+        self.assertIn("announcements-day/2026-11-01", repo.removed)
+        self.assertNotIn({"day": "2026-11-01"}, repo.objects[worker.DAYS_INDEX])
+
+    def test_a_day_r2_refused_is_left_out_of_the_index_so_the_next_run_writes_it(self):
+        class Refusing(FakeRepo):
+            def put_announcements_object(self, rows, name="announcements"):
+                return False if name == "announcements-day/2026-12-12" else super().put_announcements_object(rows, name)
+
+        repo = Refusing()
+        worker.publish_days(repo, [], now=self.NOW)
+        self.assertNotIn({"day": "2026-12-12"}, repo.objects[worker.DAYS_INDEX])
+        self.assertIn({"day": "2026-12-11"}, repo.objects[worker.DAYS_INDEX])
 
 
 class D1Tests(unittest.TestCase):
@@ -304,6 +343,10 @@ class D1Tests(unittest.TestCase):
             def get(self, path):
                 return self.objects.get(path)
 
+            def remove(self, paths):
+                for path in paths:
+                    self.objects.pop(path, None)
+
         repo = DashboardRepository("https://example.supabase.co", "key", market="NSE")
         repo.session = D1Session(execute)
         repo._r2 = Store()
@@ -324,8 +367,9 @@ class D1Tests(unittest.TestCase):
         self.assertEqual(stored, [("AAA", "orders", 1), ("AAA", "results", 0), ("BBB", "governance", -1)])
         rows = json.loads(repo._r2.objects["live/NSE/announcements.json"])["rows"]
         self.assertEqual(sorted((row["symbol"], row["direction"]) for row in rows), [("AAA", 1), ("BBB", -1)])
-        every = json.loads(repo._r2.objects["live/NSE/announcements-all.json"])["rows"]
-        self.assertEqual(sorted((row["symbol"], row["direction"]) for row in every), [("AAA", 0), ("AAA", 1), ("BBB", -1)])
+        today = json.loads(repo._r2.objects["live/NSE/announcements-day/2026-12-12.json"])["rows"]
+        self.assertEqual(sorted((row["symbol"], row["direction"]) for row in today), [("AAA", 0), ("AAA", 1), ("BBB", -1)])
+        self.assertNotIn("live/NSE/announcements-all.json", repo._r2.objects, "the 30-day object is removed")
 
     def test_the_bell_reads_the_week_of_positive_and_negative_rows(self):
         repo, db, _ = self.repo()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronRight, ExternalLink } from "lucide-react";
 
@@ -18,6 +18,7 @@ import {
   digest,
   digestEvents,
   digestWindows,
+  windowDates,
   eventChip,
   factsBySymbol,
   moveSince,
@@ -140,23 +141,32 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
   const [query, setQuery] = useState("");
   const [shownCount, setShownCount] = useState(PAGE);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
-  // Every announcement of 30 days: its own object, read only once "All" is picked.
-  const [allRows, setAllRows] = useState<Row[] | "error" | null>(null);
-  useEffect(() => {
-    if (kind !== "all" || allRows) return;
-    let live = true;
-    readRecentAnnouncements(market.code, "announcements-all").then(
-      (rows) => live && setAllRows(rows),
-      () => live && setAllRows("error"),
-    );
-    return () => {
-      live = false;
-    };
-  }, [kind, allRows, market.code]);
-  const loadingAll = kind === "all" && !Array.isArray(allRows);
-  const rows = useMemo(() => (kind === "all" ? (Array.isArray(allRows) ? allRows : []) : data.rows), [kind, allRows, data.rows]);
   const windowed = useMemo(() => digestWindows(kind, days), [kind, days]);
   const shownDays = windowed.days;
+  // "All" reads one object per India date: only the dates its window covers, each once a visit.
+  const dates = useMemo(() => (kind === "all" ? windowDates(shownDays) : []), [kind, shownDays]);
+  const [byDay, setByDay] = useState<Record<string, Row[] | "error">>({});
+  const asked = useRef(new Set<string>());
+  useEffect(() => {
+    for (const day of dates) {
+      if (asked.current.has(day)) continue;
+      asked.current.add(day);
+      readRecentAnnouncements(market.code, day).then(
+        (rows) => setByDay((held) => ({ ...held, [day]: rows })),
+        () => setByDay((held) => ({ ...held, [day]: "error" })),
+      );
+    }
+  }, [dates, byDay, market.code]);
+  const dayFailed = dates.some((day) => byDay[day] === "error");
+  const loadingAll = dates.some((day) => !(day in byDay));
+  const retryDays = () => {
+    for (const day of dates) if (byDay[day] === "error") asked.current.delete(day);
+    setByDay((held) => Object.fromEntries(Object.entries(held).filter(([, rows]) => rows !== "error")));
+  };
+  const rows = useMemo(
+    () => (kind === "all" ? dates.flatMap((day) => (Array.isArray(byDay[day]) ? (byDay[day] as Row[]) : [])) : data.rows),
+    [kind, dates, byDay, data.rows],
+  );
 
   const list = useMemo(
     () =>
@@ -206,7 +216,15 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-1">
-          <SegmentedControl label="Kind of announcement" value={kind} onChange={narrow(setKind)} options={DIGEST_KINDS} />
+          <SegmentedControl
+            label="Kind of announcement"
+            value={kind}
+            onChange={narrow((value: string) => {
+              setKind(value);
+              if (value === "all") setDays(1); // All opens on the latest day: one or two small objects
+            })}
+            options={DIGEST_KINDS}
+          />
         </div>
         <SegmentedControl
           label="Window"
@@ -266,12 +284,12 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
         </select>
       </div>
 
-      {allRows === "error" && kind === "all" ? (
+      {dayFailed ? (
         <div role="alert" className="panel flex flex-col items-center gap-2 px-5 py-12 text-center">
           <p className="text-sm font-medium">All announcements could not be loaded.</p>
           <button
             type="button"
-            onClick={() => setAllRows(null)}
+            onClick={retryDays}
             className="rounded text-sm font-medium underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Retry
