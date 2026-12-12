@@ -467,20 +467,26 @@ the scheduled workflows set the same flag.
   (both boards in one feed); it holds two weeks of intimations, not every meeting ahead,
   so it only sets result dates and a stock it does not name keeps its date. Display evidence; the table is in
   `storage/upcoming_events_schema.sql`, applied by hand.
-- **NSE announcements carry a category and a positive/negative impact; nothing scores them.**
-  `workers/announcements.py` (called by `workers/upcoming_events.py` beside the company
-  documents, on the same feed) classifies each record with `screener.announcements.classify`,
-  the one owner of a category and an impact (`direction` 1/-1/0), and writes
-  `company_announcements` (180 days, routine notices dropped). Four readers, all in the browser
-  or a worker: the stock page's Announcements tab (by category, searchable, each linking its
-  filing), the screener's Announcements filter (impact and 1/7/30/90 days, through the
-  `announcement_snapshot` function, NSE only), the Home card (the week's positive or negative
-  ones, watched stocks first) and the bell (`market_events` kind `announcement`, for watched
-  stocks only: `WATCHED_ONLY_KINDS`). Rules in `lib/announcements.mjs`; a test keeps its ids
-  equal to `CATEGORIES`. `storage/company_announcements_schema.sql` (table and function) is
-  applied by hand after `rating_access_schema.sql`. A point-in-time study found no lift from
-  scoring them (`docs/Review/p12_announcements_preregistration.md`); the scoring code was
-  removed and is at commit d6c9ea2.
+- **NSE announcements carry a category and a positive/negative impact, on Cloudflare only;
+  nothing scores them.** `workers/announcements.py` (called by `workers/upcoming_events.py`
+  beside the company documents, on the same feed) classifies each record with
+  `screener.announcements.classify`, the one owner of a category and an impact (`direction`
+  1/-1/0), into the D1 table `company_announcements` (`storage/d1/company_announcements.sql`,
+  evidence database, hand-laid, no Supabase twin; 180 days, routine notices dropped; every step
+  that runs `upcoming_events` or `market_events` sets `TABLE_BACKEND_D1`), and merges the run's
+  positive and negative rows into `live/NSE/announcements.json` (90 days; rebuilt from the table
+  when absent). Four readers: the stock page's Announcements tab (D1 through `/api/d1`, bounded
+  by the symbol index; by category, searchable, each linking its filing), the Home card (the
+  week's positive or negative ones, watched stocks first) and the screener's Announcements
+  filter (impact and 1/7/30/90 days), both from the object through `/api/objects`, the filter
+  passing its symbols to the Supabase function `snapshot_for_symbols`
+  (`storage/snapshot_for_symbols_schema.sql`, applied by hand after `rating_access_schema.sql`;
+  it carries no announcement data); and the bell (`market_events` kind `announcement`, read from
+  D1 through the repository, for watched stocks only: `WATCHED_ONLY_KINDS`). A missing table or
+  object reads as no announcements, any other failure as an error. Rules in
+  `lib/announcements.mjs`; a test keeps its ids equal to `CATEGORIES`. A point-in-time study
+  found no lift from scoring them (`docs/Review/p12_announcements_preregistration.md`); the
+  scoring code was removed and is at commit d6c9ea2.
 - **Company documents are links to the exchange's archive, one row each.**
   `workers/company_documents.py` writes `company_documents` (NSE): investor
   presentations, transcripts, recording notices and credit ratings classified from
