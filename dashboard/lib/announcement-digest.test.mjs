@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DIGEST_KINDS, digest, eventChip, factsBySymbol } from "./announcement-digest.mjs";
+import { DIGEST_KINDS, DIGEST_SORTS, digest, digestEvents, eventChip, factsBySymbol } from "./announcement-digest.mjs";
 
 const now = new Date("2026-12-12T10:00:00Z");
 const rows = [
@@ -14,23 +14,35 @@ const rows = [
   { symbol: "NEU", seq_id: "n1", announced_at: "2026-12-12T08:00:00Z", category: "results", direction: 0, title: "neutral" },
 ];
 
-test("one row per company, most filings first, then the latest; neutral and old rows left out", () => {
-  const list = digest(rows, { now });
+test("one row per company, latest first by default or most filings; neutral and old rows left out", () => {
+  assert.equal(DIGEST_SORTS[0].value, "latest", "the sort control opens on latest");
+  assert.deepEqual(digest(rows, { now }).map((row) => row.symbol), ["ZEEL", "LT", "HAL"]);
+  const list = digest(rows, { now, sort: "count" });
   assert.deepEqual(list.map((row) => [row.symbol, row.count]), [["HAL", 3], ["ZEEL", 1], ["LT", 1]]);
   assert.deepEqual(list[0].filings.map((filing) => filing.key), ["h2", "h1", "h3"]);
   assert.deepEqual(list[0].events.map((event) => [event.label, event.count, event.tone]), [["Order win", 2, "positive"], ["Capacity added", 1, "positive"]]);
   assert.equal(list[0].filings[0].url, null, "a link that is not http(s) is dropped");
-  assert.deepEqual(digest(rows, { now, sort: "latest" }).map((row) => row.symbol), ["ZEEL", "LT", "HAL"]);
   assert.equal(digest(rows, { now, days: 90 }).length, 4);
 });
 
-test("kind, group, watchlist and search narrow the rows", () => {
+test("kind, event, watchlist and search narrow the rows", () => {
   assert.deepEqual(digest(rows, { now, kind: "neg" }).map((row) => row.symbol), ["ZEEL"]);
-  assert.deepEqual(digest(rows, { now, kind: "pos", group: "business" }).map((row) => row.symbol), ["HAL", "LT"]);
-  assert.deepEqual(digest(rows, { now, group: "people" }).map((row) => row.symbol), ["ZEEL"]);
+  const orders = digest(rows, { now, event: "Order win", sort: "count" });
+  assert.deepEqual(orders.map((row) => [row.symbol, row.count]), [["HAL", 2], ["LT", 1]], "only that event's filings count");
+  assert.deepEqual(digest(rows, { now, event: "Capacity added" }).map((row) => row.symbol), ["HAL"]);
+  assert.deepEqual(digest(rows, { now, kind: "neg", event: "Order win" }), []);
   assert.deepEqual(digest(rows, { now, watched: ["LT"] }).map((row) => row.symbol), ["LT"]);
   assert.deepEqual(digest(rows, { now, query: "larsen", factsOf: { LT: { company: "Larsen & Toubro", industry: "Engineering" } } }).map((row) => row.symbol), ["LT"]);
   assert.deepEqual(digest(rows, { now, query: "auditor resigned" }).map((row) => row.symbol), ["ZEEL"]);
+});
+
+test("the event filter offers each kind's events in the window, most filed first", () => {
+  assert.deepEqual(digestEvents(rows, { now }), [
+    { tone: "positive", label: "Wins & upgrades", events: [{ label: "Order win", count: 3 }, { label: "Capacity added", count: 1 }] },
+    { tone: "negative", label: "Defaults & exits", events: [{ label: "Auditor resigned", count: 1 }] },
+  ]);
+  assert.deepEqual(digestEvents(rows, { now, days: 1 }).map((kind) => kind.events.map((e) => e.label)), [["Order win"], ["Auditor resigned"]]);
+  assert.deepEqual(digestEvents([], { now }), []);
 });
 
 test("a sector or index filter keeps nothing until its map is read", () => {

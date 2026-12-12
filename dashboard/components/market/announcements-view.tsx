@@ -17,11 +17,11 @@ import {
   DIGEST_SORTS,
   DIGEST_WINDOWS,
   digest,
+  digestEvents,
   eventChip,
   factsBySymbol,
   moveSince,
 } from "@/lib/announcement-digest.mjs";
-import { ANNOUNCEMENT_GROUPS } from "@/lib/announcements.mjs";
 import { readRecentAnnouncements } from "@/lib/announcement-reads";
 import { readWatchedSymbols } from "@/lib/bell-reads";
 import { readObject } from "@/lib/browser-objects";
@@ -129,11 +129,11 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
   const market = useMarket();
   const [kind, setKind] = useState("both");
   const [days, setDays] = useState(7);
-  const [group, setGroup] = useState("all");
+  const [event, setEvent] = useState("");
   const [index, setIndex] = useState("");
   const [sector, setSector] = useState("");
   const [watchedOnly, setWatchedOnly] = useState(false);
-  const [sort, setSort] = useState("count");
+  const [sort, setSort] = useState("latest");
   const [query, setQuery] = useState("");
   const [shownCount, setShownCount] = useState(PAGE);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
@@ -143,7 +143,7 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
       digest(data.rows, {
         kind,
         days,
-        group,
+        event,
         query,
         sort,
         index,
@@ -153,8 +153,9 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
         watched: watchedOnly ? (data.watched ?? []) : null,
         factsOf: data.facts,
       }),
-    [data, kind, days, group, query, sort, index, sector, watchedOnly],
+    [data, kind, days, event, query, sort, index, sector, watchedOnly],
   );
+  const eventKinds = useMemo(() => digestEvents(data.rows, { days }), [data.rows, days]);
   const shown = list.slice(0, shownCount);
   const closes = useCloses(shown.map((row) => row.symbol));
   const sectorName = useMemo(() => new Map(data.sectors.map((s) => [s.slug, s.name])), [data.sectors]);
@@ -197,12 +198,17 @@ function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
 
       <div className="flex flex-wrap items-center gap-2">
         <SearchInput value={query} onChange={narrow(setQuery)} label="Search announcements" placeholder="Company or event" className="w-full sm:w-64" />
-        <select aria-label="Group" value={group} onChange={(e) => narrow(setGroup)(e.target.value)} className={SELECT}>
-          <option value="all">All groups</option>
-          {ANNOUNCEMENT_GROUPS.map((g) => (
-            <option key={g.id} value={g.id}>
-              {g.label}
-            </option>
+        <select aria-label="Event" value={event} onChange={(e) => narrow(setEvent)(e.target.value)} className={cn(SELECT, "max-w-56")}>
+          <option value="">All events</option>
+          {event && !eventKinds.some((k) => k.events.some((e) => e.label === event)) && <option value={event}>{event} · 0</option>}
+          {eventKinds.map((k) => (
+            <optgroup key={k.tone} label={k.label}>
+              {k.events.map((e) => (
+                <option key={e.label} value={e.label}>
+                  {e.label} · {e.count}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
         <select aria-label="Index" value={index} onChange={(e) => narrow(setIndex)(e.target.value)} className={SELECT} disabled={!data.indicesOf}>
