@@ -35,9 +35,9 @@ const FACETS = [{ param: "stance", label: "Mgmt Sentiment", options: STANCE_FILT
  * What each row shows is what the screener already scores from: the tone of
  * the call and the outlook it stated.
  *
- * Filtered by the bar Notifications uses (`lib/event-filters.mjs`), and like
- * it opens above a market-cap floor: every filter is in the URL, the search
- * included, so a result can be bookmarked.
+ * Filtered by the bar Notifications uses (`lib/event-filters.mjs`), but opens
+ * on every call, with no market-cap floor (`floor: false`): every filter is in
+ * the URL, the search included, so a result can be bookmarked.
  *
  * The US feed is S&P 500 calls from Alpha Vantage (workers/us_transcripts.py).
  */
@@ -48,7 +48,7 @@ export default async function ConcallsPage({
   const market = marketFromSlug((await params).market)!;
   const query = await searchParams;
 
-  const feed = await loadFeedFilters(market.code, query, { defaultScope: "all", facets: FACETS });
+  const feed = await loadFeedFilters(market.code, query, { defaultScope: "all", facets: FACETS, floor: false });
   const search = searchTerm(query.q);
   const filtered = Boolean(search) || !feed.isDefault;
 
