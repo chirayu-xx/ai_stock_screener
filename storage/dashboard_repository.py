@@ -1484,6 +1484,15 @@ class DashboardRepository:
             params["direction"] = "neq.0"
         return self._paged("company_announcements", params)
 
+    def oldest_announcement(self) -> str | None:
+        """The earliest stored announcement's time (ISO), or None: where the backfill resumes."""
+        rows = self._request(
+            "GET",
+            "company_announcements",
+            params=self._scoped({"select": "announced_at", "order": "announced_at.asc", "limit": "1"}),
+        )
+        return rows[0]["announced_at"] if rows else None
+
     # -- concall feed ----------------------------------------------------------
 
     def calls_since(self, since: str) -> list[dict[str, Any]]:

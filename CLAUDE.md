@@ -479,7 +479,11 @@ the scheduled workflows set the same flag.
   into `live/NSE/announcements.json` (90 days; rebuilt from the table when absent), and every
   kept row into one object per India date, `live/NSE/announcements-day/{YYYY-MM-DD}.json` (~350
   rows, ~16 KB; 30 days; each run rebuilds the dates its rows fall on from the table, fills any
-  date `announcements-days.json` does not list, and removes older ones). The Market page's "All"
+  date `announcements-days.json` does not list, and removes older ones). A row whose id is its link carries the link alone in both objects. The
+  table is filled back to its 180 days by `python -m workers.announcements --backfill` (the daily full
+  Quarterly filings run, or its `announcements_backfill` input): the four weeks before the oldest row from
+  the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
+  reads nothing once the table reaches retention. The Market page's "All"
   opens on 1D and reads only the dates its window covers (`windowDates`), each once a visit. A filing linked to NSE's XBRL file (a third)
   opens NSE's announcements page for the company instead (`filingLink`). A row shows
   its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words

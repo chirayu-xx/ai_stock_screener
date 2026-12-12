@@ -47,6 +47,11 @@ on:
         required: false
         default: false
         type: boolean
+      announcements_backfill:
+        description: Read four more weeks of past announcements (the full run does this daily)
+        required: false
+        default: false
+        type: boolean
       dry_run:
         description: Fetch and parse without writing to Supabase
         required: false
@@ -310,3 +315,18 @@ jobs:
         env:
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: python -m workers.company_documents --market NSE --annual-reports ${DRY_RUN}
+
+      # Past announcements (workers/announcements.py --backfill): the four weeks before the
+      # oldest stored, from the exchange's dated index, until the table holds its 180 days;
+      # then a run reads nothing. Some 30,000 D1 rows written a run until then.
+      - name: Backfill announcements
+        if: ${{ !cancelled() && (inputs.full || inputs.announcements_backfill) }}
+        timeout-minutes: 10
+        env:
+          TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m workers.announcements --market NSE --backfill ${DRY_RUN}

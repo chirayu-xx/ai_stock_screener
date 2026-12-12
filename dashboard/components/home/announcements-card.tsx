@@ -73,7 +73,7 @@ export function AnnouncementsCard({
                   ) : null}
                   <ul className="divide-y border-t">
                     {section.rows.map((row) => (
-                      <li key={`${row.symbol}-${row.seq_id}`}>
+                      <li key={`${row.symbol}-${row.seq_id ?? row.url}`}>
                         <Link
                           href={marketPath(market.slug, `/stocks/${encodeURIComponent(row.symbol)}`) + "?tab=announcements"}
                           prefetch={false}

@@ -249,6 +249,15 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(rows[0]["url"], "https://nsearchives.nseindia.com/a.pdf")
         self.assertNotIn("summary", rows[0])
 
+    def test_the_object_drops_an_id_that_is_its_link_and_still_counts_a_filing_once(self):
+        link = "https://nsearchives.nseindia.com/a.pdf"
+        kept = [{"symbol": "AAA", "seq_id": link, "announced_at": "2026-12-11T10:00:00+05:30", "category": "orders", "direction": 1, "url": link}]
+        fresh = [{"symbol": "AAA", "seq_id": link, "announced_at": "2026-12-11T10:00:00+05:30", "category": "orders", "direction": 1,
+                  "summary": "an order", "url": link}]
+        (row,) = worker.merged_object(kept, fresh, since=self.NOW - pd.Timedelta(days=worker.OBJECT_DAYS))
+        self.assertNotIn("seq_id", row)
+        self.assertEqual(row["url"], link)
+
     def test_an_absent_object_is_rebuilt_from_the_table(self):
         class Stored(FakeRepo):
             def recent_announcements(self, since, every=False):
@@ -311,6 +320,54 @@ class WorkerTests(unittest.TestCase):
         self.assertIn({"day": "2026-12-11"}, repo.objects[worker.DAYS_INDEX])
 
 
+class BackfillTests(unittest.TestCase):
+    NOW = pd.Timestamp("2026-12-12 12:00:00Z").to_pydatetime()
+
+    def test_the_span_is_four_weeks_before_the_oldest_row_and_stops_at_retention(self):
+        oldest = pd.Timestamp("2026-12-03 00:12:43+05:30").to_pydatetime()
+        start, end = worker.backfill_span(oldest, now=self.NOW)
+        self.assertEqual((start, end), (oldest - pd.Timedelta(weeks=4), oldest))
+        floor = self.NOW - pd.Timedelta(days=worker.RETENTION_DAYS)
+        self.assertEqual(worker.backfill_span(floor + pd.Timedelta(days=10), now=self.NOW)[0], floor, "never past retention")
+        self.assertIsNone(worker.backfill_span(floor + pd.Timedelta(days=3), now=self.NOW), "within a long weekend of it: done")
+        self.assertIsNone(worker.backfill_span(None, now=self.NOW), "an empty table is the run's own to seed")
+
+    def test_rows_are_dated_by_their_broadcast_keyed_by_their_link_and_stop_at_the_oldest_stored(self):
+        class Exchange:
+            asked = []
+
+            def announcements(self, index, from_date, to_date):
+                self.asked.append((index, from_date.date().isoformat(), to_date.date().isoformat()))
+                if index != "equities":
+                    return []
+                api = [
+                    feed("AAA", "Bagging/Receiving of orders/contracts", "an order worth Rs. 80 crore", at="20-Nov-2026 10:00:00"),
+                    feed("BBB", "Bagging/Receiving of orders/contracts", "an order worth Rs. 90 crore", at="03-Dec-2026 09:00:00"),  # after the oldest
+                ]
+                return [{**record, "seq_id": "106852956"} for record in api]  # the API's own number, not the link
+
+        class Stored(FakeRepo):
+            def oldest_announcement(self):
+                return "2026-12-03T00:12:43+05:30"
+
+        repo, exchange = Stored(), Exchange()
+        self.assertEqual(worker.backfill(repo, exchange, now=self.NOW, pause=0), 1)
+        (row,) = repo.written
+        self.assertEqual(row["announced_at"], "2026-11-20T10:00:00+05:30", "the filing's time, not the run's")
+        self.assertEqual(row["seq_id"], row["url"])
+        self.assertEqual(exchange.asked[:2], [("equities", "2026-11-05", "2026-11-12"), ("sme", "2026-11-05", "2026-11-12")])
+        self.assertEqual(exchange.asked[-2][2], "2026-12-03")
+        self.assertIn("announcements-day/2026-11-20", repo.objects, "the backfilled day is redrawn")
+        self.assertEqual([r["symbol"] for r in repo.objects["announcements"]], ["AAA"])
+
+    def test_a_table_back_to_retention_reads_nothing(self):
+        class Done(FakeRepo):
+            def oldest_announcement(self):
+                return "2026-06-16T09:00:00+05:30"
+
+        self.assertEqual(worker.backfill(Done(), None, now=self.NOW, pause=0), 0)
+
+
 class D1Tests(unittest.TestCase):
     """The worker against the hand-laid D1 table, through the repository's D1 session."""
 
@@ -370,6 +427,7 @@ class D1Tests(unittest.TestCase):
         today = json.loads(repo._r2.objects["live/NSE/announcements-day/2026-12-12.json"])["rows"]
         self.assertEqual(sorted((row["symbol"], row["direction"]) for row in today), [("AAA", 0), ("AAA", 1), ("BBB", -1)])
         self.assertNotIn("live/NSE/announcements-all.json", repo._r2.objects, "the 30-day object is removed")
+        self.assertEqual(repo.oldest_announcement(), "2026-12-12T10:00:00+05:30", "where the backfill resumes, after the prune")
 
     def test_the_bell_reads_the_week_of_positive_and_negative_rows(self):
         repo, db, _ = self.repo()
@@ -393,7 +451,7 @@ class WorkflowTests(unittest.TestCase):
             for path in sorted((root / ".github/workflows").glob("*.yml"))
             for job in (yaml.safe_load(path.read_text()).get("jobs") or {}).values()
             for step in job.get("steps") or []
-            if any(f"workers.{name}" in str(step.get("run", "")) for name in ("upcoming_events", "market_events"))
+            if any(f"workers.{name}" in str(step.get("run", "")) for name in ("upcoming_events", "market_events", "announcements"))
         ]
         self.assertGreaterEqual(len(steps), 4)
         for name, step in steps:
