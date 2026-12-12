@@ -58,7 +58,7 @@ no directional event reads 0.
     python -m tools.p12_report reports_advanced/p12_fills.csv
 
 ## Result (12 Dec 2026) -- KILL, nothing adopted
-Run at `74b2e91` (clean tree), 94 signals. `p12_fills.csv` sha256 `e38a975d9b33579b...`.
+Run from the uncommitted tree that became `74b2e91`; later edits there touched only docstrings and files the backtest does not import. 94 signals. `p12_fills.csv` sha256 `e38a975d9b33579b...`.
 One run before it was stopped part-way and thrown away, because it had loaded the
 classifier before the "Disclosure" fix (`_FOLLOW_UP` matched the "closure" inside
 "Disclosure", so every "Disclosure ..." buyback or open offer was silenced). No
