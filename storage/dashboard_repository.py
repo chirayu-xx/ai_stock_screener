@@ -1670,8 +1670,18 @@ class DashboardRepository:
             return None
 
     def put_announcements_object(self, rows: list[dict[str, Any]], name: str = "announcements") -> bool:
-        """``live/{market}/{name}.json``: the recent announcements (workers.announcements.OBJECTS says which)."""
+        """``live/{market}/{name}.json``: recent announcements, or one day's (``announcements-day/{date}``)."""
         return self._cloudflare_put(name, rows)
+
+    def remove_live_objects(self, names: list[str]) -> None:
+        """Delete ``live/{market}/{name}.json`` for each name; R2 off or an R2 error only logs."""
+        store = self._cloudflare()
+        if store is None or not names:
+            return
+        try:
+            store.remove([self._live_path(name) for name in names])
+        except Exception as exc:  # noqa: BLE001 -- a stale object is unread, not wrong
+            logger.warning("R2 objects not removed (%s): %s", ", ".join(names), exc)
 
     def prune_market_events(self, before: str) -> None:
         """Drop events first seen before ``before`` (an ISO timestamp)."""

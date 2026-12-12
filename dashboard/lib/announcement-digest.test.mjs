@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DIGEST_KINDS, DIGEST_SORTS, digest, digestEvents, digestWindows, eventChip, factsBySymbol } from "./announcement-digest.mjs";
+import { DIGEST_KINDS, DIGEST_SORTS, digest, digestEvents, digestWindows, eventChip, factsBySymbol, windowDates } from "./announcement-digest.mjs";
 
 const now = new Date("2026-12-12T10:00:00Z");
 const rows = [
@@ -85,6 +85,19 @@ test("All stops at 30 days: a longer window falls back to 30D, the others keep t
   assert.equal(digestWindows("all", 7).days, 7);
   assert.equal(digestWindows("both", 90).days, 90);
   assert.equal(digestWindows("pos", 90).windows.length, 4);
+});
+
+test("All reads the India dates its window covers, newest first: 1D is today and yesterday", () => {
+  assert.deepEqual(windowDates(1, now), ["2026-12-12", "2026-12-11"]);
+  assert.deepEqual(windowDates(1, new Date("2026-12-11T20:00:00Z")), ["2026-12-12", "2026-12-11"], "01:30 IST is already the 12th");
+  const month = windowDates(30, now);
+  assert.equal(month.length, 31);
+  assert.equal(month.at(-1), "2026-11-12");
+});
+
+test("a day object's row, with no id, is keyed by its link", () => {
+  const [row] = digest([{ symbol: "AAA", announced_at: "2026-12-12T08:00:00Z", category: "results", direction: 0, url: "https://x/a.pdf" }], { now, kind: "all" });
+  assert.equal(row.filings[0].key, "https://x/a.pdf");
 });
 
 test("an XBRL filing opens NSE's filings page for the company, not the raw XML", () => {

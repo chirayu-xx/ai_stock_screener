@@ -56,8 +56,11 @@ test("only the listed objects have keys", () => {
   assert.equal(objectKey("NSE", "sector-symbols"), "sectors/NSE/symbols.json");
   assert.equal(objectKey("NSE", "index-symbols"), "index-members/NSE/symbols.json");
   assert.equal(objectKey("US", "index-symbols"), null);
-  assert.equal(objectKey("NSE", "announcements-all"), "live/NSE/announcements-all.json");
-  assert.equal(objectKey("US", "announcements-all"), null);
+  assert.equal(objectKey("NSE", "announcements-day", "2026-12-12"), "live/NSE/announcements-day/2026-12-12.json");
+  assert.equal(objectKey("NSE", "announcements-day", "../feed"), null);
+  assert.equal(objectKey("NSE", "announcements-day"), null);
+  assert.equal(objectKey("US", "announcements-day", "2026-12-12"), null);
+  assert.equal(objectKey("NSE", "announcements-all"), null, "the 30-day object is gone");
   assert.equal(objectKey("NSE", "ipos"), "live/NSE/ipos.json");
   assert.equal(objectKey("US", "facts"), "facts/US/latest.json");
   assert.equal(objectKey("NSE", "facts", "2026-11-14"), "facts/NSE/latest.json");
