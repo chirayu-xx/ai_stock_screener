@@ -8,7 +8,7 @@ fetches almost nothing and can be re-run at any time. An event is identified by
 ``(market, kind, symbol, event_key)`` and written once; seeing the same thing
 on the next run writes nothing, and the first sighting keeps its timestamp.
 
-Two kinds so far:
+Three kinds so far:
 
 ``results``
     Where the market has an index of results filings (NSE), one event per
@@ -26,6 +26,11 @@ Two kinds so far:
 ``transcript``
     An earnings-call transcript stored by the transcript worker in the last
     few days, of a call held within ``STALE_CALL_DAYS`` of being stored.
+
+``announcement``
+    An NSE announcement ``workers.announcements`` stored with a positive or
+    negative impact, keyed by the feed's id and timed when it was made. A
+    neutral one is shown on the stock page, not announced.
 
 Adding a kind is one function that returns rows and one line in ``run``.
 """
@@ -45,6 +50,7 @@ logger = logging.getLogger(__name__)
 
 KIND_RESULTS = "results"
 KIND_TRANSCRIPT = "transcript"
+KIND_ANNOUNCEMENT = "announcement"
 
 # How far back a run looks for things to record. Longer than the gap between
 # runs by a wide margin, so a few failed runs lose nothing.
@@ -182,6 +188,27 @@ def transcript_events(
     return events
 
 
+def announcement_events(
+    rows: Iterable[dict[str, Any]], companies: dict[str, str | None]
+) -> list[dict[str, Any]]:
+    """A positive or negative announcement (workers.announcements) as an event; a neutral one is not news."""
+    events = []
+    for row in rows:
+        symbol = str(row.get("symbol") or "").strip().upper()
+        key = str(row.get("seq_id") or "").strip()
+        impact = int(row.get("direction") or 0)
+        if not symbol or not key or not row.get("announced_at") or impact == 0:
+            continue
+        detail = {
+            "category": row.get("category"),
+            "impact": impact,
+            "summary": str(row.get("summary") or "")[:200],
+            "url": row.get("url"),
+        }
+        events.append(_event(symbol, KIND_ANNOUNCEMENT, key, str(row["announced_at"]), detail, companies))
+    return events
+
+
 def _universe(repo, companies: dict[str, str | None]) -> set[str]:
     """Every symbol with a stock page: rated names and unrated new listings."""
     symbols = set(companies)
@@ -208,7 +235,7 @@ def run(
     profile = resolve_market(repo.market)
     now = now or datetime.now(UTC)
     since = now - timedelta(days=RECENT_DAYS)
-    counts = {"results": 0, "transcript": 0, "baseline": 0, "written": 0}
+    counts = {"results": 0, "transcript": 0, "announcement": 0, "baseline": 0, "written": 0}
 
     recorded: dict[str, str] = {}
     if statements:
@@ -259,6 +286,15 @@ def run(
         )
     except Exception as exc:
         logger.warning("Transcripts unavailable (%s)", exc)
+
+    try:
+        events += announcement_events(
+            repo.recent_announcements(since.isoformat(timespec="seconds")), companies
+        )
+    except Exception as exc:
+        logger.warning(
+            "Announcements unavailable (%s). Apply storage/company_announcements_schema.sql.", exc
+        )
 
     for event in events:
         counts["baseline" if event["baseline"] else event["kind"]] += 1

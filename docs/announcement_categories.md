@@ -1,7 +1,8 @@
 # Announcement categories
 
-How NSE announcements are split by category for the stock page's Announcements
-tab and the (flagged-off) Events block. The rule is `screener/announcements.py`
+How NSE announcements are split by category and given a positive or negative
+impact, for the stock page's Announcements tab, the screener filter, the Home
+card and the bell. The rule is `screener/announcements.py`
 (`classify`, `CATEGORIES`); this note says where its shape came from and what
 it does not do.
 
@@ -30,8 +31,9 @@ stored.
   generic subject is read from the summary text, first match wins.
 - A governance red flag (auditor resigning, default, insolvency, forensic audit,
   fraud) wins whatever subject it was filed under.
-- Direction (+1/-1/0) only where the filing states one. Results and dividends
-  get none here: results are scored elsewhere, and a dividend is routine.
+- Impact (direction +1/-1/0) only where the filing states one. Results and
+  dividends get none here: a result's direction is in its numbers, not its
+  notice, and a dividend is routine.
 
 ## Size of the feed (Dec 2025 - Nov 2026, 183,429 records)
 Routine 35%, calls 17%, other 15%, results 9%, management 8%, insider 3%,

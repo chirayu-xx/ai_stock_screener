@@ -1,5 +1,6 @@
-// A company's announcements for the stock page's Announcements tab, split by
-// category as stored by workers/announcements.py. Pure, so node --test can check it.
+// Announcements as stored by workers/announcements.py: the stock page's tab (by
+// category, searchable), the screener's impact filter, the Home card and the bell.
+// Pure, so node --test can check it.
 
 /**
  * Tab order and names. The ids are screener.announcements.CATEGORIES less
@@ -27,13 +28,61 @@ export const ANNOUNCEMENT_CATEGORIES = [
 
 const LABELS = new Map(ANNOUNCEMENT_CATEGORIES.map((category) => [category.id, category.label]));
 
+/** A category's name; one the dashboard does not know reads as Other. */
+export function categoryLabel(id) {
+  return LABELS.get(id) ?? "Other";
+}
+
+/** The stored direction as the impact shown: 1 positive, -1 negative, else none. */
+export const ANNOUNCEMENT_IMPACTS = [
+  { value: "pos", label: "Positive", direction: 1 },
+  { value: "neg", label: "Negative", direction: -1 },
+];
+
+/** @param {number | string | null | undefined} direction */
+export function impactOf(direction) {
+  return ANNOUNCEMENT_IMPACTS.find((impact) => impact.direction === Number(direction)) ?? null;
+}
+
+/** How far back the screener's filter looks; the table keeps 180 days. */
+export const ANNOUNCEMENT_WINDOWS = [
+  { value: 1, label: "1 day" },
+  { value: 7, label: "7 days" },
+  { value: 30, label: "30 days" },
+  { value: 90, label: "90 days" },
+];
+export const DEFAULT_ANNOUNCEMENT_DAYS = 7;
+
+/** A window from the URL, or the default for anything not offered. */
+export function announcementDays(raw) {
+  const days = Number(raw);
+  return ANNOUNCEMENT_WINDOWS.some((window) => window.value === days) ? days : DEFAULT_ANNOUNCEMENT_DAYS;
+}
+
+/**
+ * The screener filter as announcement_snapshot's arguments, or null when no
+ * impact is chosen (no filter). `since` is cut to the hour so a page's reads in
+ * the same hour ask the same question.
+ * @param {string[] | undefined} impacts "pos" and/or "neg"
+ * @param {number | undefined} days
+ * @param {Date} [now]
+ * @returns {{ directions: number[], since: string } | null}
+ */
+export function announcementQuery(impacts, days, now = new Date()) {
+  const directions = ANNOUNCEMENT_IMPACTS.filter((impact) => impacts?.includes(impact.value)).map((impact) => impact.direction);
+  if (!directions.length) return null;
+  const since = new Date(now.getTime() - announcementDays(days) * 864e5);
+  since.setUTCMinutes(0, 0, 0);
+  return { directions, since: since.toISOString() };
+}
+
 /**
  * rows: {seq_id, announced_at, category, subject, summary, url?}. Returns the
  * tabs that have something, "all" first, each with its count, and the rows
  * newest first. A category the dashboard does not know goes under Other; a url
  * that is not http(s) is dropped, since it is rendered as a link.
- * @param {{seq_id: string, announced_at: string, category: string, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
- * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, category: string, label: string, title: string, url: string | null}[]}}
+ * @param {{seq_id: string, announced_at: string, category: string, direction?: number, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
+ * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, category: string, label: string, impact: string | null, title: string, subject: string, url: string | null}[]}}
  */
 export function announcementTabs(rows) {
   const items = (rows ?? [])
@@ -45,8 +94,10 @@ export function announcementTabs(rows) {
         date: row.announced_at,
         category,
         label: LABELS.get(category),
+        impact: impactOf(row.direction)?.value ?? null,
         // The exchange's summary says what happened; the subject alone is often "Updates".
         title: (row.summary || row.subject || "").trim(),
+        subject: (row.subject ?? "").trim(),
         url: /^https?:\/\//i.test(row.url ?? "") ? row.url : null,
       };
     })
@@ -70,4 +121,45 @@ export function announcementTabs(rows) {
 export function itemsFor(items, tab) {
   const only = items.filter((item) => item.category === tab);
   return only.length ? only : items;
+}
+
+/**
+ * The rows a search keeps: every word must appear in the summary, the subject or
+ * the category's name, any case. An empty search keeps everything.
+ * @template {{title: string, subject: string, label: string}} T
+ * @param {T[]} items
+ * @param {string} query
+ * @returns {T[]}
+ */
+export function searchAnnouncements(items, query) {
+  const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return items;
+  return items.filter((item) => {
+    const text = `${item.title} ${item.subject} ${item.label}`.toLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}
+
+/** Days of announcements the Home card reads, and rows it shows per impact. */
+export const HOME_ANNOUNCEMENT_DAYS = 7;
+export const HOME_ANNOUNCEMENTS_SHOWN = 8;
+
+/**
+ * The Home card's rows for one impact: newest first, watched stocks before the
+ * rest of the market when the viewer has a watchlist, at most `shown`.
+ * @template {{symbol: string, announced_at: string, direction: number}} T
+ * @param {T[]} rows
+ * @param {string} impact "pos" or "neg"
+ * @param {string[]} [watched]
+ * @param {number} [shown]
+ * @returns {T[]}
+ */
+export function homeAnnouncements(rows, impact, watched = [], shown = HOME_ANNOUNCEMENTS_SHOWN) {
+  const watching = new Set(watched);
+  return rows
+    .filter((row) => impactOf(row.direction)?.value === impact)
+    .sort((a, b) =>
+      Number(watching.has(b.symbol)) - Number(watching.has(a.symbol)) ||
+      String(b.announced_at).localeCompare(String(a.announced_at)))
+    .slice(0, shown);
 }

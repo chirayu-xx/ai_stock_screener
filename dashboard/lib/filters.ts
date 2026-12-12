@@ -1,3 +1,4 @@
+import { announcementDays } from "@/lib/announcements.mjs";
 import { parseDensity, parseHiddenColumns } from "@/lib/columns";
 import { readRanges } from "@/lib/screener-ranges.mjs";
 import type { ScreenerFilters } from "@/lib/types";
@@ -30,6 +31,7 @@ function str(value: string | string[] | undefined): string | undefined {
  */
 export function parseFilters(params: RawParams): ScreenerFilters {
   const dir = str(params.dir);
+  const announcement = list(params.ann);
 
   return {
     q: str(params.q),
@@ -52,6 +54,8 @@ export function parseFilters(params: RawParams): ScreenerFilters {
     aboveMa200: str(params.aboveMa200) === "1",
     stage: list(params.stage),
     listing: list(params.listing),
+    announcement,
+    announcementDays: announcement.length ? announcementDays(str(params.annDays)) : undefined,
     // A mix the viewer built orders the grid by it until they pick another sort.
     sort: str(params.sort) ?? (str(params.w) ? "custom_score" : "market_cap"),
     weights: str(params.w),

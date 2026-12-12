@@ -467,16 +467,20 @@ the scheduled workflows set the same flag.
   (both boards in one feed); it holds two weeks of intimations, not every meeting ahead,
   so it only sets result dates and a stock it does not name keeps its date. Display evidence; the table is in
   `storage/upcoming_events_schema.sql`, applied by hand.
-- **NSE announcements are stored with a category; scoring them is off.**
+- **NSE announcements carry a category and a positive/negative impact; nothing scores them.**
   `workers/announcements.py` (called by `workers/upcoming_events.py` beside the company
   documents, on the same feed) classifies each record with `screener.announcements.classify`,
-  the one owner of a category and a direction, and writes `company_announcements` (180 days,
-  routine notices dropped; `storage/company_announcements_schema.sql`, applied by hand). The
-  stock page's Announcements tab reads it in the browser by category (`lib/announcements.mjs`;
-  a test keeps its ids equal to `CATEGORIES`). `ANNOUNCEMENT_SCORE_ENABLED` adds an Events
-  block (50 + 50 x `announcement_signal`) to Model 5; it stays off because the point-in-time
-  study did not clear its bar (`docs/Review/p12_announcements_preregistration.md`). History
-  for the backtest: `tools.fetch_announcement_history` into `backtest_ext/announcements/`.
+  the one owner of a category and an impact (`direction` 1/-1/0), and writes
+  `company_announcements` (180 days, routine notices dropped). Four readers, all in the browser
+  or a worker: the stock page's Announcements tab (by category, searchable, each linking its
+  filing), the screener's Announcements filter (impact and 1/7/30/90 days, through the
+  `announcement_snapshot` function, NSE only), the Home card (the week's positive or negative
+  ones, watched stocks first) and the bell (`market_events` kind `announcement`, for watched
+  stocks only: `WATCHED_ONLY_KINDS`). Rules in `lib/announcements.mjs`; a test keeps its ids
+  equal to `CATEGORIES`. `storage/company_announcements_schema.sql` (table and function) is
+  applied by hand after `rating_access_schema.sql`. A point-in-time study found no lift from
+  scoring them (`docs/Review/p12_announcements_preregistration.md`); the scoring code was
+  removed and is at commit d6c9ea2.
 - **Company documents are links to the exchange's archive, one row each.**
   `workers/company_documents.py` writes `company_documents` (NSE): investor
   presentations, transcripts, recording notices and credit ratings classified from

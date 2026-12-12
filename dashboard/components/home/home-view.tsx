@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { useShellViewer } from "@/components/browser-shell";
+import { AnnouncementsCard } from "@/components/home/announcements-card";
 import { BreadthCard } from "@/components/home/breadth-card";
 import { HeatGrid } from "@/components/home/heat-grid";
 import { HomeCardSkeleton } from "@/components/home/home-card";
@@ -102,6 +103,7 @@ export function HomeView() {
             <MoversCard market={market} live={data.live} monthly={data.monthly} />
           </div>
         ) : null}
+        <AnnouncementsCard market={market} rows={data.announcements} watched={data.watched} />
         <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} />
       </div>
     </WatchedProvider>

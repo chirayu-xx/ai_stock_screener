@@ -1473,6 +1473,18 @@ class DashboardRepository:
             },
         )
 
+    def recent_announcements(self, since: str) -> list[dict[str, Any]]:
+        """Positive and negative announcements made at or after ``since`` (an ISO timestamp)."""
+        return self._paged(
+            "company_announcements",
+            {
+                "select": "symbol,seq_id,announced_at,category,direction,summary,url",
+                "announced_at": f"gte.{since}",
+                "direction": "neq.0",
+                "order": "announced_at.asc,symbol.asc,seq_id.asc",
+            },
+        )
+
     # -- concall feed ----------------------------------------------------------
 
     def calls_since(self, since: str) -> list[dict[str, Any]]:

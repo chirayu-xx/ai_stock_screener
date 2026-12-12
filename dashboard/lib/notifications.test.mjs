@@ -7,6 +7,7 @@ import {
   bellState,
   describeEvent,
   eventTime,
+  excludedKinds,
   groupByDay,
   isUnread,
   quarterLabel,
@@ -148,4 +149,19 @@ test("the tab title carries the unread count, replaced rather than stacked", () 
   assert.equal(titleWithUnread("(9+) Screener · Cupel", 0), "Screener · Cupel");
   // A title that only starts with a bracket is not a count.
   assert.equal(titleWithUnread("(Q2) Results · Cupel", 0), "(Q2) Results · Cupel");
+});
+
+test("an announcement says its impact and category and points at the Announcements tab", () => {
+  assert.deepEqual(
+    describeEvent(event({ kind: "announcement", detail: { impact: 1, category: "orders", summary: "an order worth Rs. 120 crore" } })),
+    { title: "Positive announcement: Orders", summary: "an order worth Rs. 120 crore", tab: "announcements" },
+  );
+  assert.equal(describeEvent(event({ kind: "announcement", detail: { impact: -1, category: "governance" } })).title, "Negative announcement: Governance");
+});
+
+test("announcements reach only watched stocks unless asked for by name", () => {
+  assert.deepEqual(excludedKinds(null), ["announcement"]);
+  assert.deepEqual(excludedKinds(null, ["results"]), ["announcement"]);
+  assert.deepEqual(excludedKinds(null, ["announcement"]), []);
+  assert.deepEqual(excludedKinds(["AAA"]), []);
 });

@@ -4,6 +4,7 @@ import { gridProjection } from "@/lib/columns";
 import { latestOutlooks, outlookSince } from "@/lib/concalls.mjs";
 import { RUN_COLUMNS as SCORE_RUN_COLUMNS, parseWeights, rankScores, scoreRun } from "@/lib/custom-score.mjs";
 import { SIZE_UNITS } from "@/lib/event-filters.mjs";
+import { announcementQuery } from "@/lib/announcements.mjs";
 import { BSE_SUFFIX } from "@/lib/listing.mjs";
 import { trailingLists } from "@/lib/new-listings.mjs";
 import type { MarketCode } from "@/lib/markets";
@@ -253,6 +254,7 @@ export async function readSnapshotPage(
   const build = (select: string, withCount: boolean) => {
     // PostgREST applies the same select, filters, order and range to a
     // set-returning function as to the table, so everything below is shared.
+    const announced = options.breadth ? null : announcementQuery(filters.announcement, filters.announcementDays);
     const source = options.breadth
       ? db
           .rpc(
@@ -261,7 +263,15 @@ export async function readSnapshotPage(
             withCount ? { count: "exact" } : undefined,
           )
           .select(select)
-      : db.from("screener_snapshot_visible").select(select, withCount ? { count: "exact" } : undefined);
+      : announced
+        ? db
+            .rpc(
+              "announcement_snapshot",
+              { p_market: market, p_directions: announced.directions, p_since: announced.since },
+              withCount ? { count: "exact" } : undefined,
+            )
+            .select(select)
+        : db.from("screener_snapshot_visible").select(select, withCount ? { count: "exact" } : undefined);
 
     let query = source.eq("market", market).eq("run_date", runDate);
 

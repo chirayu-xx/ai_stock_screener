@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 
+import { SearchInput } from "@/components/filters/live-search";
+import { ImpactTag } from "@/components/stock/impact-tag";
 import { SegmentedControl } from "@/components/segmented-control";
-import { announcementTabs, itemsFor } from "@/lib/announcements.mjs";
+import { announcementTabs, itemsFor, searchAnnouncements } from "@/lib/announcements.mjs";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 
@@ -16,7 +18,8 @@ type Rows = Parameters<typeof announcementTabs>[0];
 type State = { status: "loading" } | { status: "error" } | { status: "ready"; rows: Rows };
 
 /**
- * The Announcements tab: a company's NSE announcements by category, read in the
+ * The Announcements tab: a company's NSE announcements by category, searchable, each
+ * with its impact and a link to the filing, read in the
  * browser after the page renders (company_announcements, RLS decides access), so
  * the server render does no extra work. Rules in lib/announcements.mjs.
  */
@@ -24,12 +27,13 @@ export function Announcements({ symbol }: { symbol: string }) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [tab, setTab] = useState("all");
   const [all, setAll] = useState(false);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     let live = true;
     createClient()
       .from("company_announcements")
-      .select("seq_id, announced_at, category, subject, summary, url")
+      .select("seq_id, announced_at, category, direction, subject, summary, url")
       .eq("market", "NSE")
       .eq("symbol", symbol.toUpperCase())
       .order("announced_at", { ascending: false })
@@ -47,7 +51,7 @@ export function Announcements({ symbol }: { symbol: string }) {
   const { tabs, items } = announcementTabs(state.rows);
   if (!tabs.length) return <p className="text-sm text-muted-foreground">No announcements in the last six months.</p>;
   const current = tabs.some((t) => t.id === tab) ? tab : "all";
-  const rows = itemsFor(items, current);
+  const rows = searchAnnouncements(itemsFor(items, current), query);
   const shown = all ? rows : rows.slice(0, SHOWN);
   return (
     <div className="flex flex-col gap-4">
@@ -70,13 +74,25 @@ export function Announcements({ symbol }: { symbol: string }) {
           }))}
         />
       </div>
-      <ul className="divide-y border-y">
+      <SearchInput
+        value={query}
+        onChange={(value) => {
+          setQuery(value);
+          setAll(false);
+        }}
+        label={`Search ${symbol} announcements`}
+        placeholder="Search announcements"
+        className="max-w-sm"
+      />
+      {!rows.length ? <p className="text-sm text-muted-foreground">No announcement matches “{query.trim()}”.</p> : null}
+      <ul className={rows.length ? "divide-y border-y" : "hidden"}>
         {shown.map((item) => (
           <li key={item.key} className="flex flex-col gap-0.5 py-2 text-sm sm:flex-row sm:items-baseline sm:gap-4">
             <time dateTime={item.date} className="tabular shrink-0 text-xs text-muted-foreground sm:w-24">
               {formatDate(item.date)}
             </time>
             {current === "all" ? <span className="shrink-0 text-xs text-muted-foreground sm:w-36">{item.label}</span> : null}
+            <ImpactTag impact={item.impact} className="shrink-0 sm:w-16" />
             {item.url ? (
               <a href={item.url} target="_blank" rel="noopener noreferrer" className={`${LINK} min-w-0`}>
                 <span className="min-w-0 break-words">{item.title}</span>
