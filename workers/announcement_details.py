@@ -26,6 +26,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from screener.announcement_detail import detail_line, stated_amount
+from screener.numeric import round_half_up
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
 #: Filings described a run: 15 x 96 runs = ~1,440 a day, ~7,200 neurons of the free 10,000.
 BUDGET = 15
 #: The text a filing is read for: its first pages hold the disclosure table.
+PAGES = 3
 TEXT_CHARS = 3500
 WORDS_CHARS = 110
 SYSTEM = """You read one Indian stock-exchange filing and say what it discloses, in ONE line for an investor scanning a feed.
@@ -86,7 +88,6 @@ def model_words(session, account: str, token: str, event: str, text: str) -> str
 def filing_text(url: str, folder: Path) -> str:
     """The first pages' text of a filing's PDF; empty for a scan or a file the archive no longer has."""
     from screener.nse_archive import download
-    from transcripts.extractor import extract_pdf_text
 
     try:
         path = download(url, folder)
@@ -94,17 +95,31 @@ def filing_text(url: str, folder: Path) -> str:
         if "404" in str(exc):
             return ""
         raise
+    return first_pages_text(path)
+
+
+def first_pages_text(path: Path) -> str:
+    """The text of a PDF's first ``PAGES`` pages, whatever its length; empty for a file it cannot open.
+
+    Not transcripts.extractor: that refuses a file over its page limit, and refused every filing
+    over three pages here, a board meeting's outcome or an order's intimation (13 Dec 2026)."""
+    import pymupdf
+
     try:
-        return re.sub(r"\s+", " ", extract_pdf_text(path, min_text_characters=200, enable_ocr=False, max_pages=3).text or "")
-    except Exception:  # noqa: BLE001 -- an unreadable file is a scan for our purposes
+        with pymupdf.open(path) as document:
+            if document.needs_pass:
+                return ""
+            text = " ".join(document[number].get_text("text") for number in range(min(len(document), PAGES)))
+    except Exception:  # noqa: BLE001 -- an unreadable file has nothing to describe
         return ""
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | None) -> dict[str, Any]:
     """The row with its line and figure; ``ask(event, text)`` is the model."""
     amount = stated_amount(text) if text else None
     words = ask(row.get("event") or row["category"], text) if len(text) >= 200 else None
-    return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore), "value_cr": amount[1] if amount else None}
+    return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore), "value_cr": round_half_up(amount[1], 4) if amount else None}
 
 
 def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.environ, dry_run: bool = False) -> int:
