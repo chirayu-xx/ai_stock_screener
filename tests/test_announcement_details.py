@@ -33,6 +33,16 @@ class AmountTests(unittest.TestCase):
         niit = ("at a price of Rs. 220/- per Equity Share payable in cash for an aggregate consideration not exceeding "
                 "Rs. 1,81,50,00,000 (Rupees One Hundred Eighty One Crore) i.e. Rs. 181.5 crore")
         self.assertEqual(stated_amount(niit), (181.5, 181.5))
+        # Later figures that are not labelled parts are not added (12 Dec 2026 filings).
+        fiem = ("whether any amount has been claimed and realized by the listed entity for the loss/damage; Yesterday, we have received "
+                "first interim payment of Rs. 18.00 Crore from insurer against estimated claim of Rs. 82.30 Crores filed on 30/01/2026")
+        self.assertEqual(stated_amount(fiem), (18.0, 18.0))
+        mayur = ("The Company has claimed an insurance amount of Rs.5.48 Crores against the loss/damage arising from the fire incident. "
+                 "Out of the claimed amount, the Company has received Rs. 1 Crores from the insurance company")
+        self.assertEqual(stated_amount(mayur), (5.48, 5.48))
+        prestige = ("with Phase 1 having an estimated Gross Development Value (GDV) of over ₹2,500 crore. Phase 1 will comprise "
+                    "1,229 premium residences, with a launch price of ₹1.62 crore onwards")
+        self.assertEqual(stated_amount(prestige), (2500.0, 2500.0))
 
     def test_a_filing_longer_than_three_pages_is_read(self):
         import tempfile
@@ -72,6 +82,8 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(worker.clean_words("Rs 258 cr order from Titan Tubulars Nigeria"), "order from Titan Tubulars Nigeria")
         self.assertEqual(worker.clean_words("paid Rs 10.87 m penalty to BSE and NSE"), "paid penalty to BSE and NSE")
         self.assertEqual(worker.clean_words("Rs 4,50,00,000 order from NHAI"), "order from NHAI", "a bare total too")
+        self.assertEqual(worker.clean_words("Commissioner, CGST Appeals, Chandigarh ordered GST penalty of ₹47.15 crore"),
+                         "Commissioner, CGST Appeals, Chandigarh ordered GST penalty", "no dangling preposition")
         self.assertEqual(worker.clean_words("Buyback of 82,50,000 shares at ₹220 each"), "Buyback of 82,50,000 shares at ₹220 each",
                          "a price per share stays")
         self.assertEqual(worker.clean_words("splits 1 share of Rs 2 into 2 shares of Re 1 each"), "splits 1 share of Rs 2 into 2 shares of Re 1 each")

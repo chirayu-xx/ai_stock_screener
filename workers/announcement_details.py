@@ -74,6 +74,8 @@ def clean_words(text: str | None) -> str | None:
     Totals only: stripping every rupee figure left "buyback of 82,50,000 shares at each" (13 Dec 2026)."""
     words = _RUPEES.sub(_strip_total, str(text or "")).strip(" .·-–,;:")
     words = re.sub(r"\s{2,}", " ", re.sub(r"\(\s*\)", "", words)).strip()
+    # A total stripped from the end leaves its preposition: "ordered GST penalty of" (13 Dec 2026).
+    words = re.sub(r"\s+(?:of|worth|for|at|to|by|with|amounting|valued)$", "", words, flags=re.IGNORECASE).strip(" ,;:-–")
     return words[:WORDS_CHARS] if words and words.upper() != "NONE" else None
 
 
