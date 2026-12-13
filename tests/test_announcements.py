@@ -450,6 +450,8 @@ class D1Tests(unittest.TestCase):
         worker.record(repo, [feed("BBB", "Updates", "a routine notice")], now=self.NOW)
         (pending,) = repo.announcements_to_describe(12)
         self.assertEqual(pending["symbol"], "AAA")
+        self.assertEqual(repo.announcements_to_describe(12, since="2026-12-12T09:00:00+05:30"), [pending], "a recent row")
+        self.assertEqual(repo.announcements_to_describe(12, since="2026-12-13T00:00:00+05:30"), [], "none since")
         repo.describe_company_announcements([{**pending, "detail": "₹2.58 cr · drill pipe connectors", "value_cr": 2.58}])
         self.assertEqual(repo.announcements_to_describe(12), [], "described once")
         plan = db.execute("EXPLAIN QUERY PLAN SELECT seq_id FROM company_announcements WHERE detail IS NULL AND market = 'NSE' "
@@ -520,3 +522,9 @@ class OnceEachTests(unittest.TestCase):
     def test_an_india_date_not_a_utc_one(self):
         rows = [self.row("a", "2026-12-12T23:30:00+05:30"), self.row("b", "2026-12-12T18:30:00+00:00")]  # 13 Dec in India
         self.assertEqual(len(worker.once_each(rows)), 2)
+
+    def test_figures_within_one_percent_are_one_filings(self):
+        patel = [self.row("a", "2026-12-11T09:26:00+05:30", value=4534.0), self.row("b", "2026-12-11T17:52:00+05:30", value=4534.08)]
+        self.assertEqual([row["url"] for row in worker.once_each(patel)], ["a"], "the first filed")
+        two = [self.row("a", "2026-12-11T09:26:00+05:30", value=100.0), self.row("b", "2026-12-11T17:52:00+05:30", value=102.0)]
+        self.assertEqual(len(worker.once_each(two)), 2)

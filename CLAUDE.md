@@ -484,12 +484,14 @@ the scheduled workflows set the same flag.
   backfill workflow, dispatch-only, cron-job.org at 00:35 UTC, just after D1's daily write count resets): the four weeks before the oldest row from
   the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
   reads nothing once the table reaches retention. A positive or negative row with a filing is given one
-  line of what it says (`detail`, and `value_cr`) by `workers/announcement_details.py`, a step of every
-  Quarterly filings run, 15 rows a run, newest first: the figure is read from the PDF's text by rule
-  (`screener/announcement_detail.py`, crore, a range kept, the share of market cap beside it) because Llama
-  misread Indian digit grouping (INR 2,58,06,235 as 258 crore, 13 Dec 2026), and the words come from
-  Cloudflare Workers AI's free `@cf/meta/llama-3.1-8b-instruct-fp8-fast` (~5 of the free 10,000 neurons a
-  day per filing; the D1 token, given Workers AI permission, or `WORKERS_AI_API_TOKEN`). A neutral row is
+  line of what it says (`detail`, and `value_cr`)
+  by `workers/announcement_details.py`, a step of every Quarterly filings run, 15 rows a run, newest first: Cloudflare
+  Workers AI's free `@cf/meta/llama-3.3-70b-instruct-fp8-fast` reads the first three pages and writes the line and
+  copies the figure the filing is about as written; code converts it to crore (`screener.announcement_detail.quoted_amount`;
+  a figure not in the filing is dropped), because both Llama models misread Indian digit grouping when asked for crore
+  (INR 2,58,06,235 as 258, 13 Dec 2026), and rules for which figure is the size kept choosing wrong. ~42 of the free
+  10,000 neurons a day per filing (~240 a day; a weekday brings 27-44), so rows older than two days wait for 19:00 UTC,
+  after the day's filings (`BACKLOG_FROM_HOUR`); the `WORKERS_AI_API_TOKEN` secret, or the D1 token given Workers AI permission. A neutral row is
   stored with `detail` "" so the partial index `company_announcements_undescribed_idx` holds only rows
   waiting; a scan or a filing that says nothing more is stored "" too. Every reader shows the line in place
   of NSE's heading. The Market page's "All"
