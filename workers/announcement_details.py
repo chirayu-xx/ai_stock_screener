@@ -39,10 +39,22 @@ TEXT_CHARS = 3500
 WORDS_CHARS = 110
 SYSTEM = """You read one Indian stock-exchange filing and say what it discloses, in ONE line for an investor scanning a feed.
 Rules: at most 90 characters; name the counterparty, person, authority or place, and what was ordered, resigned, levied or built; \
-never write a rupee amount (it is added separately), though dates, MW and tonnes are fine; never name the filing company; \
+never write the total rupee value of the order, deal, penalty, buyback or investment (it is added separately), \
+though a price per share, a face value, dates, MW and tonnes are fine; never name the filing company; \
 no "the company has informed"; no opinion. If the filing says nothing beyond its heading, the line is NONE.
 Reply with JSON only: {"line": "..."}"""
-_RUPEES = re.compile(r"(?:₹|\bRs\.?|\bINR|\bRupees)\s*[0-9][0-9,.]*\s*(?:crores?|cr\b|lakhs?|million|mn\b|m\b|billion|bn\b)?", re.IGNORECASE)
+_RUPEES = re.compile(r"(?:₹|\bRs\.?|\bINR|\bRupees)\s*([0-9][0-9,.]*)\s*(crores?|cr\b|lakhs?|million|mn\b|m\b|billion|bn\b)?", re.IGNORECASE)
+#: A bare figure from here up is a total, not a price per share (₹1,00,000).
+_TOTAL_RUPEES = 100_000
+
+
+def _strip_total(match: re.Match) -> str:
+    """A total the model wrote anyway goes (the code's own figure leads the line); a share's price or face value stays."""
+    try:
+        bare = float(match.group(1).replace(",", "").rstrip("."))
+    except ValueError:
+        return match.group(0)
+    return "" if match.group(2) or bare >= _TOTAL_RUPEES else match.group(0)
 
 
 class AIRefused(RuntimeError):
@@ -57,8 +69,10 @@ def credentials(environ=os.environ) -> tuple[str, str] | None:
 
 
 def clean_words(text: str | None) -> str | None:
-    """The model's line without any figure it wrote anyway, or None when it found nothing."""
-    words = _RUPEES.sub("", str(text or "")).strip(" .·-–,;:")
+    """The model's line without any total it wrote anyway, or None when it found nothing.
+
+    Totals only: stripping every rupee figure left "buyback of 82,50,000 shares at each" (13 Dec 2026)."""
+    words = _RUPEES.sub(_strip_total, str(text or "")).strip(" .·-–,;:")
     words = re.sub(r"\s{2,}", " ", re.sub(r"\(\s*\)", "", words)).strip()
     return words[:WORDS_CHARS] if words and words.upper() != "NONE" else None
 

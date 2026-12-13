@@ -71,6 +71,10 @@ class WordsTests(unittest.TestCase):
     def test_a_figure_the_model_wrote_anyway_is_dropped(self):
         self.assertEqual(worker.clean_words("Rs 258 cr order from Titan Tubulars Nigeria"), "order from Titan Tubulars Nigeria")
         self.assertEqual(worker.clean_words("paid Rs 10.87 m penalty to BSE and NSE"), "paid penalty to BSE and NSE")
+        self.assertEqual(worker.clean_words("Rs 4,50,00,000 order from NHAI"), "order from NHAI", "a bare total too")
+        self.assertEqual(worker.clean_words("Buyback of 82,50,000 shares at ₹220 each"), "Buyback of 82,50,000 shares at ₹220 each",
+                         "a price per share stays")
+        self.assertEqual(worker.clean_words("splits 1 share of Rs 2 into 2 shares of Re 1 each"), "splits 1 share of Rs 2 into 2 shares of Re 1 each")
         self.assertIsNone(worker.clean_words("NONE"))
         self.assertIsNone(worker.clean_words(""))
 
