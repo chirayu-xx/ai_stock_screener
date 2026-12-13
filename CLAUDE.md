@@ -481,7 +481,7 @@ the scheduled workflows set the same flag.
   rows, ~16 KB; 30 days; each run rebuilds the dates its rows fall on from the table, fills any
   date `announcements-days.json` does not list, and removes older ones). A row whose id is its link carries the link alone in both objects. The
   table is filled back to its 180 days by `python -m workers.announcements --backfill` (the Announcements
-  backfill workflow, GitHub's schedule at 00:30 UTC, just after D1's daily write count resets): the four weeks before the oldest row from
+  backfill workflow, dispatch-only, cron-job.org at 00:35 UTC, just after D1's daily write count resets): the four weeks before the oldest row from
   the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
   reads nothing once the table reaches retention. A positive or negative row with a filing is given one
   line of what it says (`detail`, and `value_cr`) by `workers/announcement_details.py`, a step of every
@@ -632,9 +632,10 @@ the scheduled workflows set the same flag.
   body `{"ref":"main","inputs":{"market":"NSE"}}` at 14:30 UTC and `"US"` at 22:45 UTC;
   GitHub ran its schedule 13 hours late on 7 Dec 2026 and the index candles stopped at
   Friday -- and the D1 backfill once its job is
-  created: daily 00:10 UTC, body `{"ref":"main","inputs":{"tables":"all"}}`) is started by a cron-job.org job calling
+  created: daily 00:10 UTC, body `{"ref":"main","inputs":{"tables":"all"}}`; the Announcements backfill,
+  daily 00:35 UTC, body `{"ref":"main"}`) is started by a cron-job.org job calling
   GitHub's `workflow_dispatch` API with a fine-grained token, set as the
-  `Authorization` header of each job (nine, ten with the D1 backfill). It needs **Actions: Read and
+  `Authorization` header of each job (nine, eleven with the D1 and Announcements backfills). It needs **Actions: Read and
   write** on this repository (Workflows: write is a different permission and
   gives 403), and it has no expiration. A bad or revoked token makes every call
   fail and nothing starts: on 11 Nov 2026 live quotes stopped at 16:20 UTC (401),
