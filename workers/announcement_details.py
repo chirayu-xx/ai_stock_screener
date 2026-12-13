@@ -26,6 +26,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from screener.announcement_detail import detail_line, stated_amount
+from screener.numeric import round_half_up
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +119,7 @@ def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | N
     """The row with its line and figure; ``ask(event, text)`` is the model."""
     amount = stated_amount(text) if text else None
     words = ask(row.get("event") or row["category"], text) if len(text) >= 200 else None
-    return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore), "value_cr": amount[1] if amount else None}
+    return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore), "value_cr": round_half_up(amount[1], 4) if amount else None}
 
 
 def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.environ, dry_run: bool = False) -> int:

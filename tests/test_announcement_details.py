@@ -123,7 +123,7 @@ class RunTests(unittest.TestCase):
             self.assertEqual(worker.run(repo, now=self.NOW, session=session, environ=self.ENV), 1)
         (stored,) = repo.describe_company_announcements.call_args.args[0]
         self.assertEqual(stored["detail"], "₹2.58 cr (0.5% of market cap) · Leopard connectors for Titan Tubulars Nigeria")
-        self.assertAlmostEqual(stored["value_cr"], 2.5806, places=3)
+        self.assertEqual(stored["value_cr"], 2.5806, "stored to 4 places, no float noise")
         self.assertIn("/ai/run/@cf/meta/llama-3.1-8b", session.post.call_args.args[0])
         repo.put_announcements_object.assert_called()
 
