@@ -168,7 +168,9 @@ class FakeRepo:
         return self.__dict__.setdefault("objects", {}).get(name)
 
     def recent_announcements(self, since, every=False):
-        return []
+        """The rows written, as the table returns them."""
+        start = worker._instant(since)
+        return [row for row in self.written if worker._instant(row["announced_at"]) >= start and (every or row["direction"])]
 
     def put_announcements_object(self, rows, name="announcements"):
         self.__dict__.setdefault("objects", {})[name] = rows
@@ -265,7 +267,7 @@ class WorkerTests(unittest.TestCase):
                          "category": "pledge", "direction": -1, "summary": "pledge created", "url": None}]
                 neutral = [{"symbol": "CCC", "seq_id": "c", "announced_at": "2026-12-02T00:00:00+00:00",
                             "category": "results", "direction": 0, "summary": "results", "url": None}]
-                return rows + neutral if every else rows
+                return super().recent_announcements(since, every) + (rows + neutral if every else rows)
 
         repo = Stored()
         worker.record(repo, [feed("AAA", "Buyback", "Buyback of shares")], now=self.NOW)
@@ -429,6 +431,18 @@ class D1Tests(unittest.TestCase):
         self.assertEqual(sorted((row["symbol"], row["direction"]) for row in today), [("AAA", 0), ("AAA", 1), ("BBB", -1)])
         self.assertNotIn("live/NSE/announcements-all.json", repo._r2.objects, "the 30-day object is removed")
         self.assertEqual(repo.oldest_announcement(), "2026-12-12T10:00:00+05:30", "where the backfill resumes, after the prune")
+
+    def test_the_feed_read_again_does_not_replace_a_line_in_the_object(self):
+        repo, db, json = self.repo()
+        filing = feed("AAA", "Bagging/Receiving of orders/contracts", "an order")
+        worker.record(repo, [filing], now=self.NOW)
+        (pending,) = repo.announcements_to_describe(12)
+        described = {**pending, "detail": "₹2.58 cr · drill pipe connectors", "value_cr": 2.58}
+        repo.describe_company_announcements([described])
+        worker.publish_object(repo, [described], now=self.NOW)
+        worker.record(repo, [filing], now=self.NOW)  # the next run reads the same feed
+        (row,) = json.loads(repo._r2.objects["live/NSE/announcements.json"])["rows"]
+        self.assertEqual((row["title"], row["value"]), ("₹2.58 cr · drill pipe connectors", 2.58))
 
     def test_a_line_is_stored_once_on_a_stored_row_and_carried_into_the_objects(self):
         repo, db, json = self.repo()
