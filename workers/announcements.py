@@ -135,12 +135,17 @@ def _value(row: dict[str, Any]) -> float | None:
     return None if value is None else round_half_up(float(value), 2)
 
 
+#: Two figures this close are one filing's, rounded differently.
+SAME_FIGURE = 0.01
+
+
 def once_each(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """The rows with a filing NSE received twice shown once: newest first.
 
     A company often files one disclosure twice, under two subjects ("Bagging/Receiving of orders"
     and its "(Sub-para 4-Para B)" twin, UNIDT on 3, 7 and 12 Dec 2026). Rows of one company, one
-    event and one India date are one filing unless both state a figure and the figures differ;
+    event and one India date are one filing unless both state a figure and the figures differ by
+    more than ``SAME_FIGURE`` (Patel Engineering's twin filings, ₹4,534 and ₹4,534.08 cr, 11 Dec 2026);
     the one kept is the one with a figure, else the first filed. A row with no event is never merged.
     Kept equal to ``onceEach`` in dashboard/lib/announcements.mjs by both modules' tests."""
     kept: list[dict[str, Any]] = []
@@ -148,7 +153,8 @@ def once_each(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     for row in sorted(rows, key=lambda row: (_value(row) is None, _instant(row["announced_at"]), str(row.get("url")))):
         if row.get("event"):
             values = seen.setdefault((row["symbol"], row["event"], day_of(row)), [])
-            if any(value is None or _value(row) is None or value == _value(row) for value in values):
+            if any(value is None or _value(row) is None or abs(value - _value(row)) <= SAME_FIGURE * max(value, _value(row))
+                   for value in values):
                 continue
             values.append(_value(row))
         kept.append(row)

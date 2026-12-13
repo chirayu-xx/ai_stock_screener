@@ -2,15 +2,18 @@
 
 ``python -m workers.announcement_details`` (a step of every Quarterly filings run) takes the
 newest stored rows with no line yet, ``BUDGET`` a run, downloads each filing's PDF from the
-archive, and stores ``detail`` and ``value_cr`` on the row in D1. The figure is read by rule
-(``screener.announcement_detail``); the words come from Cloudflare Workers AI's free Llama 3.1 8B,
-asked for no figure. The objects are then redrawn for the days touched, so every reader shows
+archive, and stores ``detail`` and ``value_cr`` on the row in D1. Cloudflare Workers AI's free
+Llama 3.3 70B writes the words and copies the figure the filing is about as written; code converts
+it to crore (``screener.announcement_detail.quoted_amount``). The objects are then redrawn for the days touched, so every reader shows
 the line in place of NSE's heading. A row whose filing has no text (a scan) or says nothing
 beyond its heading is stored with an empty line and not asked again. Display evidence: nothing
 scores it.
 
-Workers AI's free allowance is 10,000 neurons a day; a filing costs about 5 (950 tokens in, 30
-out, 13 Dec 2026), so ``BUDGET`` x 96 runs a day stays under it, the backlog included.
+Workers AI's free allowance is 10,000 neurons a day, reset at 00:00 UTC; a filing costs about 42
+(1,290 tokens in, 38 out, 30 filings of 7-12 Dec 2026), so ~240 a day. A weekday brings 27-44
+(median and most, 13 Nov-12 Dec 2026), so until ``BACKLOG_FROM_HOUR`` UTC only the last
+``RECENT_DAYS`` are described and the older rows get what the evening leaves: worked first, they
+spent the day's allowance by mid-morning and the evening's filings waited a day.
 """
 
 from __future__ import annotations
@@ -20,29 +23,38 @@ import json
 import logging
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from screener.announcement_detail import detail_line, stated_amount
+from screener.announcement_detail import detail_line, quoted_amount
 from screener.numeric import round_half_up
 
 logger = logging.getLogger(__name__)
 
-MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
-#: Filings described a run: 15 x 96 runs = ~1,440 a day, ~7,200 neurons of the free 10,000.
+MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+#: Filings described a run (~630 neurons); the allowance, not this, bounds a day.
 BUDGET = 15
+#: Older rows wait for this hour UTC (00:30 in India), after the day's filings.
+BACKLOG_FROM_HOUR = 19
+RECENT_DAYS = 2
 #: The text a filing is read for: its first pages hold the disclosure table.
 PAGES = 3
-TEXT_CHARS = 3500
+TEXT_CHARS = 6000
 WORDS_CHARS = 110
-SYSTEM = """You read one Indian stock-exchange filing and say what it discloses, in ONE line for an investor scanning a feed.
-Rules: at most 90 characters; name the counterparty, person, authority or place, and what was ordered, resigned, levied or built; \
-never write the total rupee value of the order, deal, penalty, buyback or investment (it is added separately), \
-though a price per share, a face value, dates, MW and tonnes are fine; never name the filing company; \
-no "the company has informed"; no opinion. If the filing says nothing beyond its heading, the line is NONE.
-Reply with JSON only: {"line": "..."}"""
+SYSTEM = """You read one Indian stock-exchange filing and report what it discloses, for an investor scanning a feed.
+Reply with JSON only: {"line": "...", "amount": "...", "parts": []}
+line: one plain sentence of 60 to 90 characters saying who did what, and to what: the counterparty, person, authority or place, AND the product, \
+project, shares or plant concerned and where. Use the space: a bare "Won order" or "Board approved buyback" says nothing the heading does not. \
+Examples: "Won 3 civil packages of the 1,125 MW Dorjilung hydro project in Bhutan"; \
+"Indian Navy ordered an IP/MPLS network"; "CFO Vikas Kapoor resigned with effect from 11 Dec 2026". \
+Never write the total rupee value (it is shown separately), though a price per share, a face value, dates, MW and tonnes are fine; \
+never name the filing company; no opinion. NONE if the filing says nothing beyond its heading.
+amount: the ONE figure that is the size of what is disclosed (an order's or contract's value, a deal's consideration, a penalty or tax demand, \
+a buyback's size, an investment, a loss or damage), copied exactly as the filing writes it with its currency and unit, e.g. "INR 2,58,06,235" or "Rs. 1,861 Crore". \
+Never a price per share, a face value, share capital, turnover, or an amount received or paid so far. Empty when there is no such figure.
+parts: only when the filing gives no total but lists the values of the parts of one order (packages, lots), each part copied as written, and amount empty; otherwise []."""
 _RUPEES = re.compile(r"(?:₹|\bRs\.?|\bINR|\bRupees)\s*([0-9][0-9,.]*)\s*(crores?|cr\b|lakhs?|million|mn\b|m\b|billion|bn\b)?", re.IGNORECASE)
 #: A bare figure from here up is a total, not a price per share (₹1,00,000).
 _TOTAL_RUPEES = 100_000
@@ -79,16 +91,17 @@ def clean_words(text: str | None) -> str | None:
     return words[:WORDS_CHARS] if words and words.upper() != "NONE" else None
 
 
-def model_words(session, account: str, token: str, event: str, text: str) -> str | None:
-    """What the filing discloses, in the model's words; raises AIRefused when Workers AI refuses."""
+def model_reading(session, account: str, token: str, event: str, text: str) -> dict[str, Any]:
+    """The model's ``line``, ``amount`` and ``parts`` for a filing; raises AIRefused when Workers AI refuses."""
     response = session.post(
         f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{MODEL}",
         headers={"Authorization": f"Bearer {token}"},
         json={"messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": f"Event: {event}\nFiling:\n{text[:TEXT_CHARS]}"}],
-              "max_tokens": 80, "temperature": 0},
+              "max_tokens": 160, "temperature": 0},
         timeout=60,
     )
-    if response.status_code in (401, 403, 429):
+    # 4006: the day's free neurons are spent (sent with a 4xx; the status alone does not say which).
+    if response.status_code in (401, 403, 429) or "4006" in response.text or "daily free allocation" in response.text:
         raise AIRefused(f"{response.status_code} {response.text[:200]}")
     response.raise_for_status()
     answer = response.json()["result"]["response"]
@@ -98,7 +111,7 @@ def model_words(session, account: str, token: str, event: str, text: str) -> str
             answer = json.loads(found.group(0)) if found else {"line": answer}
         except ValueError:
             answer = {"line": answer}
-    return clean_words(answer.get("line") if isinstance(answer, dict) else None)
+    return answer if isinstance(answer, dict) else {}
 
 
 def filing_text(url: str, folder: Path) -> str:
@@ -132,9 +145,10 @@ def first_pages_text(path: Path) -> str:
 
 
 def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | None) -> dict[str, Any]:
-    """The row with its line and figure; ``ask(event, text)`` is the model."""
-    amount = stated_amount(text) if text else None
-    words = ask(row.get("event") or row["category"], text) if len(text) >= 200 else None
+    """The row with its line and figure; ``ask(event, text)`` is the model's reading."""
+    reading = ask(row.get("event") or row["category"], text) if len(text) >= 200 else {}
+    amount = quoted_amount(reading.get("amount"), reading.get("parts"), text)
+    words = clean_words(reading.get("line"))
     return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore), "value_cr": round_half_up(amount[1], 4) if amount else None}
 
 
@@ -146,7 +160,8 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
     if keys is None:
         logger.warning("Announcement details not read: no Workers AI account or token")
         return 0
-    pending = repo.announcements_to_describe(budget)
+    since = None if now.hour >= BACKLOG_FROM_HOUR else (now - timedelta(days=RECENT_DAYS)).isoformat(timespec="seconds")
+    pending = repo.announcements_to_describe(budget, since=since)
     if not pending:
         return 0
     if session is None:
@@ -159,7 +174,7 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
         for row in pending:
             try:
                 text = filing_text(row["url"], Path(folder))
-                described.append(describe(row, text, lambda event, body: model_words(session, *keys, event, body),
+                described.append(describe(row, text, lambda event, body: model_reading(session, *keys, event, body),
                                           market_cap_crore=caps.get(row["symbol"])))
             except AIRefused as exc:
                 logger.warning("Workers AI refused (%s); the rest wait for the next run", exc)

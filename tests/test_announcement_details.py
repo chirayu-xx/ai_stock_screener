@@ -2,47 +2,44 @@ import unittest
 from datetime import UTC, datetime
 from unittest import mock
 
-from screener.announcement_detail import amount_text, detail_line, stated_amount
+from screener.announcement_detail import amount_text, detail_line, quoted_amount
 from workers import announcement_details as worker
 
 
 class AmountTests(unittest.TestCase):
-    """Read from filings of 7-12 Dec 2026, where both Llama models misread the figure."""
+    """Figures the model quoted from filings of 7-12 Dec 2026, converted by code: both Llama models misread them as crore."""
 
     def test_indian_grouping_and_units(self):
         cases = {
-            "Size of order: Value – INR 2,58,06,235/-(Rupees Two Crore Fifty Eight Lakh)": 2.5806235,  # UNIDT; models said 258 and 26
-            "an accepted tender value of ₹1,38,40,56,471.29/- on December 11": 138.4056,  # SHALPAINTS
-            "Order passed by RBI levying penalty of Rs. 4.50 Lakhs c. Date of receipt": 0.045,  # SRGHFL
-            "GST liability of ₹471,461,513 /- (Rupees Forty-Seven Crores)": 47.1461513,  # J&KBANK, Western grouping
-            "The Size of Order as per Work Order is Rs. 5,25,31,24,000/- (Including Tax)": 525.3124,  # RAILTEL
-            "order worth USD 3 million, about Rs 25 crore": 25.0,
-            "5. Investment required Rs. 43 crore. 6. Mode of financing Internal": 43.0,  # ENDURANCE
+            "INR 2,58,06,235": 2.5806235,  # UNIDT; the models said 258 and 26
+            "₹1,38,40,56,471.29": 138.4056,  # SHALPAINTS
+            "Rs. 4.50 Lakhs": 0.045,  # SRGHFL
+            "₹471,461,513": 47.1461513,  # J&KBANK, Western grouping
+            "Rs. 5,25,31,24,000": 525.3124,  # RAILTEL
+            "Rs. 43 crore": 43.0,  # ENDURANCE
         }
-        for text, crore in cases.items():
-            with self.subTest(text=text):
-                low, high = stated_amount(text)
+        for quoted, crore in cases.items():
+            with self.subTest(quoted=quoted):
+                low, high = quoted_amount(quoted, [], f"the size of the order is {quoted}/- (including tax)")
                 self.assertAlmostEqual(low, crore, places=3)
                 self.assertEqual(low, high)
 
-    def test_the_parts_of_one_order_are_added_and_a_repeat_counts_once(self):
-        patel = ("7. Broad consideration or size of the order(s)/contract(s); 1.Package I (DCP-I) Nu/INR 1,861 Crore (excluding taxes) "
-                 "2.Package II (DCP-II) Nu/INR 1,475 Crore (excluding taxes) 3. Package III (DCP-III) Nu/INR 1198.08 Crore (excluding taxes) "
-                 "8. Whether the promoter/ promoter group have any interest? No. Paid-up capital Rs. 90 crore")
-        self.assertAlmostEqual(stated_amount(patel)[0], 4534.08, places=2)
-        niit = ("at a price of Rs. 220/- per Equity Share payable in cash for an aggregate consideration not exceeding "
-                "Rs. 1,81,50,00,000 (Rupees One Hundred Eighty One Crore) i.e. Rs. 181.5 crore")
-        self.assertEqual(stated_amount(niit), (181.5, 181.5))
-        # Later figures that are not labelled parts are not added (12 Dec 2026 filings).
-        fiem = ("whether any amount has been claimed and realized by the listed entity for the loss/damage; Yesterday, we have received "
-                "first interim payment of Rs. 18.00 Crore from insurer against estimated claim of Rs. 82.30 Crores filed on 30/01/2026")
-        self.assertEqual(stated_amount(fiem), (18.0, 18.0))
-        mayur = ("The Company has claimed an insurance amount of Rs.5.48 Crores against the loss/damage arising from the fire incident. "
-                 "Out of the claimed amount, the Company has received Rs. 1 Crores from the insurance company")
-        self.assertEqual(stated_amount(mayur), (5.48, 5.48))
-        prestige = ("with Phase 1 having an estimated Gross Development Value (GDV) of over ₹2,500 crore. Phase 1 will comprise "
-                    "1,229 premium residences, with a launch price of ₹1.62 crore onwards")
-        self.assertEqual(stated_amount(prestige), (2500.0, 2500.0))
+    def test_one_orders_parts_are_added_and_a_repeat_counts_once(self):
+        patel = ("1.Package I (DCP-I) Nu/INR 1,861 Crore (excluding taxes) 2.Package II (DCP-II) Nu/INR 1,475 Crore "
+                 "3. Package III (DCP-III) Nu/INR 1198.08 Crore (excluding taxes)")
+        self.assertAlmostEqual(quoted_amount("", ["INR 1,861 Crore", "INR 1,475 Crore", "INR 1198.08 Crore"], patel)[0], 4534.08, places=2)
+        petronet = "fine of Rs. 5,43,000 levied by BSE and fine of Rs. 5,43,000 levied by NSE"
+        self.assertAlmostEqual(quoted_amount("", ["Rs. 5,43,000", "Rs. 5,43,000"], petronet)[0], 0.0543, places=6)
+        self.assertEqual(quoted_amount("Rs. 43 crore", ["Rs. 9 crore"], "investment of Rs. 43 crore, Rs. 9 crore"), (43.0, 43.0),
+                         "a total wins over parts")
+
+    def test_a_figure_not_in_the_filing_is_dropped(self):
+        petronet = "fine of Rs. 5,43,000 levied by BSE and fine of Rs. 5,43,000 levied by NSE"
+        self.assertAlmostEqual(quoted_amount("Rs. 10,86,000", ["Rs. 5,43,000"], petronet)[0], 0.0543, places=6,
+                               msg="added up by the model: its part stands")
+        self.assertIsNone(quoted_amount("Rs. 258 crore", [], "Value - INR 2,58,06,235/-"))
+        self.assertIsNone(quoted_amount("", [], "no figure here"))
+        self.assertIsNone(quoted_amount("USD 6.7 million", [], "an order of USD 6.7 million"), "a rupee figure only")
 
     def test_a_filing_longer_than_three_pages_is_read(self):
         import tempfile
@@ -61,12 +58,8 @@ class AmountTests(unittest.TestCase):
         self.assertNotIn("page 4", text, "the first three pages only")
 
     def test_a_range_is_kept_as_one(self):
-        self.assertEqual(stated_amount("Broad consideration or size of the order(s) INR 2000 - 2500 Crores (h) Whether"), (2000.0, 2500.0))
+        self.assertEqual(quoted_amount("INR 2000 - 2500 Crores", [], "size of the order(s) INR 2000 - 2500 Crores (h)"), (2000.0, 2500.0))
         self.assertEqual(amount_text(2000, 2500), "₹2,000–2,500 cr")
-
-    def test_a_face_value_or_two_unrelated_figures_name_nothing(self):
-        self.assertIsNone(stated_amount("buyback at Rs. 250 per share, face value of Rs. 2 each, paid-up capital Rs. 10 crore"))
-        self.assertIsNone(stated_amount("no figure here"))
 
     def test_the_line_shows_the_figure_and_its_share_of_the_company(self):
         self.assertEqual(amount_text(2.5806, 2.5806), "₹2.58 cr")
@@ -134,13 +127,14 @@ class RunTests(unittest.TestCase):
         repo = self.repo([self.row("UNIDT", "https://x/u.pdf")])
         text = "Receipt of order from M/s Titan Tubulars Nigeria Ltd. " * 4 + "Value – INR 2,58,06,235/-"
         session = mock.Mock()
-        session.post.return_value = Response(200, {"result": {"response": '{"line": "Leopard connectors for Titan Tubulars Nigeria"}'}})
+        session.post.return_value = Response(200, {"result": {"response":
+            '{"line": "Leopard connectors for Titan Tubulars Nigeria", "amount": "INR 2,58,06,235", "parts": []}'}})
         with mock.patch.object(worker, "filing_text", return_value=text):
             self.assertEqual(worker.run(repo, now=self.NOW, session=session, environ=self.ENV), 1)
         (stored,) = repo.describe_company_announcements.call_args.args[0]
         self.assertEqual(stored["detail"], "₹2.58 cr (0.5% of market cap) · Leopard connectors for Titan Tubulars Nigeria")
         self.assertEqual(stored["value_cr"], 2.5806, "stored to 4 places, no float noise")
-        self.assertIn("/ai/run/@cf/meta/llama-3.1-8b", session.post.call_args.args[0])
+        self.assertIn("/ai/run/@cf/meta/llama-3.3-70b", session.post.call_args.args[0])
         repo.put_announcements_object.assert_called()
 
     def test_a_refusal_stops_the_run_and_leaves_the_rest_unmarked(self):
@@ -150,6 +144,21 @@ class RunTests(unittest.TestCase):
         with mock.patch.object(worker, "filing_text", return_value="x" * 300), self.assertLogs("workers.announcement_details", "WARNING"):
             self.assertEqual(worker.run(repo, now=self.NOW, session=session, environ=self.ENV), 0)
         repo.describe_company_announcements.assert_not_called()
+        self.assertEqual(session.post.call_count, 1)
+
+    def test_older_rows_wait_for_the_evening_so_the_days_filings_come_first(self):
+        repo = self.repo([])
+        worker.run(repo, now=self.NOW, environ=self.ENV)
+        self.assertEqual(repo.announcements_to_describe.call_args.kwargs["since"], "2026-12-11T06:00:00+00:00")
+        worker.run(repo, now=datetime(2026, 12, 13, 19, tzinfo=UTC), environ=self.ENV)
+        self.assertIsNone(repo.announcements_to_describe.call_args.kwargs["since"], "from 19:00 UTC, any age")
+
+    def test_a_spent_allowance_stops_the_run_whatever_its_status(self):
+        repo = self.repo([self.row("A", "https://x/a.pdf"), self.row("B", "https://x/b.pdf")])
+        session = mock.Mock()
+        session.post.return_value = Response(400, {"errors": [{"code": 4006, "message": "you have used up your daily free allocation"}]})
+        with mock.patch.object(worker, "filing_text", return_value="x" * 300), self.assertLogs("workers.announcement_details", "WARNING"):
+            worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
         self.assertEqual(session.post.call_count, 1)
 
     def test_no_token_reads_nothing(self):

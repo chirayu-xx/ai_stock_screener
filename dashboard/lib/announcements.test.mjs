@@ -220,6 +220,9 @@ test("a filing NSE received twice is one row, the one with a figure; the same ca
   ];
   assert.deepEqual(onceEach(rows).map((row) => row.url).sort(), ["b", "c", "d", "f", "g", "h"]);
   assert.equal(onceEach([r("a", "2026-12-12T23:30:00+05:30"), r("b", "2026-12-12T18:30:00+00:00")]).length, 2);
+  const patel = [r("a", "2026-12-11T09:26:00+05:30", { value_cr: 4534 }), r("b", "2026-12-11T17:52:00+05:30", { value_cr: 4534.08 })];
+  assert.deepEqual(onceEach(patel).map((row) => row.url), ["a"], "within 1%: one filing");
+  assert.equal(onceEach([r("a", "2026-12-11T09:26:00+05:30", { value_cr: 100 }), r("b", "2026-12-11T17:52:00+05:30", { value_cr: 102 })]).length, 2);
   const { items } = announcementTabs([{ ...r("x", "2026-12-12T17:05:00+05:30"), category: "orders" }, { ...r("y", "2026-12-12T17:06:00+05:30"), category: "orders" }], "UNIDT");
   assert.equal(items.length, 1, "the stock tab shows it once");
 });

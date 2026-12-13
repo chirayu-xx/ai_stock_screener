@@ -267,7 +267,8 @@ export function onceEach(rows, symbol = "") {
     if (row.event) {
       const key = `${row.symbol ?? symbol}|${row.event}|${istDate(row.announced_at)}`;
       const values = seen.get(key) ?? [];
-      if (values.some((v) => v == null || value(row) == null || v === value(row))) continue;
+      // Within 1% is one filing's figure, rounded differently (Python's SAME_FIGURE).
+      if (values.some((v) => v == null || value(row) == null || Math.abs(v - value(row)) <= 0.01 * Math.max(v, value(row)))) continue;
       seen.set(key, [...values, value(row)]);
     }
     kept.add(row);

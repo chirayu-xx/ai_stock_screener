@@ -1484,14 +1484,16 @@ class DashboardRepository:
             params["direction"] = "neq.0"
         return self._paged("company_announcements", params)
 
-    def announcements_to_describe(self, limit: int) -> list[dict[str, Any]]:
-        """The newest announcements waiting for a line: positive or negative, with a filing (workers.announcement_details).
+    def announcements_to_describe(self, limit: int, since: str | None = None) -> list[dict[str, Any]]:
+        """The newest announcements waiting for a line: positive or negative, with a filing (workers.announcement_details),
+        announced from ``since`` when given.
 
         Only those rows are stored with a null ``detail``; the table's partial index holds just them."""
         return self._request(
             "GET",
             "company_announcements",
             params=self._scoped({
+                **({"announced_at": f"gte.{since}"} if since else {}),
                 "select": "symbol,seq_id,announced_at,category,direction,event,subject,summary,url,classifier_version",
                 "detail": "is.null",
                 # Rows stored before ``detail`` existed are null whatever their impact.

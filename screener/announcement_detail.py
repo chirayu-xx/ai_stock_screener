@@ -1,9 +1,11 @@
 """One line of fact for a positive or negative announcement: the amount it states and who it concerns.
 
-The amount is read here, by rule, never by a model: on 20 filings of 7-12 Dec 2026 both Llama
-3.1 8B and 3.3 70B misread Indian digit grouping (INR 2,58,06,235 as 258 crore and as 26 crore).
-The model (``workers.announcement_details``) writes only the words: the counterparty, person or
-authority, and what was ordered, resigned or levied.
+The model (``workers.announcement_details``) chooses the figure and copies it as the filing writes
+it; it is converted here, never by the model: on 20 filings of 7-12 Dec 2026 both Llama 3.1 8B and
+3.3 70B misread Indian digit grouping when asked for crore (INR 2,58,06,235 as 258 and as 26).
+Choosing it was not left to rules: every rule for which figure is the event's size (the first after
+a size word, the parts of an order added) read some filing wrong -- an insurer's payment added to the
+claim, a flat's launch price to a project's value (12 Dec 2026).
 """
 
 from __future__ import annotations
@@ -17,21 +19,6 @@ _AMOUNT = re.compile(
     re.IGNORECASE,
 )
 _UNIT_CRORE = {"crore": 1.0, "cr": 1.0, "lakh": 0.01, "lac": 0.01, "million": 0.1, "mn": 0.1, "billion": 100.0, "bn": 100.0}
-#: Words that name the figure a filing is about, read in the 160 characters before it (the disclosure
-#: tables say "size of order", "value", "penalty", "investment required").
-_SIZE_WORDS = re.compile(
-    r"\b(?:size|value|worth|amount(?:ing)?|consideration|penalty|fine|demand|liability|tender|contract price|order of|investment|outlay|capex)\b",
-    re.IGNORECASE,
-)
-#: "Face value" names a share's par, never the event's size.
-_FACE_VALUE = re.compile(r"face\s+value", re.IGNORECASE)
-#: A share's face value or issue price is not what the filing is about.
-_NOT_SIZE = re.compile(r"face value|per (?:equity )?share|each\b", re.IGNORECASE)
-#: A part of one order, labelled in the 40 characters before its figure ("2.Package II (DCP-II) Nu/INR 1,475").
-_PART = re.compile(r"\b(?:package|lot|tranche)\b", re.IGNORECASE)
-PART_CHARS = 40
-#: How far a disclosure item's figures run after its first, when no "Whether" ends it sooner.
-ITEM_CHARS = 400
 #: Below this (₹10,000) a figure is a fee or a face value, not the event's size.
 MIN_CRORE = 0.001
 
@@ -52,35 +39,28 @@ def rupee_amounts(text: str) -> list[tuple[int, float, float]]:
     return found
 
 
-def stated_amount(text: str) -> tuple[float, float] | None:
-    """The figure the filing is about, as (low, high) crore: the first one a size word introduces, else none.
+def quoted_amount(amount: str | None, parts: list | None, text: str) -> tuple[float, float] | None:
+    """The model's figure as (low, high) crore: ``amount``, else the sum of ``parts`` (one order's packages).
 
-    A figure with no such word is left out, even the only one: a filing's paid-up capital is not its size.
-    When the item lists its parts, each labelled a package, lot or tranche, they are added, up to the
-    form's next question ("Whether"): Patel Engineering's three packages of 11 Dec 2026, INR 1,861 +
-    1,475 + 1,198.08 crore. Any other later figure is not a part: adding every one read an insurer's
-    ₹18 cr payment plus the ₹82.3 cr claim as ₹100.3 cr (Fiem, 12 Dec 2026). A range is never added to."""
-    text = re.sub(r"\s+", " ", text or "")
-    amounts = rupee_amounts(text)
-    for index, (position, low, high) in enumerate(amounts):
-        before = _FACE_VALUE.sub("", text[max(0, position - 160):position])
-        after = text[position:position + 60]
-        if not _SIZE_WORDS.search(before) or _NOT_SIZE.search(after):
-            continue
-        if low != high:
-            return low, high
-        end = text.find("Whether", position)
-        end = position + ITEM_CHARS if end < 0 else min(end, position + ITEM_CHARS)
-        if not _PART.search(text[max(0, position - PART_CHARS):position]):
-            return low, high
-        parts = [low]
-        for later, part, part_high in amounts[index + 1:]:
-            if later >= end:
-                break
-            if part == part_high and _PART.search(text[max(0, later - PART_CHARS):later]):
-                parts.append(part)
-        return sum(parts), sum(parts)
-    return None
+    Each must appear in the filing as written; a figure the model reworded or worked out
+    (Petronet's two penalties added into one, 13 Dec 2026) is dropped. A part repeated counts once."""
+    flat = re.sub(r"\s+", " ", text or "")
+
+    def read(figure) -> tuple[float, float] | None:
+        figure = str(figure or "")
+        found = rupee_amounts(figure)
+        number = re.search(r"[0-9][0-9,.]*", figure)
+        return found[0][1:] if found and number and number.group(0).rstrip(".,") in flat else None
+
+    whole = read(amount)
+    if whole:
+        return whole
+    values = []
+    for part in parts or []:
+        value = read(part)
+        if value and value[0] == value[1] and value not in values:
+            values.append(value)
+    return (sum(low for low, _ in values),) * 2 if values else None
 
 
 def crore_text(crore: float) -> str:
