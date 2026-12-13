@@ -88,6 +88,14 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(worker.credentials({"D1_ACCOUNT_ID": "a", "D1_API_TOKEN": "t", "WORKERS_AI_API_TOKEN": "w"}), ("a", "w"))
         self.assertIsNone(worker.credentials({}))
 
+    def test_a_bonus_or_a_resignation_shows_no_figure(self):
+        ask = mock.Mock(return_value={"line": "Approved 3:1 bonus issue of Re. 1 shares", "amount": "Rs. 234 crore"})
+        text = "capitalisation of Rs. 234 crore from reserves for a 3:1 bonus issue " * 4
+        row = worker.describe({"symbol": "PFOCUS", "event": "bonus", "category": "corporate_action"}, text, ask, market_cap_crore=19500)
+        self.assertEqual((row["detail"], row["value_cr"]), ("Approved 3:1 bonus issue of Re. 1 shares", None))
+        row = worker.describe({"symbol": "X", "event": "order_win", "category": "orders"}, text, ask, market_cap_crore=None)
+        self.assertEqual(row["value_cr"], 234.0, "an order keeps its figure")
+
     def test_a_scan_is_stored_empty_without_asking(self):
         ask = mock.Mock()
         row = worker.describe({"symbol": "A", "event": "order_win", "category": "orders"}, "", ask, market_cap_crore=None)
