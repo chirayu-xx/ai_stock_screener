@@ -10,7 +10,7 @@ beyond its heading is stored with an empty line and not asked again. Display evi
 scores it.
 
 Workers AI's free allowance is 10,000 neurons a day; a filing costs about 5 (950 tokens in, 30
-out, 13 Dec 2026), so ``BUDGET`` x 96 runs a day stays near half of it, the backlog included.
+out, 13 Dec 2026), so ``BUDGET`` x 96 runs a day stays under it, the backlog included.
 """
 
 from __future__ import annotations
@@ -30,8 +30,8 @@ from screener.announcement_detail import detail_line, stated_amount
 logger = logging.getLogger(__name__)
 
 MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
-#: Filings described a run: 12 x 96 runs = ~1,150 a day, ~5,800 neurons of the free 10,000.
-BUDGET = 12
+#: Filings described a run: 15 x 96 runs = ~1,440 a day, ~7,200 neurons of the free 10,000.
+BUDGET = 15
 #: The text a filing is read for: its first pages hold the disclosure table.
 TEXT_CHARS = 3500
 WORDS_CHARS = 110

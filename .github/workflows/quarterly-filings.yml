@@ -297,7 +297,7 @@ jobs:
       # One line of fact for each new positive or negative announcement
       # (workers/announcement_details.py): the figure read by rule, the words by
       # Workers AI's free Llama 8B (the D1 token with Workers AI permission, or
-      # WORKERS_AI_API_TOKEN), 12 filings a run, the backlog newest first.
+      # WORKERS_AI_API_TOKEN), 15 filings a run, the backlog newest first.
       - name: Describe announcements
         if: ${{ !cancelled() }}
         timeout-minutes: 4

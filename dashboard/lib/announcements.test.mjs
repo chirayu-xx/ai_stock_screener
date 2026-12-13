@@ -10,6 +10,7 @@ import {
   eventLabel,
   filingLink,
   homeAnnouncementState,
+  onceEach,
   homeSections,
   impactTone,
   announcementDays,
@@ -203,4 +204,22 @@ test("the filing's own line is the title when stored, else the exchange's summar
   ]);
   assert.equal(items[0].title, "₹2.58 cr · Leopard connectors for Titan Tubulars Nigeria");
   assert.equal(items[1].title, "orders on 2026-12-11T10:00:00Z");
+});
+
+test("a filing NSE received twice is one row, the one with a figure; the same cases as Python's OnceEachTests", () => {
+  const r = (url, at, extra = {}) => ({ symbol: "UNIDT", seq_id: url, url, announced_at: at, event: "order_win", ...extra });
+  const rows = [
+    r("a", "2026-12-12T17:05:00+05:30"),
+    r("b", "2026-12-12T17:06:00+05:30", { value_cr: 2.58 }),
+    r("c", "2026-12-12T18:00:00+05:30", { value_cr: 40 }),
+    r("d", "2026-12-07T10:00:00+05:30"),
+    r("e", "2026-12-07T10:01:00+05:30"),
+    r("f", "2026-12-12T17:05:00+05:30", { event: null }),
+    r("g", "2026-12-12T17:07:00+05:30", { event: "cfo_resigned" }),
+    r("h", "2026-12-12T17:05:00+05:30", { symbol: "BHEL" }),
+  ];
+  assert.deepEqual(onceEach(rows).map((row) => row.url).sort(), ["b", "c", "d", "f", "g", "h"]);
+  assert.equal(onceEach([r("a", "2026-12-12T23:30:00+05:30"), r("b", "2026-12-12T18:30:00+00:00")]).length, 2);
+  const { items } = announcementTabs([{ ...r("x", "2026-12-12T17:05:00+05:30"), category: "orders" }, { ...r("y", "2026-12-12T17:06:00+05:30"), category: "orders" }], "UNIDT");
+  assert.equal(items.length, 1, "the stock tab shows it once");
 });
