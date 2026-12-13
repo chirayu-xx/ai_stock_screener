@@ -208,11 +208,11 @@ export function filingLink(symbol, url) {
 }
 
 /**
- * rows: {seq_id, announced_at, category, event?, subject, summary, url?}. Returns the
+ * rows: {seq_id, announced_at, category, event?, subject, summary, detail?, url?}. Returns the
  * groups that have something, "all" first, each with its count, and the rows
  * newest first. A category the dashboard does not know goes under Other; each link
  * is `filingLink`'s.
- * @param {{seq_id: string, announced_at: string, category: string, direction?: number, event?: string | null, subject?: string, summary?: string, url?: string | null}[] | null | undefined} rows
+ * @param {{seq_id: string, announced_at: string, category: string, direction?: number, event?: string | null, subject?: string, summary?: string, detail?: string | null, url?: string | null}[] | null | undefined} rows
  * @param {string} [symbol]
  * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, group: string, event: string, tone: "positive" | "negative" | null, category: string, title: string, subject: string, url: string | null}[]}}
  */
@@ -228,8 +228,8 @@ export function announcementTabs(rows, symbol) {
         event: eventLabel({ event: row.event, category }),
         tone: impactTone(row.direction),
         category: LABELS.get(category),
-        // The exchange's summary says what happened; the subject alone is often "Updates".
-        title: (row.summary || row.subject || "").trim(),
+        // The filing's own fact (workers/announcement_details.py), else the exchange's summary: the subject alone is often "Updates".
+        title: (row.detail || row.summary || row.subject || "").trim(),
         subject: (row.subject ?? "").trim(),
         url: filingLink(symbol, row.url),
       };

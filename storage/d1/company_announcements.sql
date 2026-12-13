@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS "company_announcements" (
     "summary" TEXT NOT NULL,
     "url" TEXT,
     "classifier_version" INTEGER NOT NULL,
+    -- One line of what the filing says, for a positive or negative row (workers/announcement_details.py):
+    -- null until read, "" when the filing says nothing more. Added 13 Dec 2026 by ALTER TABLE ADD COLUMN.
+    "detail" TEXT,
+    -- The figure it states, in crore (the top of a range), or null.
+    "value_cr" REAL,
     PRIMARY KEY ("market", "symbol", "seq_id")
 ) WITHOUT ROWID;
 
@@ -26,3 +31,8 @@ CREATE INDEX IF NOT EXISTS "company_announcements_symbol_idx"
 -- The prune and the bell's read of the last week: a range, never a scan.
 CREATE INDEX IF NOT EXISTS "company_announcements_time_idx"
     ON "company_announcements" ("market", "announced_at");
+-- The rows still to describe (workers/announcement_details.py), newest first: a neutral row is stored
+-- with "" and a described one gets its line, so only those waiting are in it and a run reads its dozen
+-- (96 runs a day). A literal condition: SQLite ignores a partial index against a bound parameter.
+CREATE INDEX IF NOT EXISTS "company_announcements_undescribed_idx"
+    ON "company_announcements" ("market", "announced_at") WHERE "detail" IS NULL;

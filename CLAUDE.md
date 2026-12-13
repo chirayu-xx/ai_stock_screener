@@ -483,7 +483,16 @@ the scheduled workflows set the same flag.
   table is filled back to its 180 days by `python -m workers.announcements --backfill` (the Announcements
   backfill workflow, GitHub's schedule at 00:30 UTC, just after D1's daily write count resets): the four weeks before the oldest row from
   the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
-  reads nothing once the table reaches retention. The Market page's "All"
+  reads nothing once the table reaches retention. A positive or negative row with a filing is given one
+  line of what it says (`detail`, and `value_cr`) by `workers/announcement_details.py`, a step of every
+  Quarterly filings run, 12 rows a run, newest first: the figure is read from the PDF's text by rule
+  (`screener/announcement_detail.py`, crore, a range kept, the share of market cap beside it) because Llama
+  misread Indian digit grouping (INR 2,58,06,235 as 258 crore, 13 Dec 2026), and the words come from
+  Cloudflare Workers AI's free `@cf/meta/llama-3.1-8b-instruct-fp8-fast` (~5 of the free 10,000 neurons a
+  day per filing; the D1 token, given Workers AI permission, or `WORKERS_AI_API_TOKEN`). A neutral row is
+  stored with `detail` "" so the partial index `company_announcements_undescribed_idx` holds only rows
+  waiting; a scan or a filing that says nothing more is stored "" too. Every reader shows the line in place
+  of NSE's heading. The Market page's "All"
   opens on 1D and reads only the dates its window covers (`windowDates`), each once a visit. A filing linked to NSE's XBRL file (a third)
   opens NSE's announcements page for the company instead (`filingLink`). A row shows
   its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words
