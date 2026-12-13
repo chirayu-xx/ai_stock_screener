@@ -27,6 +27,8 @@ _SIZE_WORDS = re.compile(
 _FACE_VALUE = re.compile(r"face\s+value", re.IGNORECASE)
 #: A share's face value or issue price is not what the filing is about.
 _NOT_SIZE = re.compile(r"face value|per (?:equity )?share|each\b", re.IGNORECASE)
+#: How far a disclosure item's figures run after its first, when no "Whether" ends it sooner.
+ITEM_CHARS = 400
 #: Below this (₹10,000) a figure is a fee or a face value, not the event's size.
 MIN_CRORE = 0.001
 
@@ -50,14 +52,28 @@ def rupee_amounts(text: str) -> list[tuple[int, float, float]]:
 def stated_amount(text: str) -> tuple[float, float] | None:
     """The figure the filing is about, as (low, high) crore: the first one a size word introduces, else none.
 
-    A figure with no such word is left out, even the only one: a filing's paid-up capital is not its size."""
+    A figure with no such word is left out, even the only one: a filing's paid-up capital is not its size.
+    Further figures in the same disclosure item (up to the next "Whether", the form's next question)
+    are parts of it and are added: Patel Engineering's three packages of 11 Dec 2026, INR 1,861 + 1,475
+    + 1,198.08 crore. A figure repeated in the item counts once; a range is never added to."""
     text = re.sub(r"\s+", " ", text or "")
     amounts = rupee_amounts(text)
-    for position, low, high in amounts:
+    for index, (position, low, high) in enumerate(amounts):
         before = _FACE_VALUE.sub("", text[max(0, position - 160):position])
         after = text[position:position + 60]
-        if _SIZE_WORDS.search(before) and not _NOT_SIZE.search(after):
+        if not _SIZE_WORDS.search(before) or _NOT_SIZE.search(after):
+            continue
+        if low != high:
             return low, high
+        end = text.find("Whether", position)
+        end = position + ITEM_CHARS if end < 0 else min(end, position + ITEM_CHARS)
+        parts = [low]
+        for later, part, part_high in amounts[index + 1:]:
+            if later >= end:
+                break
+            if part == part_high and not _NOT_SIZE.search(text[later:later + 60]) and all(abs(part - seen) > 0.005 * seen for seen in parts):
+                parts.append(part)
+        return sum(parts), sum(parts)
     return None
 
 

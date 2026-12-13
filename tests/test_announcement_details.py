@@ -25,6 +25,31 @@ class AmountTests(unittest.TestCase):
                 self.assertAlmostEqual(low, crore, places=3)
                 self.assertEqual(low, high)
 
+    def test_the_parts_of_one_order_are_added_and_a_repeat_counts_once(self):
+        patel = ("7. Broad consideration or size of the order(s)/contract(s); 1.Package I (DCP-I) Nu/INR 1,861 Crore (excluding taxes) "
+                 "2.Package II (DCP-II) Nu/INR 1,475 Crore (excluding taxes) 3. Package III (DCP-III) Nu/INR 1198.08 Crore (excluding taxes) "
+                 "8. Whether the promoter/ promoter group have any interest? No. Paid-up capital Rs. 90 crore")
+        self.assertAlmostEqual(stated_amount(patel)[0], 4534.08, places=2)
+        niit = ("at a price of Rs. 220/- per Equity Share payable in cash for an aggregate consideration not exceeding "
+                "Rs. 1,81,50,00,000 (Rupees One Hundred Eighty One Crore) i.e. Rs. 181.5 crore")
+        self.assertEqual(stated_amount(niit), (181.5, 181.5))
+
+    def test_a_filing_longer_than_three_pages_is_read(self):
+        import tempfile
+        from pathlib import Path
+
+        import pymupdf
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "outcome.pdf"
+            document = pymupdf.open()
+            for number in range(5):
+                document.new_page().insert_text((72, 72), f"page {number + 1} of the outcome")
+            document.save(path)
+            text = worker.first_pages_text(path)
+        self.assertIn("page 3 of the outcome", text)
+        self.assertNotIn("page 4", text, "the first three pages only")
+
     def test_a_range_is_kept_as_one(self):
         self.assertEqual(stated_amount("Broad consideration or size of the order(s) INR 2000 - 2500 Crores (h) Whether"), (2000.0, 2500.0))
         self.assertEqual(amount_text(2000, 2500), "₹2,000–2,500 cr")
