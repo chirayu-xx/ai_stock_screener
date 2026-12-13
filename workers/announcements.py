@@ -209,12 +209,24 @@ def publish_days(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:
     return len(wanted)
 
 
+def as_stored(repo, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The positive and negative rows among ``rows`` as the table holds them.
+
+    The feed is read again every run, and its copy of a filing has no line: merged into the object over
+    the stored row, it replaced the line workers.announcement_details wrote (13 Dec 2026)."""
+    if not rows:
+        return []
+    keys = {(row["symbol"], row["seq_id"]) for row in rows}
+    since = min(_instant(row["announced_at"]) for row in rows).isoformat(timespec="seconds")
+    return [row for row in repo.recent_announcements(since) if (row["symbol"], row["seq_id"]) in keys]
+
+
 def store(repo, rows: list[dict[str, Any]], *, now: datetime) -> None:
     """Write classified rows, drop those past retention, and redraw the objects their days fall in."""
     if rows:
         repo.upsert_company_announcements(rows)
     repo.prune_company_announcements((now - timedelta(days=RETENTION_DAYS)).isoformat())
-    shown = publish_object(repo, rows, now=now)
+    shown = publish_object(repo, as_stored(repo, rows), now=now)
     days = publish_days(repo, rows, now=now)
     logger.info("Announcements: %d rows written, %d in the R2 object, %d day objects rebuilt", len(rows), shown, days)
 
