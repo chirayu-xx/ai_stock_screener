@@ -39,6 +39,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from screener.announcements import CLASSIFIER_VERSION, NOT_STORED, classify, summary_text
+from screener.numeric import round_half_up
 from screener.quarterly_results import INDEX_MAINBOARD, read_boards
 from workers.company_documents import SWEEP_PAUSE_SECONDS, _announced_at
 from workers.nse_feeds import KEEP_DAYS as FEED_DAYS
@@ -110,6 +111,8 @@ def object_row(row: dict[str, Any]) -> dict[str, Any]:
         "title": str(row.get("detail") or row.get("summary") or row.get("subject") or "")[:TITLE_CHARS],
         # The Market page's digest opens a stock's filings without a D1 read.
         "url": row.get("url"),
+        # The figure the filing states, in crore: what tells two filings of one day apart (``once_each``).
+        **({"value": row["value_cr"]} if row.get("value_cr") is not None else {}),
     }
 
 
@@ -127,13 +130,38 @@ def compact(row: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in row.items() if key != "seq_id"} if row.get("seq_id") == row.get("url") else row
 
 
+def _value(row: dict[str, Any]) -> float | None:
+    value = row.get("value", row.get("value_cr"))
+    return None if value is None else round_half_up(float(value), 2)
+
+
+def once_each(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows with a filing NSE received twice shown once: newest first.
+
+    A company often files one disclosure twice, under two subjects ("Bagging/Receiving of orders"
+    and its "(Sub-para 4-Para B)" twin, UNIDT on 3, 7 and 12 Dec 2026). Rows of one company, one
+    event and one India date are one filing unless both state a figure and the figures differ;
+    the one kept is the one with a figure, else the first filed. A row with no event is never merged.
+    Kept equal to ``onceEach`` in dashboard/lib/announcements.mjs by both modules' tests."""
+    kept: list[dict[str, Any]] = []
+    seen: dict[tuple[str, str, str], list[float | None]] = {}
+    for row in sorted(rows, key=lambda row: (_value(row) is None, _instant(row["announced_at"]), str(row.get("url")))):
+        if row.get("event"):
+            values = seen.setdefault((row["symbol"], row["event"], day_of(row)), [])
+            if any(value is None or _value(row) is None or value == _value(row) for value in values):
+                continue
+            values.append(_value(row))
+        kept.append(row)
+    return _newest_first(kept)
+
+
 def merged_object(kept: Iterable[dict[str, Any]], fresh: Iterable[dict[str, Any]], *, since: datetime) -> list[dict[str, Any]]:
     """The object's rows: kept and fresh directional rows since ``since``, once each, newest first."""
     rows: dict[tuple[str, str], dict[str, Any]] = {}
     for row in [*map(compact, kept), *map(day_row, fresh)]:
         if int(row.get("direction") or 0) != 0 and _instant(row["announced_at"]) >= since:
             rows[(row["symbol"], row.get("seq_id") or row["url"])] = row
-    return _newest_first(rows.values())
+    return once_each(rows.values())
 
 
 def publish_object(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:
@@ -172,7 +200,7 @@ def publish_days(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:
             if day_of(row) in by_day:
                 by_day[day_of(row)].append(day_row(row))
         for day, rows in by_day.items():
-            if repo.put_announcements_object(_newest_first(rows), f"announcements-day/{day}"):
+            if repo.put_announcements_object(once_each(rows), f"announcements-day/{day}"):
                 written.add(day)
     repo.put_announcements_object([{"day": day} for day in sorted(written, reverse=True)], DAYS_INDEX)
     gone = [f"announcements-day/{day}" for day in sorted(held - set(window))]

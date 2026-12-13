@@ -485,7 +485,7 @@ the scheduled workflows set the same flag.
   the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
   reads nothing once the table reaches retention. A positive or negative row with a filing is given one
   line of what it says (`detail`, and `value_cr`) by `workers/announcement_details.py`, a step of every
-  Quarterly filings run, 12 rows a run, newest first: the figure is read from the PDF's text by rule
+  Quarterly filings run, 15 rows a run, newest first: the figure is read from the PDF's text by rule
   (`screener/announcement_detail.py`, crore, a range kept, the share of market cap beside it) because Llama
   misread Indian digit grouping (INR 2,58,06,235 as 258 crore, 13 Dec 2026), and the words come from
   Cloudflare Workers AI's free `@cf/meta/llama-3.1-8b-instruct-fp8-fast` (~5 of the free 10,000 neurons a

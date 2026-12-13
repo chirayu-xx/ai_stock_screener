@@ -1,3 +1,5 @@
+import { istDate } from "./admin-plans.mjs";
+
 // Announcements as stored by workers/announcements.py: the stock page's tab (by
 // category group, searchable), the screener's impact filter, the Home card and the bell.
 // A row names what happened (its event), coloured by its impact (owner, 12 Dec 2026):
@@ -217,8 +219,7 @@ export function filingLink(symbol, url) {
  * @returns {{tabs: {id: string, label: string, count: number}[], items: {key: string, date: string, group: string, event: string, tone: "positive" | "negative" | null, category: string, title: string, subject: string, url: string | null}[]}}
  */
 export function announcementTabs(rows, symbol) {
-  const items = (rows ?? [])
-    .filter((row) => row?.announced_at && row.seq_id)
+  const items = onceEach((rows ?? []).filter((row) => row?.announced_at && row.seq_id), symbol)
     .map((row) => {
       const category = LABELS.has(row.category) ? row.category : "other";
       return {
@@ -243,6 +244,35 @@ export function announcementTabs(rows, symbol) {
     count: counts.get(group.id),
   }));
   return { tabs: items.length ? [{ id: "all", label: "All", count: items.length }, ...tabs] : [], items };
+}
+
+/**
+ * A filing NSE received twice, once: rows of one company, one event and one India date are one
+ * filing unless both state a figure (`value_cr`) and the figures differ; the one kept is the one
+ * with a figure, else the first filed. A row with no event is never merged. The same rule as
+ * `once_each` in workers/announcements.py, which applies it to the objects.
+ * @template {{symbol?: string, event?: string | null, announced_at: string, value_cr?: number | null, url?: string | null}} T
+ * @param {T[]} rows
+ * @param {string} [symbol] the stock page's symbol, for rows that do not carry one
+ * @returns {T[]} in the order given
+ */
+export function onceEach(rows, symbol = "") {
+  const value = (row) => (row.value_cr == null ? null : Math.round(Number(row.value_cr) * 100) / 100);
+  const order = [...rows].sort(
+    (a, b) => (value(a) == null) - (value(b) == null) || Date.parse(a.announced_at) - Date.parse(b.announced_at) || String(a.url).localeCompare(String(b.url)),
+  );
+  const seen = new Map();
+  const kept = new Set();
+  for (const row of order) {
+    if (row.event) {
+      const key = `${row.symbol ?? symbol}|${row.event}|${istDate(row.announced_at)}`;
+      const values = seen.get(key) ?? [];
+      if (values.some((v) => v == null || value(row) == null || v === value(row))) continue;
+      seen.set(key, [...values, value(row)]);
+    }
+    kept.add(row);
+  }
+  return rows.filter((row) => kept.has(row));
 }
 
 /**

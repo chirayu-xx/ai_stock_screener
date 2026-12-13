@@ -479,3 +479,30 @@ class WorkflowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OnceEachTests(unittest.TestCase):
+    """A filing NSE received twice is one row; kept equal to onceEach in dashboard/lib/announcements.test.mjs."""
+
+    def row(self, url, at, *, event="order_win", value=None, symbol="UNIDT"):
+        return {"symbol": symbol, "url": url, "announced_at": at, "event": event, "direction": 1, "title": url,
+                **({"value": value} if value is not None else {})}
+
+    def test_one_company_event_and_day_is_one_filing_unless_the_figures_differ(self):
+        rows = [
+            self.row("a", "2026-12-12T17:05:00+05:30"),  # the plain filing, no figure read
+            self.row("b", "2026-12-12T17:06:00+05:30", value=2.58),  # its Sub-para 4-Para B twin
+            self.row("c", "2026-12-12T18:00:00+05:30", value=40.0),  # another order that day
+            self.row("d", "2026-12-07T10:00:00+05:30"),
+            self.row("e", "2026-12-07T10:01:00+05:30"),
+            self.row("f", "2026-12-12T17:05:00+05:30", event=None),  # no event: never merged
+            self.row("g", "2026-12-12T17:07:00+05:30", event="cfo_resigned"),
+            self.row("h", "2026-12-12T17:05:00+05:30", symbol="BHEL"),
+        ]
+        kept = [row["url"] for row in worker.once_each(rows)]
+        self.assertEqual(sorted(kept), ["b", "c", "d", "f", "g", "h"])
+        self.assertEqual(kept[0], "c", "newest first")
+
+    def test_an_india_date_not_a_utc_one(self):
+        rows = [self.row("a", "2026-12-12T23:30:00+05:30"), self.row("b", "2026-12-12T18:30:00+00:00")]  # 13 Dec in India
+        self.assertEqual(len(worker.once_each(rows)), 2)

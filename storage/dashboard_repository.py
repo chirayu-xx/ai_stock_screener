@@ -1476,7 +1476,7 @@ class DashboardRepository:
     def recent_announcements(self, since: str, *, every: bool = False) -> list[dict[str, Any]]:
         """Announcements made at or after ``since`` (an ISO timestamp): the positive and negative ones, or ``every`` one."""
         params = {
-            "select": "symbol,seq_id,announced_at,category,direction,event,summary,url,detail",
+            "select": "symbol,seq_id,announced_at,category,direction,event,summary,url,detail,value_cr",
             "announced_at": f"gte.{since}",
             "order": "announced_at.asc,symbol.asc,seq_id.asc",
         }
