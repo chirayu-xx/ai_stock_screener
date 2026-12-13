@@ -43,6 +43,12 @@ RECENT_DAYS = 2
 PAGES = 3
 TEXT_CHARS = 6000
 WORDS_CHARS = 110
+#: Events with no deal size: a figure the model finds there is reserves capitalised or a share's
+#: price (Prime Focus's 3:1 bonus read as ₹234 cr, 13 Dec 2026).
+NO_SIZE_EVENTS = frozenset({
+    "bonus", "stock_split", "dividend", "rating_upgrade", "rating_downgrade",
+    "auditor_resigned", "ceo_resigned", "cfo_resigned", "chair_resigned", "coo_resigned", "director_resigned", "md_resigned",
+})
 SYSTEM = """You read one Indian stock-exchange filing and report what it discloses, for an investor scanning a feed.
 Reply with JSON only: {"line": "...", "amount": "...", "parts": []}
 line: one plain sentence of 60 to 90 characters saying who did what, and to what: the counterparty, person, authority or place, AND the product, \
@@ -147,7 +153,7 @@ def first_pages_text(path: Path) -> str:
 def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | None) -> dict[str, Any]:
     """The row with its line and figure; ``ask(event, text)`` is the model's reading."""
     reading = ask(row.get("event") or row["category"], text) if len(text) >= 200 else {}
-    amount = quoted_amount(reading.get("amount"), reading.get("parts"), text)
+    amount = None if row.get("event") in NO_SIZE_EVENTS else quoted_amount(reading.get("amount"), reading.get("parts"), text)
     words = clean_words(reading.get("line"))
     return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore), "value_cr": round_half_up(amount[1], 4) if amount else None}
 
