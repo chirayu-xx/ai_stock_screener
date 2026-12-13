@@ -195,3 +195,12 @@ test("an event is green when it reads as good news, red as bad, plain otherwise"
   assert.equal(impactTone(0), null);
   assert.equal(impactTone(null), null);
 });
+
+test("the filing's own line is the title when stored, else the exchange's summary", () => {
+  const { items } = announcementTabs([
+    row("orders", "2026-12-12T10:00:00Z", { seq_id: "a", detail: "₹2.58 cr · Leopard connectors for Titan Tubulars Nigeria" }),
+    row("orders", "2026-12-11T10:00:00Z", { seq_id: "b", detail: "" }),
+  ]);
+  assert.equal(items[0].title, "₹2.58 cr · Leopard connectors for Titan Tubulars Nigeria");
+  assert.equal(items[1].title, "orders on 2026-12-11T10:00:00Z");
+});

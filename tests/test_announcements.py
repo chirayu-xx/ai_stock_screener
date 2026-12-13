@@ -412,7 +412,8 @@ class D1Tests(unittest.TestCase):
 
     def test_rows_are_written_once_pruned_and_published(self):
         repo, db, json = self.repo()
-        db.execute("insert into company_announcements values ('NSE','BBB','old','2026-01-01T00:00:00+05:30','orders',1,null,'s','t',null,1)")
+        db.execute("insert into company_announcements (market, symbol, seq_id, announced_at, category, direction, event, subject, summary, url, classifier_version) "
+                   "values ('NSE','BBB','old','2026-01-01T00:00:00+05:30','orders',1,null,'s','t',null,1)")
         records = [
             feed("AAA", "Bagging/Receiving of orders/contracts", "an order worth Rs. 120 crore"),
             feed("BBB", "Updates", "Resignation of statutory auditor"),
@@ -428,6 +429,22 @@ class D1Tests(unittest.TestCase):
         self.assertEqual(sorted((row["symbol"], row["direction"]) for row in today), [("AAA", 0), ("AAA", 1), ("BBB", -1)])
         self.assertNotIn("live/NSE/announcements-all.json", repo._r2.objects, "the 30-day object is removed")
         self.assertEqual(repo.oldest_announcement(), "2026-12-12T10:00:00+05:30", "where the backfill resumes, after the prune")
+
+    def test_a_line_is_stored_once_on_a_stored_row_and_carried_into_the_objects(self):
+        repo, db, json = self.repo()
+        worker.record(repo, [feed("AAA", "Bagging/Receiving of orders/contracts", "an order")], now=self.NOW)
+        worker.record(repo, [feed("BBB", "Updates", "a routine notice")], now=self.NOW)
+        (pending,) = repo.announcements_to_describe(12)
+        self.assertEqual(pending["symbol"], "AAA")
+        repo.describe_company_announcements([{**pending, "detail": "₹2.58 cr · drill pipe connectors", "value_cr": 2.58}])
+        self.assertEqual(repo.announcements_to_describe(12), [], "described once")
+        plan = db.execute("EXPLAIN QUERY PLAN SELECT seq_id FROM company_announcements WHERE detail IS NULL AND market = 'NSE' "
+                          "ORDER BY announced_at DESC LIMIT 12").fetchall()
+        self.assertIn("company_announcements_undescribed_idx", str(plan), "a run reads only the rows waiting")
+        self.assertEqual(db.execute("select count(*), max(detail) from company_announcements").fetchone(), (2, "₹2.58 cr · drill pipe connectors"), "the routine row is not asked")
+        worker.publish_days(repo, [pending], now=self.NOW)
+        today = json.loads(repo._r2.objects["live/NSE/announcements-day/2026-12-12.json"])["rows"]
+        self.assertEqual({r["symbol"]: r["title"] for r in today}["AAA"], "₹2.58 cr · drill pipe connectors")
 
     def test_the_bell_reads_the_week_of_positive_and_negative_rows(self):
         repo, db, _ = self.repo()
@@ -451,7 +468,7 @@ class WorkflowTests(unittest.TestCase):
             for path in sorted((root / ".github/workflows").glob("*.yml"))
             for job in (yaml.safe_load(path.read_text()).get("jobs") or {}).values()
             for step in job.get("steps") or []
-            if any(f"workers.{name}" in str(step.get("run", "")) for name in ("upcoming_events", "market_events", "announcements"))
+            if any(f"workers.{name}" in str(step.get("run", "")) for name in ("upcoming_events", "market_events", "announcements", "announcement_details"))
         ]
         self.assertGreaterEqual(len(steps), 4)
         for name, step in steps:

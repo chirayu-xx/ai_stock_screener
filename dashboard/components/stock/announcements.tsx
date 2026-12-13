@@ -34,7 +34,7 @@ export function Announcements({ symbol }: { symbol: string }) {
     let live = true;
     createClient()
       .from("company_announcements")
-      .select("seq_id, announced_at, category, direction, event, subject, summary, url")
+      .select("seq_id, announced_at, category, direction, event, subject, summary, url, detail")
       .eq("market", "NSE")
       .eq("symbol", symbol.toUpperCase())
       .order("announced_at", { ascending: false })

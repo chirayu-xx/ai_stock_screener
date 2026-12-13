@@ -1476,13 +1476,53 @@ class DashboardRepository:
     def recent_announcements(self, since: str, *, every: bool = False) -> list[dict[str, Any]]:
         """Announcements made at or after ``since`` (an ISO timestamp): the positive and negative ones, or ``every`` one."""
         params = {
-            "select": "symbol,seq_id,announced_at,category,direction,event,summary,url",
+            "select": "symbol,seq_id,announced_at,category,direction,event,summary,url,detail",
             "announced_at": f"gte.{since}",
             "order": "announced_at.asc,symbol.asc,seq_id.asc",
         }
         if not every:
             params["direction"] = "neq.0"
         return self._paged("company_announcements", params)
+
+    def announcements_to_describe(self, limit: int) -> list[dict[str, Any]]:
+        """The newest announcements waiting for a line: positive or negative, with a filing (workers.announcement_details).
+
+        Only those rows are stored with a null ``detail``; the table's partial index holds just them."""
+        return self._request(
+            "GET",
+            "company_announcements",
+            params=self._scoped({
+                "select": "symbol,seq_id,announced_at,category,direction,event,subject,summary,url,classifier_version",
+                "detail": "is.null",
+                # Rows stored before ``detail`` existed are null whatever their impact.
+                "direction": "neq.0",
+                "url": "not.is.null",
+                "order": "announced_at.desc",
+                "limit": str(limit),
+            }),
+        ) or []
+
+    def describe_company_announcements(self, rows: list[dict[str, Any]]) -> int:
+        """Store each row's ``detail`` and ``value_cr``: the one write that changes a stored announcement."""
+        for chunk in chunked(rows, 500):
+            self._request(
+                "POST",
+                "company_announcements?on_conflict=market,symbol,seq_id",
+                json=self._stamped(chunk),
+                headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+                retries=2,
+            )
+        return len(rows)
+
+    def market_caps_crore(self, symbols: list[str]) -> dict[str, float]:
+        """Each symbol's market cap at the newest published run, in crore (the snapshot keeps rupees)."""
+        run = self.latest_completed_run()
+        if not run or not symbols:
+            return {}
+        rows = self._paged_for_symbols(
+            "screener_snapshot", {"select": "symbol,market_cap", "run_date": f"eq.{run['run_date']}"}, symbols
+        )
+        return {row["symbol"]: float(row["market_cap"]) / 1e7 for row in rows if row.get("market_cap")}
 
     def oldest_announcement(self) -> str | None:
         """The earliest stored announcement's time (ISO), or None: where the backfill resumes."""

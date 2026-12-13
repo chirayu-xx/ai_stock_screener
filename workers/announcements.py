@@ -90,6 +90,9 @@ def announcement_rows(records: Iterable[dict[str, Any]], *, since: datetime, uni
             "summary": summary_text(record)[:SUMMARY_CHARS],
             "url": url if url.startswith("http") else None,
             "classifier_version": CLASSIFIER_VERSION,
+            # Only a positive or negative row with a filing is described (workers.announcement_details):
+            # null marks it as waiting, so the table's partial index holds just those.
+            "detail": None if reading.direction and url.startswith("http") else "",
         })
     return list(rows.values())
 
@@ -103,8 +106,8 @@ def object_row(row: dict[str, Any]) -> dict[str, Any]:
         "category": row["category"],
         "direction": int(row["direction"]),
         "event": row.get("event"),
-        # The exchange's summary says what happened; the subject alone is often "Updates".
-        "title": str(row.get("summary") or row.get("subject") or "")[:TITLE_CHARS],
+        # The filing's own fact (workers.announcement_details), else the exchange's summary: the subject alone is often "Updates".
+        "title": str(row.get("detail") or row.get("summary") or row.get("subject") or "")[:TITLE_CHARS],
         # The Market page's digest opens a stock's filings without a D1 read.
         "url": row.get("url"),
     }
