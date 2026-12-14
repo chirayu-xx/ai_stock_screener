@@ -9,7 +9,7 @@ import { useEffect } from "react";
  *   data-reveal     fades in once, as it enters (opacity only: nothing moves)
  *   data-progress   a bar that tracks how far down the page you are
  *
- * The pinned scenes (hero sieve, stage line, evening) are components/landing/
+ * The pinned scenes (stage line, evening) are components/landing/
  * use-scene.ts. Same rules as components/motion.tsx: every effect is
  * gsap.from(), so content is never hidden by CSS and is simply there without
  * JS; reduced motion runs nothing at all. ScrollTrigger is imported on demand

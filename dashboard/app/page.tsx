@@ -12,7 +12,6 @@ import { LandingMarket } from "@/components/landing/landing-market";
 import { LandingMotion } from "@/components/landing/landing-motion";
 import { LandingPricing } from "@/components/landing/landing-pricing";
 import { Pipeline } from "@/components/landing/pipeline";
-import { Sieve } from "@/components/landing/sieve";
 import { StageLine } from "@/components/landing/stage-line";
 import { SignedInRedirect } from "@/components/landing/signed-in-redirect";
 import { VisitorSwap } from "@/components/landing/visitor-swap";
@@ -20,7 +19,7 @@ import { GoogleOneTap } from "@/components/google-one-tap";
 import { SiteFooter } from "@/components/site-footer";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { buttonVariants } from "@/components/ui/button";
-import { daysPhrase, trialName } from "@/lib/billing.mjs";
+import { TRIAL_CTA, daysPhrase, trialTerms } from "@/lib/billing.mjs";
 import { getTrialDays } from "@/lib/trial-days";
 import { OG_IMAGE, faqJsonLd, siteJsonLd } from "@/lib/seo.mjs";
 import { cn } from "@/lib/utils";
@@ -43,10 +42,12 @@ export const metadata: Metadata = {
 // and the market tab are chosen in the browser): served from the cache, not rendered per request.
 export const revalidate = 300;
 
-const COVERAGE = [
-  ["Quarterly results", "Exchange filing", "Financial statements"],
-  ["Earnings calls", "Usually read that evening", "S&P 500 transcripts"],
+// NSE announcements only: workers/announcements.py reads no US feed.
+const ADDS = [
+  ["Earnings calls", "Read for you, usually that evening", "S&P 500 transcripts"],
   ["Management guidance", "Read from the call", "Read from the call"],
+  ["Company announcements", "Named by event (order win, auditor resigned) and filtered by impact", "Not covered"],
+  ["Ranking", "Your own weights", "Your own weights"],
 ] as const;
 
 const NAV = [
@@ -59,6 +60,7 @@ const NAV = [
 
 const faq = (trialDays: number) => [
   ["Is this investment advice?", "No. Cupel shows data and measurements for research and education. It does not tell you what to buy or sell, and nothing on it is a recommendation. Read the Disclaimer for the details."],
+  ["I already use a free screener. What does this add?", "Earnings calls read for you, in India usually the same evening. NSE announcements named by event and filtered by impact. India and the US in one plan, ranked by weights you set yourself. If your free screener does what you need for filtering, keep it and use Cupel to decide what to read first."],
   ["Which markets are covered?", "India (NSE, plus companies listed on BSE alone) and the US, under one subscription."],
   ["Where does the data come from?", "Quarterly results and shareholding from the exchange's filings, US statements from SEC EDGAR, prices from Yahoo Finance. Live prices refresh about every five minutes in market hours and are indicative; the daily measurements update after the close."],
   ["How does the free trial work?", `Sign in with your email and get ${daysPhrase(trialDays)} of full access. Subscribing during the trial ends it and starts your plan at once, with the first payment that day, and it is refunded in full within 7 days of a payment.`],
@@ -102,10 +104,7 @@ export default async function LandingPage() {
               signedOut={
                 <>
                   <Link href="/login" className={cn(buttonVariants({ variant: "ghost" }), "hidden h-9 sm:inline-flex")}>Sign in</Link>
-                  <Link href="/login?trial=1" className={cn(buttonVariants(), "h-9")}>
-                    <span className="sm:hidden">Try free</span>
-                    <span className="hidden sm:inline">Start {trialName(trialDays)}</span>
-                  </Link>
+                  <Link href="/login?trial=1" className={cn(buttonVariants(), "h-9")}>{TRIAL_CTA}</Link>
                 </>
               }
             />
@@ -117,36 +116,66 @@ export default async function LandingPage() {
         <LandingMarket>
           <section className="border-b">
             <div className={cn(section, "py-12 sm:py-16")}>
-              <div className="max-w-3xl motion-safe:animate-rise">
+              <div className="max-w-4xl motion-safe:animate-rise">
                 <h1 className="text-[clamp(2.25rem,5.4vw,4rem)] font-semibold leading-[1.04] tracking-[-0.035em] text-balance">
-                  Thousands of stocks in. A short list out.
+                  Your weights decide which stocks come first.
                 </h1>
-                <p className="mt-5 max-w-[46ch] text-lead text-muted-foreground sm:text-base">
-                  Cupel screens NSE and US stocks every evening, so you start from a short list, not a whole market.
+                <p className="mt-5 max-w-[58ch] text-lead text-muted-foreground sm:text-base">
+                  Say how much quality, growth or the latest earnings call should count, and Cupel ranks NSE and US stocks that way. The measures update after each market closes.
                 </p>
                 <div className="mt-7 flex flex-wrap items-center gap-3">
                   <VisitorSwap
                     signedIn={<Link href="/screener" className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}>Open the app</Link>}
                     signedOut={
                       <>
-                        <Link href="/login?trial=1" className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}>Start {trialName(trialDays)}</Link>
+                        <Link href="/login?trial=1" className={cn(buttonVariants({ size: "lg" }), "h-11 px-5")}>{TRIAL_CTA}</Link>
                         <Link href="/login" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}>Sign in</Link>
                       </>
                     }
                   />
                 </div>
-                <p className="mt-4 text-xs text-muted-foreground">Data for research and education, not investment advice.</p>
+                <VisitorSwap signedIn={null} signedOut={<p className="mt-3 text-sm font-medium">{trialTerms(trialDays)}</p>} />
+                <p className="mt-2 text-xs text-muted-foreground">Data for research and education, not investment advice.</p>
               </div>
-              <div className="mx-auto mt-10 max-w-3xl">
-                <Sieve />
-                <div className="mt-6">
-                  <HeroGrid />
-                </div>
+              <div className="mt-10">
+                <HeroGrid />
               </div>
             </div>
           </section>
 
-          <section id="how" className={cn(section, "scroll-mt-16 py-14 sm:py-20")}>
+          <section id="evening" className="scroll-mt-16 border-b bg-card">
+            <div className={cn(section, "py-14 sm:py-20")}>
+              <h2 data-reveal className={h2}>Results land. Cupel reads them that evening.</h2>
+              <div className="mt-10 max-w-4xl">
+                <Evening />
+              </div>
+            </div>
+          </section>
+
+          <section id="adds" className={cn(section, "scroll-mt-16 py-14 sm:py-20")}>
+            <h2 data-reveal className={h2}>What Cupel adds to a free screener</h2>
+            <table className="mt-8 w-full max-w-4xl text-left text-sm">
+              <caption className="pb-2 text-left text-xs text-muted-foreground">One plan covers both markets</caption>
+              <thead>
+                <tr className="border-b text-xs text-muted-foreground">
+                  <th scope="col" className="py-2 pr-4 font-medium">What you get</th>
+                  <th scope="col" className="py-2 pr-4 font-medium">India</th>
+                  <th scope="col" className="py-2 font-medium">US</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {ADDS.map(([what, india, us]) => (
+                  <tr key={what} className="align-top">
+                    <th scope="row" className="py-3 pr-4 font-medium">{what}</th>
+                    <td className="py-3 pr-4">{india}</td>
+                    <td className="py-3">{us}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <section id="how" className={cn(section, "scroll-mt-16 border-t py-14 sm:py-20")}>
             <h2 data-reveal className={h2}>From filings to your screen, every evening</h2>
             <div className="mt-10">
               <Pipeline />
@@ -162,25 +191,6 @@ export default async function LandingPage() {
               <div data-reveal className="mt-10 max-w-3xl">
                 <FactorBar />
               </div>
-              <table className="mt-8 w-full max-w-3xl text-left text-sm">
-                <caption className="pb-2 text-left text-xs text-muted-foreground">India and US differ here</caption>
-                <thead>
-                  <tr className="border-b text-xs text-muted-foreground">
-                    <th scope="col" className="py-2 pr-4 font-medium">Evidence</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">India</th>
-                    <th scope="col" className="py-2 font-medium">US</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {COVERAGE.map(([what, india, us]) => (
-                    <tr key={what}>
-                      <th scope="row" className="py-2 pr-4 font-medium">{what}</th>
-                      <td className="py-2 pr-4">{india}</td>
-                      <td className="py-2">{us}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
               <p className="mt-6 max-w-[60ch] text-sm font-medium">A way to decide what to read first. Not a buy or sell call, and not investment advice.</p>
             </div>
           </section>
@@ -192,16 +202,7 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        <section id="evening" className="scroll-mt-16 border-y bg-card">
-          <div className={cn(section, "py-14 sm:py-20")}>
-            <h2 data-reveal className={h2}>Results land. Cupel reads them that evening.</h2>
-            <div className="mt-10 max-w-4xl">
-              <Evening />
-            </div>
-          </div>
-        </section>
-
-        <section id="market" className="scroll-mt-16 border-b">
+        <section id="market" className="scroll-mt-16 border-y">
           <div className={cn(section, "py-14 sm:py-20")}>
             <h2 data-reveal className={h2}>Every call read. The whole market, one tab.</h2>
             <figure className="mt-10 space-y-3">
@@ -251,12 +252,13 @@ export default async function LandingPage() {
                 signedIn={<Link href="/screener" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}>Open the app</Link>}
                 signedOut={
                   <>
-                    <Link href="/login?trial=1" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}>Start {trialName(trialDays)}</Link>
+                    <Link href="/login?trial=1" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "h-11 px-5")}>{TRIAL_CTA}</Link>
                     <Link href="/login" className="inline-flex h-11 items-center rounded-md px-4 text-sm font-medium underline underline-offset-4 hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Sign in</Link>
                   </>
                 }
               />
             </div>
+            <VisitorSwap signedIn={null} signedOut={<p className="text-sm">{trialTerms(trialDays)}</p>} />
           </div>
         </section>
       </main>

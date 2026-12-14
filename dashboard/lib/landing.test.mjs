@@ -1,33 +1,60 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { SAMPLE_MARKETS, STAGE_WORD, STAGES, sampleRows } from "./landing.mjs";
+import { BLEND_WEIGHTS } from "./cupel-blend.mjs";
+import { weightedScore } from "./custom-score.mjs";
+import { SAMPLE_MARKETS, STAGE_WORD, STAGES, rankSample } from "./landing.mjs";
 
-test("the Stage 2 chip keeps only Stage 2 rows", () => {
+const order = (market, weights) => rankSample(market, weights).map((row) => row.symbol);
+
+test("the hero's sample ranks by the weights given, in both markets", () => {
   for (const market of Object.keys(SAMPLE_MARKETS)) {
-    const rows = sampleRows(market, true);
-    assert.ok(rows.length > 0 && rows.every((row) => row.stage === 2));
-    assert.ok(sampleRows(market, false).length > rows.length);
+    const blend = rankSample(market, BLEND_WEIGHTS);
+    assert.equal(blend.length, SAMPLE_MARKETS[market].rows.length);
+    assert.ok(blend.every((row, i) => !i || blend[i - 1].score >= row.score));
+    for (const [key, column] of [["v", "value_score"], ["m", "momentum_score"], ["q", "quality_score"]]) {
+      const top = rankSample(market, { [key]: 50 })[0];
+      assert.equal(top[column], Math.max(...SAMPLE_MARKETS[market].rows.map((row) => row[column] ?? 0)));
+      assert.notEqual(top.symbol, blend[0].symbol, "one measure alone leads with another stock than the blend");
+    }
   }
 });
 
+test("moving any one of the hero's weights to either end changes the order", () => {
+  for (const market of Object.keys(SAMPLE_MARKETS)) {
+    for (const key of Object.keys(BLEND_WEIGHTS)) {
+      const ends = [0, 50].map((value) => order(market, { ...BLEND_WEIGHTS, [key]: value }));
+      assert.ok(ends.some((end) => end.join() !== order(market, BLEND_WEIGHTS).join()), `${market} ${key}`);
+    }
+  }
+});
+
+test("every one of the hero's weights can change which stock comes first in one market or the other", () => {
+  for (const key of Object.keys(BLEND_WEIGHTS)) {
+    const changes = Object.keys(SAMPLE_MARKETS).some((market) =>
+      [0, 50].some((value) => order(market, { ...BLEND_WEIGHTS, [key]: value })[0] !== order(market, BLEND_WEIGHTS)[0]));
+    assert.ok(changes, key);
+  }
+});
+
+test("a measure a sample company never gave is not a zero, and no weights means no score", () => {
+  const { score, ...row } = rankSample("ind", BLEND_WEIGHTS).find((r) => r.call_signal === null);
+  assert.ok(score > weightedScore({ ...row, call_signal: 0 }, BLEND_WEIGHTS));
+  const none = rankSample("ind", {});
+  assert.equal(none.length, 6);
+  assert.ok(none.every((row) => row.score === null));
+});
+
 test("an unknown market has no rows rather than throwing", () => {
-  assert.deepEqual(sampleRows("xx", false), []);
+  assert.deepEqual(rankSample("xx", BLEND_WEIGHTS), []);
 });
 
 test("every stage has a plain word", () => {
   assert.deepEqual(STAGES.map((st) => STAGE_WORD[st.stage]), STAGES.map((st) => st.name));
 });
 
-test("the sieve: gates only lose dots, survivors are ranked 1..n, and the picture is deterministic", async () => {
-  const { sieveDots, stageSeries, FACTORS, TONE } = await import("./landing.mjs");
-  const dots = sieveDots();
-  assert.equal(dots.length, 84);
-  assert.equal(sampleRows("ind", false).length, 6);
-  const survivors = dots.filter((d) => d.fate === 3);
-  assert.equal(survivors.length, 6);
-  assert.deepEqual(survivors.map((d) => d.rank).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6]);
-  assert.deepEqual(sieveDots(), dots);
+test("the stage picture is complete and no landing factor carries a weight", async () => {
+  const { stageSeries, FACTORS, TONE } = await import("./landing.mjs");
   const s = stageSeries();
   assert.equal(s.price.length, 220);
   assert.equal(s.ma200.length, 220);

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { Info, Loader2, MailCheck, TriangleAlert } from "lucide-react";
 
+import { TRIAL_CTA } from "@/lib/billing.mjs";
 import { CODE_LENGTH } from "@/lib/login-code.mjs";
 
 import { Button } from "@/components/ui/button";
@@ -135,7 +136,7 @@ export function LoginForm({ notice, trial = false }: { notice: string | null; tr
             Sending code…
           </>
         ) : (
-          trial ? "Start free trial" : "Email me a code"
+          trial ? TRIAL_CTA : "Email me a code"
         )}
       </Button>
       <p className="text-center text-xs text-muted-foreground">

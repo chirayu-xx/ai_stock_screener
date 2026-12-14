@@ -1,4 +1,5 @@
-import { blockFactor } from "./custom-score.mjs";
+import { blockFactor, rankScores, weightedScore } from "./custom-score.mjs";
+
 /**
  * Sample rows for the landing page's product pictures. Every company here is
  * invented and every figure is a placeholder: the pictures show the layout of
@@ -6,18 +7,23 @@ import { blockFactor } from "./custom-score.mjs";
  * reads the database for these.
  */
 
+/** A sample row's invented measures, each 0-100 as the app's are; null is one the company never gave. */
+const measures = (quality_score, growth_score, momentum_score, value_score, risk_score, call_signal) => ({
+  quality_score, growth_score, momentum_score, value_score, risk_score, call_signal,
+});
+
 export const SAMPLE_MARKETS = {
   ind: {
     label: "India",
     money: (v) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`,
     cap: (v) => `₹${v.toLocaleString("en-IN")} Cr`,
     rows: [
-      { symbol: "AARAV", name: "Aarav Industries", price: 1842.5, day: 1.42, cap: 48210, pe: 24.6, stage: 2 },
-      { symbol: "KESARI", name: "Kesari Foods", price: 612.1, day: -0.64, cap: 9320, pe: 31.2, stage: 1 },
-      { symbol: "NAVDEEP", name: "Navdeep Chemicals", price: 2290.0, day: 0.88, cap: 21740, pe: 18.9, stage: 2 },
-      { symbol: "SAGARIKA", name: "Sagarika Logistics", price: 340.75, day: -1.91, cap: 5110, pe: 14.3, stage: 1 },
-      { symbol: "TARANG", name: "Tarang Power", price: 905.3, day: 2.1, cap: 33680, pe: 27.5, stage: 2 },
-      { symbol: "VIHAAN", name: "Vihaan Pharma", price: 1288.9, day: 0.12, cap: 15450, pe: 22.1, stage: 1 },
+      { symbol: "AARAV", name: "Aarav Industries", price: 1842.5, day: 1.42, cap: 48210, pe: 24.6, stage: 2, ...measures(72, 68, 74, 34, 58, 82) },
+      { symbol: "KESARI", name: "Kesari Foods", price: 612.1, day: -0.64, cap: 9320, pe: 31.2, stage: 1, ...measures(93, 55, 38, 29, 90, 70) },
+      { symbol: "NAVDEEP", name: "Navdeep Chemicals", price: 2290.0, day: 0.88, cap: 21740, pe: 18.9, stage: 2, ...measures(66, 74, 70, 64, 49, 66) },
+      { symbol: "SAGARIKA", name: "Sagarika Logistics", price: 340.75, day: -1.91, cap: 5110, pe: 14.3, stage: 1, ...measures(46, 41, 22, 91, 55, 37) },
+      { symbol: "TARANG", name: "Tarang Power", price: 905.3, day: 2.1, cap: 33680, pe: 27.5, stage: 2, ...measures(51, 88, 96, 24, 31, 68) },
+      { symbol: "VIHAAN", name: "Vihaan Pharma", price: 1288.9, day: 0.12, cap: 15450, pe: 22.1, stage: 1, ...measures(84, 58, 47, 66, 77, null) },
     ],
   },
   us: {
@@ -25,20 +31,26 @@ export const SAMPLE_MARKETS = {
     money: (v) => `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
     cap: (v) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 1 })}B`,
     rows: [
-      { symbol: "NORTHBAY", name: "Northbay Systems", price: 142.38, day: 0.74, cap: 61.2, pe: 28.4, stage: 2 },
-      { symbol: "LUMEN", name: "Lumenfield Energy", price: 48.9, day: -1.12, cap: 8.6, pe: 12.7, stage: 1 },
-      { symbol: "PINEWAY", name: "Pineway Retail", price: 87.15, day: 1.96, cap: 14.3, pe: 19.8, stage: 2 },
-      { symbol: "ORCHID", name: "Orchid Biotech", price: 23.47, day: -0.3, cap: 2.1, pe: null, stage: 1 },
-      { symbol: "HALCYON", name: "Halcyon Software", price: 311.02, day: 0.45, cap: 92.7, pe: 41.3, stage: 2 },
-      { symbol: "BRASSLINE", name: "Brassline Industrial", price: 64.8, day: -0.78, cap: 6.9, pe: 16.5, stage: 2 },
+      { symbol: "NORTHBAY", name: "Northbay Systems", price: 142.38, day: 0.74, cap: 61.2, pe: 28.4, stage: 2, ...measures(83, 71, 86, 27, 64, 41) },
+      { symbol: "LUMEN", name: "Lumenfield Energy", price: 48.9, day: -1.12, cap: 8.6, pe: 12.7, stage: 1, ...measures(48, 36, 29, 89, 42, 55) },
+      { symbol: "PINEWAY", name: "Pineway Retail", price: 87.15, day: 1.96, cap: 14.3, pe: 19.8, stage: 2, ...measures(61, 66, 84, 52, 57, 76) },
+      { symbol: "ORCHID", name: "Orchid Biotech", price: 23.47, day: -0.3, cap: 2.1, pe: null, stage: 1, ...measures(33, 92, 45, null, 18, 68) },
+      { symbol: "HALCYON", name: "Halcyon Software", price: 311.02, day: 0.45, cap: 92.7, pe: 41.3, stage: 2, ...measures(92, 80, 72, 14, 61, 66) },
+      { symbol: "BRASSLINE", name: "Brassline Industrial", price: 64.8, day: -0.78, cap: 6.9, pe: 16.5, stage: 2, ...measures(70, 52, 58, 80, 83, 64) },
     ],
   },
 };
 
-/** The rows a chip leaves showing; no chip leaves all of them. */
-export function sampleRows(market, onlyStage2) {
-  const rows = SAMPLE_MARKETS[market]?.rows ?? [];
-  return onlyStage2 ? rows.filter((row) => row.stage === 2) : rows;
+/**
+ * The sample's rows as the weights rank them, each with its `score` (null when nothing is weighted):
+ * the app's own arithmetic for Your score, over invented measures.
+ * @param {string} market
+ * @param {Record<string, number>} weights
+ */
+export function rankSample(market, weights) {
+  const rows = new Map((SAMPLE_MARKETS[market]?.rows ?? []).map((row) => [row.symbol, row]));
+  const scores = new Map([...rows].map(([symbol, row]) => [symbol, weightedScore(row, weights)]));
+  return rankScores(scores, rows.keys()).map(({ symbol, score }) => ({ ...rows.get(symbol), score }));
 }
 
 /**
@@ -68,49 +80,6 @@ export function seeded(seed) {
     x ^= x << 5; x >>>= 0;
     return x / 4294967296;
   };
-}
-
-/**
- * The sieve: one dot per stock, the gates it falls through and where each rests.
- * `fate` is the gate a dot stops at (0..gates-1) or `gates` for a dot that passes them all.
- * An illustration with no data in it: the dots stand for stocks, not for any stock.
- */
-export const SIEVE_GATES = [
-  ["Liquidity", "Can it be traded?"],
-  ["Quality", "Are the basics sound?"],
-  ["Trend", "Is price out of a downtrend?"],
-];
-export function sieveDots({ count = 84, survivors = 6, width = 480, top = 14, gateYs = [118, 170, 222], rowY = 276 } = {}) {
-  const rand = seeded(20261106);
-  const gates = gateYs.length;
-  // Of what is left at each gate, roughly 38%, 33% and 30% stop there; the last fix makes the survivors exact.
-  const share = [0.38, 0.33, 0.3];
-  const fates = [];
-  let alive = count;
-  for (let g = 0; g < gates; g++) {
-    const out = Math.round(alive * share[g]);
-    for (let i = 0; i < out; i++) fates.push(g);
-    alive -= out;
-  }
-  while (alive > survivors) { fates.push(gates - 1); alive--; }
-  while (alive < survivors) { fates.pop(); alive++; }
-  for (let i = 0; i < alive; i++) fates.push(gates);
-  // Shuffle so the fates are spread across the cloud.
-  for (let i = fates.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [fates[i], fates[j]] = [fates[j], fates[i]];
-  }
-  let rank = 0;
-  const gap = (width - 120) / (survivors - 1);
-  return fates.map((fate, i) => {
-    const startX = 24 + rand() * (width - 48);
-    const startY = top + rand() * 36;
-    if (fate === gates) {
-      const n = rank++;
-      return { id: i, fate, startX, startY, x: 60 + n * gap, y: rowY, rank: n + 1 };
-    }
-    return { id: i, fate, startX, startY, x: startX, y: gateYs[fate] - 7 - rand() * 9, rank: null };
-  });
 }
 
 /**

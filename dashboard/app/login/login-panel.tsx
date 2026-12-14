@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-import { trialName } from "@/lib/billing.mjs";
+import { TRIAL_CTA, trialName } from "@/lib/billing.mjs";
 
 import { GoogleOneTap } from "@/components/google-one-tap";
 
@@ -74,7 +74,7 @@ export function LoginPanelView({
       <p className="mt-6 text-center text-xs leading-relaxed text-muted-foreground">
         {trial ? "Already have an account? " : "New here? "}
         <Link href={trial ? "/login" : "/login?trial=1"} className="underline underline-offset-2 hover:text-foreground">
-          {trial ? "Sign in" : `Start your ${trialName(trialDays)}`}
+          {trial ? "Sign in" : TRIAL_CTA}
         </Link>
         <br />
         Data for research and education, not investment advice.
