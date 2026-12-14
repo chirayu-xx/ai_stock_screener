@@ -1,6 +1,8 @@
 import { FLOW_INK } from "@/components/market/flow-format";
+import type { SectorTable } from "@/components/market/fpi-sector-flows";
+import { fortnightLabel, fortnightMonth, gridScale, heatFill as flowFill } from "@/lib/fpi-flows.mjs";
 import { heatFill, heatInk } from "@/lib/heat.mjs";
-import { SAMPLE_IPO, SAMPLE_SECTORS, sampleBreadth, sampleFlows } from "@/lib/landing.mjs";
+import { SAMPLE_IPO, SAMPLE_SECTORS, sampleBreadth, sampleFlows, sampleSectorFlows } from "@/lib/landing.mjs";
 import { squarify } from "@/lib/sectors.mjs";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +10,8 @@ const tiles = squarify(SAMPLE_SECTORS.map(([name, size, day]) => ({ name: String
 const breadth = sampleBreadth();
 const flows = sampleFlows();
 const flowMax = Math.max(...flows.flatMap((f) => [Math.abs(f.fii), Math.abs(f.dii)]));
+const fpi = sampleSectorFlows() as SectorTable;
+const fpiScale = gridScale(fpi);
 const bookMax = Math.max(...SAMPLE_IPO.book.map(([, x]) => Number(x)));
 const pct = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
 const crore = (v: number) => `${v >= 0 ? "+" : "−"}₹${Math.abs(v).toLocaleString("en-IN")} Cr`;
@@ -114,6 +118,43 @@ function Flows() {
   );
 }
 
+/** The Flows page's sector table: the latest fortnight in figures, six months as cells. */
+function SectorFlows() {
+  const latest = fortnightLabel(fpi.latest.start, fpi.latest.end);
+  return (
+    <div className="panel p-4 lg:col-span-12">
+      <Head title="FPI flows by sector" india />
+      <table className="mt-3 w-full text-xs">
+        <thead className="text-muted-foreground">
+          <tr>
+            <th scope="col" className="pb-1.5 text-left font-medium">Sector</th>
+            <th scope="col" className="pb-1.5 pl-3 text-right font-medium whitespace-nowrap">{latest.replace(/ \d{4}$/, "")}</th>
+            <th scope="col" className="w-1/2 pb-1.5 pl-4 text-left font-medium sm:w-3/5">
+              <span className="sr-only">Net by fortnight, last six months</span>
+              <span aria-hidden className="grid grid-cols-6">
+                {fpi.periods.filter((_, i) => i % 2 === 0).map((p, i) => <span key={p.end} className={cn(i % 2 === 1 && "max-sm:invisible")}>{fortnightMonth(p.end)}</span>)}
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {fpi.sectors.map((s) => (
+            <tr key={s.sector} className="border-t border-border/60">
+              <th scope="row" className="py-1.5 text-left font-medium sm:text-sm">{s.sector}</th>
+              <td className={cn("py-1.5 pl-3 text-right tabular-nums whitespace-nowrap", (s.net ?? 0) >= 0 ? "text-positive" : "text-negative")}>{crore(s.net ?? 0)}</td>
+              <td className="py-1.5 pl-4">
+                <span role="img" aria-label={`Bought in ${s.history.filter((v) => (v ?? 0) > 0).length} of the last ${s.history.length} fortnights`} className="grid grid-cols-12 gap-0.5">
+                  {s.history.map((v, i) => <span key={fpi.periods[i].end} className="h-5 rounded-[3px]" style={{ background: flowFill(v, fpiScale) }} />)}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function Ipo() {
   return (
     <div className="panel grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] sm:items-center sm:gap-8 lg:col-span-12">
@@ -141,13 +182,14 @@ function Ipo() {
   );
 }
 
-/** The Market and IPO pages as miniatures: invented sectors, breadth, flows and one issue; the caller captions it. */
+/** The Market and IPO pages as miniatures: invented sectors, breadth, flows, FPI money by sector and one issue; the caller captions it. */
 export function MarketGlance() {
   return (
     <div data-reveal className="grid gap-3 lg:grid-cols-12">
       <Sectors />
       <Breadth />
       <Flows />
+      <SectorFlows />
       <Ipo />
     </div>
   );

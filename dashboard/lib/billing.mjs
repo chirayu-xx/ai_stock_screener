@@ -402,6 +402,14 @@ export function daysPhrase(days) {
   return `${days} ${days === 1 ? "day" : "days"}`;
 }
 
+/** The one label of every button that starts the trial. */
+export const TRIAL_CTA = "Try Cupel free";
+
+/** What stands under that button: "7 days · every feature · no card". */
+export function trialTerms(days) {
+  return `${daysPhrase(days)} · every feature · no card`;
+}
+
 /**
  * A charge that arrives for a subscription we hold as cancelled, after the period
  * paid for has ended: the customer left, so it must be undone, not applied.
@@ -462,7 +470,8 @@ export const PLAN_INCLUDES = [
   { key: "breadth", label: "Market breadth", markets: ["ind", "us"] },
   { key: "live", label: "Live prices", markets: ["ind", "us"] },
   { key: "watch", label: "Watchlists & alerts", markets: ["ind", "us"] },
-  { key: "flows", label: "FII / DII flows", markets: ["ind"] },
+  { key: "announcements", label: "Announcements, summarised", markets: ["ind"] },
+  { key: "flows", label: "FII / DII & FPI sector flows", markets: ["ind"] },
   { key: "ipos", label: "IPOs · book & unlisted price", markets: ["ind"] },
   { key: "holding", label: "Shareholding & deals", markets: ["ind"] },
 ];

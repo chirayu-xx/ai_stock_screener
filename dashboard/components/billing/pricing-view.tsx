@@ -4,7 +4,7 @@ import { CheckoutButton } from "@/components/billing/checkout-button";
 import { PricingPlans, type PlanPanel } from "@/components/billing/pricing-plans";
 import { Reveal } from "@/components/motion";
 import { buttonVariants } from "@/components/ui/button";
-import { DEFAULT_TRIAL_DAYS, autopayLine, PERIOD_LABEL, TRIAL_UNAVAILABLE, trialName, currentPlanId, lapseReason, perMonthLabel, planTitle, priceLabel, savingPercent } from "@/lib/billing.mjs";
+import { DEFAULT_TRIAL_DAYS, autopayLine, PERIOD_LABEL, TRIAL_CTA, TRIAL_UNAVAILABLE, trialTerms, currentPlanId, lapseReason, perMonthLabel, planTitle, priceLabel, savingPercent } from "@/lib/billing.mjs";
 import { formatDate } from "@/lib/format";
 import { LEGAL } from "@/lib/legal";
 import type { Plan, Subscription } from "@/lib/plans";
@@ -22,7 +22,7 @@ type Who = { email: string | null; name?: string | null; kind: string | undefine
 /**
  * The plan panels as words and buttons, for whoever is looking: the /pricing page
  * and the landing's pricing section build theirs here, so the two cannot differ.
- * Signed out (email null) the action is "Start your N-day free trial" (N is the configured trial length).
+ * Signed out (email null) the action is the trial button, with its terms (the configured trial length) under it.
  */
 export function planPanels(plans: Plan[], { email, name = null, kind, subscription, trialDays = DEFAULT_TRIAL_DAYS }: Who) {
   const lapsed = kind === "lapsed";
@@ -137,9 +137,10 @@ function PlanAction({
   const full = "h-10 w-full";
   if (!email) {
     return (
-      <Link href="/login?trial=1" className={cn(buttonVariants(), full)}>
-        Start your {trialName(trialDays)}
-      </Link>
+      <>
+        <Link href="/login?trial=1" className={cn(buttonVariants(), full)}>{TRIAL_CTA}</Link>
+        <p className="mt-2 text-center text-xs text-muted-foreground">{trialTerms(trialDays)}</p>
+      </>
     );
   }
   if (current) {

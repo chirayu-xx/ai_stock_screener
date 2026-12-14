@@ -47,7 +47,7 @@ export function BlendButton() {
         onClick={toggle}
       >
         <span className="size-3.5 shrink-0">
-          <BrandMark />
+          <BrandMark mono />
         </span>
         <span aria-live="polite">{pending ? "Sorting…" : BLEND_LABEL}</span>
       </Button>

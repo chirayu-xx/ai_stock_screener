@@ -96,9 +96,7 @@ function Brand({ run, market, pending }: { run: ShellRun | null; market: Market;
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
       )}
     >
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-        <BrandMark className="size-4" />
-      </span>
+      <BrandMark className="size-6" />
       <span className="flex min-w-0 items-baseline gap-2">
         <span className="truncate text-[0.9375rem] font-semibold tracking-[-0.02em]">
           Cupel

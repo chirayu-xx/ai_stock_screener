@@ -9,11 +9,13 @@ import { SCORE_FACTORS, mixShares, parseWeights } from "./custom-score.mjs";
 export const BLEND_LABEL = "Cupel's Blend";
 export const BLEND_QUERY = "sort=custom_score&w=q25.g25.m30.v15.r5.c50";
 
+/** The blend's weights by measure key, read from its link. */
+export const BLEND_WEIGHTS = parseWeights(new URLSearchParams(BLEND_QUERY).get("w")) ?? {};
+
 /** Each measure's share of the blend, largest first: [{ key, label, share }]. */
 export function blendMix() {
-  const weights = parseWeights(new URLSearchParams(BLEND_QUERY).get("w")) ?? {};
   const labels = new Map(SCORE_FACTORS.map((factor) => [factor.key, factor.label]));
-  return mixShares(weights, SCORE_FACTORS)
+  return mixShares(BLEND_WEIGHTS, SCORE_FACTORS)
     .map((entry) => ({ ...entry, label: labels.get(entry.key) ?? entry.key }))
     .sort((a, b) => b.share - a.share);
 }
