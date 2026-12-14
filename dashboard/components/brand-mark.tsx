@@ -1,61 +1,23 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The application mark.
+ * The application mark: a hallmark, the eight-sided stamp pressed into gold once a cupel has
+ * tested it, cut through by a rising price line that ends on the pure bead the cupel leaves.
  *
- * Built from the two shapes this interface already uses to represent a score:
- * the gauge arc from the decision-score ring, and the rounded vertical bars
- * from the KPI band and the grid's score meters. The mark is therefore drawn
- * from the product's own vocabulary rather than being a generic chart glyph
- * bolted on -- someone who has used the screener has already seen both halves.
+ * A solid shape, so it stands on the page by itself and needs no tile behind it. Drawn as plain
+ * paths, not a mask, whose id would repeat when two marks share a page. app/icon.svg,
+ * app/favicon.ico, public/email/cupel-mark.png and public/og.png carry the same shape.
  *
- * The previous mark was lucide's `Terminal`, which said "command line" rather
- * than "equity research" and belonged to the dark-terminal styling this design
- * replaced.
- *
- * Drawn on a 24-unit grid with 2.5-unit strokes and round caps so it holds at
- * the 16px it is actually rendered at. The three bars ascend left to right,
- * which is the one piece of semantics worth carrying at this size.
+ * `mono` draws the bead in the text colour, for a mark on a coloured control.
  */
-export function BrandMark({ className }: { className?: string }) {
+export function BrandMark({ className, mono = false }: { className?: string; mono?: boolean }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      className={cn("size-full", className)}
-      aria-hidden
-      focusable="false"
-    >
-      {/*
-        Open gauge arc, matching the decision ring: starts bottom-left, sweeps
-        over the top, ends bottom-right. The gap at the bottom is what makes it
-        read as a gauge rather than a plain circle.
-      */}
+    <svg viewBox="0 0 48 48" className={cn("size-full shrink-0", className)} aria-hidden focusable="false">
       <path
-        d="M4.6 18.2a9.5 9.5 0 1 1 14.8 0"
-        stroke="currentColor"
-        strokeWidth={2.5}
-        strokeLinecap="round"
+        fill="currentColor"
+        d="M15 3H30.58A10.2 10.2 0 0 0 29.77 16.02L21.69 26.62 14.44 19.5 3 26.26V15zM3 33L13.56 26.76 22.31 35.38 34.38 19.54A10.2 10.2 0 0 0 45 17.42V33L33 45H15L3 33z"
       />
-      {/* Three ascending bars, same rounded form as the KPI accent bars. */}
-      <path
-        d="M8.75 15.5v-2.4"
-        stroke="currentColor"
-        strokeWidth={2.5}
-        strokeLinecap="round"
-      />
-      <path
-        d="M12 15.5v-5"
-        stroke="currentColor"
-        strokeWidth={2.5}
-        strokeLinecap="round"
-      />
-      <path
-        d="M15.25 15.5v-7.6"
-        stroke="currentColor"
-        strokeWidth={2.5}
-        strokeLinecap="round"
-      />
+      <circle cx="38" cy="10" r="7" fill={mono ? "currentColor" : "var(--rating-strong-buy)"} />
     </svg>
   );
 }

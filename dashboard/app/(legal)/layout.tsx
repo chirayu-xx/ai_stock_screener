@@ -20,9 +20,7 @@ export default function LegalLayout({ children }: LayoutProps<"/">) {
           href="/"
           className="mb-8 inline-flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-            <BrandMark className="size-4" />
-          </span>
+          <BrandMark className="size-7" />
           <span className="text-lead font-semibold tracking-[-0.011em]">{LEGAL.service}</span>
         </Link>
 

@@ -91,9 +91,7 @@ export default async function LandingPage() {
       <header className="sticky top-0 z-40 border-b bg-background">
         <div className={cn(section, "flex h-14 items-center gap-4")}>
           <Link href="/" className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <BrandMark className="size-4" />
-            </span>
+            <BrandMark className="size-7" />
             <span className="text-lead font-semibold tracking-[-0.011em]">Cupel</span>
           </Link>
           <nav aria-label="Sections" className="ml-4 hidden items-center gap-1 lg:flex">

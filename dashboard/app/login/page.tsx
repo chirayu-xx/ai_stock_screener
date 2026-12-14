@@ -21,12 +21,10 @@ export default async function LoginPage() {
     <div className="flex min-h-dvh flex-col">
       <main className="flex flex-1 items-center justify-center px-4 py-12">
         <div className="w-full max-w-sm">
-          {/* The same mark-in-a-disc and wordmark as the app header, so the door
+          {/* The same mark and wordmark as the app header, so the door
               and the room behind it are visibly the same product. */}
           <div className="mb-6 flex animate-rise items-center justify-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              <BrandMark className="size-4" />
-            </span>
+            <BrandMark className="size-7" />
             <span className="text-lead font-semibold tracking-[-0.011em]">
               Cupel
             </span>
