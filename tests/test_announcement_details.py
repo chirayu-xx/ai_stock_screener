@@ -1,3 +1,4 @@
+import json
 import unittest
 from datetime import UTC, datetime
 from unittest import mock
@@ -160,6 +161,8 @@ class RunTests(unittest.TestCase):
         self.assertEqual(repo.announcements_to_describe.call_args.kwargs["since"], "2026-12-11T06:00:00+00:00")
         worker.run(repo, now=datetime(2026, 12, 13, 19, tzinfo=UTC), environ=self.ENV)
         self.assertIsNone(repo.announcements_to_describe.call_args.kwargs["since"], "from 19:00 UTC, any age")
+        worker.run(repo, now=datetime(2026, 12, 13, 21, tzinfo=UTC), environ=self.ENV)
+        self.assertIsNotNone(repo.announcements_to_describe.call_args.kwargs["since"], "from 21:00 the rest of the allowance is the next day's")
 
     def test_a_spent_allowance_stops_the_run_whatever_its_status(self):
         repo = self.repo([self.row("A", "https://x/a.pdf"), self.row("B", "https://x/b.pdf")])
@@ -168,6 +171,41 @@ class RunTests(unittest.TestCase):
         with mock.patch.object(worker, "filing_text", return_value="x" * 300), self.assertLogs("workers.announcement_details", "WARNING"):
             worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
         self.assertEqual(session.post.call_count, 1)
+
+    def other(self, symbol, summary):
+        return {**self.row(symbol, f"https://x/{symbol}.pdf"), "category": "other", "direction": 0, "event": None,
+                "subject": "Press Release", "summary": summary}
+
+    def session(self, event):
+        """The small model names ``event``; the large one writes the line and quotes the figure."""
+        def post(url, **kwargs):
+            if worker.EVENT_MODEL in url:
+                return Response(200, {"result": {"response": json.dumps({"event": event})}})
+            return Response(200, {"result": {"response": '{"line": "Won a US$500M data-centre order from a global hyperscaler", "amount": "₹5,000 crore"}'}})
+        session = mock.Mock()
+        session.post.side_effect = post
+        return session
+
+    def test_an_other_row_the_small_model_reads_as_an_order_is_described_as_one(self):
+        repo = self.repo([self.other("BBOX", 'a press release titled "Press release on receipt of large customer order".')])
+        text = "Black Box secures orders with a total value of over US$500 million (~₹5,000 crore) from a hyperscaler. " * 3
+        with mock.patch.object(worker, "filing_text", return_value=text):
+            worker.run(repo, now=self.NOW, session=self.session("order_win"), environ=self.ENV)
+        (stored,) = repo.describe_company_announcements.call_args.args[0]
+        self.assertEqual((stored["category"], stored["direction"], stored["event"]), ("orders", 1, "order_win"))
+        self.assertEqual(stored["detail"], "₹5,000 cr · Won a US$500M data-centre order from a global hyperscaler")
+
+    def test_an_other_row_with_no_event_or_an_invented_one_is_closed_unread(self):
+        for event in ("none", "great_news"):
+            with self.subTest(event=event):
+                repo = self.repo([self.other("ABC", "a press release about an investor meet")])
+                session = self.session(event)
+                with mock.patch.object(worker, "filing_text") as fetch:
+                    worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
+                (stored,) = repo.describe_company_announcements.call_args.args[0]
+                self.assertEqual((stored["detail"], stored["direction"], stored["event"]), ("", 0, None))
+                fetch.assert_not_called()
+                self.assertEqual(session.post.call_count, 1, "the small model only")
 
     def test_no_token_reads_nothing(self):
         repo = self.repo([])
