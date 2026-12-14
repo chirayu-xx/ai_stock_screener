@@ -6,8 +6,8 @@ archive, and stores ``detail`` and ``value_cr`` on the row in D1. Cloudflare Wor
 Llama 3.3 70B writes the words and copies the figure the filing is about as written; code converts
 it to crore (``screener.announcement_detail.quoted_amount``). The objects are then redrawn for the days touched, so every reader shows
 the line in place of NSE's heading. A row the rules left in "other" is first given an event by the
-free Llama 3.1 8B from NSE's subject and summary alone (``MODEL_EVENTS``, ~3 neurons; 80-200 a
-weekday), and described as above when it names one. A row whose filing has no text (a scan) or says nothing
+same model from NSE's subject and summary alone (``MODEL_EVENTS``, ~12 neurons; 80-200 a weekday),
+and described as above when it names one. A row whose filing has no text (a scan) or says nothing
 beyond its heading is stored with an empty line and not asked again. Display evidence: nothing
 scores it.
 
@@ -39,8 +39,10 @@ from screener.numeric import round_half_up
 logger = logging.getLogger(__name__)
 
 MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
-#: Picks an event from a label list: the small model is enough, at a fifteenth of the cost.
-EVENT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+#: The 8B, asked the same, marked 43 of 51 routine filings an event (14 Dec 2026: security cover
+#: certificates as approvals, a loan repaid as a default); the 70B with ``EVENT_SYSTEM`` marked none
+#: of them and found 6 of 8 real ones. ~12 neurons a row.
+EVENT_MODEL = MODEL
 #: "Other" rows read for an event a run, besides ``BUDGET`` described.
 EVENT_BUDGET = 30
 #: Filings described a run (~630 neurons); the allowance, not this, bounds a day.
@@ -84,13 +86,22 @@ def _strip_total(match: re.Match) -> str:
     return "" if match.group(2) or bare >= _TOTAL_RUPEES else match.group(0)
 
 
-EVENT_SYSTEM = """You read the subject and summary of one Indian stock-exchange announcement and name what happened, \
-choosing exactly one of: order_win (an order, contract or work order received or won), capacity_added (a plant, store, line or \
-capacity commissioned or expanded), launch (a product launched), approval_granted (a regulator's or customer's approval granted), \
-patent (a patent granted), operations_disrupted (a fire, flood, accident or shutdown), penalty (a fine, penalty or tax demand), \
-payment_default (a loan or interest payment missed), insolvency (an insolvency or bankruptcy proceeding), fraud (a fraud, forensic \
-audit or arrest), none (anything else: a meeting, an investor presentation, a press release about something else, a routine notice). \
-Say none unless the words state the event.
+EVENT_SYSTEM = """You read the subject and summary of one Indian stock-exchange announcement and say whether it reports one of these business events for the company:
+order_win: the company received or won an order, contract or work order from a customer.
+capacity_added: the company commissioned or started production at a plant, unit, line or project.
+launch: the company launched a product.
+approval_granted: a regulator approved one of the company's products or plants (e.g. a drug approval).
+patent: the company was granted a patent.
+operations_disrupted: a fire, flood, accident, strike or shutdown stopped the company's operations.
+penalty: a regulator or tax authority imposed a fine, penalty or demand on the company.
+payment_default: the company failed to pay a loan or interest when due.
+insolvency: an insolvency or bankruptcy proceeding was admitted against the company.
+fraud: fraud, a forensic audit or an arrest at the company.
+none: anything else. These are always none: security cover certificates; debenture, NCD, bond or loan issues and repayments; \
+borrowing or lending; allotment of shares; ESOP or stock option grants; listing or trading approvals; incorporating or acquiring \
+a subsidiary; selling an asset, unit or stake; opening a branch, office or showroom; a licence surrendered or renewed; meetings, \
+notices, summons, hearings and clarifications.
+If unsure, say none.
 Reply with JSON only: {"event": "..."}"""
 
 
@@ -137,8 +148,9 @@ def _ask(session, account: str, token: str, model: str, system: str, user: str, 
               "max_tokens": max_tokens, "temperature": 0},
         timeout=60,
     )
-    # 4006: the day's free neurons are spent (sent with a 4xx; the status alone does not say which).
-    if response.status_code in (401, 403, 429) or "4006" in response.text or "daily free allocation" in response.text:
+    # 4006: the day's free neurons are spent (sent with a 4xx; the status alone does not say which). Only a
+    # failed response is read for it: a reply's id or timestamp can hold those digits (14 Dec 2026).
+    if response.status_code in (401, 403, 429) or (not response.ok and ("4006" in response.text or "daily free allocation" in response.text)):
         raise AIRefused(f"{response.status_code} {response.text[:200]}")
     response.raise_for_status()
     answer = response.json()["result"]["response"]
