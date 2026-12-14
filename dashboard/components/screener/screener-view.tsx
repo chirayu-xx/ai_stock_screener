@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { CircleHelp } from "lucide-react";
 
 import { useShellViewer } from "@/components/browser-shell";
 import { FreshnessBanner } from "@/components/freshness-banner";
@@ -9,6 +10,9 @@ import { useMarket } from "@/components/market-provider";
 import { MarketDayNotice } from "@/components/market-day-notice";
 import { PendingMarker } from "@/components/nav-pending";
 import { ActiveFilters } from "@/components/screener/active-filters";
+import { BlendButton } from "@/components/screener/blend-button";
+import { ScreenerTour } from "@/components/screener/screener-tour";
+import { TOUR_KEY, tourDue, tourSeen } from "@/lib/screener-tour.mjs";
 import { ExportLink } from "@/components/screener/export-link";
 import { FilterBar } from "@/components/screener/filter-bar";
 import { NotRatedRows, UnratedRows } from "@/components/screener/not-rated-rows";
@@ -20,6 +24,7 @@ import { StockSearch } from "@/components/screener/stock-search";
 import { ViewOptions } from "@/components/screener/view-options";
 import { TableSkeleton } from "@/components/skeletons";
 import { SummaryTiles } from "@/components/summary-tiles";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { readRecentAnnouncements } from "@/lib/announcement-reads";
 import { announcedSymbols } from "@/lib/announcements.mjs";
@@ -149,6 +154,16 @@ export function ScreenerView() {
   if (grid && grid !== lastGrid) setLastGrid(grid);
   const shown = grid ?? lastGrid;
 
+  // The first-visit tour opens by itself once the toolbar and grid are drawn (never on the server: no viewer
+  // there), until it is skipped or finished; `touring` is null until the viewer skips, finishes or replays it.
+  const [touring, setTouring] = useState<boolean | null>(null);
+  const ready = !!(chrome?.run && shown && viewer);
+  const tourOpen = touring ?? (ready && tourDue(localStorage.getItem(TOUR_KEY)));
+  const endTour = () => {
+    localStorage.setItem(TOUR_KEY, tourSeen());
+    setTouring(false);
+  };
+
   if (chrome && !chrome.run) {
     return (
       <div className="px-4 py-6 sm:px-6">
@@ -190,11 +205,15 @@ export function ScreenerView() {
               sizeSuffix={market.code === "US" ? "M" : "Cr"}
             />
           </div>
+          {factorModel ? <BlendButton /> : null}
           <SavedViews factorModel={factorModel} />
           <ScoreBuilder factorModel={factorModel} />
           <ViewOptions factorModel={factorModel} />
           <StockSearch />
           <ExportLink />
+          <Button variant="outline" size="icon" onClick={() => setTouring(true)} aria-label="Screener tour" title="Screener tour">
+            <CircleHelp className="size-3.5" aria-hidden />
+          </Button>
         </div>
 
         <ActiveFilters />
@@ -245,6 +264,7 @@ export function ScreenerView() {
           Price, indicators, turnover, and aligned valuation ratios all use the same completed daily bar.
         </p>
       </details>
+      {tourOpen && ready ? <ScreenerTour factorModel={factorModel} onDone={endTour} /> : null}
     </div>
   );
 }

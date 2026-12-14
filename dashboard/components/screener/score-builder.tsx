@@ -212,6 +212,7 @@ export function ScoreBuilder({ factorModel }: { factorModel: boolean }) {
       <PendingMarker pending={pending} />
       <Button
         ref={trigger}
+        data-tour="score"
         variant={active ? "default" : "outline"}
         className="gap-1.5"
         aria-expanded={open}
