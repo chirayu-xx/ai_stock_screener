@@ -105,3 +105,25 @@ test("the market pictures are deterministic and keep to their scales", async () 
   // One call each way, so the picture shows a reading, not a verdict.
   assert.notEqual(toneName(SAMPLE_CALLS[0].score), toneName(SAMPLE_CALLS[1].score));
 });
+
+test("the sample filings filter by the Announcements page's rule and never come up empty", async () => {
+  const { SAMPLE_FILING_SECTORS, sampleFilings } = await import("./landing.mjs");
+  assert.equal(sampleFilings().length, 6);
+  assert.ok(sampleFilings().every((f) => f.event !== "Other" && f.title && f.company));
+  for (const [kind, tone] of [["pos", "positive"], ["neg", "negative"]]) {
+    assert.ok(sampleFilings(kind).every((f) => f.tone === tone));
+    for (const sector of SAMPLE_FILING_SECTORS) {
+      const rows = sampleFilings(kind, sector);
+      assert.ok(rows.length > 0 && rows.every((f) => f.sector === sector && f.tone === tone), `${kind} ${sector}`);
+    }
+  }
+});
+
+test("the sample sector flows are deterministic, six months long, and show buying and selling", async () => {
+  const { sampleSectorFlows } = await import("./landing.mjs");
+  const table = sampleSectorFlows();
+  assert.deepEqual(sampleSectorFlows(), table);
+  assert.equal(table.periods.length, 12);
+  assert.ok(table.sectors.every((s) => s.history.length === 12 && s.history.some((v) => v > 0) && s.history.some((v) => v < 0)));
+  assert.ok(table.sectors[0].net > 0 && table.sectors.at(-1).net < 0);
+});

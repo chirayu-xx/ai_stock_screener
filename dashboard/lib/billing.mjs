@@ -470,7 +470,8 @@ export const PLAN_INCLUDES = [
   { key: "breadth", label: "Market breadth", markets: ["ind", "us"] },
   { key: "live", label: "Live prices", markets: ["ind", "us"] },
   { key: "watch", label: "Watchlists & alerts", markets: ["ind", "us"] },
-  { key: "flows", label: "FII / DII flows", markets: ["ind"] },
+  { key: "announcements", label: "Announcements, summarised", markets: ["ind"] },
+  { key: "flows", label: "FII / DII & FPI sector flows", markets: ["ind"] },
   { key: "ipos", label: "IPOs · book & unlisted price", markets: ["ind"] },
   { key: "holding", label: "Shareholding & deals", markets: ["ind"] },
 ];

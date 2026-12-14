@@ -1,4 +1,6 @@
+import { digest } from "./announcement-digest.mjs";
 import { blockFactor, rankScores, weightedScore } from "./custom-score.mjs";
+import { sectorFlows } from "./fpi-flows.mjs";
 
 /**
  * Sample rows for the landing page's product pictures. Every company here is
@@ -210,3 +212,42 @@ export const SAMPLE_CALLS = [
   { market: "ind", where: "India · NSE", name: "Aarav Industries", quarter: "Sep 2026", signals: ["Guidance raised", "Order book ₹8,400 Cr", "New capacity producing"], score: 66 },
   { market: "us", where: "US · S&P 500", name: "Northbay Systems", quarter: "Q3 FY26", signals: ["Guided revenue growth 3–5%", "Demand softening", "Margin guidance held"], score: 47 },
 ];
+
+const filing = (symbol, company, sector, direction, event, title) => ({
+  symbol, company, sector, direction, event, title, seq_id: symbol, category: "other", announced_at: "2026-12-11T12:00:00Z",
+});
+/** Invented NSE filings as the Announcements page shows them; every sector has one of each impact, so no filter comes up empty. */
+const SAMPLE_FILINGS = [
+  filing("AARAV", "Aarav Industries", "Capital Goods", 1, "order_win", "₹640 Cr order for substations, to be delivered over 18 months."),
+  filing("INDRADHANU", "Indradhanu Energy", "Power", -1, "payment_default", "Missed a ₹38 Cr loan instalment due to two banks."),
+  filing("VIHAAN", "Vihaan Pharma", "Healthcare", 1, "approval_granted", "US FDA clears its generic blood-pressure tablet."),
+  filing("ROHINI", "Rohini Engineering", "Capital Goods", -1, "auditor_resigned", "Auditor leaves mid-term, citing delayed information."),
+  filing("TARANG", "Tarang Power", "Power", 1, "capacity_added", "A 250 MW solar plant starts supplying the grid."),
+  filing("MADHURA", "Madhura Labs", "Healthcare", -1, "inspection_observations", "US FDA ends a plant inspection with four observations."),
+];
+export const SAMPLE_FILING_SECTORS = [...new Set(SAMPLE_FILINGS.map((f) => f.sector))].sort();
+
+/** The sample filings a kind ("both", "pos", "neg") and sector ("" for all) keep, by the Announcements page's own rule. */
+export function sampleFilings(kind = "both", sector = "") {
+  const by = (key) => Object.fromEntries(SAMPLE_FILINGS.map((f) => [f.symbol, f[key]]));
+  const sectorOf = by("sector");
+  const companyOf = by("company");
+  return digest(SAMPLE_FILINGS, { kind, sector, sectorOf, now: new Date("2026-12-12T12:00:00Z") }).map(({ symbol, filings }) => ({
+    symbol, company: companyOf[symbol], sector: sectorOf[symbol], ...filings[0],
+  }));
+}
+
+/** Invented FPI net investment by sector, ₹ crore a fortnight from June to November, through the Flows page's own table rule. */
+export function sampleSectorFlows() {
+  const rand = seeded(2212);
+  // [sector, how large its flows run, where they lean: -1 selling to 1 buying]
+  const sectors = [["Financial Services", 9000, 0.1], ["Information Technology", 3200, -0.2], ["Healthcare", 2400, 0.2], ["Capital Goods", 2000, 0.3], ["Automobile", 2600, -0.1], ["Power", 1500, -0.3]];
+  const rows = [6, 7, 8, 9, 10, 11].flatMap((month) =>
+    [["01", "15"], ["16", "30"]].map(([from, to]) => ({
+      period_start: `2026-${String(month).padStart(2, "0")}-${from}`,
+      period_end: `2026-${String(month).padStart(2, "0")}-${to}`,
+      sectors: sectors.map(([sector, size, lean]) => ({ sector, net: Math.round((rand() * 2 - 1 + Number(lean)) * Number(size)) })),
+    })),
+  );
+  return sectorFlows(rows);
+}

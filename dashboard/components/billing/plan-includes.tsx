@@ -1,4 +1,4 @@
-import { Activity, ArrowLeftRight, Bell, CalendarRange, ChartCandlestick, ChartPie, FileSpreadsheet, Grid3x3, MessagesSquare, Radio, Table2, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, CalendarRange, ChartCandlestick, ChartPie, FileSpreadsheet, Grid3x3, Megaphone, MessagesSquare, Radio, Table2, type LucideIcon } from "lucide-react";
 
 import { PLAN_INCLUDES } from "@/lib/billing.mjs";
 
@@ -11,6 +11,7 @@ const ICON: Record<string, LucideIcon> = {
   breadth: Activity,
   live: Radio,
   watch: Bell,
+  announcements: Megaphone,
   flows: ArrowLeftRight,
   ipos: CalendarRange,
   holding: ChartPie,

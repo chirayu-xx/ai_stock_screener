@@ -7,6 +7,7 @@ import { Calls } from "@/components/landing/calls";
 import { Evening } from "@/components/landing/evening";
 import { MarketGlance } from "@/components/landing/market-glance";
 import { FactorBar } from "@/components/landing/factor-bar";
+import { Filings } from "@/components/landing/filings";
 import { HeroGrid } from "@/components/landing/hero-grid";
 import { LandingMarket } from "@/components/landing/landing-market";
 import { LandingMotion } from "@/components/landing/landing-motion";
@@ -42,15 +43,17 @@ export const metadata: Metadata = {
 // and the market tab are chosen in the browser): served from the cache, not rendered per request.
 export const revalidate = 300;
 
-// NSE announcements only: workers/announcements.py reads no US feed.
+// NSE announcements and NSDL sector flows only: neither has a US source.
 const ADDS = [
   ["Earnings calls", "Read for you, usually that evening", "S&P 500 transcripts"],
   ["Management guidance", "Read from the call", "Read from the call"],
-  ["Company announcements", "Named by event (order win, auditor resigned) and filtered by impact", "Not covered"],
+  ["Company announcements", "Summed up in a line, filtered by event, index, sector or watchlist", "Not covered"],
+  ["Foreign money by sector", "FPI buying and selling, every fortnight", "Not covered"],
   ["Ranking", "Your own weights", "Your own weights"],
 ] as const;
 
 const NAV = [
+  { href: "#filings", label: "Announcements" },
   { href: "#how", label: "How it works" },
   { href: "#ranking", label: "Measures" },
   { href: "#market", label: "Calls & market" },
@@ -60,9 +63,9 @@ const NAV = [
 
 const faq = (trialDays: number) => [
   ["Is this investment advice?", "No. Cupel shows data and measurements for research and education. It does not tell you what to buy or sell, and nothing on it is a recommendation. Read the Disclaimer for the details."],
-  ["I already use a free screener. What does this add?", "Earnings calls read for you, in India usually the same evening. NSE announcements named by event and filtered by impact. India and the US in one plan, ranked by weights you set yourself. If your free screener does what you need for filtering, keep it and use Cupel to decide what to read first."],
+  ["I already use a free screener. What does this add?", "Earnings calls read for you, in India usually the same evening. NSE announcements summed up in a line, with filters for event, index, sector and your watchlist. FPI buying and selling by sector. India and the US in one plan, ranked by weights you set yourself. If your free screener does what you need for filtering, keep it and use Cupel to decide what to read first."],
   ["Which markets are covered?", "India (NSE, plus companies listed on BSE alone) and the US, under one subscription."],
-  ["Where does the data come from?", "Quarterly results and shareholding from the exchange's filings, US statements from SEC EDGAR, prices from Yahoo Finance. Live prices refresh about every five minutes in market hours and are indicative; the daily measurements update after the close."],
+  ["Where does the data come from?", "Quarterly results and shareholding from the exchange's filings, announcements from NSE, FPI flows by sector from NSDL, US statements from SEC EDGAR, prices from Yahoo Finance. Live prices refresh about every five minutes in market hours and are indicative; the daily measurements update after the close."],
   ["How does the free trial work?", `Sign in with your email and get ${daysPhrase(trialDays)} of full access. Subscribing during the trial ends it and starts your plan at once, with the first payment that day, and it is refunded in full within 7 days of a payment.`],
   ["How do I pay, and can I cancel?", "Payments go through Razorpay by UPI or card, and the early-bird price uses UPI Autopay. Cancel any time from your account. A payment is refunded in full within 7 days; see the Refund policy."],
 ];
@@ -175,13 +178,25 @@ export default async function LandingPage() {
             </table>
           </section>
 
+          <section id="filings" className="scroll-mt-16 border-t bg-card">
+            <div className={cn(section, "py-14 sm:py-20")}>
+              <h2 data-reveal className={h2}>Know what a filing says before you open it</h2>
+              <p className="mt-3 max-w-[60ch] text-sm text-muted-foreground">
+                AI reads each NSE order win, upgrade, default or resignation and writes one line on it. Where it can’t, you see the exchange’s own summary. Open any of them at the exchange. India only.
+              </p>
+              <div className="mt-8">
+                <Filings />
+              </div>
+            </div>
+          </section>
+
           <section id="how" className={cn(section, "scroll-mt-16 border-t py-14 sm:py-20")}>
             <h2 data-reveal className={h2}>From filings to your screen, every evening</h2>
             <div className="mt-10">
               <Pipeline />
             </div>
             <p className="mt-6 max-w-[64ch] text-xs text-muted-foreground">
-              Sources: NSE and BSE filings, SEC EDGAR, Yahoo Finance. Live prices are indicative.
+              Sources: NSE and BSE filings, NSDL, SEC EDGAR, Yahoo Finance. Live prices are indicative.
             </p>
           </section>
 
