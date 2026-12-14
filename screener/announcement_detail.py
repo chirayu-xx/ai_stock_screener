@@ -39,18 +39,28 @@ def rupee_amounts(text: str) -> list[tuple[int, float, float]]:
     return found
 
 
+#: How far after a foreign-currency figure its rupee equivalent may be printed: "(~₹5,000 crore)" and a word or two.
+RUPEES_BESIDE = 40
+
+
 def quoted_amount(amount: str | None, parts: list | None, text: str) -> tuple[float, float] | None:
     """The model's figure as (low, high) crore: ``amount``, else the sum of ``parts`` (one order's packages).
 
     Each must appear in the filing as written; a figure the model reworded or worked out
-    (Petronet's two penalties added into one, 13 Dec 2026) is dropped. A part repeated counts once."""
+    (Petronet's two penalties added into one, 13 Dec 2026) is dropped. A part repeated counts once.
+    A figure in another currency takes the rupee figure the filing prints right after it
+    ("US$500 million (~₹5,000 crore)", BBOX, 14 Dec 2026)."""
     flat = re.sub(r"\s+", " ", text or "")
 
     def read(figure) -> tuple[float, float] | None:
-        figure = str(figure or "")
+        figure = str(figure or "").strip()
         found = rupee_amounts(figure)
         number = re.search(r"[0-9][0-9,.]*", figure)
-        return found[0][1:] if found and number and number.group(0).rstrip(".,") in flat else None
+        if found:
+            return found[0][1:] if number and number.group(0).rstrip(".,") in flat else None
+        at = flat.find(figure) if figure else -1
+        beside = rupee_amounts(flat[at + len(figure):at + len(figure) + RUPEES_BESIDE]) if at >= 0 else []
+        return beside[0][1:] if beside else None
 
     whole = read(amount)
     if whole:
