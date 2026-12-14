@@ -502,6 +502,15 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class MergedObjectTests(unittest.TestCase):
+    def test_a_row_read_again_as_neutral_leaves_the_object(self):
+        since = pd.Timestamp("2026-12-01T00:00:00Z").to_pydatetime()
+        kept = {"symbol": "AAA", "seq_id": "https://x/a.pdf", "url": "https://x/a.pdf", "announced_at": "2026-12-14T10:00:00+05:30",
+                "category": "approvals", "direction": 1, "event": "approval_granted", "title": "Security cover certificate"}
+        self.assertEqual(len(worker.merged_object([kept], [], since=since)), 1)
+        self.assertEqual(worker.merged_object([kept], [{**kept, "category": "other", "direction": 0, "event": None}], since=since), [])
+
+
 class ModelEventsTests(unittest.TestCase):
     def test_a_model_names_only_known_events_with_the_rules_own_category_and_impact(self):
         from screener.announcements import CATEGORY_IDS, EVENTS, MODEL_EVENTS

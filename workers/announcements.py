@@ -163,12 +163,13 @@ def once_each(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def merged_object(kept: Iterable[dict[str, Any]], fresh: Iterable[dict[str, Any]], *, since: datetime) -> list[dict[str, Any]]:
-    """The object's rows: kept and fresh directional rows since ``since``, once each, newest first."""
+    """The object's rows: kept and fresh directional rows since ``since``, once each, newest first.
+
+    A fresh row replaces its kept copy, so one read again as neutral leaves the object."""
     rows: dict[tuple[str, str], dict[str, Any]] = {}
     for row in [*map(compact, kept), *map(day_row, fresh)]:
-        if int(row.get("direction") or 0) != 0 and _instant(row["announced_at"]) >= since:
-            rows[(row["symbol"], row.get("seq_id") or row["url"])] = row
-    return once_each(rows.values())
+        rows[(row["symbol"], row.get("seq_id") or row["url"])] = row
+    return once_each(row for row in rows.values() if int(row.get("direction") or 0) != 0 and _instant(row["announced_at"]) >= since)
 
 
 def publish_object(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:

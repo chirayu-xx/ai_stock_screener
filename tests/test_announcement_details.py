@@ -107,6 +107,7 @@ class WordsTests(unittest.TestCase):
 class Response:
     def __init__(self, status, payload=None):
         self.status_code, self.payload, self.text = status, payload, str(payload)
+        self.ok = status < 400
 
     def json(self):
         return self.payload
@@ -164,6 +165,13 @@ class RunTests(unittest.TestCase):
         worker.run(repo, now=datetime(2026, 12, 13, 21, tzinfo=UTC), environ=self.ENV)
         self.assertIsNotNone(repo.announcements_to_describe.call_args.kwargs["since"], "from 21:00 the rest of the allowance is the next day's")
 
+    def test_a_reply_whose_id_holds_4006_is_an_answer_not_a_refusal(self):
+        repo = self.repo([self.row("A", "https://x/a.pdf")])
+        session = mock.Mock()
+        session.post.return_value = Response(200, {"result": {"id": "chatcmpl-4006", "response": '{"line": "Won an order for pumps", "amount": "Rs. 25 crore"}'}})
+        with mock.patch.object(worker, "filing_text", return_value="An order for pumps worth Rs. 25 crore. " * 10):
+            self.assertEqual(worker.run(repo, now=self.NOW, session=session, environ=self.ENV), 1)
+
     def test_a_spent_allowance_stops_the_run_whatever_its_status(self):
         repo = self.repo([self.row("A", "https://x/a.pdf"), self.row("B", "https://x/b.pdf")])
         session = mock.Mock()
@@ -179,7 +187,7 @@ class RunTests(unittest.TestCase):
     def session(self, event):
         """The small model names ``event``; the large one writes the line and quotes the figure."""
         def post(url, **kwargs):
-            if worker.EVENT_MODEL in url:
+            if kwargs["json"]["messages"][0]["content"] == worker.EVENT_SYSTEM:
                 return Response(200, {"result": {"response": json.dumps({"event": event})}})
             return Response(200, {"result": {"response": '{"line": "Won a US$500M data-centre order from a global hyperscaler", "amount": "₹5,000 crore"}'}})
         session = mock.Mock()

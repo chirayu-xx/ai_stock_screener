@@ -493,8 +493,8 @@ the scheduled workflows set the same flag.
   10,000 neurons a day per filing (~240 a day; a weekday brings 27-44), so rows older than two days are described only 19:00-21:00 UTC,
   after the day's filings, ~120 a night (`BACKLOG_HOURS`: the allowance is held over 24 hours, so a drain
   until refused left the next day's filings waiting, 14 Dec 2026); a live row the rules leave in "other" (a press release
-titled "receipt of large customer order", BBOX, 14 Dec 2026) is first given an event by the free
-`@cf/meta/llama-3.1-8b-instruct-fp8-fast` from NSE's subject and summary (`MODEL_EVENTS`, ~3 neurons, 30 a run),
+titled "receipt of large customer order", BBOX, 14 Dec 2026) is first given an event by the same 70B
+from NSE's subject and summary (`MODEL_EVENTS`, ~12 neurons, 30 a run; the 8B marked 43 of 51 routine filings an event),
 and described when it names one; a backfilled one is not (owner, 14 Dec 2026); the `WORKERS_AI_API_TOKEN` secret, or the D1 token given Workers AI permission. A neutral row is
   stored with `detail` "" so the partial index `company_announcements_undescribed_idx` holds only rows
   waiting; a scan or a filing that says nothing more is stored "" too. Every reader shows the line in place
