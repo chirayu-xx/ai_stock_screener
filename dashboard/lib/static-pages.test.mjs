@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { pagesNotWorkerFirst, rscAsset, rscHeaders, segmentFile, staticPages } from "./static-pages.mjs";
+import { pagesNotWorkerFirst, rscAsset, rscHeaders, segmentFile, serverActionsReached, staticPages } from "./static-pages.mjs";
 
 const appPaths = {
   "/(static)/[market]/flows/page": "app/(static)/[market]/flows/page.js",
@@ -55,6 +58,36 @@ test("the payload carries Next's prerender headers, not its cache tags", () => {
   const meta = { headers: { "x-nextjs-stale-time": "300", "x-nextjs-prerender": "1", "x-next-cache-tags": "_N_T_/layout" } };
   assert.deepEqual(rscHeaders(meta), { "x-nextjs-stale-time": "300", "x-nextjs-prerender": "1" });
   assert.deepEqual(rscHeaders({}), {});
+});
+
+test("no static page imports a server action", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const read = (file) => {
+    const path = join(root, file);
+    return existsSync(path) && statSync(path).isFile() ? readFileSync(path, "utf8") : null;
+  };
+  const entries = readdirSync(join(root, "app/(static)"), { recursive: true })
+    .map((file) => `app/(static)/${file}`)
+    .filter((file) => read(file) !== null);
+  assert.ok(entries.includes("app/(static)/[market]/layout.tsx"));
+  assert.deepEqual(serverActionsReached([...entries, "app/layout.tsx"], read), []);
+});
+
+test("a server action is found through relative, alias and dynamic imports, not type-only ones", () => {
+  const files = {
+    "app/(static)/[market]/page.tsx": `import { Shell } from "../../../components/shell";\nimport type { Kind } from "@/app/kinds/actions";\nimport x from "react";`,
+    "components/shell.tsx": `"use client";\nimport {\n  Bell,\n} from "@/components/bell";\nconst Later = dynamic(() => import("./later"));`,
+    "components/bell.tsx": `import { markSeen } from "@/app/(app)/notifications/actions";`,
+    "components/later.tsx": `/* lazy */\nexport { thing } from "@/app/later/actions";`,
+    "app/(app)/notifications/actions.ts": `"use server";\nexport async function markSeen() {}`,
+    "app/later/actions.ts": `// writes\n'use server';\nexport async function thing() {}`,
+    "app/kinds/actions.ts": `"use server";\nexport type Kind = string;`,
+  };
+  const read = (file) => files[file] ?? null;
+  assert.deepEqual(serverActionsReached(["app/(static)/[market]/page.tsx"], read), [
+    "app/(app)/notifications/actions.ts",
+    "app/later/actions.ts",
+  ]);
 });
 
 test("a static page missing from a config's run_worker_first is named", () => {

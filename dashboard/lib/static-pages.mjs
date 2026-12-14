@@ -85,3 +85,51 @@ export function pagesNotWorkerFirst(pages, config) {
   const first = new Set(list ? JSON.parse(list[1]) : []);
   return pages.filter((page) => !first.has(page));
 }
+
+/*
+ * A server action posts to the page's own URL, and a static page's URL is answered from the
+ * assets (worker.mjs), which refuse the POST (405): the action throws and the page falls to its
+ * error screen (the bell on /us, 10 Dec 2026). So nothing a static page loads may import a
+ * "use server" module; it writes from the browser under RLS (lib/bell-reads.ts).
+ */
+const USE_SERVER = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*["']use server["']/;
+const IMPORTS = /\b(?:import|export)\s+(type\s+)?[^"';]*?\bfrom\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']/g;
+const EXTENSIONS = ["", ".ts", ".tsx", ".mjs", ".js", "/index.ts", "/index.tsx"];
+
+/**
+ * The "use server" modules the given files import, directly or through the app's own modules
+ * (`@/` and relative imports; packages and type-only imports are not followed).
+ * @param {string[]} entries paths from the dashboard root, e.g. "app/(static)/[market]/layout.tsx"
+ * @param {(file: string) => string | null} read a file's source, null when there is no such file
+ * @returns {string[]} the modules, sorted
+ */
+export function serverActionsReached(entries, read) {
+  const seen = new Set();
+  const found = new Set();
+  const queue = [...entries];
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const source = read(file);
+    if (source === null) continue;
+    if (USE_SERVER.test(source)) {
+      found.add(file);
+      continue;
+    }
+    for (const [, typeOnly, from, bare] of source.matchAll(IMPORTS)) {
+      const target = typeOnly ? null : resolveImport(file, from ?? bare, read);
+      if (target) queue.push(target);
+    }
+  }
+  return [...found].sort();
+}
+
+function resolveImport(file, spec, read) {
+  const base = spec.startsWith("@/")
+    ? spec.slice(2)
+    : spec.startsWith(".")
+      ? decodeURIComponent(new URL(spec, `file:///${file}`).pathname.slice(1))
+      : null;
+  return base === null ? null : (EXTENSIONS.map((ext) => base + ext).find((path) => read(path) !== null) ?? null);
+}

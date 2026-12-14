@@ -21,5 +21,6 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const all = await loadUsers(ctx.db).catch(() => null);
   if (!all) return <p role="alert" className="panel p-4 text-sm text-destructive">The users could not be read. Check the Supabase service key and try again.</p>;
   const rows = filterRows(all, { q, status });
-  return <AdminView rows={rows} total={all.length} q={q} status={status} adminId={ctx.viewer.id} razorpayKeyId={process.env.RAZORPAY_KEY_ID ?? ""} trialDays={await getTrialDays()} />;
+  // filterRows' default leaves out addresses never confirmed, so they are not counted as users.
+  return <AdminView rows={rows} total={filterRows(all).length} q={q} status={status} adminId={ctx.viewer.id} razorpayKeyId={process.env.RAZORPAY_KEY_ID ?? ""} trialDays={await getTrialDays()} now={new Date().valueOf()} />;
 }

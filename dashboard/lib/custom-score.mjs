@@ -145,9 +145,8 @@ export const RUN_COLUMNS = [
   ...SCORE_FACTORS.filter((f) => !f.derived).map((f) => f.column),
   "dcf_valuation_score",
   "dcf_blend_eligible",
-  "transcript_score",
   "transcript_scoring_eligible",
-  "transcript_age_days",
+  "run_date",
 ];
 
 /** Where the builder starts: the five factors equally, nothing else. */
@@ -215,6 +214,12 @@ export function weightedScore(row, weights) {
   return 50 + (raw - 50) * (covered / total);
 }
 
+/** Whole days from one ISO date to a later one; null when either is missing. */
+const daysBetween = (from, to) => {
+  const span = Date.parse(String(to ?? "").slice(0, 10)) - Date.parse(String(from ?? "").slice(0, 10));
+  return Number.isFinite(span) ? Math.round(span / 86_400_000) : null;
+};
+
 const num = (value) => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)) ? null : Number(value));
 
 /**
@@ -232,27 +237,30 @@ export function concallRecency(ageDays) {
  * Each recent call's Earnings call value by symbol, 0-100: 85% outlook plus 15%
  * tone, ranked across the run's eligible calls (the outlook's own level sits
  * well above 50, so the rank is what reads as "more upbeat than most"), then
- * faded toward 50 by age (concallRecency). Fewer than 30 such calls in the run:
- * the blend itself, not its rank. No eligible call within 180 days: no value.
+ * faded toward 50 by age from the run's date (concallRecency). Outlook, tone
+ * and age are all the latest earnings call's (`latestOutlooks`), never an
+ * investor call's. Fewer than 30 such calls in the run: the blend itself, not
+ * its rank. No eligible call within 180 days: no value.
  * @param {Record<string, unknown>[]} rows
- * @param {Map<string, number>} outlooks latest outlook score by symbol
+ * @param {Map<string, { outlook: number, tone: number | null, callDate: string }>} calls latest earnings call by symbol
  * @returns {Map<string, number>}
  */
 const MIN_CALLS = 30;
 
-export function callSignals(rows, outlooks) {
-  const calls = [];
+export function callSignals(rows, calls) {
+  const eligible = [];
   for (const row of rows) {
     if (row.transcript_scoring_eligible !== true) continue;
-    const tone = num(row.transcript_score);
-    const outlook = outlooks.get(String(row.symbol));
-    const recency = concallRecency(row.transcript_age_days);
-    if (tone === null || outlook === undefined || !recency) continue;
-    calls.push({ symbol: String(row.symbol), blend: Math.round((0.15 * tone + 0.85 * outlook) * 100) / 100, recency });
+    const call = calls.get(String(row.symbol));
+    const tone = num(call?.tone);
+    const outlook = num(call?.outlook);
+    const recency = concallRecency(daysBetween(call?.callDate, row.run_date));
+    if (tone === null || outlook === null || !recency) continue;
+    eligible.push({ symbol: String(row.symbol), blend: Math.round((0.15 * tone + 0.85 * outlook) * 100) / 100, recency });
   }
   // Under 30 calls a rank swings from 0 to 100 on a handful, so each call is read against a fixed 50 (the screener's TRANSCRIPT_NEUTRAL_MIN_CALLS rule).
-  const value = calls.length < MIN_CALLS ? (blend) => blend : percentiles(calls.map((call) => call.blend));
-  return new Map(calls.map((call) => [call.symbol, 50 + call.recency * (value(call.blend) - 50)]));
+  const value = eligible.length < MIN_CALLS ? (blend) => blend : percentiles(eligible.map((call) => call.blend));
+  return new Map(eligible.map((call) => [call.symbol, 50 + call.recency * (value(call.blend) - 50)]));
 }
 
 /**
@@ -264,7 +272,7 @@ export function callSignals(rows, outlooks) {
  * whole run: a percentile of a filtered subset is a different number.
  * @param {Record<string, unknown>[]} rows
  * @param {Record<string, number>} weights
- * @param {Map<string, number>} [outlooks] latest outlook score by symbol
+ * @param {Map<string, { outlook: number, tone: number | null, callDate: string }>} [outlooks] latest earnings call by symbol (`latestOutlooks`)
  * @returns {Map<string, number | null>}
  */
 export function rawScores(rows, weights, outlooks = new Map()) {
@@ -318,7 +326,7 @@ function percentiles(values) {
  * Without a nudge this is the blend's percentile, unchanged.
  * @param {Record<string, unknown>[]} rows
  * @param {Record<string, number>} weights
- * @param {Map<string, number>} [outlooks] latest outlook score by symbol
+ * @param {Map<string, { outlook: number, tone: number | null, callDate: string }>} [outlooks] latest earnings call by symbol (`latestOutlooks`)
  * @returns {Map<string, number | null>}
  */
 export function scoreRun(rows, weights, outlooks = new Map()) {
@@ -355,7 +363,7 @@ export function rankScores(scores, symbols, dir = "desc") {
  * preview lists them; recomputed from scratch for every mix.
  * @param {Record<string, unknown>[]} rows
  * @param {Record<string, number>} weights
- * @param {Map<string, number>} [outlooks]
+ * @param {Map<string, { outlook: number, tone: number | null, callDate: string }>} [outlooks]
  * @param {number} [size]
  * @returns {{ symbol: string, company: string | null, score: number }[]}
  */

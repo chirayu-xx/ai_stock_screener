@@ -10,10 +10,11 @@ export const dynamic = "force-dynamic";
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 /**
- * Cancels the signed-in user's subscription. A paid (active) one ends at the
- * end of the period already paid for; one still waiting for its first charge
- * (trial) is cancelled at once, there being nothing paid to run out. Access
- * follows the stored period end either way. 200: {status, current_period_end}.
+ * Cancels the signed-in user's subscription at Razorpay at once, so the mandate
+ * can never charge again. Access is ours, not Razorpay's: it runs to the stored
+ * period end (a trial's to its trial end), and the cancelled webhook keeps that
+ * date, its current_end (seen 14 Dec 2026). A cancel at cycle end left the
+ * mandate live for the rest of a yearly plan. 200: {status, current_period_end}.
  */
 export async function POST() {
   const keyId = process.env.RAZORPAY_KEY_ID;
@@ -34,14 +35,13 @@ export async function POST() {
   if (!sub?.razorpay_subscription_id || !sub.plan_id) return fail("no_subscription", 404);
   if (sub.status === "cancelled" || sub.status === "expired") return fail("already_cancelled", 409);
 
-  const atCycleEnd = sub.status === "active";
   const response = await fetch(`https://api.razorpay.com/v1/subscriptions/${sub.razorpay_subscription_id}/cancel`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString("base64")}`,
     },
-    body: JSON.stringify({ cancel_at_cycle_end: atCycleEnd ? 1 : 0 }),
+    body: JSON.stringify({ cancel_at_cycle_end: 0 }),
   }).catch(() => null);
   if (response && !response.ok && isUnknownSubscription(response.status, await response.json().catch(() => null))) {
     console.warn(`cancel: Razorpay does not know ${sub.razorpay_subscription_id}; nothing to cancel.`);

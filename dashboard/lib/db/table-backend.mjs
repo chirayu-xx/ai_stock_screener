@@ -1,10 +1,10 @@
 /**
- * Tables whose workers write D1 alone (TABLE_BACKEND_D1 in their workflows):
- * Supabase's copy is frozen, so they are read from D1 whatever TABLE_BACKEND
- * says. Kept equal to the tables tools/d1_tables.py leaves out of ORDER that
- * have a Supabase twin.
+ * Tables whose workers write D1 alone (TABLE_BACKEND_D1 in their workflows), so
+ * they are read from D1 whatever TABLE_BACKEND says: every table tools/d1_tables.py
+ * leaves out of ORDER that has a frozen Supabase twin, and a hand-laid D1-only
+ * table a page reads through /api/d1 (tests/test_concall_feed.py keeps it so).
  */
-export const D1_ONLY = new Set(["concall_feed"]);
+export const D1_ONLY = new Set(["concall_feed", "company_announcements"]);
 
 /**
  * Whether `table` is read off Supabase under the Worker's `TABLE_BACKEND`:

@@ -37,7 +37,7 @@ import {
   candlePulses,
   indexBars,
   indexWithQuote,
-  lacksPreviousSession,
+  lacksSession,
   periodBars,
   ratingPoints,
   ratingSeries,
@@ -520,7 +520,7 @@ export function CandleChart({
     const next = slug && days.current?.length && INDEX_INTERVALS.includes(live.current.interval)
       ? (indexWithQuote(days.current, quote, live.current.interval, TIME_ZONES[market]) as Bar | null)
       : withQuote(bars?.at(-1), quote, live.current.interval, TIME_ZONES[market]);
-    if (bars && quote && !slug && !filled.current && raw.current?.interval === "D" && lacksPreviousSession(bars, quote, TIME_ZONES[market])) {
+    if (bars && quote && !slug && !filled.current && raw.current?.interval === "D" && lacksSession(bars, quote, TIME_ZONES[market])) {
       filled.current = true;
       void readCandles(market, ticker, "1h").then((hours) => {
         const current = raw.current;

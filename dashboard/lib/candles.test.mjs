@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { INDEX_INTERVALS, candleRequest, indexBars, indexWithQuote, lacksPreviousSession, periodBars, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withMissingSessions, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
+import { INDEX_INTERVALS, candleRequest, indexBars, indexWithQuote, lacksSession, periodBars, ratingPoints, ratingSeries, relativeStrength, sectorLevels, signedPercent, candlePulses, withMissingSessions, withQuote, yahooBars, yahooTicker } from "./candles.mjs";
 
 const IST = "Asia/Kolkata";
 const at = (iso) => Date.parse(iso);
@@ -328,16 +328,39 @@ test("an index offers the intervals NSE publishes", () => {
 const gapDays = [bar("2026-12-07T03:45:00Z", 240), bar("2026-12-09T03:45:00Z", 274)];
 const live = { ...quote("2026-12-09T06:00:00Z", 274, "2026-12-09"), previous_close: 250 };
 
-test("lacksPreviousSession: the bar before today's does not close at the previous close", () => {
-  assert.equal(lacksPreviousSession(gapDays, live, IST), true);
+// On 10 Dec 2026 the chart drew MANAKSTEEL from Friday 4 Dec straight to Tuesday 8 Dec.
+const sessionsTo10Dec = ["01", "02", "03", "04", "07", "08", "09", "10"].map((d) => bar(`2026-12-${d}T03:45:00Z`));
+const without7Dec = sessionsTo10Dec.filter((b) => b.timestamp !== at("2026-12-07T03:45:00Z"));
+const live10Dec = { ...quote("2026-12-10T07:00:00Z", 163.1, "2026-12-10"), previous_close: 159.9 };
+const hour = (iso, open, high, low, close, volume) => ({ timestamp: at(iso), open, high, low, close, volume });
+
+test("lacksSession: a weekday of the last fortnight has no daily bar", () => {
+  assert.equal(lacksSession(gapDays, live, IST), true);
+  assert.equal(lacksSession(gapDays, { ...live, previous_close: null }, IST), true);
   const whole = [gapDays[0], bar("2026-12-08T03:45:00Z", 250), gapDays[1]];
-  assert.equal(lacksPreviousSession(whole, live, IST), false);
-  assert.equal(lacksPreviousSession(gapDays, { ...live, previous_close: null }, IST), false);
-  assert.equal(lacksPreviousSession(gapDays, null, IST), false);
+  assert.equal(lacksSession(whole, live, IST), false);
+  assert.equal(lacksSession(gapDays, null, IST), false);
+  // Three sessions back, with yesterday's bar present.
+  assert.equal(lacksSession(without7Dec, live10Dec, IST), true);
+  assert.equal(lacksSession(sessionsTo10Dec, live10Dec, IST), false);
+  // Weekdays before a young listing's first bar are not missing.
+  assert.equal(lacksSession(sessionsTo10Dec.slice(-3), live10Dec, IST), false);
+});
+
+test("withMissingSessions fills a session three back in place, at its own last close", () => {
+  const hours = [
+    hour("2026-12-07T03:45:00Z", 142.75, 144.79, 140.17, 143.9, 18644),
+    hour("2026-12-07T04:45:00Z", 141.08, 146.51, 141.08, 146.51, 41373),
+    hour("2026-12-08T03:45:00Z", 146.52, 152.5, 146.52, 151.05, 0), // already a daily bar
+    hour("2026-12-10T03:45:00Z", 160.2, 164, 158.01, 159.3, 0), // today's: the live bar's
+  ];
+  const filled = withMissingSessions(without7Dec, hours, live10Dec, IST);
+  assert.deepEqual(filled.map((b) => b.timestamp), sessionsTo10Dec.map((b) => b.timestamp));
+  assert.deepEqual(filled[4], { timestamp: at("2026-12-07T03:45:00Z"), open: 142.75, high: 146.51, low: 140.17, close: 146.51, volume: 60017 });
+  assert.equal(filled[6], without7Dec[5]);
 });
 
 test("withMissingSessions folds the missing session from its hours, closing at the previous close", () => {
-  const hour = (iso, open, high, low, close, volume) => ({ timestamp: at(iso), open, high, low, close, volume });
   const hours = [
     hour("2026-12-07T09:45:00Z", 240, 241, 239, 240, 10), // already a daily bar
     hour("2026-12-08T03:45:00Z", 241, 246, 238, 245, 100),

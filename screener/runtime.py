@@ -229,6 +229,15 @@ class Config:
     LIQUIDITY_MAX_TURNOVER_TOP5_SHARE = _env_float(
         "LIQUIDITY_MAX_TURNOVER_TOP5_SHARE", 0.50
     )
+    # Liquidity grade by turnover where the exchange publishes none
+    # (MarketProfile.turnover_grade_floors); unset on NSE.
+    _GRADE_FLOORS = _PROFILE.turnover_grade_floors or (None, None)
+    LIQUIDITY_GRADE_LIQUID_TURNOVER_INR = _env_float(
+        "LIQUIDITY_GRADE_LIQUID_TURNOVER_INR", _GRADE_FLOORS[0]
+    )
+    LIQUIDITY_GRADE_LESS_LIQUID_TURNOVER_INR = _env_float(
+        "LIQUIDITY_GRADE_LESS_LIQUID_TURNOVER_INR", _GRADE_FLOORS[1]
+    )
 
     # --- P2: data-completeness gate ---
     FUNDAMENTAL_MIN_COVERAGE_FOR_BUY = _env_float(

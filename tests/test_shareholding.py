@@ -8,6 +8,8 @@ import unittest
 from datetime import date
 from unittest import mock
 
+import requests
+
 from screener.shareholding import (
     PARSER_VERSION,
     fetch_archive_deals,
@@ -273,6 +275,27 @@ class WorkerTest(unittest.TestCase):
         # A trade printed twice is one row; each kind is read.
         self.assertEqual(sorted(d["kind"] for d in repo.deals), ["block", "bulk"])
         self.assertEqual(counts["stored"], 1)
+
+    def test_a_refused_deals_file_is_logged_and_the_rest_is_stored(self):
+        # 6-11 Dec 2026: the archive answered bulk.csv with 403 and the whole step failed.
+        def deals_loader(kind, start, end):
+            if kind == "bulk":
+                raise requests.HTTPError("403 Client Error: Forbidden")
+            return [dict(DEAL, kind=kind)]
+
+        records = [index_record("ONWARDTEC", "30-SEP-2026", "9", "12-OCT-2026 14:51:34")]
+        repo = FakeRepository()
+        with self.assertLogs("workers.shareholding", "WARNING") as logs:
+            counts = run(
+                repo,
+                index_loader=lambda start, end: records,
+                deals_loader=deals_loader,
+                fetcher=FakeFetcher({"https://archive.example/SHP_9_WEB.xml": document(ONWARD)}),
+                today=date(2026, 10, 18),
+            )
+        self.assertIn("NSE bulk deals not read", "\n".join(logs.output))
+        self.assertEqual(counts["stored"], 1)
+        self.assertEqual([d["kind"] for d in repo.deals], ["block"])
 
     def test_an_incremental_run_reads_the_indexed_companies_keys_and_replaces_a_revision(self):
         # TCS's stored pattern is revised (record 8 for 7): its row is replaced.

@@ -170,5 +170,6 @@ jobs:
       - name: Record events for notifications
         if: ${{ !cancelled() }}
         env:
+          TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: python -m workers.market_events --market "${MARKET}" ${DRY_RUN}

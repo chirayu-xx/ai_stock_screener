@@ -14,6 +14,7 @@ import { LandingPricing } from "@/components/landing/landing-pricing";
 import { Pipeline } from "@/components/landing/pipeline";
 import { Sieve } from "@/components/landing/sieve";
 import { StageLine } from "@/components/landing/stage-line";
+import { SignedInRedirect } from "@/components/landing/signed-in-redirect";
 import { VisitorSwap } from "@/components/landing/visitor-swap";
 import { GoogleOneTap } from "@/components/google-one-tap";
 import { SiteFooter } from "@/components/site-footer";
@@ -73,6 +74,7 @@ export default async function LandingPage() {
 
   return (
     <div className="landing flex min-h-screen flex-col">
+      <SignedInRedirect />
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:shadow-md">
         Skip to content
       </a>

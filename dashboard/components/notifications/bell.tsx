@@ -1,17 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useState, useTransition } from "react";
+import { use, useEffect, useState } from "react";
 import { Bell } from "lucide-react";
 
-import { markNotificationsSeen } from "@/app/(app)/[market]/notifications/actions";
 import { EventRow } from "@/components/notifications/event-row";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { markNotificationsSeen, type BellState } from "@/lib/bell-reads";
 import { formatRelativeAge } from "@/lib/format";
 import { marketPath, type Market } from "@/lib/markets";
 import { badgeText, isUnread, titleWithUnread } from "@/lib/notifications.mjs";
-import type { BellState } from "@/lib/notifications";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 /** Fired by the notifications page, which marks the feed seen on arrival. */
@@ -45,7 +45,6 @@ export function NotificationBell({
   const state = use(stateRead);
   const [unread, setUnread] = useState(state.unread);
   const [open, setOpen] = useState(false);
-  const [, startTransition] = useTransition();
   const badge = badgeText(unread);
 
   useEffect(() => {
@@ -74,7 +73,7 @@ export function NotificationBell({
     setOpen(next);
     if (next && unread > 0) {
       setUnread(0);
-      startTransition(() => markNotificationsSeen(market.slug));
+      void markNotificationsSeen(createClient(), market.code);
     }
   };
 

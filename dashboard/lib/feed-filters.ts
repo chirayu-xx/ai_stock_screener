@@ -28,12 +28,19 @@ export async function loadFeedFilters(
     defaultScope,
     facets = [],
     growth = false,
-  }: { defaultScope: "all" | "watchlists"; facets?: EventFilterFacet[]; growth?: boolean },
+    floor = true,
+  }: {
+    defaultScope: "all" | "watchlists";
+    facets?: EventFilterFacet[];
+    growth?: boolean;
+    /** Whether the whole market opens above the size floor (`defaultRules`). */
+    floor?: boolean;
+  },
 ) {
   const [lists, companies] = await Promise.all([getWatchlists(market), getCompanyFacts(market)]);
   // A list with nothing on it scopes a feed to nothing; it is not offered.
   const watchlists = lists.filter((list) => list.symbols.length);
-  const context = { market, listIds: watchlists.map((list) => list.id), defaultScope, facets, growth };
+  const context = { market, listIds: watchlists.map((list) => list.id), defaultScope, facets, growth, floor };
   const filters = parseEventFilters(query, context);
 
   return {
@@ -60,6 +67,7 @@ export async function loadFeedFilters(
       })),
       factsAvailable: companies !== null,
       growth,
+      floor,
     },
   };
 }

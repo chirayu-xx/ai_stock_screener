@@ -56,7 +56,7 @@ D1_MAX_COLUMNS = 100
 KEY_ORDER: dict[str, tuple[str, ...]] = {
     "bulk_block_deals": ("market", "kind", "deal_date", "symbol", "client_name", "side", "quantity", "price"),
     "company_documents": ("market", "symbol", "kind", "url"),
-    "concall_feed": ("market", "symbol", "quarter"),
+    "concall_feed": ("market", "symbol", "quarter", "kind"),
     "estimate_history": ("market", "symbol", "fetched_at"),
     "financial_statements": ("market", "symbol"),
     "market_breadth": ("market", "scope", "name"),

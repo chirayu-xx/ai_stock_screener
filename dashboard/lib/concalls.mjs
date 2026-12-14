@@ -5,6 +5,9 @@
  * thresholds can be tested directly (see the .test.mjs beside this).
  */
 
+import { callOutlook } from "./call-outlook.mjs";
+import { quarterLabel } from "./results.mjs";
+
 function number(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "string" && value.trim() !== "") {
@@ -87,6 +90,30 @@ export function highlightList(value) {
     .filter((item) => item.text);
 }
 
+/**
+ * How a call's panel names the call it is compared with. An earnings call is
+ * compared with the company's previous quarter; an investor call with the
+ * earnings call it follows (workers/concall_feed.build_feed).
+ */
+export function previousCallLabels(kind) {
+  return kind === "investor"
+    ? { tile: "Earnings call", against: "earnings call", missing: "No earnings call to compare with", since: "Since the earnings call", first: "No earnings call on record before this one." }
+    : { tile: "Previous call", against: "previous call", missing: "No earlier call to compare with", since: "Since the previous call", first: "This is the first call on record for this company." };
+}
+
+/**
+ * What kind of call a row is, and for a results call the quarter it explains:
+ * "Earnings call" with "Sep 2026 · Q2 FY27" (the fiscal quarter in India), or
+ * "Investor call", which explains no quarter. A row stored before calls had a
+ * kind is an earnings call.
+ */
+export function callKindLabel(kind, quarter, { fiscal = false } = {}) {
+  if (kind === "investor") return { label: "Investor call", period: null };
+  // Nearly every call is an earnings call, so only the exception is named; an earnings call shows its quarter.
+  const end = isoDate(quarter);
+  return { label: null, period: end ? quarterLabel(end, { fiscal }) : null };
+}
+
 /** Calls grouped by the day they were held, in the order given. */
 export function groupByCallDate(calls) {
   const groups = [];
@@ -120,18 +147,25 @@ export function groupByCallDate(calls) {
 export function callPanelSource(payload, call) {
   const run = payload ?? {};
   const fromRun = { payload: run, pending: null };
-  const isoDate = (value) => {
-    const text = typeof value === "string" ? value.trim().slice(0, 10) : "";
-    return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
-  };
   const held = isoDate(call?.call_date);
-  const detail = call?.outlook_detail;
   const scored = isoDate(run.Transcript_Call_Date);
   // A run can score a call's tone before its outlook is read; the feed's
   // outlook of that same call fills the panel until a run carries one.
   const runHasOutlook = number(run.Transcript_Outlook_Score) !== null;
   if (!held || held < scored || (held === scored && runHasOutlook)) return fromRun;
-  if (!detail || typeof detail !== "object" || number(detail.Transcript_Outlook_Score) === null) return fromRun;
+  return feedPanel(run, call) ?? fromRun;
+}
+
+/** "2026-10-12" from a date or timestamp string; "" for anything else. */
+function isoDate(value) {
+  const text = typeof value === "string" ? value.trim().slice(0, 10) : "";
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : "";
+}
+
+/** A feed call's own panel, laid over the run's median; null without an outlook to show. */
+function feedPanel(run, call) {
+  const detail = call?.outlook_detail;
+  if (!detail || typeof detail !== "object" || number(detail.Transcript_Outlook_Score) === null) return null;
   return {
     payload: {
       Transcript_Outlook_Neutral_Score: run.Transcript_Outlook_Neutral_Score,
@@ -143,6 +177,37 @@ export function callPanelSource(payload, call) {
       stance: stanceLabel(call.management_stance, call.management_stance_quote),
     },
   };
+}
+
+/**
+ * The stock page's "What management said" panels: the latest earnings call
+ * (`callPanelSource`), then an investor call held since, each with its kind;
+ * two are drawn as tabs (`CallTabs`). Only a call with an outlook is a panel.
+ *
+ * `calls` is the company's newest feed rows, newest first, any kind; a row
+ * without a kind is an earnings call. An investor call older than the earnings
+ * call shown is last quarter's news and is left out. A run that scored the
+ * investor call (the screener reads the newest transcript, whatever it was)
+ * shows it as the investor panel it is, and the earnings call comes from the feed.
+ *
+ * @returns {Array<{ kind: "earnings" | "investor", payload: Record<string, unknown>, pending: { source: { label: string, title: string }, stance: { label: string, quote: string } | null } | null }>}
+ */
+export function callPanels(payload, calls) {
+  const run = payload ?? {};
+  const list = Array.isArray(calls) ? calls : [];
+  const earnings = list.find((call) => (call?.kind ?? "earnings") === "earnings") ?? null;
+  const investor = list.find((call) => call?.kind === "investor") ?? null;
+  const runIsInvestor = Boolean(investor) && isoDate(run.Transcript_Call_Date) !== "" &&
+    isoDate(investor.call_date) === isoDate(run.Transcript_Call_Date);
+
+  const panels = [];
+  const main = runIsInvestor ? feedPanel(run, earnings) : callPanelSource(run, earnings);
+  if (main) panels.push({ kind: "earnings", ...main });
+  const extra = runIsInvestor ? { payload: run, pending: null } : feedPanel(run, investor);
+  const since = isoDate(main?.payload?.Transcript_Call_Date);
+  if (extra && (runIsInvestor || isoDate(investor.call_date) >= since)) panels.push({ kind: "investor", ...extra });
+  // A panel with no outlook to show draws nothing, so it is no tab either.
+  return panels.filter((panel) => callOutlook(panel.payload) !== null);
 }
 
 /** The stances a call can be filtered by, in the order they are offered. */
@@ -165,19 +230,23 @@ export function searchTerm(value) {
 }
 
 /**
- * Each company's latest call outlook, by symbol, from feed rows read newest
- * call first (`call_date` descending): the first outlook seen for a symbol is
- * its latest. A row without a numeric outlook is passed over.
+ * Each company's latest earnings call with an outlook, by symbol, from feed
+ * rows read newest call first (`call_date` descending): the first outlook seen
+ * for a symbol is its latest. A row without a numeric outlook is passed over.
+ * The Earnings call measure (`callSignals`) reads its outlook, tone and date
+ * from this one call.
  *
- * @param {Array<{ symbol: unknown, outlook_score: unknown }>} feed
- * @returns {Record<string, number>}
+ * @param {Array<{ symbol: unknown, call_date?: unknown, outlook_score: unknown, tone_score?: unknown }>} feed
+ * @returns {Record<string, { outlook: number, tone: number | null, callDate: string }>}
  */
 export function latestOutlooks(feed) {
   const outlooks = {};
   for (const call of feed) {
     const symbol = String(call.symbol ?? "");
-    const score = call.outlook_score === null || call.outlook_score === "" ? NaN : Number(call.outlook_score);
-    if (symbol && !(symbol in outlooks) && Number.isFinite(score)) outlooks[symbol] = score;
+    const score = number(call.outlook_score);
+    if (symbol && !(symbol in outlooks) && score !== null) {
+      outlooks[symbol] = { outlook: score, tone: number(call.tone_score), callDate: isoDate(call.call_date) };
+    }
   }
   return outlooks;
 }

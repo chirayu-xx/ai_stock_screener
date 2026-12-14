@@ -37,7 +37,7 @@ export async function loadUsers(db: Db): Promise<AdminRow[]> {
     if (data.users.length < PAGE) break;
   }
   const [subs, signals, members] = await Promise.all([
-    db.from("subscriptions").select("user_id, plan_id, status, trial_ends_at, current_period_end, razorpay_subscription_id, trial_denied_at"),
+    db.from("subscriptions").select("user_id, plan_id, status, trial_ends_at, current_period_end, razorpay_subscription_id, trial_denied_at, refunded_subscription_id"),
     db.from("trial_signals").select("user_id, granted, reason"),
     db.from("dashboard_allowlist").select("email, role"),
   ]);

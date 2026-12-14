@@ -1473,16 +1473,76 @@ class DashboardRepository:
             },
         )
 
+    def recent_announcements(self, since: str, *, every: bool = False) -> list[dict[str, Any]]:
+        """Announcements made at or after ``since`` (an ISO timestamp): the positive and negative ones, or ``every`` one."""
+        params = {
+            "select": "symbol,seq_id,announced_at,category,direction,event,summary,url,detail,value_cr",
+            "announced_at": f"gte.{since}",
+            "order": "announced_at.asc,symbol.asc,seq_id.asc",
+        }
+        if not every:
+            params["direction"] = "neq.0"
+        return self._paged("company_announcements", params)
+
+    def announcements_to_describe(self, limit: int, since: str | None = None) -> list[dict[str, Any]]:
+        """The newest announcements waiting for a line (workers.announcement_details), announced from ``since`` when given:
+        positive or negative, or left in "other" by the rules, with a filing.
+
+        Only those rows are stored with a null ``detail``; the table's partial index holds just them."""
+        return self._request(
+            "GET",
+            "company_announcements",
+            params=self._scoped({
+                **({"announced_at": f"gte.{since}"} if since else {}),
+                "select": "symbol,seq_id,announced_at,category,direction,event,subject,summary,url,classifier_version",
+                "detail": "is.null",
+                "url": "not.is.null",
+                "order": "announced_at.desc",
+                "limit": str(limit),
+            }),
+        ) or []
+
+    def describe_company_announcements(self, rows: list[dict[str, Any]]) -> int:
+        """Store each row's ``detail`` and ``value_cr``: the one write that changes a stored announcement."""
+        for chunk in chunked(rows, 500):
+            self._request(
+                "POST",
+                "company_announcements?on_conflict=market,symbol,seq_id",
+                json=self._stamped(chunk),
+                headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+                retries=2,
+            )
+        return len(rows)
+
+    def market_caps_crore(self, symbols: list[str]) -> dict[str, float]:
+        """Each symbol's market cap at the newest published run, in crore (the snapshot keeps rupees)."""
+        run = self.latest_completed_run()
+        if not run or not symbols:
+            return {}
+        rows = self._paged_for_symbols(
+            "screener_snapshot", {"select": "symbol,market_cap", "run_date": f"eq.{run['run_date']}"}, symbols
+        )
+        return {row["symbol"]: float(row["market_cap"]) / 1e7 for row in rows if row.get("market_cap")}
+
+    def oldest_announcement(self) -> str | None:
+        """The earliest stored announcement's time (ISO), or None: where the backfill resumes."""
+        rows = self._request(
+            "GET",
+            "company_announcements",
+            params=self._scoped({"select": "announced_at", "order": "announced_at.asc", "limit": "1"}),
+        )
+        return rows[0]["announced_at"] if rows else None
+
     # -- concall feed ----------------------------------------------------------
 
     def calls_since(self, since: str) -> list[dict[str, Any]]:
-        """Stored calls held on or after ``since``, with their scores and no text."""
+        """Stored calls held on or after ``since``, with their scores, their filings' descriptions and no text."""
         return self._paged(
             "transcripts",
             {
                 "select": (
                     "id,symbol,quarter,call_date,created_at,"
-                    "transcript_documents(extraction_method),"
+                    "transcript_documents(extraction_method,transcript_filing_documents(transcript_filings(description))),"
                     "transcript_sentiments(overall_score,guidance_direction,created_at),"
                     "transcript_outlooks(outlook_score,verified_fields,extraction,analysis_version,created_at)"
                 ),
@@ -1492,19 +1552,33 @@ class DashboardRepository:
             page=200,
         )
 
-    def concall_call_dates(self) -> dict[tuple[str, str], str]:
-        """The call date each feed row carries, keyed by (symbol, quarter)."""
-        rows = self._paged(
-            "concall_feed", {"select": "symbol,quarter,call_date", "order": "symbol.asc,quarter.asc"}
-        )
-        return {(str(row["symbol"]), str(row["quarter"])[:10]): str(row["call_date"])[:10] for row in rows}
+    def concall_call_dates(self) -> dict[tuple[str, str, str], str]:
+        """The call date each feed row carries, keyed by (symbol, quarter, kind).
+
+        A table without ``kind`` yet (storage/concalls_schema.sql not re-applied)
+        holds earnings calls only.
+        """
+        order = {"order": "symbol.asc,quarter.asc"}
+        try:
+            rows = self._paged("concall_feed", {"select": "symbol,quarter,kind,call_date", **order})
+        except Exception:  # noqa: BLE001 - Supabase or D1, an unknown column; a missing table fails again below
+            rows = self._paged("concall_feed", {"select": "symbol,quarter,call_date", **order})
+        return {
+            (str(row["symbol"]), str(row["quarter"])[:10], str(row.get("kind") or "earnings")): str(row["call_date"])[:10]
+            for row in rows
+        }
 
     def replace_concall_feed(self, rows: list[dict[str, Any]], since: str, chunk_size: int = 200) -> int:
-        """Write the feed's rows and drop calls older than ``since``."""
+        """Write the feed's rows and drop calls older than ``since``.
+
+        Keyed by kind where the rows carry it; rows written without it (a table
+        not migrated yet) are earnings calls, one a quarter.
+        """
+        key = "market,symbol,quarter,kind" if any("kind" in row for row in rows) else "market,symbol,quarter"
         for chunk in chunked(rows, chunk_size):
             self._request(
                 "POST",
-                "concall_feed?on_conflict=market,symbol,quarter",
+                f"concall_feed?on_conflict={key}",
                 json=self._stamped(chunk),
                 headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
                 retries=2,
@@ -1517,6 +1591,17 @@ class DashboardRepository:
             retries=2,
         )
         return len(rows)
+
+    def delete_concall_calls(self, keys: list[tuple[str, str, str]]) -> None:
+        """Delete feed rows by (symbol, quarter, kind), one request each."""
+        for symbol, quarter, kind in keys:
+            self._request(
+                "DELETE",
+                "concall_feed",
+                params=self._scoped({"symbol": f"eq.{symbol}", "quarter": f"eq.{quarter}", "kind": f"eq.{kind}"}),
+                headers={"Prefer": "return=minimal"},
+                retries=2,
+            )
 
     def insert_market_events(
         self, rows: list[dict[str, Any]], chunk_size: int = 200
@@ -1596,6 +1681,56 @@ class DashboardRepository:
             params=self._scoped({"announced_at": f"lt.{before}", "kind": "neq.annual_report"}),
             headers={"Prefer": "return=minimal"},
         )
+
+    def upsert_company_announcements(self, rows: list[dict[str, Any]], chunk_size: int = 500) -> int:
+        """Write classified announcements; one already stored is left as it is.
+
+        A D1-only table (``storage/d1/company_announcements.sql``): its step sets
+        ``TABLE_BACKEND_D1=company_announcements``."""
+        for chunk in chunked(rows, chunk_size):
+            self._request(
+                "POST",
+                "company_announcements?on_conflict=market,symbol,seq_id",
+                json=self._stamped(chunk),
+                headers={"Prefer": "resolution=ignore-duplicates,return=minimal"},
+                retries=2,
+            )
+        return len(rows)
+
+    def prune_company_announcements(self, before: str) -> None:
+        """Drop announcements made before ``before`` (an ISO timestamp)."""
+        self._request(
+            "DELETE",
+            "company_announcements",
+            params=self._scoped({"announced_at": f"lt.{before}"}),
+            headers={"Prefer": "return=minimal"},
+        )
+
+    def announcements_object(self, name: str = "announcements") -> list[dict[str, Any]] | None:
+        """The rows of ``live/{market}/{name}.json``; None when R2 is off, or the object absent or unreadable."""
+        store = self._cloudflare()
+        if store is None:
+            return None
+        try:
+            body = store.get(self._live_path(name))
+            return json.loads(body)["rows"] if body else None
+        except Exception as exc:  # noqa: BLE001 -- rebuilt from the table instead
+            logger.warning("R2 announcements object unreadable: %s", exc)
+            return None
+
+    def put_announcements_object(self, rows: list[dict[str, Any]], name: str = "announcements") -> bool:
+        """``live/{market}/{name}.json``: recent announcements, or one day's (``announcements-day/{date}``)."""
+        return self._cloudflare_put(name, rows)
+
+    def remove_live_objects(self, names: list[str]) -> None:
+        """Delete ``live/{market}/{name}.json`` for each name; R2 off or an R2 error only logs."""
+        store = self._cloudflare()
+        if store is None or not names:
+            return
+        try:
+            store.remove([self._live_path(name) for name in names])
+        except Exception as exc:  # noqa: BLE001 -- a stale object is unread, not wrong
+            logger.warning("R2 objects not removed (%s): %s", ", ".join(names), exc)
 
     def prune_market_events(self, before: str) -> None:
         """Drop events first seen before ``before`` (an ISO timestamp)."""

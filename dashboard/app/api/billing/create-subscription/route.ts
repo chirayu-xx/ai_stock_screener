@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
   // The user's row (id from the verified token) and the plan with its Razorpay id.
   const { data: sub } = await admin
     .from("subscriptions")
-    .select("status, plan_id, razorpay_subscription_id")
+    .select("status, plan_id, razorpay_subscription_id, current_period_end")
     .eq("user_id", userId)
     .maybeSingle();
   if (!sub) return fail("no_subscription", 404);

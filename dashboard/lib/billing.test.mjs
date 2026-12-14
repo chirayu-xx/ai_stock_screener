@@ -116,6 +116,14 @@ test("subscription events map to our statuses; stages before payment change noth
   assert.equal(subscriptionChange(event("cancelled", { current_end: null }), "ev2").currentPeriodEnd, null);
 });
 
+test("an immediate cancel keeps the paid period: the cancelled event's current_end is the period end", () => {
+  // Razorpay's answer to cancel_at_cycle_end: 0 on a paid yearly plan (test mode, 14 Dec 2026).
+  const paidUntil = NOW + 325 * 86400;
+  const change = subscriptionChange(event("cancelled", { current_end: paidUntil, ended_at: NOW, charge_at: null }), "ev3");
+  assert.equal(change.status, "cancelled");
+  assert.equal(change.currentPeriodEnd, new Date(paidUntil * 1000).toISOString());
+});
+
 test("checkout never creates a second subscription beside one that is set up", () => {
   const trialing = { status: "trialing", plan_id: null };
   assert.equal(checkoutAction(null, null, "plan_X"), "create");
@@ -128,6 +136,11 @@ test("checkout never creates a second subscription beside one that is set up", (
   assert.equal(checkoutAction(trialing, { status: "created", plan_id: "plan_Y" }, "plan_X"), "create", "other plan chosen");
   assert.equal(checkoutAction(trialing, { status: "created", plan_id: "plan_X", start_at: Date.now() / 1000 + 86400 }, "plan_X"), "create", "legacy start at trial end is not reused");
   assert.equal(checkoutAction({ status: "cancelled", plan_id: "pro" }, { status: "cancelled", plan_id: "plan_X" }, "plan_X"), "create", "may subscribe again");
+  const paidUntil = (days) => new Date(NOW * 1000 + days * 86_400_000).toISOString();
+  const cancelled = (days) => ({ status: "cancelled", plan_id: "pro", current_period_end: paidUntil(days) });
+  assert.equal(checkoutAction(cancelled(30), null, "plan_X", NOW * 1000), "refuse", "paid time left: a new charge would overwrite it");
+  assert.equal(checkoutAction(cancelled(30), { status: "cancelled", plan_id: "plan_X" }, "plan_X", NOW * 1000), "refuse");
+  assert.equal(checkoutAction(cancelled(-1), { status: "cancelled", plan_id: "plan_X" }, "plan_X", NOW * 1000), "create", "period over");
   assert.equal(checkoutAction({ status: "expired", plan_id: null }, { status: "expired", plan_id: "plan_X" }, "plan_X"), "create");
 });
 

@@ -33,6 +33,8 @@ export const SOURCES = {
   bulk_block_deals: d1("evidence", "bulk_block_deals"),
   shareholding_patterns: d1("evidence", "shareholding_patterns"),
   company_documents: d1("evidence", "company_documents"),
+  // D1 alone (storage/d1/company_announcements.sql): one company's rows, by its index.
+  company_announcements: d1("evidence", "company_announcements"),
   screener_history_visible: d1("history", "screener_history", { gated: true }),
   index_members: { kind: "object", table: "index_members", object: "index-members" },
   market_calendar: { kind: "object", table: "market_calendar", object: "calendar" },

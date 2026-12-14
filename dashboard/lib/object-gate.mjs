@@ -39,7 +39,14 @@ const OBJECTS = {
   "period-movers": (market) => `live/${market}/period-movers.json`,
   // NSE's issues (workers/ipos.py): Home's last-day card.
   ipos: (market) => (market === "NSE" ? "live/NSE/ipos.json" : null),
+  // The last 90 days of positive and negative announcements (workers/announcements.py): Home and the screener filter.
+  announcements: (market) => (market === "NSE" ? "live/NSE/announcements.json" : null),
+  // Every kept announcement filed on one India date (workers/announcements.py publish_days): the Market page's "All".
+  "announcements-day": (market, day) => (day && market === "NSE" ? `live/NSE/announcements-day/${day}.json` : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
+  // Each stock's sector page (workers/sectors.py) and NSE indices (workers/index_bars.py): the Announcements page's filters.
+  "sector-symbols": (market) => `sectors/${market}/symbols.json`,
+  "index-symbols": (market) => (market === "NSE" ? "index-members/NSE/symbols.json" : null),
   // The newest run's company facts, no rating (workers/dashboard_publisher.py put_company_facts): Results.
   facts: (market) => `facts/${market}/latest.json`,
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
@@ -53,7 +60,9 @@ const MARKETS = new Set(["NSE", "US"]);
 export const SYMBOL = /^[A-Z0-9][A-Z0-9&._-]{0,29}$/;
 // An index's page slug (lib/indices.mjs indexSlug).
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
-const ARGUMENT = { "index-bars": SLUG };
+// An India date, YYYY-MM-DD.
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const ARGUMENT = { "index-bars": SLUG, "announcements-day": DAY };
 
 /** The R2 key for a named object, or null for anything not on the list. */
 export function objectKey(market, name, symbol = null) {

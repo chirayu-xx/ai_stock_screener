@@ -118,6 +118,12 @@ class MarketProfile:
     # (NSE, by listing date). Elsewhere the run itself publishes them unrated: a
     # snapshot row would read as "rated" to that worker and drop it from its table.
     new_listings_worker: bool = False
+    # 20-day median daily turnover, in market currency, at or above which a stock with
+    # no exchange liquidity group is graded liquid, then less liquid; below both, or
+    # trading on too few days, illiquid. None where the exchange grades every stock
+    # (NSE's impact-cost groups), so its ungrouped rows stay "Proxy only". The US has
+    # no such file, and its position-size rule passes every stock (Dec 2026).
+    turnover_grade_floors: tuple[float, float] | None = None
 
 
 _NSE_PROFILE = MarketProfile(
@@ -210,6 +216,8 @@ _US_PROFILE = MarketProfile(
     ),
     session_open="09:30",
     session_close="16:00",
+    # $20M / $5M: 57% / 24% / 19% of the US universe on 11 Dec 2026 (owner's pick).
+    turnover_grade_floors=(20_000_000.0, 5_000_000.0),
     # Only indices with a free, complete constituent list: the Nasdaq
     # Composite and Russell 2000 have none, so they are charted without one.
     live_indices=(

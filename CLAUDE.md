@@ -467,6 +467,58 @@ the scheduled workflows set the same flag.
   (both boards in one feed); it holds two weeks of intimations, not every meeting ahead,
   so it only sets result dates and a stock it does not name keeps its date. Display evidence; the table is in
   `storage/upcoming_events_schema.sql`, applied by hand.
+- **NSE announcements carry a category, an event and an impact, on Cloudflare only;
+  nothing scores them.** `workers/announcements.py` (called by `workers/upcoming_events.py`
+  beside the company documents, on the same feed) classifies each record with
+  `screener.announcements.classify`, the one owner of a category, an impact (`direction`
+  1/-1/0) and an event (`EVENTS`: what happened, e.g. `order_win`, `auditor_resigned`; null
+  where the category says it all), into the D1 table `company_announcements`
+  (`storage/d1/company_announcements.sql`, evidence database, hand-laid, no Supabase twin;
+  laid 12 Dec 2026; 180 days, routine notices dropped; every step that runs `upcoming_events`
+  or `market_events` sets `TABLE_BACKEND_D1`), and merges the run's positive and negative rows
+  into `live/NSE/announcements.json` (90 days; rebuilt from the table when absent), and every
+  kept row into one object per India date, `live/NSE/announcements-day/{YYYY-MM-DD}.json` (~350
+  rows, ~16 KB; 30 days; each run rebuilds the dates its rows fall on from the table, fills any
+  date `announcements-days.json` does not list, and removes older ones). A row whose id is its link carries the link alone in both objects. The
+  table is filled back to its 180 days by `python -m workers.announcements --backfill` (the Announcements
+  backfill workflow, dispatch-only, cron-job.org at 00:35 UTC, just after D1's daily write count resets): the four weeks before the oldest row from
+  the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
+  reads nothing once the table reaches retention. A positive or negative row with a filing is given one
+  line of what it says (`detail`, and `value_cr`)
+  by `workers/announcement_details.py`, a step of every Quarterly filings run, 15 rows a run, newest first: Cloudflare
+  Workers AI's free `@cf/meta/llama-3.3-70b-instruct-fp8-fast` reads the first three pages and writes the line and
+  copies the figure the filing is about as written; code converts it to crore (`screener.announcement_detail.quoted_amount`;
+  a figure not in the filing is dropped), because both Llama models misread Indian digit grouping when asked for crore
+  (INR 2,58,06,235 as 258, 13 Dec 2026), and rules for which figure is the size kept choosing wrong. ~42 of the free
+  10,000 neurons a day per filing (~240 a day; a weekday brings 27-44), so rows older than two days are described only 19:00-21:00 UTC,
+  after the day's filings, ~120 a night (`BACKLOG_HOURS`: the allowance is held over 24 hours, so a drain
+  until refused left the next day's filings waiting, 14 Dec 2026); a live row the rules leave in "other" (a press release
+titled "receipt of large customer order", BBOX, 14 Dec 2026) is first given an event by the free
+`@cf/meta/llama-3.1-8b-instruct-fp8-fast` from NSE's subject and summary (`MODEL_EVENTS`, ~3 neurons, 30 a run),
+and described when it names one; a backfilled one is not (owner, 14 Dec 2026); the `WORKERS_AI_API_TOKEN` secret, or the D1 token given Workers AI permission. A neutral row is
+  stored with `detail` "" so the partial index `company_announcements_undescribed_idx` holds only rows
+  waiting; a scan or a filing that says nothing more is stored "" too. Every reader shows the line in place
+  of NSE's heading. The Market page's "All"
+  opens on 1D and reads only the dates its window covers (`windowDates`), each once a visit. A filing linked to NSE's XBRL file (a third)
+  opens NSE's announcements page for the company instead (`filingLink`). A row shows
+  its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words
+  "Positive"/"Negative"; the filters are named by the events they cover. Five readers: the
+  stock page's Announcements tab (D1 through `/api/d1`, bounded by the symbol index; five
+  category groups, searchable, each linking its filing), the Home card (the week's wins and
+  upgrades or defaults and exits, watched stocks first) and the screener's Announcements filter
+  (1/7/30/90 days), both from the object through `/api/objects`, the filter passing its symbols
+  to the Supabase function `snapshot_for_symbols` (`storage/snapshot_for_symbols_schema.sql`,
+  applied by hand after `rating_access_schema.sql`; it carries no announcement data); the Market
+  tab's Announcements page (`app/(static)/[market]/announcements`, static: one row per company
+  with its events and filing links, latest first, filtered by kind, window, event, index, sector, watchlist and
+  search, from the object and the R2 symbol maps; its move since the first filing reads only the
+  shown stocks' price series; rules in `lib/announcement-digest.mjs`); and the
+  bell (`market_events` kind `announcement`, read from D1 through the repository, for watched
+  stocks only: `WATCHED_ONLY_KINDS`). A missing table or object reads as no announcements, any
+  other failure as an error. Rules in `lib/announcements.mjs`; tests keep its category and
+  event ids equal to Python's. A point-in-time study found no lift from scoring them
+  (`docs/Review/p12_announcements_preregistration.md`); the scoring code was removed and is at
+  commit d6c9ea2.
 - **Company documents are links to the exchange's archive, one row each.**
   `workers/company_documents.py` writes `company_documents` (NSE): investor
   presentations, transcripts, recording notices and credit ratings classified from
@@ -571,7 +623,9 @@ the scheduled workflows set the same flag.
   no call audio (EDGAR takes no audio files). Same licence caveat as the calendar.
 - **Access is carried in the token; billing writes it.** `storage/billing_schema.sql`
   adds `plans` (price is data: `amount_paise`), `subscriptions` (a 7-day trial row
-  per new user) and a Supabase custom access token hook that puts `plan` (admin,
+  per new user, written when the address is first confirmed: asking for a sign-in code
+  creates an auth user, so a mistyped address is never confirmed and gets no trial; /admin
+  lists it under "Not confirmed" only, and shows a lapsed trial as expired) and a Supabase custom access token hook that puts `plan` (admin,
   allowlist, trial, a plan id, none) and `access_until` into the JWT.
   `dashboard_has_access()` and `getViewer()` read those claims; a token without
   `plan` falls back to `dashboard_allowlist` until it refreshes. The Razorpay
@@ -584,9 +638,10 @@ the scheduled workflows set the same flag.
   body `{"ref":"main","inputs":{"market":"NSE"}}` at 14:30 UTC and `"US"` at 22:45 UTC;
   GitHub ran its schedule 13 hours late on 7 Dec 2026 and the index candles stopped at
   Friday -- and the D1 backfill once its job is
-  created: daily 00:10 UTC, body `{"ref":"main","inputs":{"tables":"all"}}`) is started by a cron-job.org job calling
+  created: daily 00:10 UTC, body `{"ref":"main","inputs":{"tables":"all"}}`; the Announcements backfill,
+  daily 00:35 UTC, body `{"ref":"main"}`) is started by a cron-job.org job calling
   GitHub's `workflow_dispatch` API with a fine-grained token, set as the
-  `Authorization` header of each job (nine, ten with the D1 backfill). It needs **Actions: Read and
+  `Authorization` header of each job (nine, eleven with the D1 and Announcements backfills). It needs **Actions: Read and
   write** on this repository (Workflows: write is a different permission and
   gives 403), and it has no expiration. A bad or revoked token makes every call
   fail and nothing starts: on 11 Nov 2026 live quotes stopped at 16:20 UTC (401),
@@ -641,6 +696,10 @@ the scheduled workflows set the same flag.
   (`screener/liquidity.py`), transcript sentiment and the VIGIL red-flag feed
   have no US counterpart. They are switched off by env in the US workflow and
   the affected columns read "Unavailable" or stay neutral — never zero.
+  The liquidity grade has one: a US stock is graded by its 20-day median
+  turnover (`MarketProfile.turnover_grade_floors`, $20M / $5M; owner, 12 Dec
+  2026), as `Turnover - liquid / less liquid / illiquid`, and the screener's
+  grade filter offers each market its own values (`dashboard/lib/screener-choices.mjs`).
 
 ## Boundaries that matter
 

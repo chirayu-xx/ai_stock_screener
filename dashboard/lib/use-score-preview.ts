@@ -4,10 +4,11 @@ import { useDeferredValue, useEffect, useMemo, useState } from "react";
 
 import { outlookSince } from "@/lib/concalls.mjs";
 import { RUN_COLUMNS, topByMix } from "@/lib/custom-score.mjs";
+import type { LatestCall } from "@/lib/screener-reads";
 import { lazyClient } from "@/lib/supabase/lazy-client";
 
 type Row = Record<string, unknown>;
-type Run = { rows: Row[]; outlooks: Map<string, number> };
+type Run = { rows: Row[]; outlooks: Map<string, LatestCall> };
 
 const PAGE = 1000;
 // One read per market and run per page view: the run does not change under an open builder.
@@ -63,10 +64,10 @@ async function readRun(market: string, runDate: string, withCalls: boolean): Pro
           const query = new URLSearchParams({ kind: "calls", market, since: outlookSince(runDate) });
           const response = await fetch(`/api/live?${query}`);
           if (!response.ok) throw new Error(`call outlooks: ${response.status}`);
-          const { data } = (await response.json()) as { data: Record<string, number> };
+          const { data } = (await response.json()) as { data: Record<string, LatestCall> };
           return new Map(Object.entries(data));
         })
-      : Promise.resolve(new Map<string, number>()),
+      : Promise.resolve(new Map<string, LatestCall>()),
   ]);
   return { rows, outlooks: calls };
 }

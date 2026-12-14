@@ -71,6 +71,7 @@ const DEFAULT_MIN_CAP = { NSE: 1000, US: 100 };
  * @property {string[]} [listIds]
  * @property {boolean} [growth]  Whether the page offers the growth rules.
  * @property {"all" | "watchlists"} [defaultScope]
+ * @property {boolean} [floor]  Whether the whole market opens above the size floor (default true).
  * @property {Array<{ param: string, options: Array<{ value: string }> }>} [facets]
  */
 /** @typedef {{ symbol: string, industry?: string | null } & Record<string, unknown>} Company */
@@ -97,14 +98,18 @@ function list(value) {
  * to the viewer's watchlists opens with none: they chose those companies, and
  * a floor would hide the small ones the bell has just counted.
  *
- * @param {MarketCode} market
+ * A page whose rows are few enough to read whole opts out (`floor: false`):
+ * Concalls, where the floor hid a sixth of the calls -- every company under it
+ * and every one the run does not hold (an SME, a new or renamed listing).
+ *
+ * @param {Pick<FilterContext, "market" | "floor">} context
  * @param {boolean} scoped
  * @returns {FilterRule[]}
  */
-export function defaultRules(market, scoped) {
-  const floor = DEFAULT_MIN_CAP[market];
-  if (scoped || !floor) return [];
-  return [{ metric: "mcap", op: "gte", value: floor }];
+export function defaultRules({ market, floor = true }, scoped) {
+  const minimum = DEFAULT_MIN_CAP[market];
+  if (scoped || !floor || !minimum) return [];
+  return [{ metric: "mcap", op: "gte", value: minimum }];
 }
 
 function sameRules(a, b) {
@@ -142,7 +147,7 @@ function parseRule(text, growth) {
  * @returns {EventFilters}
  */
 export function parseEventFilters(params, context) {
-  const { market, listIds = [], defaultScope = "all", facets = [], growth = false } = context;
+  const { listIds = [], defaultScope = "all", facets = [], growth = false } = context;
   const query = params ?? {};
 
   const named = list(query.list).filter((id) => listIds.includes(id));
@@ -155,7 +160,7 @@ export function parseEventFilters(params, context) {
 
   const raw = list(query.f).flatMap((item) => item.split(","));
   let rules;
-  if (raw.length === 0) rules = defaultRules(market, lists.length > 0);
+  if (raw.length === 0) rules = defaultRules(context, lists.length > 0);
   else if (raw.includes(NO_RULES)) rules = [];
   else rules = raw.map((text) => parseRule(text, growth)).filter(Boolean).slice(0, MAX_RULES);
 
@@ -180,7 +185,7 @@ export function parseEventFilters(params, context) {
  * @returns {Array<[string, string]>}
  */
 export function eventFilterEntries(filters, context) {
-  const { market, listIds = [], defaultScope = "all", facets = [] } = context;
+  const { listIds = [], defaultScope = "all", facets = [] } = context;
   const entries = [];
 
   const lists = filters.lists.filter((id) => listIds.includes(id));
@@ -195,7 +200,7 @@ export function eventFilterEntries(filters, context) {
     for (const id of lists) entries.push(["list", id]);
   }
 
-  if (!sameRules(filters.rules, defaultRules(market, lists.length > 0))) {
+  if (!sameRules(filters.rules, defaultRules(context, lists.length > 0))) {
     entries.push([
       "f",
       filters.rules.length
@@ -290,15 +295,15 @@ export function intersectSymbols(a, b) {
  *
  * @param {EventFilters} filters
  * @param {string[]} lists
- * @param {MarketCode} market
+ * @param {Pick<FilterContext, "market" | "floor">} context
  * @returns {EventFilters}
  */
-export function withLists(filters, lists, market) {
-  const untouched = sameRules(filters.rules, defaultRules(market, filters.lists.length > 0));
+export function withLists(filters, lists, context) {
+  const untouched = sameRules(filters.rules, defaultRules(context, filters.lists.length > 0));
   return {
     ...filters,
     lists,
-    rules: untouched ? defaultRules(market, lists.length > 0) : filters.rules,
+    rules: untouched ? defaultRules(context, lists.length > 0) : filters.rules,
   };
 }
 
@@ -313,7 +318,7 @@ export function withLists(filters, lists, market) {
  * @returns {Array<[string, string]>}
  */
 export function wholeMarketEntries(filters, context) {
-  return eventFilterEntries(withLists(filters, [], context.market), context);
+  return eventFilterEntries(withLists(filters, [], context), context);
 }
 
 /**

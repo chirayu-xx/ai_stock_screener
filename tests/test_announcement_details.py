@@ -1,0 +1,218 @@
+import json
+import unittest
+from datetime import UTC, datetime
+from unittest import mock
+
+from screener.announcement_detail import amount_text, detail_line, quoted_amount
+from workers import announcement_details as worker
+
+
+class AmountTests(unittest.TestCase):
+    """Figures the model quoted from filings of 7-12 Dec 2026, converted by code: both Llama models misread them as crore."""
+
+    def test_indian_grouping_and_units(self):
+        cases = {
+            "INR 2,58,06,235": 2.5806235,  # UNIDT; the models said 258 and 26
+            "₹1,38,40,56,471.29": 138.4056,  # SHALPAINTS
+            "Rs. 4.50 Lakhs": 0.045,  # SRGHFL
+            "₹471,461,513": 47.1461513,  # J&KBANK, Western grouping
+            "Rs. 5,25,31,24,000": 525.3124,  # RAILTEL
+            "Rs. 43 crore": 43.0,  # ENDURANCE
+        }
+        for quoted, crore in cases.items():
+            with self.subTest(quoted=quoted):
+                low, high = quoted_amount(quoted, [], f"the size of the order is {quoted}/- (including tax)")
+                self.assertAlmostEqual(low, crore, places=3)
+                self.assertEqual(low, high)
+
+    def test_one_orders_parts_are_added_and_a_repeat_counts_once(self):
+        patel = ("1.Package I (DCP-I) Nu/INR 1,861 Crore (excluding taxes) 2.Package II (DCP-II) Nu/INR 1,475 Crore "
+                 "3. Package III (DCP-III) Nu/INR 1198.08 Crore (excluding taxes)")
+        self.assertAlmostEqual(quoted_amount("", ["INR 1,861 Crore", "INR 1,475 Crore", "INR 1198.08 Crore"], patel)[0], 4534.08, places=2)
+        petronet = "fine of Rs. 5,43,000 levied by BSE and fine of Rs. 5,43,000 levied by NSE"
+        self.assertAlmostEqual(quoted_amount("", ["Rs. 5,43,000", "Rs. 5,43,000"], petronet)[0], 0.0543, places=6)
+        self.assertEqual(quoted_amount("Rs. 43 crore", ["Rs. 9 crore"], "investment of Rs. 43 crore, Rs. 9 crore"), (43.0, 43.0),
+                         "a total wins over parts")
+
+    def test_a_figure_not_in_the_filing_is_dropped(self):
+        petronet = "fine of Rs. 5,43,000 levied by BSE and fine of Rs. 5,43,000 levied by NSE"
+        self.assertAlmostEqual(quoted_amount("Rs. 10,86,000", ["Rs. 5,43,000"], petronet)[0], 0.0543, places=6,
+                               msg="added up by the model: its part stands")
+        self.assertIsNone(quoted_amount("Rs. 258 crore", [], "Value - INR 2,58,06,235/-"))
+        self.assertIsNone(quoted_amount("", [], "no figure here"))
+        self.assertIsNone(quoted_amount("USD 6.7 million", [], "an order of USD 6.7 million"), "a rupee figure only")
+
+    def test_a_filing_longer_than_three_pages_is_read(self):
+        import tempfile
+        from pathlib import Path
+
+        import pymupdf
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "outcome.pdf"
+            document = pymupdf.open()
+            for number in range(5):
+                document.new_page().insert_text((72, 72), f"page {number + 1} of the outcome")
+            document.save(path)
+            text = worker.first_pages_text(path)
+        self.assertIn("page 3 of the outcome", text)
+        self.assertNotIn("page 4", text, "the first three pages only")
+
+    def test_a_range_is_kept_as_one(self):
+        self.assertEqual(quoted_amount("INR 2000 - 2500 Crores", [], "size of the order(s) INR 2000 - 2500 Crores (h)"), (2000.0, 2500.0))
+        self.assertEqual(amount_text(2000, 2500), "₹2,000–2,500 cr")
+
+    def test_the_line_shows_the_figure_and_its_share_of_the_company(self):
+        self.assertEqual(amount_text(2.5806, 2.5806), "₹2.58 cr")
+        self.assertEqual(amount_text(0.045, 0.045), "₹4.5 lakh")
+        self.assertEqual(detail_line((138.4, 138.4), "EPC order from Ketan Construction", market_cap_crore=3460),
+                         "₹138 cr (4.0% of market cap) · EPC order from Ketan Construction")
+        self.assertEqual(detail_line(None, "Ram Walase resigned as CEO"), "Ram Walase resigned as CEO")
+        self.assertEqual(detail_line((0.045, 0.045), None, market_cap_crore=500000), "₹4.5 lakh", "under 0.1% says nothing")
+
+
+class WordsTests(unittest.TestCase):
+    def test_a_figure_the_model_wrote_anyway_is_dropped(self):
+        self.assertEqual(worker.clean_words("Rs 258 cr order from Titan Tubulars Nigeria"), "order from Titan Tubulars Nigeria")
+        self.assertEqual(worker.clean_words("paid Rs 10.87 m penalty to BSE and NSE"), "paid penalty to BSE and NSE")
+        self.assertEqual(worker.clean_words("Rs 4,50,00,000 order from NHAI"), "order from NHAI", "a bare total too")
+        self.assertEqual(worker.clean_words("Commissioner, CGST Appeals, Chandigarh ordered GST penalty of ₹47.15 crore"),
+                         "Commissioner, CGST Appeals, Chandigarh ordered GST penalty", "no dangling preposition")
+        self.assertEqual(worker.clean_words("Buyback of 82,50,000 shares at ₹220 each"), "Buyback of 82,50,000 shares at ₹220 each",
+                         "a price per share stays")
+        self.assertEqual(worker.clean_words("splits 1 share of Rs 2 into 2 shares of Re 1 each"), "splits 1 share of Rs 2 into 2 shares of Re 1 each")
+        self.assertIsNone(worker.clean_words("NONE"))
+        self.assertIsNone(worker.clean_words(""))
+
+    def test_the_d1_token_serves_when_no_workers_ai_token_is_set(self):
+        self.assertEqual(worker.credentials({"D1_ACCOUNT_ID": "a", "D1_API_TOKEN": "t"}), ("a", "t"))
+        self.assertEqual(worker.credentials({"D1_ACCOUNT_ID": "a", "D1_API_TOKEN": "t", "WORKERS_AI_API_TOKEN": "w"}), ("a", "w"))
+        self.assertIsNone(worker.credentials({}))
+
+    def test_a_bonus_or_a_resignation_shows_no_figure(self):
+        ask = mock.Mock(return_value={"line": "Approved 3:1 bonus issue of Re. 1 shares", "amount": "Rs. 234 crore"})
+        text = "capitalisation of Rs. 234 crore from reserves for a 3:1 bonus issue " * 4
+        row = worker.describe({"symbol": "PFOCUS", "event": "bonus", "category": "corporate_action"}, text, ask, market_cap_crore=19500)
+        self.assertEqual((row["detail"], row["value_cr"]), ("Approved 3:1 bonus issue of Re. 1 shares", None))
+        row = worker.describe({"symbol": "X", "event": "order_win", "category": "orders"}, text, ask, market_cap_crore=None)
+        self.assertEqual(row["value_cr"], 234.0, "an order keeps its figure")
+
+    def test_a_scan_is_stored_empty_without_asking(self):
+        ask = mock.Mock()
+        row = worker.describe({"symbol": "A", "event": "order_win", "category": "orders"}, "", ask, market_cap_crore=None)
+        self.assertEqual((row["detail"], row["value_cr"]), ("", None))
+        ask.assert_not_called()
+
+
+class Response:
+    def __init__(self, status, payload=None):
+        self.status_code, self.payload, self.text = status, payload, str(payload)
+
+    def json(self):
+        return self.payload
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+class RunTests(unittest.TestCase):
+    NOW = datetime(2026, 12, 13, 6, tzinfo=UTC)
+    ENV = {"D1_ACCOUNT_ID": "acct", "D1_API_TOKEN": "tok"}
+
+    def repo(self, pending):
+        repo = mock.Mock()
+        repo.announcements_to_describe.return_value = pending
+        repo.market_caps_crore.return_value = {"UNIDT": 516.0}
+        repo.announcements_object.return_value = []
+        repo.recent_announcements.return_value = []
+        return repo
+
+    def row(self, symbol, url):
+        return {"symbol": symbol, "seq_id": url, "announced_at": "2026-12-12T17:05:00+05:30", "category": "orders", "direction": 1,
+                "event": "order_win", "subject": "Bagging/Receiving of orders/contracts", "summary": "", "url": url, "classifier_version": 3}
+
+    def test_rows_are_described_stored_and_the_objects_redrawn(self):
+        repo = self.repo([self.row("UNIDT", "https://x/u.pdf")])
+        text = "Receipt of order from M/s Titan Tubulars Nigeria Ltd. " * 4 + "Value – INR 2,58,06,235/-"
+        session = mock.Mock()
+        session.post.return_value = Response(200, {"result": {"response":
+            '{"line": "Leopard connectors for Titan Tubulars Nigeria", "amount": "INR 2,58,06,235", "parts": []}'}})
+        with mock.patch.object(worker, "filing_text", return_value=text):
+            self.assertEqual(worker.run(repo, now=self.NOW, session=session, environ=self.ENV), 1)
+        (stored,) = repo.describe_company_announcements.call_args.args[0]
+        self.assertEqual(stored["detail"], "₹2.58 cr (0.5% of market cap) · Leopard connectors for Titan Tubulars Nigeria")
+        self.assertEqual(stored["value_cr"], 2.5806, "stored to 4 places, no float noise")
+        self.assertIn("/ai/run/@cf/meta/llama-3.3-70b", session.post.call_args.args[0])
+        repo.put_announcements_object.assert_called()
+
+    def test_a_refusal_stops_the_run_and_leaves_the_rest_unmarked(self):
+        repo = self.repo([self.row("A", "https://x/a.pdf"), self.row("B", "https://x/b.pdf")])
+        session = mock.Mock()
+        session.post.return_value = Response(429, {"errors": ["daily free allocation"]})
+        with mock.patch.object(worker, "filing_text", return_value="x" * 300), self.assertLogs("workers.announcement_details", "WARNING"):
+            self.assertEqual(worker.run(repo, now=self.NOW, session=session, environ=self.ENV), 0)
+        repo.describe_company_announcements.assert_not_called()
+        self.assertEqual(session.post.call_count, 1)
+
+    def test_older_rows_wait_for_the_evening_so_the_days_filings_come_first(self):
+        repo = self.repo([])
+        worker.run(repo, now=self.NOW, environ=self.ENV)
+        self.assertEqual(repo.announcements_to_describe.call_args.kwargs["since"], "2026-12-11T06:00:00+00:00")
+        worker.run(repo, now=datetime(2026, 12, 13, 19, tzinfo=UTC), environ=self.ENV)
+        self.assertIsNone(repo.announcements_to_describe.call_args.kwargs["since"], "from 19:00 UTC, any age")
+        worker.run(repo, now=datetime(2026, 12, 13, 21, tzinfo=UTC), environ=self.ENV)
+        self.assertIsNotNone(repo.announcements_to_describe.call_args.kwargs["since"], "from 21:00 the rest of the allowance is the next day's")
+
+    def test_a_spent_allowance_stops_the_run_whatever_its_status(self):
+        repo = self.repo([self.row("A", "https://x/a.pdf"), self.row("B", "https://x/b.pdf")])
+        session = mock.Mock()
+        session.post.return_value = Response(400, {"errors": [{"code": 4006, "message": "you have used up your daily free allocation"}]})
+        with mock.patch.object(worker, "filing_text", return_value="x" * 300), self.assertLogs("workers.announcement_details", "WARNING"):
+            worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
+        self.assertEqual(session.post.call_count, 1)
+
+    def other(self, symbol, summary):
+        return {**self.row(symbol, f"https://x/{symbol}.pdf"), "category": "other", "direction": 0, "event": None,
+                "subject": "Press Release", "summary": summary}
+
+    def session(self, event):
+        """The small model names ``event``; the large one writes the line and quotes the figure."""
+        def post(url, **kwargs):
+            if worker.EVENT_MODEL in url:
+                return Response(200, {"result": {"response": json.dumps({"event": event})}})
+            return Response(200, {"result": {"response": '{"line": "Won a US$500M data-centre order from a global hyperscaler", "amount": "₹5,000 crore"}'}})
+        session = mock.Mock()
+        session.post.side_effect = post
+        return session
+
+    def test_an_other_row_the_small_model_reads_as_an_order_is_described_as_one(self):
+        repo = self.repo([self.other("BBOX", 'a press release titled "Press release on receipt of large customer order".')])
+        text = "Black Box secures orders with a total value of over US$500 million (~₹5,000 crore) from a hyperscaler. " * 3
+        with mock.patch.object(worker, "filing_text", return_value=text):
+            worker.run(repo, now=self.NOW, session=self.session("order_win"), environ=self.ENV)
+        (stored,) = repo.describe_company_announcements.call_args.args[0]
+        self.assertEqual((stored["category"], stored["direction"], stored["event"]), ("orders", 1, "order_win"))
+        self.assertEqual(stored["detail"], "₹5,000 cr · Won a US$500M data-centre order from a global hyperscaler")
+
+    def test_an_other_row_with_no_event_or_an_invented_one_is_closed_unread(self):
+        for event in ("none", "great_news"):
+            with self.subTest(event=event):
+                repo = self.repo([self.other("ABC", "a press release about an investor meet")])
+                session = self.session(event)
+                with mock.patch.object(worker, "filing_text") as fetch:
+                    worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
+                (stored,) = repo.describe_company_announcements.call_args.args[0]
+                self.assertEqual((stored["detail"], stored["direction"], stored["event"]), ("", 0, None))
+                fetch.assert_not_called()
+                self.assertEqual(session.post.call_count, 1, "the small model only")
+
+    def test_no_token_reads_nothing(self):
+        repo = self.repo([])
+        with self.assertLogs("workers.announcement_details", "WARNING"):
+            self.assertEqual(worker.run(repo, now=self.NOW, environ={}), 0)
+        repo.announcements_to_describe.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

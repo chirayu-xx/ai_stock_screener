@@ -269,13 +269,16 @@ jobs:
       - name: Record events for notifications
         if: ${{ !cancelled() }}
         env:
+          TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         # --no-statements: the Financial statements workflow records statement events
         # and prunes; every 15 minutes here that would read two whole tables (D1 reads).
         run: python -m workers.market_events --market NSE --no-statements ${DRY_RUN}
 
       # Who reports next and who has announced an earnings call
-      # (workers/upcoming_events.py, storage/upcoming_events_schema.sql).
+      # (workers/upcoming_events.py, storage/upcoming_events_schema.sql), and the
+      # classified announcements (workers/announcements.py), to D1 alone
+      # (TABLE_BACKEND_D1) and live/NSE/announcements.json.
       # Independent of the filings above; reads the board-meeting and
       # announcement feeds kept in R2 (workers/nse_feeds.py) and the call
       # notices filed since it last looked, at most 60 PDFs a run.
@@ -283,12 +286,30 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 8
         env:
+          TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: python -m workers.upcoming_events --market NSE ${DRY_RUN}
+
+      # One line of fact for each new positive or negative announcement
+      # (workers/announcement_details.py): the figure read by rule, the words by
+      # Workers AI's free Llama 8B (the D1 token with Workers AI permission, or
+      # WORKERS_AI_API_TOKEN), 15 filings a run, the backlog newest first.
+      - name: Describe announcements
+        if: ${{ !cancelled() }}
+        timeout-minutes: 4
+        env:
+          TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}
+          WORKERS_AI_API_TOKEN: ${{ secrets.WORKERS_AI_API_TOKEN }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m workers.announcement_details --market NSE ${DRY_RUN}
 
       # Annual-report links (workers/company_documents.py): one seventh of the
       # universe in the daily full run, so each company is visited weekly. The
