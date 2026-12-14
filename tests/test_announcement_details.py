@@ -10,6 +10,12 @@ from workers import announcement_details as worker
 class AmountTests(unittest.TestCase):
     """Figures the model quoted from filings of 7-12 Dec 2026, converted by code: both Llama models misread them as crore."""
 
+    def test_a_foreign_figure_takes_the_rupees_printed_beside_it(self):
+        text = "secured orders with a total value of over US$500 million (~₹5,000 crore) from a hyperscaler. Adds >US$300 million of new business."
+        self.assertEqual(quoted_amount("US$500 million", [], text), (5000.0, 5000.0))
+        self.assertIsNone(quoted_amount("US$300 million", [], text), "no rupee figure beside it")
+        self.assertIsNone(quoted_amount("US$900 million", [], text), "not in the filing")
+
     def test_indian_grouping_and_units(self):
         cases = {
             "INR 2,58,06,235": 2.5806235,  # UNIDT; the models said 258 and 26
