@@ -22,13 +22,13 @@ import type { AdminRow } from "@/lib/admin";
 const IDLE: AdminState = { status: "idle" };
 
 const FILTER_LABEL: Record<string, string> = {
-  all: "All users", trialing: "Trialing", active: "Active", past_due: "Past due", cancelled: "Cancelled", expired: "Expired",
+  all: "All users", trialing: "Trialing", active: "Active", past_due: "Past due", cancelled: "Cancelled", refunded: "Refunded", expired: "Expired",
   denied: "Trial denied", complimentary: "Complimentary", admin: "Admins", none: "No plan", unconfirmed: "Not confirmed",
 };
 
 /** Ink for a status mark and for the date axis tones lib/admin.mjs names. */
 const TONE: Record<string, string> = {
-  trialing: "text-brand", active: "text-positive", past_due: "text-destructive", cancelled: "text-caution",
+  trialing: "text-brand", active: "text-positive", past_due: "text-destructive", cancelled: "text-caution", refunded: "text-muted-foreground",
   expired: "text-muted-foreground", none: "text-muted-foreground", unconfirmed: "text-muted-foreground",
   muted: "text-muted-foreground", brand: "text-brand", caution: "text-caution", positive: "text-positive", negative: "text-destructive",
 };
@@ -200,7 +200,7 @@ function Manage({ row, adminId, razorpayKeyId, trialDays }: { row: AdminRow; adm
                 <h3 id={`del-${row.id}`} className="text-base font-semibold">Delete {row.email}?</h3>
                 <p className="text-muted-foreground">
                   This removes the account for good.
-                  {row.razorpay_subscription_id && !["cancelled", "expired"].includes(row.status ?? "")
+                  {row.razorpay_subscription_id && !["cancelled", "refunded", "expired"].includes(row.status ?? "")
                     ? " Its live Razorpay subscription is cancelled first, in the same step; refunds stay in Razorpay."
                     : ""}
                 </p>
@@ -263,7 +263,9 @@ function Detail({ row, now, onBack, ...manage }: { row: AdminRow; now: number; o
     ["Signed up", when(row.created_at)],
     ["Last sign-in", row.last_sign_in_at ? formatDate(row.last_sign_in_at) : "Never"],
     ["Trial ends", <Dated key="t" value={row.trial_ends_at} now={now} />],
-    ["Next charge", <Dated key="n" value={row.next_charge} now={now} className={row.status === "past_due" ? "text-destructive" : ""} />],
+    row.access_until
+      ? ["Access until", <Dated key="n" value={row.access_until} now={now} />]
+      : ["Next charge", <Dated key="n" value={row.next_charge} now={now} className={row.status === "past_due" ? "text-destructive" : ""} />],
     ["Trial guard", <span key="g" className={denied ? "text-destructive" : ""}>{row.guard ? `${denied ? "Denied" : "Granted"}${row.guard.reason ? ` · ${row.guard.reason}` : ""}` : "–"}</span>],
     ["Complimentary", row.role === "admin" ? "Admin" : row.complimentary ? "Yes" : "No"],
     ["Razorpay", row.razorpay_subscription_id ?? "–"],

@@ -9,7 +9,8 @@ import { cleanDisplayName } from "./display-name.mjs";
 const DAY_MS = 86_400_000;
 export const MAX_TRIAL_DAYS = 365;
 /** Statuses a subscriptions row can hold, in the order the filter lists them. */
-export const STATUSES = ["trialing", "active", "past_due", "cancelled", "expired"];
+/** "refunded" is a cancelled row an admin refunded (refunded_subscription_id): it has no access left. */
+export const STATUSES = ["trialing", "active", "past_due", "cancelled", "refunded", "expired"];
 export const FILTERS = ["all", ...STATUSES, "denied", "complimentary", "admin", "none", "unconfirmed"];
 
 /**
@@ -48,7 +49,7 @@ const iso = (ms) => new Date(ms).toISOString();
 export function planClaim(member, sub, now = Date.now()) {
   if (member?.role === "admin") return "admin";
   if (member) return "allowlist";
-  if (!sub || sub.status === "expired") return "none";
+  if (!sub || sub.status === "expired" || isRefunded(sub)) return "none";
   const ends = [sub.current_period_end, sub.trial_ends_at].map((v) => (v ? Date.parse(v) : NaN)).filter(Number.isFinite);
   if (!ends.length || Math.max(...ends) <= now) return "none";
   return sub.status === "trialing" ? "trial" : (sub.plan_id ?? "none");
@@ -60,6 +61,19 @@ export function nextCharge(sub) {
   if (sub.status === "active" || sub.status === "past_due") return sub.current_period_end ?? null;
   if (sub.status === "trialing" && sub.razorpay_subscription_id) return sub.trial_ends_at ?? null;
   return null;
+}
+
+/** Refunded and ended by an admin: the token hook gives this row no access, whatever its period end says. */
+const isRefunded = (sub) => Boolean(sub?.refunded_subscription_id) && sub.refunded_subscription_id === sub.razorpay_subscription_id;
+
+/**
+ * How long a cancelled plan keeps access: the later of its period end and trial end,
+ * as the token hook reads it. Null for any other status, and once refunded.
+ */
+export function accessUntil(sub) {
+  if (sub?.status !== "cancelled" || isRefunded(sub)) return null;
+  const ends = [sub.current_period_end, sub.trial_ends_at].filter((v) => Number.isFinite(Date.parse(v)));
+  return ends.length ? ends.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a)) : null;
 }
 
 /** "granted", "denied" (with the reason), or null when the guard never ran for them. */
@@ -76,6 +90,7 @@ export function guardResult(signal, sub) {
  */
 export function statusOn(sub, now = Date.now()) {
   if (!sub) return null;
+  if (isRefunded(sub)) return "refunded";
   const lapsed = sub.status === "trialing" && !sub.razorpay_subscription_id && !(Date.parse(sub.trial_ends_at) > now);
   return lapsed ? "expired" : sub.status;
 }
@@ -98,6 +113,7 @@ export function buildRow(user, sub, signal, member, now = Date.now()) {
     // The end of the trial the row holds, running or run out; null once it is paid, cancelled or denied.
     trial_ends_at: sub?.status === "trialing" ? (sub.trial_ends_at ?? null) : null,
     next_charge: nextCharge(sub),
+    access_until: accessUntil(sub),
     razorpay_subscription_id: sub?.razorpay_subscription_id ?? null,
     guard: guardResult(signal, sub),
     complimentary: member?.role === "viewer",
@@ -136,7 +152,7 @@ export const asFilter = (value) => (FILTERS.includes(value) ? value : "all");
 
 /** @type {Record<string, string>} */
 export const STATE_LABEL = {
-  trialing: "Trialing", active: "Active", past_due: "Past due", cancelled: "Cancelled", expired: "Expired",
+  trialing: "Trialing", active: "Active", past_due: "Past due", cancelled: "Cancelled", refunded: "Refunded", expired: "Expired",
   none: "No subscription", unconfirmed: "Not confirmed",
 };
 /** What a row's status mark says: an address never confirmed first, then the status as of today. */
@@ -168,8 +184,8 @@ const at100 = (value) => Math.round(value * 10) / 10;
 
 /**
  * A person's dates on one axis with today marked, positions in % of its width.
- * The window runs from sign-up to the end of what they have: the trial, or the paid
- * period up to the next charge; a trial that ran out is drawn muted.
+ * The window runs from sign-up to the end of what they have: the trial, the paid
+ * period up to the next charge, or a cancelled plan's access; a trial that ran out is drawn muted.
  */
 export function dateAxis(row, now = Date.now()) {
   const trialing = row.status === "trialing";
@@ -180,6 +196,7 @@ export function dateAxis(row, now = Date.now()) {
       tone: !trialing ? "muted" : Date.parse(row.trial_ends_at) - now <= 3 * DAY_MS ? "caution" : "brand" },
     { key: "next_charge", label: row.status === "past_due" ? "Charge due" : "Next charge", at: row.next_charge,
       tone: row.status === "past_due" ? "negative" : "positive" },
+    { key: "access_until", label: "Access until", at: row.access_until, tone: "caution" },
   ].filter((mark) => Number.isFinite(Date.parse(mark.at)));
   const times = [...marks.map((mark) => Date.parse(mark.at)), now];
   const lo = Math.min(...times);
@@ -194,9 +211,11 @@ export function dateAxis(row, now = Date.now()) {
       if (lane === 0) laneStart = mark.x;
       return { ...mark, lane, align: mark.x < 9 ? "start" : mark.x > 91 ? "end" : "center" };
     });
-  const end = trialing || row.status === "expired" ? row.trial_ends_at : ["active", "past_due"].includes(row.status) ? row.next_charge : null;
+  const end = trialing || row.status === "expired" ? row.trial_ends_at
+    : ["active", "past_due"].includes(row.status) ? row.next_charge
+    : row.access_until;
   const window = row.confirmed && Number.isFinite(Date.parse(end)) && Number.isFinite(Date.parse(row.created_at))
-    ? { from: x(Date.parse(row.created_at)), to: x(Date.parse(end)), tone: { trialing: "brand", active: "positive", past_due: "negative" }[row.status] ?? "muted" }
+    ? { from: x(Date.parse(row.created_at)), to: x(Date.parse(end)), tone: { trialing: "brand", active: "positive", past_due: "negative", cancelled: "caution" }[row.status] ?? "muted" }
     : null;
   return { marks: placed, today: x(now), todayLabel: Math.min(Math.max(x(now), 4), 96), window };
 }

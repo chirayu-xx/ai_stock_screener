@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import {
-  buildRow, cancelSettled, canAdminister, dateAxis, exactLike, complimentaryPlan, deletePlan, filterRows, isEmail, lastSeen, logEntry,
+  accessUntil, buildRow, cancelSettled, canAdminister, dateAxis, exactLike, complimentaryPlan, deletePlan, filterRows, isEmail, lastSeen, logEntry,
   nextCharge, parseDays, planClaim, razorpayLinkLabel, razorpayUrl, relDays, rowState, selectedRow, STATE_LABEL, statusOn, stepSelection,
   trialPlan, undoDenialPlan,
 } from "./admin.mjs";
@@ -36,6 +36,7 @@ test("plan claim mirrors the token hook", () => {
   assert.equal(planClaim(null, { status: "trialing", trial_ends_at: at(-1) }, NOW), "none");
   assert.equal(planClaim(null, { status: "active", plan_id: "yearly", current_period_end: at(30) }, NOW), "yearly");
   assert.equal(planClaim(null, { status: "expired", current_period_end: at(30) }, NOW), "none");
+  assert.equal(planClaim(null, { status: "cancelled", plan_id: "yearly", current_period_end: at(30), razorpay_subscription_id: "sub_1", refunded_subscription_id: "sub_1" }, NOW), "none", "refunded");
 });
 
 test("next charge", () => {
@@ -173,6 +174,31 @@ test("the date axis: marks in order, today inside it, close labels on a second l
   const typo = dateAxis(buildRow(user("u", "u@x.comn", { email_confirmed_at: null }), { status: "trialing", trial_ends_at: at(5) }, null, null, NOW), NOW);
   assert.equal(typo.window, null);
   assert.ok(typo.todayLabel >= 4 && typo.todayLabel <= 96);
+});
+
+test("a cancelled plan shows how long access runs; a refunded one shows none", () => {
+  const cancelled = { status: "cancelled", plan_id: "pro-yearly", current_period_end: at(365), razorpay_subscription_id: "sub_1" };
+  assert.equal(accessUntil(cancelled), at(365));
+  assert.equal(accessUntil({ status: "cancelled", current_period_end: null, trial_ends_at: at(3) }), at(3), "cancelled in the trial keeps its days");
+  assert.equal(accessUntil({ ...cancelled, trial_ends_at: at(400) }), at(400), "the later end, as the token hook reads it");
+  assert.equal(accessUntil({ status: "active", current_period_end: at(30) }), null);
+  const refunded = { ...cancelled, current_period_end: at(0), refunded_subscription_id: "sub_1" };
+  assert.equal(accessUntil(refunded), null);
+  assert.equal(statusOn(refunded, NOW), "refunded");
+  assert.equal(statusOn({ ...refunded, razorpay_subscription_id: "sub_2" }, NOW), "cancelled", "refund was of an earlier subscription");
+  assert.equal(STATE_LABEL.refunded, "Refunded");
+
+  const row = buildRow(user("c", "c@x.com", { created_at: at(-1) }), cancelled, null, null, NOW);
+  assert.deepEqual([row.status, row.next_charge, row.access_until, row.plan_claim], ["cancelled", null, at(365), "pro-yearly"]);
+  const axis = dateAxis(row, NOW);
+  assert.deepEqual(axis.marks.map((m) => [m.label, m.tone]), [["Signed up", "muted"], ["Access until", "caution"]]);
+  assert.deepEqual(axis.window, { from: 2, to: 98, tone: "caution" });
+  assert.equal(filterRows([row], { status: "cancelled" }).length, 1);
+
+  const gone = buildRow(user("r", "r@x.com", { created_at: at(-1) }), refunded, null, null, NOW);
+  assert.deepEqual([gone.status, gone.access_until, gone.plan_claim], ["refunded", null, "none"]);
+  assert.equal(filterRows([gone], { status: "refunded" }).length, 1);
+  assert.equal(dateAxis(gone, NOW).window, null);
 });
 
 test("razorpay link", () => {
