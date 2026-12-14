@@ -1081,6 +1081,57 @@ details[data-closing] > summary svg {
   /* 12% put the badge text at 4.28:1; 6% keeps it above 4.5:1. */
   --brand-soft: color-mix(in oklab, var(--rating-strong-buy) 6%, var(--card));
 }
+/*
+ * The landing page's background (components/landing/score-field.tsx): a bar per
+ * company, placed by --x and --y. Only `translate` moves, so a sort is the
+ * compositor's work, and a weight changed mid-sort turns the bars from where they
+ * are. --from is the company's place before any sorting.
+ */
+@property --bar {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+.score-field {
+  container-type: inline-size;
+  overflow: hidden;
+  pointer-events: none;
+}
+.score-field > span {
+  /* The most that keeps the small print over a bar at 4.5:1 on the light ground. */
+  --bar: color-mix(in oklab, currentColor 12%, transparent);
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: calc(100cqw / var(--n) * 0.44);
+  height: 100%;
+  border-radius: 999px 999px 0 0;
+  background: linear-gradient(var(--bar), transparent 92%);
+  translate: calc(var(--x) * 100cqw) calc((1 - var(--y)) * 100%);
+}
+.dark .score-field > span { --bar: color-mix(in oklab, currentColor 16%, transparent); }
+.score-field > span[data-tone="first"] { --bar: var(--brand); }
+.score-field > span[data-tone="up"] { --bar: var(--heat-up); }
+.score-field > span[data-tone="down"] { --bar: var(--heat-down); }
+@keyframes score-field-sort {
+  from { translate: calc(var(--from) * 100cqw) calc((1 - var(--y)) * 100%); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .score-field > span {
+    transition: translate 900ms cubic-bezier(0.16, 1, 0.3, 1), --bar 500ms ease-out;
+  }
+  .score-field:not([data-scroll]) > span {
+    animation: score-field-sort 1600ms cubic-bezier(0.16, 1, 0.3, 1) 250ms backwards;
+  }
+  /* Sorts as the section comes up the screen; where this is not supported the field is simply sorted. */
+  @supports (animation-timeline: view()) {
+    .score-field[data-scroll] { view-timeline: --score-field block; }
+    .score-field[data-scroll] > span {
+      animation: score-field-sort linear both;
+      animation-timeline: --score-field;
+      animation-range: entry 20% cover 45%;
+    }
+  }
+}
 /* No one-word last lines in running copy. */
 .landing p,
 .landing li,

@@ -1,4 +1,5 @@
 import { digest } from "./announcement-digest.mjs";
+import { BLEND_WEIGHTS } from "./cupel-blend.mjs";
 import { blockFactor, rankScores, weightedScore } from "./custom-score.mjs";
 import { sectorFlows } from "./fpi-flows.mjs";
 
@@ -250,4 +251,59 @@ export function sampleSectorFlows() {
     })),
   );
   return sectorFlows(rows);
+}
+
+/** The background field's companies: invented measures, in no order. */
+const FIELD = (() => {
+  const rand = seeded(88);
+  return Array.from({ length: 84 }, () => measures(...Array.from({ length: 6 }, () => Math.round(rand() * 100))));
+})();
+/** How many of the first-ranked bars are drawn in the accent. */
+export const FIELD_FIRST = 8;
+const FIELD_RUNS = 6;
+
+/** Each slot, left to right, as a height (0-1) and a tone, for the fields that show a subject rather than a ranking. */
+const FIELD_SHAPES = {
+  // A quiet market with a few filings standing out, good and bad, clear of the heading on the left.
+  filings: (slot) => {
+    const at = [44, 51, 57, 64, 70, 78].indexOf(slot);
+    return at < 0 ? [0.07 + (slot % 5) * 0.015, null] : [[0.55, 0.8, 0.45, 1, 0.65, 0.9][at], at % 2 ? "up" : "down"];
+  },
+  // One ascending run a measure: the same companies, sorted six ways.
+  measures: (slot, n) => {
+    const size = n / FIELD_RUNS;
+    const along = (slot % size) / (size - 1);
+    return [0.08 + 0.92 * along ** 2, along === 1 ? "first" : null];
+  },
+  // The day's movers: the falls, the flat middle, the gains.
+  breadth: (slot, n) => {
+    const day = (slot / (n - 1) - 0.4) / 0.6;
+    return [0.06 + 0.94 * Math.abs(day) ** 1.5, Math.abs(day) < 0.15 ? null : day > 0 ? "up" : "down"];
+  },
+};
+
+/**
+ * The landing page's background: one bar per invented company, always in the same
+ * company order, each with its place `x` (0-1 from the left), height `y` (0-1) and tone.
+ * "ranked" places them by the weights given, the first-ranked tallest and on the right;
+ * with no weights there is no score, so they stand level and in no order.
+ * @param {string} shape
+ * @param {Record<string, number>} [weights]
+ * @returns {{x: number, y: number, tone: string | null}[]}
+ */
+export function fieldBars(shape, weights = BLEND_WEIGHTS) {
+  const n = FIELD.length;
+  const bar = (slot, height, tone) => ({ x: Number((slot / n).toFixed(4)), y: Number(height.toFixed(3)), tone });
+  const scores = FIELD.map((row) => weightedScore(row, shape === "ranked" ? weights : BLEND_WEIGHTS));
+  if (scores.includes(null)) return FIELD.map((_, i) => bar(i, 0.12, null));
+  const order = scores.map((_, i) => i).sort((a, b) => scores[a] - scores[b] || a - b);
+  const slotOf = new Map(order.map((company, slot) => [company, slot]));
+  const low = scores[order[0]];
+  const span = scores[order[n - 1]] - low || 1;
+  return scores.map((score, i) => {
+    const slot = slotOf.get(i);
+    if (shape !== "ranked") return bar(slot, ...FIELD_SHAPES[shape](slot, n));
+    // Raised to a power so the middle of the market stays low, under the copy, and the first few stand clear.
+    return bar(slot, 0.06 + 0.94 * ((score - low) / span) ** 3.4, slot >= n - FIELD_FIRST ? "first" : null);
+  });
 }

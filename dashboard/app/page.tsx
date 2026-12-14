@@ -14,6 +14,7 @@ import { LandingMotion } from "@/components/landing/landing-motion";
 import { LandingPricing } from "@/components/landing/landing-pricing";
 import { Pipeline } from "@/components/landing/pipeline";
 import { StageLine } from "@/components/landing/stage-line";
+import { ScoreField } from "@/components/landing/score-field";
 import { SignedInRedirect } from "@/components/landing/signed-in-redirect";
 import { VisitorSwap } from "@/components/landing/visitor-swap";
 import { GoogleOneTap } from "@/components/google-one-tap";
@@ -117,7 +118,7 @@ export default async function LandingPage() {
 
       <main id="main" className="flex-1">
         <LandingMarket>
-          <section className="border-b">
+          <section className="isolate overflow-x-clip border-b">
             <div className={cn(section, "py-12 sm:py-16")}>
               <div className="max-w-4xl motion-safe:animate-rise">
                 <h1 className="text-[clamp(2.25rem,5.4vw,4rem)] font-semibold leading-[1.04] tracking-[-0.035em] text-balance">
@@ -178,13 +179,14 @@ export default async function LandingPage() {
             </table>
           </section>
 
-          <section id="filings" className="scroll-mt-16 border-t bg-card">
+          <section id="filings" className="isolate overflow-x-clip scroll-mt-16 border-t bg-card">
             <div className={cn(section, "py-14 sm:py-20")}>
               <h2 data-reveal className={h2}>Know what a filing says before you open it</h2>
               <p className="mt-3 max-w-[60ch] text-sm text-muted-foreground">
                 AI reads each NSE order win, upgrade, default or resignation and writes one line on it. Where it can’t, you see the exchange’s own summary. Open any of them at the exchange. India only.
               </p>
-              <div className="mt-8">
+              <div className="relative mt-8">
+                <ScoreField shape="filings" className="bottom-full right-[calc(50%-50vw)] h-8 w-screen lg:h-40 lg:w-[50vw]" />
                 <Filings />
               </div>
             </div>
@@ -200,11 +202,14 @@ export default async function LandingPage() {
             </p>
           </section>
 
-          <section id="ranking" className="scroll-mt-16 border-y bg-card">
+          <section id="ranking" className="isolate overflow-x-clip scroll-mt-16 border-y bg-card">
             <div className={cn(section, "py-14 sm:py-20")}>
               <h2 data-reveal className={h2}>What you can weigh</h2>
-              <div data-reveal className="mt-10 max-w-3xl">
-                <FactorBar />
+              <div className="relative mt-10">
+                <ScoreField shape="measures" className="bottom-full right-[calc(50%-50vw)] h-9 w-screen lg:h-32 lg:w-[50vw]" />
+                <div data-reveal className="max-w-3xl">
+                  <FactorBar />
+                </div>
               </div>
               <p className="mt-6 max-w-[60ch] text-sm font-medium">A way to decide what to read first. Not a buy or sell call, and not investment advice.</p>
             </div>
@@ -217,14 +222,17 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        <section id="market" className="scroll-mt-16 border-y">
+        <section id="market" className="isolate overflow-x-clip scroll-mt-16 border-y">
           <div className={cn(section, "py-14 sm:py-20")}>
             <h2 data-reveal className={h2}>Every call read. The whole market, one tab.</h2>
-            <figure className="mt-10 space-y-3">
+            <div className="relative mt-10">
+            <ScoreField shape="breadth" className="bottom-full right-[calc(50%-50vw)] h-9 w-screen lg:h-40 lg:w-[50vw]" />
+            <figure className="space-y-3">
               <Calls />
               <MarketGlance />
               <figcaption className="text-xs text-muted-foreground">Invented companies and figures.</figcaption>
             </figure>
+            </div>
           </div>
         </section>
 
@@ -259,8 +267,9 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        <section className="bg-primary text-primary-foreground">
+        <section className="relative isolate overflow-hidden bg-primary text-primary-foreground">
           <div className={cn(section, "flex flex-col items-start gap-5 py-14 sm:py-20")}>
+            <ScoreField className="inset-0" />
             <h2 data-reveal className={h2}>Try it on this week&apos;s results</h2>
             <div className="flex flex-wrap gap-3">
               <VisitorSwap

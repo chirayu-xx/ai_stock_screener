@@ -5,6 +5,7 @@ import type gsapType from "gsap";
 import type { Flip as FlipPlugin } from "gsap/Flip";
 
 import { useLandingMarket } from "@/components/landing/landing-market";
+import { ScoreField } from "@/components/landing/score-field";
 import { BLEND_LABEL, BLEND_WEIGHTS } from "@/lib/cupel-blend.mjs";
 import { SCORE_FACTORS, formatWeights, mixShares } from "@/lib/custom-score.mjs";
 import { formatScore } from "@/lib/format";
@@ -80,6 +81,9 @@ export function HeroGrid() {
   }, [market, weights]);
 
   return (
+    <div className="relative">
+    {/* The whole market behind the copy, standing on the grid and ranked by the same weights. */}
+    <ScoreField weights={weights} onScroll={false} className="bottom-full left-1/2 h-44 w-screen -translate-x-1/2 sm:h-80 lg:h-[26rem]" />
     <figure className="panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
         <div role="group" aria-label="Sample market" className="flex gap-1 rounded-md bg-(--glass) p-0.5">
@@ -189,5 +193,6 @@ export function HeroGrid() {
       <p className="sr-only" aria-live="polite">Order: {rows.map((row) => row.name).join(", ")}</p>
       <figcaption className="border-t px-3 py-2 text-xs text-muted-foreground">Invented companies and figures, not live data.</figcaption>
     </figure>
+    </div>
   );
 }

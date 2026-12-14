@@ -127,3 +127,27 @@ test("the sample sector flows are deterministic, six months long, and show buyin
   assert.ok(table.sectors.every((s) => s.history.length === 12 && s.history.some((v) => v > 0) && s.history.some((v) => v < 0)));
   assert.ok(table.sectors[0].net > 0 && table.sectors.at(-1).net < 0);
 });
+
+test("the background field ranks by the weights given, tallest first-ranked on the right", async () => {
+  const { FIELD_FIRST, fieldBars } = await import("./landing.mjs");
+  const blend = fieldBars("ranked");
+  assert.deepEqual(fieldBars("ranked", BLEND_WEIGHTS), blend);
+  const placed = [...blend].sort((a, b) => a.x - b.x);
+  assert.equal(new Set(blend.map((b) => b.x)).size, blend.length);
+  assert.ok(placed.every((b, i) => i === 0 || b.y >= placed[i - 1].y));
+  assert.deepEqual(placed.filter((b) => b.tone === "first"), placed.slice(-FIELD_FIRST));
+  // A company keeps its bar, so new weights move bars rather than redraw them.
+  const growth = fieldBars("ranked", { growth: 50 });
+  assert.ok(growth.filter((b, i) => b.x !== blend[i].x).length > blend.length / 2);
+});
+
+test("with every weight at zero the field stands level; every other shape keeps its bounds and is in order", async () => {
+  const { fieldBars } = await import("./landing.mjs");
+  assert.equal(new Set(fieldBars("ranked", { quality: 0 }).map((b) => b.y)).size, 1);
+  for (const shape of ["filings", "measures", "breadth"]) {
+    const bars = fieldBars(shape);
+    assert.equal(new Set(bars.map((b) => b.x)).size, bars.length, shape);
+    assert.ok(bars.every((b) => b.x >= 0 && b.x < 1 && b.y > 0 && b.y <= 1), shape);
+    assert.ok(bars.some((b) => b.tone), shape);
+  }
+});
