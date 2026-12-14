@@ -11,6 +11,7 @@
  * would bury the thing the view is about.
  */
 
+import { BLEND_LABEL, BLEND_QUERY, blendText } from "@/lib/cupel-blend.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { VIEW_KEYS, applyView, litViews, removeView, viewIsActive } from "@/lib/view-match.mjs";
 
@@ -37,14 +38,11 @@ export type Preset = {
 
 export const PRESETS: readonly Preset[] = [
   {
-    // The owner's own mix (saved as "GOAT", 22 Nov 2026): a third on the latest earnings call,
-    // the rest spread over the five factor blocks. A score mix only: it filters nothing.
     id: "cupel-blend",
     group: "Score",
-    label: "Cupel blend",
-    description:
-      "Every stock ranked by Cupel's own mix: earnings call 33%, momentum 20%, quality 17%, growth 17%, value 10%, steadiness 3%.",
-    query: "sort=custom_score&w=q25.g25.m30.v15.r5.c50",
+    label: BLEND_LABEL,
+    description: `Every stock ranked by Cupel's own mix: ${blendText()}.`,
+    query: BLEND_QUERY,
     factorOnly: true,
   },
   {

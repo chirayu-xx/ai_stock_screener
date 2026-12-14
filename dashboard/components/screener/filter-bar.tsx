@@ -481,6 +481,7 @@ export function FilterBar({
         <SheetTrigger
           render={
             <Button
+              data-tour="filters"
               variant="outline"
               className="relative gap-1.5 max-sm:size-9 max-sm:px-0"
               aria-label={activeFilterCount ? `Filters, ${activeFilterCount} active` : "Filters"}

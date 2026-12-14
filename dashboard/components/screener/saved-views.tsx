@@ -252,6 +252,7 @@ export function SavedViews({ factorModel = false }: { factorModel?: boolean }) {
         <DropdownMenuTrigger
           render={
             <Button
+              data-tour="views"
               variant="outline"
               className="relative max-w-[16rem] gap-1.5 max-sm:size-9 max-sm:px-0"
               aria-label={activeLabels.length ? `Views, on: ${activeLabels.join(", ")}` : "Views"}
