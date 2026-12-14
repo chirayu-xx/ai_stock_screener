@@ -8,6 +8,7 @@ import { BSE_SUFFIX } from "@/lib/listing.mjs";
 import { trailingLists } from "@/lib/new-listings.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { SHOW_VERDICT, isVerdictField, withoutRatings, withoutVerdict } from "@/lib/ratings.mjs";
+import { readPages } from "@/lib/paged-read.mjs";
 import { RANGES, columnBounds } from "@/lib/screener-ranges.mjs";
 import type { ScreenerFilters, ScreenerRun, SnapshotRow } from "@/lib/types";
 
@@ -384,15 +385,24 @@ export async function readSnapshotPage(
           return null;
         },
       ));
+  // Which symbols pass the filters does not depend on the scores, so a custom sort reads them
+  // alongside the scores instead of after them.
+  const chunk = (at: number, withCount: boolean) =>
+    build("symbol", withCount).order("symbol", { ascending: true }).range(at, at + FETCH_CHUNK - 1);
+  const filtered =
+    weights && filters.sort === "custom_score"
+      ? (async () => {
+          const first = await chunk(0, true);
+          const offsets: number[] = [];
+          for (let at = FETCH_CHUNK; at < (first.count ?? 0); at += FETCH_CHUNK) offsets.push(at);
+          return [first, ...(await Promise.all(offsets.map((at) => chunk(at, false))))];
+        })()
+      : null;
+  filtered?.catch(() => {}); // awaited below; if the scores fail first, its own failure is dropped with them
   const scores = weights ? await readScores(weights) : null;
   if (weights && !scores) return { rows: [], total: 0 };
-  if (scores && filters.sort === "custom_score") {
-    const chunk = (at: number, withCount: boolean) =>
-      build("symbol", withCount).order("symbol", { ascending: true }).range(at, at + FETCH_CHUNK - 1);
-    const first = await chunk(0, true);
-    const offsets: number[] = [];
-    for (let at = FETCH_CHUNK; at < (first.count ?? 0); at += FETCH_CHUNK) offsets.push(at);
-    const results = [first, ...(await Promise.all(offsets.map((at) => chunk(at, false))))];
+  if (scores && filtered) {
+    const results = await filtered;
     const failed = results.find((result) => result.error);
     if (failed?.error) {
       console.error("readSnapshotPage (weighted) failed", failed.error.message);
@@ -446,6 +456,8 @@ export async function readSnapshotPage(
 }
 
 const OUTLOOK_PAGE = 1000;
+// ~2,500 NSE calls in the 180-day window (14 Dec 2026): three pages, read together.
+const OUTLOOK_PAGES_AT_ONCE = 3;
 
 /**
  * Each company's latest call outlook since `since`, by symbol (`latestOutlooks`).
@@ -453,22 +465,24 @@ const OUTLOOK_PAGE = 1000;
  * `concall_feed` there. Throws on a failed read, so nothing caches it.
  */
 export async function readCallOutlooks(db: Reader, market: MarketCode, since: string): Promise<Record<string, number>> {
-  const feed: { symbol: unknown; outlook_score: unknown }[] = [];
-  for (let from = 0; ; from += OUTLOOK_PAGE) {
-    const { data, error } = await db
-      .from("concall_feed")
-      .select("symbol, call_date, outlook_score")
-      .eq("market", market)
-      .gte("call_date", since)
-      .not("outlook_score", "is", null)
-      .order("call_date", { ascending: false })
-      .order("symbol", { ascending: true })
-      .range(from, from + OUTLOOK_PAGE - 1);
-    if (error) throw new Error(error.message);
-    const page = (data ?? []) as unknown as { symbol: unknown; outlook_score: unknown }[];
-    feed.push(...page);
-    if (page.length < OUTLOOK_PAGE) return latestOutlooks(feed);
-  }
+  const feed = await readPages(
+    (from: number, to: number) =>
+      db
+        .from("concall_feed")
+        .select("symbol, call_date, outlook_score")
+        .eq("market", market)
+        .gte("call_date", since)
+        .not("outlook_score", "is", null)
+        .order("call_date", { ascending: false })
+        .order("symbol", { ascending: true })
+        .range(from, to) as unknown as PromiseLike<{
+        data: { symbol: unknown; outlook_score: unknown }[] | null;
+        error: { message: string } | null;
+      }>,
+    OUTLOOK_PAGE,
+    OUTLOOK_PAGES_AT_ONCE,
+  );
+  return latestOutlooks(feed);
 }
 
 /** Every rated row's custom score under `weights` (lib/custom-score.mjs); throws on a failed or empty read. */
