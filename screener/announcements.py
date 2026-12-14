@@ -78,6 +78,17 @@ EVENTS = (
 )
 
 
+#: Events a model may name for a filing these rules leave in "other", each with the category and
+#: impact the rules give it (workers.announcement_details). A press release's own title is often the
+#: only words that say what happened: "Press release on receipt of large customer order" (BBOX, 14 Dec 2026).
+MODEL_EVENTS = {
+    "order_win": ("orders", 1), "capacity_added": ("capacity", 1), "launch": ("approvals", 1),
+    "approval_granted": ("approvals", 1), "patent": ("approvals", 1),
+    "operations_disrupted": ("disruption", -1), "penalty": ("legal", -1),
+    "payment_default": ("governance", -1), "insolvency": ("governance", -1), "fraud": ("governance", -1),
+}
+
+
 @dataclass(frozen=True)
 class Reading:
     category: str

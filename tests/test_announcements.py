@@ -345,6 +345,7 @@ class BackfillTests(unittest.TestCase):
                 api = [
                     feed("AAA", "Bagging/Receiving of orders/contracts", "an order worth Rs. 80 crore", at="20-Nov-2026 10:00:00"),
                     feed("BBB", "Bagging/Receiving of orders/contracts", "an order worth Rs. 90 crore", at="03-Dec-2026 09:00:00"),  # after the oldest
+                    feed("AAA", "Press Release", "a press release titled \"receipt of large customer order\"", at="21-Nov-2026 10:00:00"),
                 ]
                 return [{**record, "seq_id": "106852956"} for record in api]  # the API's own number, not the link
 
@@ -353,8 +354,9 @@ class BackfillTests(unittest.TestCase):
                 return "2026-12-03T00:12:43+05:30"
 
         repo, exchange = Stored(), Exchange()
-        self.assertEqual(worker.backfill(repo, exchange, now=self.NOW, pause=0), 1)
-        (row,) = repo.written
+        self.assertEqual(worker.backfill(repo, exchange, now=self.NOW, pause=0), 2)
+        row, other = sorted(repo.written, key=lambda r: r["announced_at"])
+        self.assertEqual((other["category"], other["detail"]), ("other", ""), "a backfilled 'other' row is not read again by a model")
         self.assertEqual(row["announced_at"], "2026-11-20T10:00:00+05:30", "the filing's time, not the run's")
         self.assertEqual(row["seq_id"], row["url"])
         self.assertEqual(exchange.asked[:2], [("equities", "2026-11-05", "2026-11-12"), ("sme", "2026-11-05", "2026-11-12")])
@@ -447,9 +449,12 @@ class D1Tests(unittest.TestCase):
     def test_a_line_is_stored_once_on_a_stored_row_and_carried_into_the_objects(self):
         repo, db, json = self.repo()
         worker.record(repo, [feed("AAA", "Bagging/Receiving of orders/contracts", "an order")], now=self.NOW)
-        worker.record(repo, [feed("BBB", "Updates", "a routine notice")], now=self.NOW)
-        (pending,) = repo.announcements_to_describe(12)
-        self.assertEqual(pending["symbol"], "AAA")
+        worker.record(repo, [feed("AAA", "Financial Result Updates", "Financial results"),
+                             feed("BBB", "Press Release", "a press release titled \"receipt of large customer order\"")], now=self.NOW)
+        waiting = repo.announcements_to_describe(12)
+        self.assertEqual(sorted(row["symbol"] for row in waiting), ["AAA", "BBB"], "a results filing is not asked; an 'other' one is read again")
+        pending = next(row for row in waiting if row["symbol"] == "AAA")
+        repo.describe_company_announcements([{**next(row for row in waiting if row["symbol"] == "BBB"), "detail": ""}])
         self.assertEqual(repo.announcements_to_describe(12, since="2026-12-12T09:00:00+05:30"), [pending], "a recent row")
         self.assertEqual(repo.announcements_to_describe(12, since="2026-12-13T00:00:00+05:30"), [], "none since")
         repo.describe_company_announcements([{**pending, "detail": "₹2.58 cr · drill pipe connectors", "value_cr": 2.58}])
@@ -457,10 +462,10 @@ class D1Tests(unittest.TestCase):
         plan = db.execute("EXPLAIN QUERY PLAN SELECT seq_id FROM company_announcements WHERE detail IS NULL AND market = 'NSE' "
                           "ORDER BY announced_at DESC LIMIT 12").fetchall()
         self.assertIn("company_announcements_undescribed_idx", str(plan), "a run reads only the rows waiting")
-        self.assertEqual(db.execute("select count(*), max(detail) from company_announcements").fetchone(), (2, "₹2.58 cr · drill pipe connectors"), "the routine row is not asked")
+        self.assertEqual(db.execute("select count(*), max(detail) from company_announcements").fetchone(), (3, "₹2.58 cr · drill pipe connectors"))
         worker.publish_days(repo, [pending], now=self.NOW)
         today = json.loads(repo._r2.objects["live/NSE/announcements-day/2026-12-12.json"])["rows"]
-        self.assertEqual({r["symbol"]: r["title"] for r in today}["AAA"], "₹2.58 cr · drill pipe connectors")
+        self.assertIn("₹2.58 cr · drill pipe connectors", [r["title"] for r in today if r["symbol"] == "AAA"])
 
     def test_the_bell_reads_the_week_of_positive_and_negative_rows(self):
         repo, db, _ = self.repo()
@@ -495,6 +500,17 @@ class WorkflowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelEventsTests(unittest.TestCase):
+    def test_a_model_names_only_known_events_with_the_rules_own_category_and_impact(self):
+        from screener.announcements import CATEGORY_IDS, EVENTS, MODEL_EVENTS
+
+        for event, (category, direction) in MODEL_EVENTS.items():
+            with self.subTest(event=event):
+                self.assertIn(event, EVENTS)
+                self.assertIn(category, CATEGORY_IDS)
+                self.assertIn(direction, (1, -1))
 
 
 class OnceEachTests(unittest.TestCase):
