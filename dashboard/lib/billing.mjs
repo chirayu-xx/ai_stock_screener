@@ -86,11 +86,14 @@ export function lookupResult(ok, status, json) {
  * holds a Razorpay subscription, that subscription as Razorpay reports it.
  * Two authorised subscriptions would both charge, so: refuse when one is set up
  * (the mandate is authorised, or it is paid), reuse one still awaiting
- * authorisation, create only otherwise. Returns "refuse" | "reuse" | "create".
+ * authorisation, create only otherwise. A cancelled plan with paid time left is
+ * refused too: a new subscription would charge now and overwrite that period end.
+ * Returns "refuse" | "reuse" | "create".
  */
-export function checkoutAction(row, remote, razorpayPlanId) {
+export function checkoutAction(row, remote, razorpayPlanId, now = Date.now()) {
   if (!row) return "create";
   if (row.status === "active" || (row.plan_id && ["trialing", "past_due"].includes(row.status))) return "refuse";
+  if (row.status === "cancelled" && Date.parse(row.current_period_end) > now) return "refuse";
   if (!remote) return "create";
   if (["authenticated", "active"].includes(remote.status)) return "refuse";
   // A legacy subscription scheduled to start at the trial end would charge late: start afresh.
