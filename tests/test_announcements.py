@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from screener.announcements import CATEGORY_IDS, EVENTS, classify
+from screener.announcements import CATEGORY_IDS, EVENTS, classify, rating_move, read_when_neutral
 from workers import announcements as worker
 
 
@@ -76,6 +76,24 @@ class ClassifierTests(unittest.TestCase):
         self.check(read("Credit Rating- Revision", "Credit Rating- Revision (Rating downgraded)"), "rating", -1)
         self.check(read("Credit Rating- Others", "Rating is Reaffirmed with Outlook revised to Positive."), "rating", 1)
         self.check(read("Credit Rating- Others", "Rating reaffirmed"), "rating", 0)
+
+    def test_a_rating_moves_by_its_grade_then_its_outlook(self):
+        self.assertEqual(rating_move("CRISIL AA-/Stable", "CRISIL AA/Stable"), (1, "rating_upgrade"))
+        self.assertEqual(rating_move("CARE BBB", "CARE BB+"), (-1, "rating_downgrade"), "BBB to BB+ is down a notch")
+        self.assertEqual(rating_move("[ICRA]A1+", "[ICRA]A1"), (-1, "rating_downgrade"), "short-term scale")
+        self.assertEqual(rating_move("Baa3", "Baa2"), (1, "rating_upgrade"), "Moody's scale")
+        self.assertEqual(rating_move("IND AA(CE)/Stable", "IND AA(CE)/Positive"), (1, "outlook_raised"))
+        self.assertEqual(rating_move("AA/Stable", "AA/Negative"), (-1, "outlook_lowered"))
+        self.assertIsNone(rating_move("BBB+ / Stable", "BBB+ / Stable"), "Sun Pharma's preliminary rating confirmed, 15 Dec 2026")
+        self.assertIsNone(rating_move("", "CARE AA"), "a first rating has nothing to move from")
+        self.assertIsNone(rating_move("CRISIL AA", "CRISIL A1+"), "long-term against short-term is no move")
+
+    def test_ratings_dividends_and_buybacks_are_read_though_neutral(self):
+        self.assertTrue(read_when_neutral("rating", None, "Credit Rating", "update on international credit ratings"))
+        self.assertTrue(read_when_neutral("payouts", "dividend", "Dividend", "declared an interim dividend"))
+        self.assertTrue(read_when_neutral("payouts", None, "Buyback", "Closure of Buy Back"))
+        self.assertFalse(read_when_neutral("payouts", None, "Record Date", "record date for bonus"))
+        self.assertFalse(read_when_neutral("results", None, "Financial Results", ""))
 
     def test_senior_exit_is_adverse_and_other_changes_are_not(self):
         self.check(read("Resignation", "Resignation of Mr Gautam Malhotra as Chief Executive Officer of the company"), "management", -1)
@@ -203,6 +221,14 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(row["summary"], "an order worth Rs. 120 crore")
         self.assertTrue(row["url"].startswith("https://"))
         self.assertEqual(len(repo.pruned), 1)
+
+    def test_a_live_rating_or_dividend_waits_for_its_filing_to_be_read(self):
+        records = [feed("AAA", "Credit Rating- Others", "Update on International Credit Ratings"),
+                   feed("BBB", "Dividend", "Board declared an interim dividend")]
+        rows = {row["symbol"]: row for row in worker.announcement_rows(records, since=self.NOW - pd.Timedelta(days=1), universe={"AAA", "BBB"})}
+        self.assertEqual({symbol: (row["direction"], row["detail"]) for symbol, row in rows.items()}, {"AAA": (0, None), "BBB": (0, None)})
+        backfilled = worker.announcement_rows(records, since=self.NOW - pd.Timedelta(days=1), universe={"AAA", "BBB"}, read_neutral=False)
+        self.assertEqual([row["detail"] for row in backfilled], ["", ""], "the backfill's are not read")
 
     def test_an_empty_table_is_seeded_with_the_feeds_window_and_a_stored_one_takes_the_fresh_days(self):
         records = [

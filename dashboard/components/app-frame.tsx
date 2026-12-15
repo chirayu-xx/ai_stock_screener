@@ -15,7 +15,6 @@ import { MarketSwitch } from "@/components/market-switch";
 import { GlassTrack } from "@/components/glass-track";
 import { GlobalSearch, GlobalSearchButton } from "@/components/global-search";
 import { SmoothDetails } from "@/components/motion";
-import { formatDate } from "@/lib/format";
 import { marketPath, type Market } from "@/lib/markets";
 import { MARKET_PAGES } from "@/lib/market-pages";
 import { TOOLS } from "@/lib/tools";
@@ -23,7 +22,7 @@ import type { BellState } from "@/lib/notifications";
 import type { MarketDay } from "@/lib/market-calendar.mjs";
 import type { ScreenerRun } from "@/lib/types";
 
-/** The run fields the chrome shows: brand date and version, the footer's validation line. */
+/** The run fields the chrome shows: the footer's run date and validation line. */
 export type ShellRun = Pick<ScreenerRun, "run_date" | "price_bar_as_of" | "model_version" | "model_validation_status">;
 import type { Viewer } from "@/lib/auth";
 
@@ -86,8 +85,7 @@ function PrimaryNav({ market, className, phone = false }: { market: Market; clas
   );
 }
 
-/** `pending`: the browser shell has not read the run yet, so neither the date nor "no run" is known. */
-function Brand({ run, market, pending }: { run: ShellRun | null; market: Market; pending: boolean }) {
+function Brand({ market }: { market: Market }) {
   return (
     <Link prefetch={false}
       href={marketPath(market.slug)}
@@ -97,20 +95,8 @@ function Brand({ run, market, pending }: { run: ShellRun | null; market: Market;
       )}
     >
       <BrandMark className="size-6" />
-      <span className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-[0.9375rem] font-semibold tracking-[-0.02em]">
-          Cupel
-        </span>
-        {/*
-          pr-px, and it is not a fudge. This line sizes its box to its text,
-          and subpixel antialiasing bleeds past that edge for `truncate`'s
-          overflow:hidden to shave -- it rendered "v5.0" as "v5.C". One pixel
-          of trailing room gives the last glyph somewhere to land.
-        */}
-        <span className="tabular hidden truncate pr-px text-xs text-muted-foreground lg:inline">
-          {pending ? null : run ? formatDate(run.price_bar_as_of ?? run.run_date) : "no run"}
-          {run?.model_version ? ` · v${run.model_version}` : ""}
-        </span>
+      <span className="truncate text-[0.9375rem] font-semibold tracking-[-0.02em]">
+        Cupel
       </span>
     </Link>
   );
@@ -207,7 +193,7 @@ export function AppFrame({
           {/* min-w-0 so a long brand can truncate instead of forcing the bar
               wider than the viewport. */}
           <div className="flex h-14 min-w-0 flex-1 items-center gap-3">
-            <Brand run={run} market={market} pending={!viewer} />
+            <Brand market={market} />
             <span aria-hidden className="hidden h-5 w-px shrink-0 bg-border sm:block" />
             <MarketSwitch current={market} />
           </div>

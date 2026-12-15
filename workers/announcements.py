@@ -38,7 +38,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from screener.announcements import CLASSIFIER_VERSION, NOT_STORED, classify, summary_text
+from screener.announcements import CLASSIFIER_VERSION, NOT_STORED, classify, read_when_neutral, summary_text
 from screener.numeric import round_half_up
 from screener.quarterly_results import INDEX_MAINBOARD, read_boards
 from workers.company_documents import SWEEP_PAUSE_SECONDS, _announced_at
@@ -67,7 +67,7 @@ BACKFILL_CHUNK_DAYS = 7
 BACKFILL_SLACK_DAYS = 5
 
 
-def announcement_rows(records: Iterable[dict[str, Any]], *, since: datetime, universe: set[str], read_other: bool = True) -> list[dict[str, Any]]:
+def announcement_rows(records: Iterable[dict[str, Any]], *, since: datetime, universe: set[str], read_neutral: bool = True) -> list[dict[str, Any]]:
     """Classified rows for the records filed since ``since`` by companies in ``universe``, once each."""
     rows: dict[tuple[str, str], dict[str, Any]] = {}
     for record in records:
@@ -91,10 +91,12 @@ def announcement_rows(records: Iterable[dict[str, Any]], *, since: datetime, uni
             "summary": summary_text(record)[:SUMMARY_CHARS],
             "url": url if url.startswith("http") else None,
             "classifier_version": CLASSIFIER_VERSION,
-            # A positive or negative row with a filing is described, and a live one the rules leave in
-            # "other" is read again by a model (workers.announcement_details; the backfill's are not, owner
-            # 14 Dec 2026): null marks it as waiting, so the table's partial index holds just those.
-            "detail": None if (reading.direction or (read_other and reading.category == "other")) and url.startswith("http") else "",
+            # A positive or negative row with a filing is described; a live one the rules leave in "other" is
+            # read again by a model, and a live rating, dividend or buyback is read for its grades or price a share
+            # (workers.announcement_details; the backfill's are not, owner 14 Dec 2026): null marks it as waiting,
+            # so the table's partial index holds just those.
+            "detail": None if (reading.direction or (read_neutral and (reading.category == "other" or read_when_neutral(
+                reading.category, reading.event, str(record.get("desc") or ""), summary_text(record))))) and url.startswith("http") else "",
         })
     return list(rows.values())
 
@@ -293,7 +295,7 @@ def backfill(repo, nse, *, now: datetime, dry_run: bool = False, pause: float = 
         time.sleep(pause)
     # Keyed by the link, as the feed's rows are, so a filing read both ways is one row.
     linked = [{**record, "seq_id": None} for record in records]
-    rows = [row for row in announcement_rows(linked, since=start, universe=universe, read_other=False) if _instant(row["announced_at"]) < end]
+    rows = [row for row in announcement_rows(linked, since=start, universe=universe, read_neutral=False) if _instant(row["announced_at"]) < end]
     logger.info("Announcements backfill %s..%s: %d records, %d kept%s", start.date(), end.date(), len(records), len(rows), " (dry run)" if dry_run else "")
     if rows and not dry_run:
         store(repo, rows, now=now)

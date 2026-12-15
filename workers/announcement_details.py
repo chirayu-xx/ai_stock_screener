@@ -32,8 +32,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from screener.announcement_detail import detail_line, quoted_amount
-from screener.announcements import MODEL_EVENTS
+from screener.announcement_detail import detail_line, payout_text, per_share_rupees, quoted_amount
+from screener.announcements import MODEL_EVENTS, payout_kind, rating_grade, rating_move
 from screener.numeric import round_half_up
 
 logger = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ NO_SIZE_EVENTS = frozenset({
     "auditor_resigned", "ceo_resigned", "cfo_resigned", "chair_resigned", "coo_resigned", "director_resigned", "md_resigned",
 })
 SYSTEM = """You read one Indian stock-exchange filing and report what it discloses, for an investor scanning a feed.
-Reply with JSON only: {"line": "...", "amount": "...", "parts": []}
+Reply with JSON only: {"line": "...", "amount": "...", "parts": [], "per_share": "...", "rating_from": "...", "rating_to": "..."}
 line: one plain sentence of 60 to 90 characters saying who did what, and to what: the counterparty, person, authority or place, AND the product, \
 project, shares or plant concerned and where. Use the space: a bare "Won order" or "Board approved buyback" says nothing the heading does not. \
 Examples: "Won 3 civil packages of the 1,125 MW Dorjilung hydro project in Bhutan"; \
@@ -71,7 +71,12 @@ never name the filing company; no opinion. NONE if the filing says nothing beyon
 amount: the ONE figure that is the size of what is disclosed (an order's or contract's value, a deal's consideration, a penalty or tax demand, \
 a buyback's size, an investment, a loss or damage), copied exactly as the filing writes it with its currency and unit, e.g. "INR 2,58,06,235" or "Rs. 1,861 Crore". \
 Never a price per share, a face value, share capital, turnover, or an amount received or paid so far. Empty when there is no such figure.
-parts: only when the filing gives no total but lists the values of the parts of one order (packages, lots), each part copied as written, and amount empty; otherwise []."""
+parts: only when the filing gives no total but lists the values of the parts of one order (packages, lots), each part copied as written, and amount empty; otherwise [].
+per_share: for a buyback, the price per share it offers (for an open-market buyback, the maximum price); for a dividend, the dividend per share; \
+copied as written, e.g. "Rs. 1,450 per share". Never a percentage or a face value. Empty for any other filing.
+rating_from, rating_to: for a credit rating, the company's main long-term rating before and after this action, each with its outlook, as written, \
+e.g. "CRISIL AA-/Stable" and "CRISIL AA/Positive"; the same in both when it was reaffirmed or confirmed; rating_from empty for a first rating. \
+Empty for any other filing."""
 _RUPEES = re.compile(r"(?:₹|\bRs\.?|\bINR|\bRupees)\s*([0-9][0-9,.]*)\s*(crores?|cr\b|lakhs?|million|mn\b|m\b|billion|bn\b)?", re.IGNORECASE)
 #: A bare figure from here up is a total, not a price per share (₹1,00,000).
 _TOTAL_RUPEES = 100_000
@@ -129,7 +134,7 @@ def clean_words(text: str | None) -> str | None:
 
 def model_reading(session, account: str, token: str, event: str, text: str) -> dict[str, Any]:
     """The model's ``line``, ``amount`` and ``parts`` for a filing; raises AIRefused when Workers AI refuses."""
-    return _ask(session, account, token, MODEL, SYSTEM, f"Event: {event}\nFiling:\n{text[:TEXT_CHARS]}", 160)
+    return _ask(session, account, token, MODEL, SYSTEM, f"Event: {event}\nFiling:\n{text[:TEXT_CHARS]}", 200)
 
 
 def model_event(session, account: str, token: str, row: dict[str, Any]) -> str | None:
@@ -193,12 +198,39 @@ def first_pages_text(path: Path) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | None) -> dict[str, Any]:
-    """The row with its line and figure; ``ask(event, text)`` is the model's reading."""
+def printed(grade: str | None, text: str) -> tuple[str, str | None] | None:
+    """The model's grade, when the filing prints it."""
+    found = rating_grade(grade)
+    return found if found and re.search(rf"(?<![A-Za-z0-9]){re.escape(found[0])}(?![A-Za-z0-9+-])", text) else None
+
+
+def rating_fact(row: dict[str, Any], reading: dict[str, Any], text: str) -> tuple[dict[str, Any], str | None]:
+    """The row moved to an upgrade or downgrade when the filing's grades say so, and its grades as "AA-/Stable → AA/Stable"."""
+    old, new = printed(reading.get("rating_from"), text), printed(reading.get("rating_to"), text)
+    if not new:
+        return row, None
+    shown = ["/".join(filter(None, grade)) for grade in (old, new) if grade]
+    moved = rating_move(*shown) if old else None
+    if moved:
+        row = {**row, "direction": moved[0], "event": moved[1]}
+    return row, " → ".join(shown) if moved else shown[-1]
+
+
+def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | None, price: float | None = None) -> dict[str, Any]:
+    """The row with its line and figure; ``ask(event, text)`` is the model's reading; ``price`` the last close, for a payout's share of it."""
     reading = ask(row.get("event") or row["category"], text) if len(text) >= 200 else {}
-    amount = None if row.get("event") in NO_SIZE_EVENTS else quoted_amount(reading.get("amount"), reading.get("parts"), text)
+    # A rating's figure is the debt rated, not the event's size.
+    sized = row.get("event") not in NO_SIZE_EVENTS and row["category"] != "rating"
+    amount = quoted_amount(reading.get("amount"), reading.get("parts"), text) if sized else None
     words = clean_words(reading.get("line"))
-    return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore), "value_cr": round_half_up(amount[1], 4) if amount else None}
+    fact = None
+    if row["category"] == "rating":
+        row, fact = rating_fact(row, reading, text)
+    elif kind := payout_kind(row["category"], row.get("event"), row.get("subject") or "", row.get("summary") or ""):
+        rupees = per_share_rupees(reading.get("per_share"), text)
+        fact = payout_text(kind, rupees, price) if rupees else None
+    return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore, fact=fact),
+            "value_cr": round_half_up(amount[1], 4) if amount else None}
 
 
 def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.environ, dry_run: bool = False) -> int:
@@ -218,13 +250,13 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
         import requests
 
         session = requests.Session()
-    caps = repo.market_caps_crore(sorted({row["symbol"] for row in pending}))
+    sizes = repo.market_caps_and_prices(sorted({row["symbol"] for row in pending}))
     described = []
     with TemporaryDirectory(prefix="announcement_details_") as folder:
         asked = 0
         for row in pending:
             try:
-                if not row.get("direction"):
+                if row["category"] == "other":
                     event = model_event(session, *keys, row)
                     if event is None:
                         described.append({**row, "detail": ""})
@@ -235,8 +267,9 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
                     continue  # waits for the next run; an "other" row read now is read again then
                 asked += 1
                 text = filing_text(row["url"], Path(folder))
+                cap, price = sizes.get(row["symbol"], (None, None))
                 described.append(describe(row, text, lambda event, body: model_reading(session, *keys, event, body),
-                                          market_cap_crore=caps.get(row["symbol"])))
+                                          market_cap_crore=cap, price=price))
             except AIRefused as exc:
                 logger.warning("Workers AI refused (%s); the rest wait for the next run", exc)
                 break

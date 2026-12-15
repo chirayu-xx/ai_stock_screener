@@ -1514,15 +1514,19 @@ class DashboardRepository:
             )
         return len(rows)
 
-    def market_caps_crore(self, symbols: list[str]) -> dict[str, float]:
-        """Each symbol's market cap at the newest published run, in crore (the snapshot keeps rupees)."""
+    def market_caps_and_prices(self, symbols: list[str]) -> dict[str, tuple[float | None, float | None]]:
+        """Each symbol's (market cap in crore, close in rupees) at the newest published run (the snapshot keeps rupees)."""
         run = self.latest_completed_run()
         if not run or not symbols:
             return {}
         rows = self._paged_for_symbols(
-            "screener_snapshot", {"select": "symbol,market_cap", "run_date": f"eq.{run['run_date']}"}, symbols
+            "screener_snapshot", {"select": "symbol,market_cap,current_price", "run_date": f"eq.{run['run_date']}"}, symbols
         )
-        return {row["symbol"]: float(row["market_cap"]) / 1e7 for row in rows if row.get("market_cap")}
+        return {
+            row["symbol"]: (float(row["market_cap"]) / 1e7 if row.get("market_cap") else None,
+                            float(row["current_price"]) if row.get("current_price") else None)
+            for row in rows
+        }
 
     def oldest_announcement(self) -> str | None:
         """The earliest stored announcement's time (ISO), or None: where the backfill resumes."""
