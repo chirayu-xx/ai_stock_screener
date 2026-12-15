@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { audienceSegment, moveContact } from "@/lib/audience.mjs";
 import { LEGAL } from "@/lib/legal";
 import { compose, resendSend, sendOnce } from "@/lib/customer-email.mjs";
 
@@ -96,4 +97,37 @@ export async function claimCancelledEmail(admin: SupabaseClient, userId: string,
   } catch (error) {
     console.warn("cancelled email not held", error);
   }
+}
+
+/**
+ * The daily job: every user whose subscription changed since `since`, or whose trial ended
+ * since then, is moved to their lifecycle segment in Resend (lib/audience.mjs). Stateless: a
+ * missed day is caught by the next run's window. Segment ids are RESEND_SEGMENT_NEW,
+ * RESEND_SEGMENT_TRIAL_ENDED and RESEND_SEGMENT_CANCELLED; with none set, or no key, it does
+ * nothing. `members` (admins, the allowlist) are left out. Never throws.
+ */
+export async function syncAudience(admin: SupabaseClient, since: Date, members: Set<string>) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const segments = { new: process.env.RESEND_SEGMENT_NEW, trial_ended: process.env.RESEND_SEGMENT_TRIAL_ENDED, cancelled: process.env.RESEND_SEGMENT_CANCELLED };
+  if (!apiKey || !Object.values(segments).some(Boolean)) return { skipped: true };
+  const from = since.toISOString();
+  const now = new Date().toISOString();
+  // shortcut: 200 rows at ~4 paced calls each; once a day's changes pass that, keep a synced marker per user instead of a window.
+  const { data, error } = await admin
+    .from("subscriptions")
+    .select("user_id, plan_id, status, trial_ends_at, razorpay_subscription_id")
+    .or(`updated_at.gte.${from},and(trial_ends_at.gte.${from},trial_ends_at.lte.${now})`)
+    .limit(200);
+  if (error) return { error: "read_failed" };
+  const counts: Record<string, number> = {};
+  for (const row of data ?? []) {
+    const { data: user } = await admin.auth.admin.getUserById(row.user_id).catch(() => ({ data: null }));
+    const email = user?.user?.email;
+    const target = audienceSegment(row);
+    const result = !email || members.has(email.toLowerCase())
+      ? "skipped"
+      : await moveContact(fetch, apiKey, email, target, segments).then(() => target ?? "customer", (e) => (console.warn("audience sync failed", e), "failed"));
+    counts[result] = (counts[result] ?? 0) + 1;
+  }
+  return counts;
 }

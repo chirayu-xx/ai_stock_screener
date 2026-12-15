@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { NextResponse, type NextRequest } from "next/server";
 
-import { notifyTrialEnding } from "@/lib/customer-email-server";
+import { notifyTrialEnding, syncAudience } from "@/lib/customer-email-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +12,8 @@ const DAY = 86_400_000;
 
 /**
  * Daily (cron-job.org, see README): emails each customer whose free trial ends within two
- * days, once. The scheduler sends `Authorization: Bearer $CRON_SECRET`; without
+ * days, once, then moves recently changed users to their Resend segment
+ * (syncAudience). The scheduler sends `Authorization: Bearer $CRON_SECRET`; without
  * the secret set, or a wrong one, nothing runs. A trial row that already holds
  * a plan (an old mandate set up during the trial) is left out: it is not
  * asking them to pick one.
@@ -54,5 +55,8 @@ export async function GET(request: NextRequest) {
     const result = await notifyTrialEnding(admin, row.user_id, row.trial_ends_at, memberEmails);
     sent[result] = (sent[result] ?? 0) + 1;
   }
-  return NextResponse.json({ considered: todo.length, ...sent });
+  // Two days, so one missed run loses nothing; `?audience_days=365` once fills in everyone already signed up.
+  const days = Math.min(Number(request.nextUrl.searchParams.get("audience_days")) || 2, 3650);
+  const audience = await syncAudience(admin, new Date(now - days * DAY), memberEmails);
+  return NextResponse.json({ considered: todo.length, ...sent, audience });
 }
