@@ -3,7 +3,7 @@ import unittest
 from datetime import UTC, datetime
 from unittest import mock
 
-from screener.announcement_detail import amount_text, detail_line, quoted_amount
+from screener.announcement_detail import amount_text, detail_line, payout_text, per_share_rupees, quoted_amount
 from workers import announcement_details as worker
 
 
@@ -103,6 +103,42 @@ class WordsTests(unittest.TestCase):
         row = worker.describe({"symbol": "X", "event": "order_win", "category": "orders"}, text, ask, market_cap_crore=None)
         self.assertEqual(row["value_cr"], 234.0, "an order keeps its figure")
 
+    def test_a_buyback_shows_its_price_against_the_close_and_a_dividend_its_share_of_it(self):
+        text = "The Board approved a buyback of 50,00,000 shares at a price of Rs. 1,450/- per share aggregating Rs. 725 crore. " * 3
+        ask = mock.Mock(return_value={"line": "Tender-offer buyback of 50 lakh shares", "amount": "Rs. 725 crore", "per_share": "Rs. 1,450/-"})
+        row = worker.describe({"symbol": "A", "event": "buyback", "category": "payouts", "subject": "Buyback", "summary": ""},
+                              text, ask, market_cap_crore=None, price=1250.0)
+        self.assertEqual(row["detail"], "₹725 cr · Buyback at ₹1,450 a share (16.0% above CMP) · Tender-offer buyback of 50 lakh shares")
+        text = "The Board declared an interim dividend of Rs. 12.50 per equity share of face value Rs. 2 each. " * 3
+        ask = mock.Mock(return_value={"line": "Interim dividend; record date 22 Dec 2026", "per_share": "Rs. 12.50 per share"})
+        row = worker.describe({"symbol": "B", "event": "dividend", "category": "payouts", "subject": "Dividend", "summary": ""},
+                              text, ask, market_cap_crore=None, price=1000.0)
+        self.assertEqual(row["detail"], "Dividend ₹12.50 a share (1.25% of CMP) · Interim dividend; record date 22 Dec 2026")
+
+    def test_a_price_a_share_must_be_printed_and_never_a_percentage(self):
+        self.assertEqual(per_share_rupees("Rs. 12.50 per share", "dividend of Rs. 12.50 per share"), 12.5)
+        self.assertIsNone(per_share_rupees("625%", "dividend of 625% i.e. Rs. 12.50 per share"))
+        self.assertIsNone(per_share_rupees("Rs. 13", "dividend of Rs. 12.50 per share"), "worked out, not printed")
+        self.assertEqual(payout_text("buyback", 900, 1000.0), "Buyback at ₹900 a share (10.0% below CMP)")
+        self.assertEqual(payout_text("dividend", 5, None), "Dividend ₹5 a share", "no close, no share of it")
+
+    def test_a_rating_takes_its_direction_from_the_grades_the_filing_prints(self):
+        text = "CRISIL has revised the long-term rating of the Company from CRISIL AA-/Stable to CRISIL AA/Stable. " * 3
+        ask = mock.Mock(return_value={"line": "CRISIL raised its long-term bank facilities rating", "amount": "Rs. 500 crore",
+                                      "rating_from": "CRISIL AA-/Stable", "rating_to": "CRISIL AA/Stable"})
+        row = worker.describe({"symbol": "A", "event": None, "direction": 0, "category": "rating"}, text, ask, market_cap_crore=None)
+        self.assertEqual((row["direction"], row["event"]), (1, "rating_upgrade"))
+        self.assertEqual(row["detail"], "AA-/Stable → AA/Stable · CRISIL raised its long-term bank facilities rating", "no figure: that is the debt rated")
+        text = "S&P has assigned Long-Term Issuer Credit Rating BBB+ / Stable, in line with the preliminary ratings. " * 3
+        ask = mock.Mock(return_value={"line": "S&P confirmed its rating after the Organon acquisition",
+                                      "rating_from": "BBB+ / Stable", "rating_to": "BBB+ / Stable"})
+        row = worker.describe({"symbol": "SUNPHARMA", "event": None, "direction": 0, "category": "rating"}, text, ask, market_cap_crore=None)
+        self.assertEqual((row["direction"], row["event"], row["detail"]),
+                         (0, None, "BBB+/Stable · S&P confirmed its rating after the Organon acquisition"))
+        ask = mock.Mock(return_value={"rating_from": "A+", "rating_to": "AA"})
+        row = worker.describe({"symbol": "C", "event": None, "direction": 0, "category": "rating"}, "rated A+ by CARE. " * 20, ask, market_cap_crore=None)
+        self.assertEqual(row["direction"], 0, "a grade the filing does not print moves nothing")
+
     def test_a_scan_is_stored_empty_without_asking(self):
         ask = mock.Mock()
         row = worker.describe({"symbol": "A", "event": "order_win", "category": "orders"}, "", ask, market_cap_crore=None)
@@ -130,7 +166,7 @@ class RunTests(unittest.TestCase):
     def repo(self, pending):
         repo = mock.Mock()
         repo.announcements_to_describe.return_value = pending
-        repo.market_caps_crore.return_value = {"UNIDT": 516.0}
+        repo.market_caps_and_prices.return_value = {"UNIDT": (516.0, 120.0)}
         repo.announcements_object.return_value = []
         repo.recent_announcements.return_value = []
         return repo
@@ -208,6 +244,17 @@ class RunTests(unittest.TestCase):
         (stored,) = repo.describe_company_announcements.call_args.args[0]
         self.assertEqual((stored["category"], stored["direction"], stored["event"]), ("orders", 1, "order_win"))
         self.assertEqual(stored["detail"], "₹5,000 cr · Won a US$500M data-centre order from a global hyperscaler")
+
+    def test_a_neutral_rating_is_read_from_its_filing_not_asked_for_an_event(self):
+        row = {**self.row("SUNPHARMA", "https://x/s.pdf"), "category": "rating", "direction": 0, "event": None}
+        repo = self.repo([row])
+        session = mock.Mock()
+        session.post.return_value = Response(200, {"result": {"response": '{"line": "S&P upgraded the issuer", "rating_from": "BBB", "rating_to": "BBB+"}'}})
+        with mock.patch.object(worker, "filing_text", return_value="Rating revised from BBB to BBB+ by S&P. " * 10):
+            worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
+        (stored,) = repo.describe_company_announcements.call_args.args[0]
+        self.assertEqual((stored["direction"], stored["event"]), (1, "rating_upgrade"))
+        self.assertEqual(session.post.call_args.kwargs["json"]["messages"][0]["content"], worker.SYSTEM, "the filing's reader, not the event model")
 
     def test_an_other_row_with_no_event_or_an_invented_one_is_closed_unread(self):
         for event in ("none", "great_news"):

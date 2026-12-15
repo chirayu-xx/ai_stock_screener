@@ -908,8 +908,7 @@ export default async function StockPage({
               (row.sector ?? MISSING)
             )}
             {industry ? ` · ${industry}` : ""} · Market cap{" "}
-            {formatMoneyCompact(row.market_cap, market)} · Prices as of{" "}
-            {formatDate(row.price_bar_as_of ?? run.price_bar_as_of)}
+            {formatMoneyCompact(row.market_cap, market)}
           </p>
           {indexLinks.length ? <IndexMemberships market={market.slug} sections={byNseGroup(indexLinks)} /> : null}
           {row.unrated_reason ? (

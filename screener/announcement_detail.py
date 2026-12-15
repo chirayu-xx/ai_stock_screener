@@ -90,12 +90,37 @@ def amount_text(low: float, high: float) -> str:
     return f"₹{low_text}–{high_text}"
 
 
-def detail_line(amount: tuple[float, float] | None, words: str | None, *, market_cap_crore: float | None = None) -> str:
-    """The stored line: the figure (and its share of the company's value, by the top of a range) before the model's words."""
+def per_share_rupees(figure: str | None, text: str) -> float | None:
+    """The model's price a share in rupees, when the filing prints that number; None for a percentage or a figure it worked out."""
+    figure = str(figure or "")
+    number = re.search(r"[0-9][0-9,]*(?:\.[0-9]+)?", figure)
+    if not number or "%" in figure or number.group(0) not in re.sub(r"\s+", " ", text or ""):
+        return None
+    value = float(number.group(0).replace(",", ""))
+    return value if value > 0 else None
+
+
+def payout_text(kind: str, rupees: float, price: float | None) -> str:
+    """"Dividend ₹10 a share (1.25% of CMP)"; "Buyback at ₹1,450 a share (12.3% above CMP)". No CMP, no share of it."""
+    figure = f"₹{rupees:,.2f}".removesuffix(".00")
+    if kind == "dividend":
+        return f"Dividend {figure} a share" + (f" ({rupees / price:.2%} of CMP)" if price else "")
+    if not price:
+        return f"Buyback at {figure} a share"
+    gap = rupees / price - 1
+    return f"Buyback at {figure} a share ({abs(gap):.1%} {'above' if gap >= 0 else 'below'} CMP)"
+
+
+def detail_line(amount: tuple[float, float] | None, words: str | None, *, market_cap_crore: float | None = None,
+                fact: str | None = None) -> str:
+    """The stored line: the figure (and its share of the company's value, by the top of a range), then ``fact``
+    (a price a share, a rating's move), before the model's words."""
     parts = []
     if amount is not None:
         share = amount[1] / market_cap_crore if market_cap_crore else 0
         parts.append(amount_text(*amount) + (f" ({share:.1%} of market cap)" if share >= 0.001 else ""))
+    if fact:
+        parts.append(fact)
     if words:
         parts.append(words)
     return " · ".join(parts)

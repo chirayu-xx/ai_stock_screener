@@ -389,6 +389,68 @@ def _rating_direction(text: str) -> int:
     return 0
 
 
+#: Rating scales, best first. A pair of grades is compared on the first scale that holds both:
+#: Indian and S&P long-term, Indian short-term, Moody's (whose "A1" is also a short-term grade).
+_SCALES = (
+    ("AAA", "AA+", "AA", "AA-", "A+", "A", "A-", "BBB+", "BBB", "BBB-", "BB+", "BB", "BB-",
+     "B+", "B", "B-", "CCC+", "CCC", "CCC-", "CC", "C+", "C", "C-", "D"),
+    ("A1+", "A1", "A2+", "A2", "A3+", "A3", "A4+", "A4", "D"),
+    ("AAA", "AA1", "AA2", "AA3", "A1", "A2", "A3", "BAA1", "BAA2", "BAA3", "BA1", "BA2", "BA3",
+     "B1", "B2", "B3", "CAA1", "CAA2", "CAA3", "CA", "C"),
+)
+#: A grade as an agency prints it: "CRISIL AA-/Stable", "[ICRA]A1+", "IND AA(CE)", "Baa3"; never inside a word (CARE, ICRA).
+_GRADE = re.compile(
+    r"(?<![A-Za-z0-9])(Aaa|Aa[1-3]|Baa[1-3]|Ba[1-3]|Caa[1-3]|Ca|A[1-4]\+?|B[1-3]|AAA|AA[+-]?|A[+-]?|BBB[+-]?|BB[+-]?|B[+-]?|CCC[+-]?|CC|C[+-]?|D)"
+    r"(?![A-Za-z0-9+])"
+)
+_OUTLOOK = (("positive", 1), ("stable", 0), ("developing", 0), ("negative", -1))
+_RATING_EVENTS = {(1, True): "rating_upgrade", (-1, True): "rating_downgrade", (1, False): "outlook_raised", (-1, False): "outlook_lowered"}
+
+
+def rating_grade(text: str | None) -> tuple[str, str | None] | None:
+    """The first grade in ``text`` and its outlook word, if any: ("AA-", "Stable")."""
+    found = _GRADE.search(str(text or ""))
+    if not found:
+        return None
+    outlook = next((word for word, _ in _OUTLOOK if word in str(text).lower()), None)
+    return found.group(1), outlook.title() if outlook else None
+
+
+def rating_move(before: str | None, after: str | None) -> tuple[int, str] | None:
+    """(direction, event) when the rating moved from ``before`` to ``after``; None when it did not, or cannot be told.
+
+    The grade decides; at the same grade, the outlook does (Stable to Positive is raised)."""
+    old, new = rating_grade(before), rating_grade(after)
+    if not (old and new):
+        return None
+    scale = next((scale for scale in _SCALES if old[0].upper() in scale and new[0].upper() in scale), None)
+    if scale is None:
+        return None
+    step = scale.index(old[0].upper()) - scale.index(new[0].upper())
+    if step:
+        direction = 1 if step > 0 else -1
+        return direction, _RATING_EVENTS[(direction, True)]
+    ranks = dict(_OUTLOOK)
+    if old[1] and new[1] and ranks[old[1].lower()] != ranks[new[1].lower()]:
+        direction = 1 if ranks[new[1].lower()] > ranks[old[1].lower()] else -1
+        return direction, _RATING_EVENTS[(direction, False)]
+    return None
+
+
+def payout_kind(category: str, event: str | None, subject: str, summary: str) -> str | None:
+    """"dividend" or "buyback" for a payout whose filing states a price a share; None otherwise."""
+    if category != "payouts":
+        return None
+    if event == "dividend":
+        return "dividend"
+    return "buyback" if _BUYBACK.search(f"{subject} {summary}") else None
+
+
+def read_when_neutral(category: str, event: str | None, subject: str, summary: str) -> bool:
+    """A neutral filing still read: a rating (did the grade move?) and a dividend or buyback (its price a share)."""
+    return category == "rating" or payout_kind(category, event, subject, summary) is not None
+
+
 def _first(text: str, rules: tuple[tuple[str, str], ...]) -> str | None:
     """The event of the first pattern that matches ``text``."""
     return next((event for event, pattern in rules if re.search(pattern, text, re.IGNORECASE)), None)

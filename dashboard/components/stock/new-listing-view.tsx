@@ -125,8 +125,7 @@ export function NewListingView({
         </div>
 
         <p className="mt-1.5 text-xs text-muted-foreground">
-          Listed {formatDate(listing.listed_on)} · Series {listing.series ?? MISSING} · Prices as of{" "}
-          {formatDate(listing.last_session ?? asOf)}
+          Listed {formatDate(listing.listed_on)} · Series {listing.series ?? MISSING}
         </p>
 
         <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-row bg-border sm:grid-cols-4">
