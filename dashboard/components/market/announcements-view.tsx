@@ -17,6 +17,7 @@ import {
   DIGEST_SORTS,
   digest,
   digestEvents,
+  digestKindFrom,
   digestWindows,
   windowDates,
   eventChip,
@@ -131,8 +132,9 @@ export function AnnouncementsView() {
 
 function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
   const market = useMarket();
-  const [kind, setKind] = useState("both");
-  const [days, setDays] = useState(7);
+  // Drawn only after the browser's read, never prerendered, so the URL is there to read.
+  const [kind, setKind] = useState(() => digestKindFrom(window.location.search));
+  const [days, setDays] = useState(() => (kind === "all" ? 1 : 7));
   const [event, setEvent] = useState("");
   const [index, setIndex] = useState("");
   const [sector, setSector] = useState("");

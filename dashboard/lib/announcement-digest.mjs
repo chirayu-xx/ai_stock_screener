@@ -11,6 +11,16 @@ export const DIGEST_KINDS = [
   { value: "all", label: "All" },
 ];
 
+/**
+ * The kind a link opens the page on (`?kind=neg`, from the Home card); "both" when it names none.
+ * @param {string | null | undefined} search the page's query string
+ * @returns {string}
+ */
+export function digestKindFrom(search) {
+  const kind = new URLSearchParams(search ?? "").get("kind") ?? "";
+  return DIGEST_KINDS.some((option) => option.value === kind) ? kind : "both";
+}
+
 /** "All" reads the day objects, which keep 30 days (workers.announcements.DAY_OBJECT_DAYS). */
 export const ALL_KIND_DAYS = 30;
 

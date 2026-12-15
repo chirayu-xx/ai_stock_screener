@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DIGEST_KINDS, DIGEST_SORTS, digest, digestEvents, digestWindows, eventChip, factsBySymbol, windowDates } from "./announcement-digest.mjs";
+import { DIGEST_KINDS, DIGEST_SORTS, digest, digestEvents, digestKindFrom, digestWindows, eventChip, factsBySymbol, windowDates } from "./announcement-digest.mjs";
 
 const now = new Date("2026-12-12T10:00:00Z");
 const rows = [
@@ -120,4 +120,13 @@ test("the move is measured from the last close before the filing could move the 
   assert.equal(moveSince(points, "2026-12-11T12:30:00Z"), null);
   assert.equal(moveSince([], "2026-12-10T04:30:00Z"), null);
   assert.equal(moveSince(points, "2026-12-01T04:30:00Z"), null, "no close before the filing");
+});
+
+test("the Home card's link opens the page on its kind; anything else opens on Both", () => {
+  assert.equal(digestKindFrom("?kind=neg"), "neg");
+  assert.equal(digestKindFrom("?kind=pos&x=1"), "pos");
+  assert.equal(digestKindFrom("?kind=all"), "all");
+  assert.equal(digestKindFrom("?kind=great"), "both", "a kind the page does not offer");
+  assert.equal(digestKindFrom(""), "both");
+  assert.equal(digestKindFrom(undefined), "both");
 });
