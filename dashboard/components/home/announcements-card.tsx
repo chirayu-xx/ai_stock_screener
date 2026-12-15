@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { ChevronRight, ListFilter } from "lucide-react";
 
 import { HomeCard, HomeCardSkeleton } from "@/components/home/home-card";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -20,6 +21,8 @@ import { marketPath, type Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";
 
 const IMPACTS = ANNOUNCEMENT_IMPACTS.map(({ value, short }) => ({ value, label: short }));
+const NOTE_LINK =
+  "inline-flex items-center gap-1 rounded font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * The week's announcements of one kind (order wins and upgrades, or defaults and exits),
@@ -43,15 +46,30 @@ export function AnnouncementsCard({
   if (state === "loading") return <HomeCardSkeleton rows={4} className={className} />;
   const sections = homeSections(homeAnnouncements(rows ?? [], impact, watched), watched);
   const screener = `${marketPath(market.slug, "/screener")}?${announcementScreenerQuery(impact)}`;
+  const page = `${marketPath(market.slug, "/announcements")}?kind=${impact}`;
+  const kindLabel = IMPACTS.find((option) => option.value === impact)?.label ?? "";
   return (
     <HomeCard
       title="Announcements"
       className={className}
       note={
         state === "ready" ? (
-          <Link prefetch={false} href={screener} className="rounded font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            All
-          </Link>
+          <span className="flex items-center gap-3">
+            <Link
+              prefetch={false}
+              href={screener}
+              aria-label={`Screen stocks with ${kindLabel.toLowerCase()}`}
+              className={NOTE_LINK}
+            >
+              <ListFilter aria-hidden className="size-3.5" />
+              Screener
+            </Link>
+            <span aria-hidden className="h-3 w-px bg-border" />
+            <Link prefetch={false} href={page} aria-label={`All announcements: ${kindLabel}`} className={NOTE_LINK}>
+              All
+              <ChevronRight aria-hidden className="-mr-0.5 size-3.5" />
+            </Link>
+          </span>
         ) : null
       }
     >
