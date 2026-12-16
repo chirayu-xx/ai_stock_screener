@@ -95,12 +95,15 @@ export function CallOutlook({
   pending = null,
   kind = "earnings",
   bare = false,
+  listsOnly = false,
 }: {
   payload: Record<string, unknown>;
   /** Which call this is (`callPanels`): the quarter's results call, or an investor call since. */
   kind?: "earnings" | "investor";
   /** Without its own panel and heading: one tab of `CallTabs`. */
   bare?: boolean;
+  /** Only the two lists, stacked: the call card's open breakdown, where the card already shows the figures. */
+  listsOnly?: boolean;
   /**
    * Set when the payload is a call newer than the one the published run
    * scored (see callPanelSource): where its text came from and management's
@@ -124,9 +127,9 @@ export function CallOutlook({
     <p className="text-[11px] text-muted-foreground">
       {kind === "investor" ? "Investor call" : "Earnings call"}
       {outlook.callDate ? ` of ${formatDate(outlook.callDate)}` : ""}
-      {" · "}
       {pending ? (
         <>
+          {" · "}
           <span title={pending.source.title}>{pending.source.label}</span>
           {" · "}
           <span className="font-medium text-foreground">Not yet scored</span>
@@ -139,24 +142,19 @@ export function CallOutlook({
             </>
           ) : null}
         </>
-      ) : outlook.applied ? (
-        "Read with the tone of the call"
-      ) : (
-        "Shown for context"
-      )}
+      ) : null}
     </p>
   );
 
   const body = (
     <>
+      {listsOnly ? null : (
       <dl className="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-row bg-border sm:grid-cols-3">
         <div className="bg-muted/40 px-4 py-3">
           <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Outlook score</dt>
           <dd className="tabular mt-0.5 text-sm font-semibold">{formatScore(outlook.score)}</dd>
           <dd className="mt-0.5 text-[11px] text-muted-foreground">
-            {against === null
-              ? "0–100; 50 is a call that said nothing either way"
-              : `${signed(against)} against the median call (${formatScore(outlook.median)})`}
+            {against === null ? null : `${signed(against)} against the median call (${formatScore(outlook.median)})`}
           </dd>
         </div>
         <div className="bg-muted/40 px-4 py-3">
@@ -175,21 +173,16 @@ export function CallOutlook({
           <dd className={`mt-0.5 text-sm font-semibold ${TONES[kept?.tone ?? "muted"]}`}>
             {kept ? kept.label : MISSING}
           </dd>
-          <dd className="mt-0.5 text-[11px] text-muted-foreground">
-            Call against call, not results against guidance
-          </dd>
         </div>
       </dl>
+      )}
 
-      <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className={listsOnly ? "mt-2 grid grid-cols-1 gap-5" : "mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2"}>
         <div>
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="text-[11px] uppercase tracking-wider text-muted-foreground">
               {pending ? "What moved the outlook" : "Behind the score"}
             </h3>
-            {outlook.points.some((item) => item.quote) ? (
-              <p className="text-[11px] text-muted-foreground">Open an item for management&rsquo;s words</p>
-            ) : null}
           </div>
           {outlook.points.length ? (
             <ul className="mt-2 divide-y divide-border">
@@ -235,7 +228,7 @@ export function CallOutlook({
   if (bare) {
     return (
       <>
-        {meta}
+        {listsOnly ? null : meta}
         {body}
       </>
     );

@@ -30,7 +30,6 @@ import { readRecentAnnouncements } from "@/lib/announcement-reads";
 import { announcedSymbols } from "@/lib/announcements.mjs";
 import { parseFilters } from "@/lib/filters";
 import type { MarketCode } from "@/lib/markets";
-import { formatWeights } from "@/lib/custom-score.mjs";
 import { investmentRankExplanation } from "@/lib/model-display.mjs";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { screenerIntro } from "@/lib/screener-intro.mjs";
@@ -39,11 +38,11 @@ import {
   loadScreenerChrome,
   loadScreenerGrid,
   readLatestRun,
-  readRunScores,
   type ScreenerChrome,
   type ScreenerGrid,
 } from "@/lib/screener-reads";
 import { createClient } from "@/lib/supabase/client";
+import { runScores } from "@/lib/run-scores";
 import type { ScreenerRun } from "@/lib/types";
 import { usePageData } from "@/lib/use-page-data";
 
@@ -57,27 +56,6 @@ function latestRun(market: MarketCode): Promise<ScreenerRun | null> {
   const run = readLatestRun(createClient(), market);
   runReads.set(market, { at: Date.now(), run });
   return run;
-}
-
-// A custom score is worked out over the whole run (~5,000 rows read in chunks), so a page or sort
-// change under the same weights reuses it; the server kept it an hour (runScores in lib/queries.ts).
-const scoreReads = new Map<string, Promise<Map<string, number | null> | null>>();
-
-function runScores(run: ScreenerRun, market: MarketCode, weights: Record<string, number>) {
-  const key = `${market}:${run.run_date}:${formatWeights(weights)}`;
-  let read = scoreReads.get(key);
-  if (!read) {
-    read = readRunScores(createClient(), "screener_snapshot_visible", market, run.run_date, weights, run.row_count).then(
-      (scores) => new Map(Object.entries(scores)),
-      (error) => {
-        console.error("readRunScores failed", error instanceof Error ? error.message : error);
-        scoreReads.delete(key); // a failed read is asked again on the next change
-        return null;
-      },
-    );
-    scoreReads.set(key, read);
-  }
-  return read;
 }
 
 function GridSkeleton() {

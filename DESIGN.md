@@ -1,0 +1,226 @@
+---
+name: Cupel
+description: Daily equity research for NSE and US stocks. A dark, quiet data surface where colour means direction.
+colors:
+  ground-dark: "#09090b"
+  card-dark: "#111113"
+  muted-dark: "#1c1c1f"
+  border-dark: "#27272a"
+  border-strong-dark: "#3f3f46"
+  text-dark: "#fafafa"
+  text-muted-dark: "#a1a1aa"
+  brand-dark: "#818cf8"
+  positive-dark: "#4db6ac"
+  negative-dark: "#ff8a80"
+  caution-dark: "#ffb74d"
+  ground-light: "#fafafa"
+  card-light: "#ffffff"
+  muted-light: "#f4f4f5"
+  border-light: "#e4e4e7"
+  text-light: "#09090b"
+  text-muted-light: "#5f5f68"
+  brand-light: "#4f46e5"
+  positive-light: "#00796b"
+  negative-light: "#c62828"
+  caution-light: "#b45309"
+  ma50: "#f59e0b"
+typography:
+  display:
+    fontFamily: "Geist, system-ui, sans-serif"
+    fontSize: "clamp(2rem, 3.6vw, 2.75rem)"
+    fontWeight: 600
+    lineHeight: 1.1
+    letterSpacing: "-0.035em"
+  price:
+    fontFamily: "Geist, system-ui, sans-serif"
+    fontSize: "2rem"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "Geist, system-ui, sans-serif"
+    fontSize: "clamp(1.5rem, 2.4vw, 1.875rem)"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.03em"
+  heading:
+    fontFamily: "Geist, system-ui, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 600
+    lineHeight: 1.625rem
+    letterSpacing: "-0.015em"
+  lead:
+    fontFamily: "Geist, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 600
+    lineHeight: 1.375rem
+    letterSpacing: "-0.01em"
+  body:
+    fontFamily: "Geist, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.25rem
+  label:
+    fontFamily: "Geist, system-ui, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 400
+    lineHeight: 1rem
+    letterSpacing: "0.05em"
+  ticker:
+    fontFamily: "Geist Mono, ui-monospace, monospace"
+    fontSize: "1.75rem"
+    fontWeight: 700
+    lineHeight: 1.25
+rounded:
+  row: "8px"
+  panel: "10px"
+  pill: "9999px"
+spacing:
+  panel-phone: "20px"
+  panel: "24px"
+  grid-gap: "16px"
+  tile-gap: "6px"
+components:
+  panel:
+    backgroundColor: "{colors.card-dark}"
+    rounded: "{rounded.panel}"
+    padding: "24px"
+  tile:
+    backgroundColor: "{colors.muted-dark}"
+    rounded: "{rounded.row}"
+    padding: "12px 16px"
+  icon-button:
+    rounded: "{rounded.pill}"
+    size: "36px"
+  measure-chip:
+    rounded: "{rounded.row}"
+    padding: "6px 10px"
+---
+
+# Cupel design system
+
+The dashboard at cupel.in. Every page in `dashboard/` follows this file. The
+tokens live in `dashboard/app/globals.css` (`:root` light, `.dark` dark); this
+file says how to use them. When the two disagree, globals.css wins and this
+file is corrected.
+
+## Overview
+
+An Operate surface: a reader comes back daily to scan, compare and drill in.
+The page is its heading and its data. Quiet neutrals carry everything; colour
+appears only where a number has a direction. The reference the owner admires is
+InvestorStack (Dec 2026): dense, almost no words, the important figure largest.
+
+## Colors
+
+### Neutral
+Zinc ramp. Ground `#09090b`, panel `#111113`, tile/muted `#1c1c1f`, border
+`#27272a` (dark); light mirrors it. Text is foreground or `muted-foreground`,
+never a third grey.
+
+### Direction (the only meaningful colour)
+- `text-positive` / `bg-positive/10`: a gain, above median, a passed check.
+- `text-negative` / `bg-negative/10`: a loss, a failed check.
+- `text-caution`: below median but not bad, a warning.
+
+### Brand
+Indigo (`--brand`, `--ring`): focus rings, the price line, selection. Never for
+a number's meaning.
+
+### Named rules
+- **Colour is direction or health.** A green or red number must be a change,
+  a distance, a pass/fail, or a figure inside a health band (healthy green,
+  unhealthy red, neutral between). Bands live in one place each
+  (`HEALTH_BANDS` in `dashboard/lib/key-fundamentals.mjs`) and are stated in the
+  panel's ⓘ. Labels, headings and neutral figures stay grey or white.
+- **Canvas repeats tokens.** Chart colours cannot read CSS variables; they
+  repeat them in one `palette()` per chart (see `components/stock/price-chart.tsx`).
+
+## Typography
+
+Geist for everything, Geist Mono for tickers only. Figures always use
+`.tabular` (tabular numerals) so columns align; a lone hero figure uses
+`.numeral`.
+
+### Hierarchy
+- Price on a stock page: 2rem semibold, the largest thing on the page.
+- Panel heading: `text-heading` (1.125rem semibold).
+- A key figure in a tile or strip: `text-lead` semibold.
+- Tile label: 11px, uppercase, `tracking-wider`, muted.
+- Secondary detail (dates, units, "As of"): `text-xs` muted.
+
+Two figure sizes per panel at most: one headline size, one detail size.
+
+## Layout
+
+- Page content sits in `.panel` cards: `p-5 sm:p-6`, `rounded-panel`.
+- Cards in a row are equal height (`grid lg:grid-cols-3`, default stretch,
+  never `items-start`). A card never grows to hold optional detail.
+- Metric strips: `grid gap-px` over `bg-border` with `bg-muted/40` cells, or
+  separate tiles at `gap-1.5`. 2 columns on phones, 4 on tablets, up to 8 wide.
+- On phones a header stacks (ticker, then company name on its own line) and
+  secondary buttons drop their text to an icon.
+- Every change is checked at 375, 768 and 1280 px: `scrollWidth` equals the
+  viewport and nothing overlaps.
+
+## Elevation & Depth
+
+Flat in dark mode (`--elevation-panel: none`); a 1px hairline shadow in light.
+Depth comes from the ground → panel → tile step in lightness, not shadows.
+Floating things (popovers, sheets, the chart's measure chip) use `bg-popover`
+with a border and `shadow-sm`.
+
+## Shapes
+
+`rounded-row` (8px) for tiles, rows, chips and buttons; `rounded-panel` (10px)
+for cards; `rounded-full` for icon buttons, dots and badges.
+
+## Components
+
+Reuse these before writing a new one.
+
+- **Panel** (`components/stock/field-list.tsx` `Panel`): heading, optional ⓘ
+  `info` disclosure (the only place method may be explained), children.
+- **SegmentedControl** (`components/segmented-control.tsx`): every set of 2-6
+  exclusive choices (tabs, ranges). A segment may carry its own figure, as the
+  chart's range buttons carry each range's return.
+- **PanelSheet** (`components/panel-sheet.tsx`): detail that would make a card
+  grow (a full list, filters) opens here, side sheet on desktop and bottom sheet
+  on phones. Never an inline `<details>` that stretches a card.
+- **Icon button**: secondary actions are icon-only, round, `size-9`, with an
+  `aria-label` and a `title`, e.g. the call card's "All items" and the watch
+  button on phones. No text buttons for "show more".
+- **LivePrice / LiveChange** (`components/live-quote.tsx`): any price or 1D
+  change that can move during the session.
+- **PriceChart** (`components/stock/price-chart.tsx`): range buttons show each
+  range's return; click a session, then another, to measure the return between
+  them (chip top-left, a tinted band; Escape or × clears). Rules in
+  `lib/price-series.mjs` (`measureReturn`, `rangeReturns`).
+- **Factor rose** (`components/stock/key-fundamentals.tsx`): the factor profile
+  with Cupel's Blend in the centre; a chip picks a factor and lists its real
+  scored inputs.
+- **Dials, ribbons, arrows** (`components/stock/overview-cards.tsx`): one shape
+  per idea, the figure inside it, no legend.
+
+## Do's and Don'ts
+
+Do:
+- Lead with the figure; make the most important number the largest.
+- Write a missing value as "—", never 0, never a blank.
+- Put units in the value (`₹2,156 Cr`, `8.9×`, `+4.33%`).
+- Keep a rule a component decides (what shows, how it is worded) in a
+  `dashboard/lib/*.mjs` function with a `node:test` beside it.
+- Explain an interaction in its `aria-label`, for screen readers only.
+
+Don't:
+- No subtitles, explainer sentences or footnotes under a chart or card
+  ("Split-adjusted closes…", "Both rows share one scale"). The owner finds it
+  unprofessional. A caveat that changes a number's meaning is a short label
+  beside it.
+- No audit or method detail for viewers: scoring coverage, gate checks,
+  "counted in", policy text. It lives in the admin-only Audit tab.
+- No unlabelled marks (a tick, a dot) whose meaning needs a legend.
+- No colour on a number that has no direction or health band.
+- No new server-rendered page or per-request server work (see CLAUDE.md,
+  "Dashboard pages are static first").
+- No model rank, score or rating outside admin surfaces.

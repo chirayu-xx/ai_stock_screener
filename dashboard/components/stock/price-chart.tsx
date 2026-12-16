@@ -10,18 +10,24 @@ import {
   createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
+import { X } from "lucide-react";
 
 import { useMarket } from "@/components/market-provider";
+import { formatDate, formatMoney, formatPercent } from "@/lib/format";
 import { isLive, liveOverlay } from "@/lib/live-quotes.mjs";
+import { cn } from "@/lib/utils";
 import { useLiveQuotes, useNow } from "@/lib/use-live-quotes";
 
 import {
   RANGES,
   clipFrom,
   decodeSeries,
+  measureReturn,
   movingAverage,
+  rangeReturns,
   sliceRange,
   withTail,
 } from "@/lib/price-series.mjs";
@@ -129,6 +135,9 @@ export function PriceChart({
   const quote = liveOverlay(liveQuote, live?.barDate);
   const { resolvedTheme } = useTheme();
   const [rangeLabel, setRangeLabel] = useState("1Y");
+  // Press on the chart and drag: the return from the press to the release.
+  const [span, setSpan] = useState<{ a: string; b: string } | null>(null);
+  const [held, setHeld] = useState(false);
 
   const decoded = useMemo(
     () => decodeSeries(series, sessions),
@@ -154,6 +163,18 @@ export function PriceChart({
   // Read by the chart's build effect, so a rebuild (a range change, the
   // theme) keeps today's point without rebuilding on every quote.
   const livePoint = useRef<{ time: string; price: number; volume: number | null } | null>(null);
+
+  // The series with today's live point, so a return measured to today, and each
+  // range's return, end at the price the header shows.
+  const priced = useMemo(
+    () =>
+      livePrice === null || liveSession === null
+        ? points
+        : [...points.filter((point) => point.time < liveSession), { time: liveSession, close: livePrice, volume: liveVolume ?? 0 }],
+    [points, livePrice, liveSession, liveVolume],
+  );
+  const returns = useMemo(() => rangeReturns(priced), [priced]);
+  const measure = span ? measureReturn(priced, span.a, span.b) : null;
 
   // Averages come from the full series; only the view is sliced.
   const { visible, ma50, ma200 } = useMemo(() => {
@@ -343,6 +364,47 @@ export function PriceChart({
     };
   }, [pulsing, livePrice, liveSession, visible, ma50, ma200, resolvedTheme, height, markers]);
 
+  // The measured span, placed from the chart's own coordinates as the heartbeat is.
+  const [band, setBand] = useState<{ left: number; width: number } | null>(null);
+  const fromTime = measure?.from.time ?? null;
+  const toTime = measure?.to.time ?? null;
+  useEffect(() => {
+    const node = container.current;
+    const timeScale = chart.current?.timeScale();
+    if (!fromTime || !toTime || !node || !timeScale) {
+      setBand(null);
+      return;
+    }
+    const place = () => {
+      const a = timeScale.timeToCoordinate(fromTime as unknown as UTCTimestamp);
+      const b = timeScale.timeToCoordinate(toTime as unknown as UTCTimestamp);
+      setBand(a === null || b === null ? null : { left: Math.min(a, b), width: Math.max(1, Math.abs(b - a)) });
+    };
+    place();
+    timeScale.subscribeVisibleLogicalRangeChange(place);
+    const resize = new ResizeObserver(place);
+    resize.observe(node);
+    return () => {
+      timeScale.unsubscribeVisibleLogicalRangeChange(place);
+      resize.disconnect();
+    };
+  }, [fromTime, toTime, visible, resolvedTheme, height]);
+
+  useEffect(() => {
+    if (!span) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSpan(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [span]);
+
+  // The session under the pointer, read from the chart's own time scale.
+  const timeAt = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    return timeKey(chart.current?.timeScale().coordinateToTime(event.clientX - box.left) ?? undefined);
+  };
+
   if (points.length === 0) {
     return (
       <p className="py-10 text-center text-sm text-muted-foreground">
@@ -362,10 +424,28 @@ export function PriceChart({
           <SegmentedControl
             label="Chart range"
             value={rangeLabel}
-            onChange={setRangeLabel}
+            onChange={(label) => {
+              setRangeLabel(label);
+              setSpan(null);
+            }}
             options={RANGES.filter(
               (entry) => entry.sessions === null || entry.sessions < points.length,
-            ).map((entry) => ({ value: entry.label, label: entry.label }))}
+            ).map((entry) => {
+              const value = returns[entry.label];
+              return {
+                value: entry.label,
+                label: (
+                  <span className="inline-flex items-baseline gap-1.5">
+                    {entry.label}
+                    {value === null ? null : (
+                      <span className={cn("tabular text-[11px] font-medium", value >= 0 ? "text-positive" : "text-negative")}>
+                        {formatPercent(value, Math.abs(value) >= 100 ? 0 : 1, true)}
+                      </span>
+                    )}
+                  </span>
+                ),
+              };
+            })}
           />
         </div>
         {/* Right-aligned only when it shares the row; a wrapped legend pinned
@@ -382,8 +462,74 @@ export function PriceChart({
         </span>
       </div>
 
-      <div className="relative">
-        <div ref={container} style={{ height }} />
+      <div
+        className="relative cursor-crosshair touch-pan-y select-none"
+        onPointerDown={(event) => {
+          if (event.button !== 0) return;
+          const time = timeAt(event);
+          if (!time) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setHeld(true);
+          setSpan({ a: time, b: time });
+        }}
+        onPointerMove={(event) => {
+          if (!held) return;
+          const time = timeAt(event);
+          if (time) setSpan((prev) => (prev ? { ...prev, b: time } : prev));
+        }}
+        onPointerUp={() => {
+          setHeld(false);
+          // A press with no drag measures nothing: it clears the last span.
+          setSpan((prev) => (prev && prev.a === prev.b ? null : prev));
+        }}
+        onPointerCancel={() => {
+          setHeld(false);
+          setSpan(null);
+        }}
+      >
+        <div
+          ref={container}
+          style={{ height }}
+          role="img"
+          aria-label="Price chart. Press and drag across it to read the return between two sessions; Escape clears it."
+        />
+        {measure && band ? (
+          <span
+            aria-hidden
+            className={cn(
+              "pointer-events-none absolute top-0 border-x",
+              measure.pct >= 0 ? "border-positive/60 bg-positive/10" : "border-negative/60 bg-negative/10",
+            )}
+            style={{ left: band.left, width: band.width, height }}
+          />
+        ) : null}
+        {measure ? (
+          <div
+            aria-live="polite"
+            className="absolute left-2 top-2 z-10 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-row border bg-popover/95 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur"
+          >
+            <span className={cn("tabular text-sm font-semibold", measure.pct >= 0 ? "text-positive" : "text-negative")}>
+              {formatPercent(measure.pct, 2, true)}
+            </span>
+            <span className="tabular">
+              {formatMoney(measure.from.close, market)} → {formatMoney(measure.to.close, market)}
+            </span>
+            <span className="tabular text-muted-foreground">
+              {formatDate(measure.from.time)} – {formatDate(measure.to.time)} · {measure.sessions} sessions
+            </span>
+            {!held ? (
+              <button
+                type="button"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => setSpan(null)}
+                aria-label="Clear the measured return"
+                className="-mr-1 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="size-3.5" aria-hidden />
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {pulsing && edge ? (
           // As the breadth chart draws it: a ring swelling from the end (r 3),
           // over it a dot (r 2) in a 2px ring of the card's colour.
@@ -398,15 +544,16 @@ export function PriceChart({
         ) : null}
       </div>
 
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        Split-adjusted closes, the series the model scores. Gaps are untraded
-        sessions.
-        {livePrice !== null
-          ? " Today\u2019s point is live, every five minutes; averages use completed sessions."
-          : null}
-      </p>
     </div>
   );
+}
+
+/** A chart event's session as the series keys it ("YYYY-MM-DD"), whichever form the library hands back. */
+function timeKey(time: Time | undefined): string | null {
+  if (time === undefined) return null;
+  if (typeof time === "string") return time;
+  if (typeof time === "number") return new Date(time * 1000).toISOString().slice(0, 10);
+  return `${time.year}-${String(time.month).padStart(2, "0")}-${String(time.day).padStart(2, "0")}`;
 }
 
 /** Today's point on the price line and, where the vendor reports it, its volume so far. */

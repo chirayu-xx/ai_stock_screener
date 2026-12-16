@@ -80,6 +80,12 @@ the scheduled workflows set the same flag.
   Measured 9 Dec 2026 (preview, India): stock and market pages paint in 0.5 s;
   Home's data is done at 4.1 s, Screener's at 6.0 s and Results' at 7.1 s, so
   those are the work left.
+- **Dashboard design follows `DESIGN.md`** (owner, 16 Dec 2026). Read it before
+  any UI change, and reuse its components (Panel, SegmentedControl, PanelSheet,
+  icon buttons, LivePrice) before writing new ones, so every page looks the
+  same. Colour means direction or a health band; the key figure is the largest; detail opens
+  in a sheet, never stretches a card. A new pattern a page adopts is added to
+  `DESIGN.md` in the same change.
 - **No explanatory footnotes in the dashboard.** A card or chart does not end
   in a sentence telling the viewer how to read it ("Net buying (buys less
   sells)…", "Both rows share one scale", "point at a session to read it"). The
