@@ -10,8 +10,9 @@ name: Commitments ledger
 # {"ref":"main","inputs":{"limit":"150"}}; do not add a schedule:, it would
 # double every run. A run reads at most `limit` calls (~25 minutes for 150,
 # 8 at once) and stops when the day's free requests run low, so ~7 runs a day
-# drain the backfill (~3,500 calls) in about four days; after that most runs
-# read nothing and take a minute.
+# drain the backfill (~3,500 calls) in about four days when the free pool is
+# not busy (it is shared by every OpenRouter user; a busy run leaves its calls
+# to the next, unpaid); after that most runs read nothing and take a minute.
 
 on:
   workflow_dispatch:
