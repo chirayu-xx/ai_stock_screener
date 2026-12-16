@@ -969,7 +969,7 @@ export default async function StockPage({
                     </Panel>
                   ) : null}
 
-                  <div className="grid gap-4 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
                     {factorModel ? (
                       <TrendCard row={row} asOf={row.price_bar_as_of ?? run.price_bar_as_of} />
                     ) : null}
