@@ -1,0 +1,99 @@
+name: Commitments ledger
+
+# Reads each company's next filed earnings call into its commitments ledger
+# (workers/commitments.py): the backfill of every stored call first, a round
+# at a time, then each day's new calls. D1 only (commitment_readings,
+# commitment_ledgers). Read by OpenRouter's free GLM 5.3, 1,000 requests a UTC
+# day; a call it fails on is read by the paid GLM 5.3 Flash within max_cost.
+#
+# Dispatch-only: cron-job.org calls it every hour, body
+# {"ref":"main","inputs":{"limit":"150"}}; do not add a schedule:, it would
+# double every run. A run reads at most `limit` calls (~25 minutes for 150,
+# 8 at once) and stops when the day's free requests run low, so ~7 runs a day
+# drain the backfill (~3,500 calls) in about four days; after that most runs
+# read nothing and take a minute.
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Calls to read this run
+        required: false
+        default: "150"
+      symbols:
+        description: Only these companies (space-separated), for a trial
+        required: false
+        default: ""
+      max_cost:
+        description: US$ the paid fallback may spend this run
+        required: false
+        default: "0.10"
+      dry_run:
+        description: List the calls a run would read, read none
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run at a time: two would read the same company's next call twice.
+  group: commitments
+  cancel-in-progress: false
+
+jobs:
+  read:
+    name: NSE
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      MARKET: NSE
+      OBJECT_STORE_BACKEND: ${{ secrets.R2_BUCKET && 'r2' || '' }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements-ci.txt
+
+      - name: Route tables to D1
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+        run: |
+          {
+            echo "TABLE_BACKEND_DUAL=${{ vars.TABLE_BACKEND_DUAL }}"
+            echo "TABLE_BACKEND_DUAL_D1=${{ vars.TABLE_BACKEND_DUAL_D1 }}"
+            echo "TABLE_BACKEND_D1=${{ vars.TABLE_BACKEND_D1 }}"
+            echo "D1_ACCOUNT_ID=${{ vars.D1_ACCOUNT_ID }}"
+            echo "D1_API_TOKEN=${D1_API_TOKEN}"
+            echo "D1_DATABASE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_CORE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_EVIDENCE_ID=${{ vars.D1_EVIDENCE_ID }}"
+            echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
+          } >> "$GITHUB_ENV"
+
+      - name: Read calls into the ledger
+        timeout-minutes: 80
+        env:
+          TABLE_BACKEND_D1: commitment_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          LIMIT: ${{ inputs.limit || '150' }}
+          SYMBOLS: ${{ inputs.symbols }}
+          MAX_COST: ${{ inputs.max_cost || '0.10' }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: |
+          python -m workers.commitments --limit "$LIMIT" --max-cost "$MAX_COST" ${DRY_RUN} \
+            ${SYMBOLS:+--symbols $SYMBOLS}

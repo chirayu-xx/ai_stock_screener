@@ -392,6 +392,22 @@ the scheduled workflows set the same flag.
   make the label better, make the outlook score better. Do not label a call
   from the word-list tone score: its risk component counts vocabulary, and
   called a wealth manager "Bearish" for discussing market risk.
+- **Each company's commitments ledger is D1 only, read by the free GLM 5.3; nothing
+  scores it.** `workers/commitments.py` (the Commitments ledger workflow, dispatch-only:
+  cron-job.org hourly, body `{"ref":"main","inputs":{"limit":"150"}}`) reads each
+  company's oldest filed NSE call not yet in its ledger, given the ledger's open entries
+  (`sentiment/commitments.py`: one request a call, an 8-step prompt, quotes checked
+  against the transcript; status rules decided in code, e.g. "on track" needs
+  management's own word and a commitment done on first hearing is a result, dropped).
+  Readings go to `commitment_readings`, ledgers to `commitment_ledgers` (one row a
+  company, `call_ids` the calls applied; `storage/d1/commitment_*.sql`, hand-laid,
+  evidence database). The reader is OpenRouter's `z-ai/glm-5.3:free` (owner, 16 Dec 2026):
+  1,000 requests a UTC day for an account that bought $10 of credits, no token cap; a run
+  stops 25 short of it rather than pay, and a call the free model fails on is read by the
+  paid GLM 5.3 Flash within `--max-cost`. The same worker did the backfill (~3,500 calls,
+  a round per company at a time). Trial and prompt work: `python -m tools.commitments_trial`
+  (Token Harbor locally; nothing stored). Never several free accounts to multiply an
+  allowance: Token Harbor's terms forbid it (s. 3).
 - **Said vs did and dropped guidance are stored beside a call, never scored.**
   With `OUTLOOK_PROMISE_TRACKING=true` (off by default) `workers/concall_feed.py`
   adds to a call's `outlook_detail` (`sentiment/promises.py`): the growth it

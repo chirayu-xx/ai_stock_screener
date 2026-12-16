@@ -1,0 +1,138 @@
+"""The commitments worker: which call is read next, rounds, failures, the free allowance, the paid fallback."""
+
+import json
+import unittest
+from unittest import mock
+
+from sentiment.llm_provider import Provider
+from workers import commitments as worker
+
+FREE = Provider("openrouter", "url", "key", "z-ai/glm-5.3:free")
+PAID = Provider("openrouter", "url", "key", "z-ai/glm-5.3-flash")
+QUOTE = "We will build the Pune plant by FY27."
+
+
+def call(id_, symbol, day):
+    return {"id": id_, "market": "NSE", "symbol": symbol, "call_date": day}
+
+
+def reading():
+    return {"commitments": [{"ledger_id": None, "type": "capacity", "title": "Pune plant", "metric": None,
+                             "value_low": None, "value_high": None, "unit": None, "due": "FY27",
+                             "spend_cr": None, "stated_status": "stated", "quote": QUOTE}],
+            "highlights": []}
+
+
+class Transcripts:
+    market = "NSE"
+
+    def __init__(self, calls, missing=()):
+        self.calls, self.missing = calls, set(missing)
+
+    def _request(self, method, path, params=None):
+        offset, limit = int(params["offset"]), int(params["limit"])
+        return [dict(c) for c in self.calls[offset:offset + limit]]
+
+    def restore_transcript_text(self, call):
+        return None if call["id"] in self.missing else QUOTE
+
+
+class Store:
+    def __init__(self):
+        self.readings, self.ledgers = {}, {}
+
+    def commitment_call_ids(self):
+        return {symbol: row["call_ids"] for symbol, row in self.ledgers.items()}
+
+    def commitment_ledgers(self, symbols):
+        return {s: json.loads(json.dumps(self.ledgers[s]["ledger"])) for s in symbols if s in self.ledgers}
+
+    def store_commitment_reading(self, reading, ledger):
+        self.readings[reading["transcript_id"]] = reading
+        self.ledgers[ledger["symbol"]] = ledger
+
+
+class Reader(worker.Reader):
+    def __init__(self):
+        super().__init__(None, FREE, PAID, 0.10)
+        self.seen = []
+
+    def read(self, call, ledger):
+        self.seen.append((call["id"], [entry["id"] for entry in ledger]))
+        return FREE, reading(), {"prompt_tokens": 10, "completion_tokens": 5, "cost": 0}
+
+
+class NextCallTests(unittest.TestCase):
+    def test_each_company_s_oldest_unapplied_call(self):
+        calls = [call(3, "ABC", "2026-08-01"), call(1, "ABC", "2026-05-01"), call(2, "XYZ", "2026-05-02")]
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {})], [1, 2])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": [1]})], [2, 3])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": [1]}, {"ABC"})], [3])
+
+    def test_a_call_held_before_one_already_applied_is_skipped(self):
+        calls = [call(1, "ABC", "2026-05-01"), call(2, "ABC", "2026-08-01")]
+        self.assertEqual(worker.next_calls(calls, {"ABC": [2]}), [])
+
+
+class RunTests(unittest.TestCase):
+    def test_rounds_read_calls_in_order_and_carry_the_ledger(self):
+        transcripts = Transcripts([call(1, "ABC", "2026-05-01"), call(2, "ABC", "2026-08-01"),
+                                   call(3, "XYZ", "2026-05-02")])
+        store, reader = Store(), Reader()
+        counts = worker.run(transcripts, store, reader, limit=10, workers=2)
+        self.assertEqual((counts["read"], counts["rounds"], counts["waiting"]), (3, 2, 0))
+        # The second ABC call was read given the ledger its first call built.
+        self.assertIn((2, ["ABC-1"]), reader.seen)
+        self.assertEqual(store.ledgers["ABC"]["call_ids"], [1, 2])
+        self.assertEqual(store.ledgers["ABC"]["call_dates"], ["2026-05-01", "2026-08-01"])
+        self.assertEqual(store.readings[2]["model_name"], "z-ai/glm-5.3:free")
+        # A second run finds nothing to read.
+        self.assertEqual(worker.run(transcripts, store, Reader(), limit=10)["read"], 0)
+
+    def test_a_failure_leaves_that_company_for_the_next_run_and_the_rest_go_on(self):
+        transcripts = Transcripts([call(1, "ABC", "2026-05-01"), call(2, "ABC", "2026-08-01"),
+                                   call(3, "XYZ", "2026-05-02")], missing={1})
+        store = Store()
+        counts = worker.run(transcripts, store, Reader(), limit=10)
+        self.assertEqual((counts["read"], counts["failed"], counts["waiting"]), (1, 1, 1))
+        self.assertNotIn("ABC", store.ledgers)
+
+    def test_a_run_stops_before_the_free_requests_run_out(self):
+        transcripts = Transcripts([call(i, f"S{i}", "2026-05-01") for i in range(1, 6)])
+        counts = worker.run(transcripts, Store(), Reader(), limit=10, free_left=lambda: worker.FREE_RESERVE + 2)
+        self.assertEqual(counts["read"], 2)
+
+    def test_a_dry_run_writes_nothing(self):
+        store = Store()
+        worker.run(Transcripts([call(1, "ABC", "2026-05-01")]), store, Reader(), limit=5, dry_run=True)
+        self.assertEqual(store.readings, {})
+
+
+class FallbackTests(unittest.TestCase):
+    job = {"symbol": "ABC", "call_date": "2026-05-01", "text": QUOTE}
+
+    def test_the_paid_model_reads_a_call_the_free_one_failed_on(self):
+        reader = worker.Reader(None, FREE, PAID, 0.10)
+        replies = [RuntimeError("429"), ({"commitments": []}, {"cost": 0.003})]
+
+        def fake(session, provider, *args):
+            reply = replies.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        with mock.patch.object(worker, "request_extract", side_effect=fake):
+            provider, _, _ = reader.read(self.job, [])
+        self.assertEqual(provider.model, "z-ai/glm-5.3-flash")
+        self.assertAlmostEqual(reader.spent, 0.003)
+
+    def test_no_paid_reading_once_the_budget_is_spent(self):
+        reader = worker.Reader(None, FREE, PAID, 0.10)
+        reader.spent = 0.10
+        with mock.patch.object(worker, "request_extract", side_effect=RuntimeError("429")) as sent, \
+                self.assertRaises(RuntimeError):
+            reader.read(self.job, [])
+        self.assertEqual(sent.call_count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
