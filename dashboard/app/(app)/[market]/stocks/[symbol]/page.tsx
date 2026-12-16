@@ -6,12 +6,9 @@ import { AddToWatchlist } from "@/components/watchlist/add-to-watchlist";
 import { CompanyLogo } from "@/components/company-logo";
 import { EntryBadge } from "@/components/entry-badge";
 import { SymbolText } from "@/components/symbol-text";
-import { LiveChange, LivePrice, LiveRatio } from "@/components/live-quote";
-import { CallOutlook } from "@/components/stock/call-outlook";
-import { CallTabs } from "@/components/stock/call-tabs";
+import { LiveChange, LivePrice } from "@/components/live-quote";
 import { getLatestConcalls } from "@/lib/concalls";
-import { callPanels, runHasCall } from "@/lib/concalls.mjs";
-import { ExpectationsGap } from "@/components/stock/expectations-gap";
+import { callPanels } from "@/lib/concalls.mjs";
 import { decodeSeries, tailFromHistory, withTail } from "@/lib/price-series.mjs";
 import { decodeSymbolParam } from "@/lib/symbol.mjs";
 import { isAdmin } from "@/lib/auth";
@@ -21,11 +18,18 @@ import { marketFromSlug, marketPath } from "@/lib/markets";
 import { ZoomIn } from "@/components/motion";
 import { DecisionScore } from "@/components/stock/decision-score";
 import { FactorBlocks, researchBasisNote } from "@/components/stock/factor-blocks";
+import { FactorRose, KeyMetricStrip } from "@/components/stock/key-fundamentals";
+import { CallCard, ExpectationsCard, TrendCard } from "@/components/stock/overview-cards";
+import { BLEND_LABEL } from "@/lib/cupel-blend.mjs";
+import { factorInputs } from "@/lib/factor-inputs.mjs";
+import { keyFundamentals } from "@/lib/key-fundamentals.mjs";
+import { blockFactor } from "@/lib/custom-score.mjs";
+import { FACTOR_BLOCKS } from "@/lib/types";
 import { FieldList, Panel, type Field } from "@/components/stock/field-list";
 import { RankHistoryChart } from "@/components/stock/rank-history-chart";
 import { PayloadExplorer } from "@/components/stock/payload-explorer";
 import { ScoreWaterfall } from "@/components/stock/score-waterfall";
-import { StageSummary, stageMarkers } from "@/components/stock/stage-summary";
+import { stageMarkers } from "@/components/stock/stage-summary";
 import { Financials } from "@/components/stock/financials";
 import { UpcomingResultChip } from "@/components/upcoming/upcoming-result-chip";
 import { getUpcomingResultDate } from "@/lib/upcoming";
@@ -52,7 +56,6 @@ import {
 } from "@/components/ui/tabs";
 import {
   formatDate,
-  formatMoney,
   formatMoneyCompact,
   formatNumber,
   formatPercent,
@@ -62,7 +65,6 @@ import {
 } from "@/lib/format";
 import {
   dataQuality,
-  dcfStatus,
   eligibilityClass,
   marketRegime,
   primaryGate,
@@ -105,12 +107,6 @@ function numeric(payload: Record<string, unknown>, key: string): number | null {
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
-}
-
-/** Gain or loss colour, and none for a return that was not reported. */
-function changeTone(value: number | null | undefined): string {
-  if (value === null || value === undefined || value === 0) return "";
-  return value > 0 ? "text-positive" : "text-negative";
 }
 
 function reasons(value: unknown): string[] {
@@ -407,11 +403,6 @@ export default async function StockPage({
       ? Math.max(0, evidenceScore - decisionScore)
       : null;
   const capEnforced = pointsRemoved !== null && pointsRemoved > 0.005;
-  const ma50 = numeric(payload, "MA50");
-  const priceVsMa50 =
-    row.current_price !== null && ma50 !== null && ma50 > 0
-      ? ((row.current_price / ma50) - 1) * 100
-      : null;
 
   const policyFields: Field[] = [
     ...(admin
@@ -633,166 +624,8 @@ export default async function StockPage({
     },
   ];
 
-  // Headline-first: each panel below shows its first few fields (`visible`)
-  // and keeps the rest behind "Show more", so these lists lead with what a
-  // reader scans for and the full set stays one tap away.
-  // The price ratios follow the live quote during the session; the run
-  // scored the close's.
+  // The price ratios follow the live quote during the session; the run scored the close's.
   const live = { symbol: row.symbol, barDate: row.price_bar_as_of };
-  const fundamentalFields: Field[] = [
-    { label: "PE", value: <LiveRatio {...live} metric="pe_ratio" close={row.pe_ratio} format="number1" /> },
-    { label: "ROE", value: formatRatioAsPercent(row.roe) },
-    {
-      label: "Debt / equity",
-      value: row.debt_to_equity === null
-        ? MISSING
-        : `${formatNumber(row.debt_to_equity / 100, 2)}×`,
-      hint: `${text(payload, "Debt_to_Equity_Source") === MISSING ? "Provider value" : `Source: ${text(payload, "Debt_to_Equity_Source")}`}; normalized from percentage points to a debt/equity multiple.`,
-    },
-    { label: "Revenue growth", value: formatRatioAsPercent(row.revenue_growth, 1, true) },
-    { label: "Earnings growth", value: formatRatioAsPercent(row.earnings_growth, 1, true) },
-    {
-      label: "Coverage",
-      value: formatRatioAsPercent(row.fundamental_coverage, 0),
-      tone:
-        factorModel
-          ? buyFundamentalCoverageMargin !== null &&
-            buyFundamentalCoverageMargin < 0
-            ? "caution"
-            : "default"
-          : (row.fundamental_coverage ?? 1) < 0.55
-            ? "caution"
-            : "default",
-      hint: factorModel
-        ? `${row.fund_fields_present ?? MISSING} of ${row.fund_fields_expected ?? MISSING} expected fields. Model 5.0 applies the coverage floors configured for this run.`
-        : `${row.fund_fields_present ?? MISSING} of ${row.fund_fields_expected ?? MISSING} fields the selected sector model expects.${admin ? " BUY needs 55%, STRONG BUY 75%." : ""}`,
-    },
-    { label: "Fundamental score", value: formatScore(row.fundamental_score) },
-    { label: "Model", value: row.fundamental_model ?? MISSING },
-    { label: "PB", value: <LiveRatio {...live} metric="pb_ratio" close={row.pb_ratio} format="number2" /> },
-    {
-      label: "ROA",
-      value: formatRatioAsPercent(numeric(payload, "ROA")),
-      hint: text(payload, "ROA_Source") === MISSING
-        ? undefined
-        : `Source: ${text(payload, "ROA_Source")}.`,
-    },
-    {
-      label: "Current ratio",
-      value: formatNumber(numeric(payload, "Current_Ratio"), 2),
-      hint: text(payload, "Current_Ratio_Source") === MISSING
-        ? undefined
-        : `Source: ${text(payload, "Current_Ratio_Source")}.`,
-    },
-    {
-      label: "EV / EBITDA",
-      value: (
-        <LiveRatio {...live} metric="ev_ebitda" close={numeric(payload, "EV_EBITDA")} format="number2" />
-      ),
-      hint: pick(payload, "EV_EBITDA_Price_Aligned") === true
-        ? "Recomputed against the completed-session price."
-        : undefined,
-    },
-    { label: "Valuation pts", value: text(payload, "Fund_Valuation_Points") },
-    { label: "Quality pts", value: text(payload, "Fund_Quality_Points") },
-    { label: "Growth pts", value: text(payload, "Fund_Growth_Points") },
-    { label: "Income pts", value: text(payload, "Fund_Income_Points") },
-    {
-      label: "Market cap",
-      value: <LiveRatio {...live} metric="market_cap" close={row.market_cap} format="money" />,
-    },
-  ];
-
-  const technicalFields: Field[] = [
-    { label: "Technical score", value: formatScore(row.technical_score) },
-    {
-      label: "Coverage",
-      value: formatRatioAsPercent(row.technical_coverage, 0),
-      tone: factorModel
-        ? buyTechnicalCoverageMargin !== null && buyTechnicalCoverageMargin < 0
-          ? "caution"
-          : "default"
-        : (row.technical_coverage ?? 1) < 0.75
-          ? "caution"
-          : "default",
-      hint: factorModel
-        ? "Model 5.0 applies the technical-coverage floor configured for this run; missing inputs also shrink the observed score toward neutral."
-        : "The observed score is shrunk toward neutral by this factor when inputs are missing.",
-    },
-    {
-      label: "Price vs MA50",
-      value: formatPercent(priceVsMa50, 2, true),
-      hint: "Current completed-session price relative to the MA50 level.",
-    },
-    {
-      label: "MA50 slope (20 sessions)",
-      value: formatPercent(numeric(payload, "MA50_Slope_Pct"), 2, true),
-      hint: "Change in the MA50 itself over 20 trading sessions; it is not price versus MA50.",
-    },
-    { label: "RSI 14", value: formatNumber(row.rsi_14, 1) },
-    { label: "ADX 14", value: formatNumber(row.adx_14, 1) },
-    {
-      label: "Observed score",
-      value: formatScore(numeric(payload, "Technical_Observed_Score")),
-      hint: "Before the coverage shrink.",
-    },
-    { label: "MA20", value: formatMoney(numeric(payload, "MA20"), market, 1) },
-    { label: "MA50", value: formatMoney(ma50, market, 1) },
-    { label: "1M change", value: formatPercent(row.pct_change_1m, 1, true) },
-    { label: "3M change", value: formatPercent(row.pct_change_3m, 1, true) },
-    { label: "6M change", value: formatPercent(row.pct_change_6m, 1, true) },
-    { label: "Demand proxy", value: text(payload, "Demand_Proxy_Status") },
-    { label: "CMF 21", value: formatNumber(numeric(payload, "CMF_21"), 3) },
-    { label: "Volume ratio", value: formatNumber(numeric(payload, "Vol_Ratio"), 2) },
-  ];
-
-  const dcf = dcfStatus(row.dcf_status);
-
-  const dcfFields: Field[] = [
-    { label: "Status", value: dcf.label, hint: publicText(admin, dcf.meaning) || undefined },
-    {
-      label: factorModel ? "Counted in the Value block" : "Counted in the blend",
-      value: row.dcf_blend_eligible ? "Yes" : "No",
-      tone: row.dcf_blend_eligible ? "positive" : "muted",
-      hint: factorModel
-        ? row.dcf_blend_eligible
-          ? "Included once inside the Value block; no separate post-research adjustment."
-          : "Visible as audit evidence but excluded from the Value block."
-        : row.dcf_blend_eligible
-          ? undefined
-          : "Neutral audit evidence: contributes zero to the score.",
-    },
-    { label: "Base-case upside", value: formatRatioAsPercent(row.dcf_base_case_upside, 1, true) },
-    { label: "Implied 5Y FCF CAGR", value: formatRatioAsPercent(numeric(payload, "DCF_Implied_FCF_CAGR")) },
-    { label: "Valuation score", value: formatScore(row.dcf_valuation_score) },
-    { label: "Assessment", value: row.dcf_assessment ?? MISSING },
-    { label: "FCF yield", value: formatRatioAsPercent(numeric(payload, "DCF_FCF_Yield")) },
-    { label: "Implied terminal growth", value: formatRatioAsPercent(numeric(payload, "DCF_Implied_Terminal_Growth")) },
-    { label: "Discount rate", value: formatRatioAsPercent(numeric(payload, "DCF_Discount_Rate")) },
-    { label: "Cash-flow basis", value: text(payload, "DCF_Cash_Flow_Basis") },
-  ];
-
-  const transcriptFields: Field[] = [
-    { label: "Status", value: row.transcript_status ?? MISSING },
-    { label: "Call date", value: formatDate(text(payload, "Transcript_Call_Date")) },
-    { label: "Tone score", value: formatScore(row.transcript_score) },
-    { label: "Outlook score", value: formatScore(numeric(payload, "Transcript_Outlook_Score")) },
-    {
-      label: "Counted in the score",
-      value: row.transcript_scoring_eligible ? "Yes" : "No",
-      tone: row.transcript_scoring_eligible ? "positive" : "muted",
-      hint: row.transcript_scoring_eligible
-        ? "Measured against the median call of the run, so it can add or subtract."
-        : "Shown for context; not counted in any score.",
-    },
-    { label: "Evidence period", value: text(payload, "Transcript_Evidence_Period") },
-    { label: "Expected period", value: text(payload, "Transcript_Expected_Period") },
-    { label: "Age (days)", value: row.transcript_age_days ?? MISSING },
-    { label: "Guidance", value: row.transcript_guidance ?? MISSING },
-    { label: "Risk", value: text(payload, "Transcript_Risk") },
-    { label: "Management confidence", value: text(payload, "Transcript_Management_Confidence") },
-  ];
-
   const liquidityFields: Field[] = [
     { label: "Grade", value: row.liquidity_grade ?? MISSING },
     // portfolio_actionable tracks a BUY-grade rating, so only an admin sees it.
@@ -874,10 +707,10 @@ export default async function StockPage({
               {/* The company is part of the heading: a screen reader that
                   lands here should hear which company, not a bare ticker. */}
               <h1 className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="font-mono text-[1.75rem] font-bold leading-tight tracking-tight">
+                <span className="font-mono text-2xl font-bold leading-tight tracking-tight sm:text-[1.75rem]">
                   <SymbolText symbol={row.symbol} sme={row.is_sme} />
                 </span>
-                <span className="text-heading font-normal text-muted-foreground">
+                <span className="basis-full text-sm font-normal text-muted-foreground sm:basis-auto sm:text-heading">
                   {row.company}
                 </span>
               </h1>
@@ -918,72 +751,34 @@ export default async function StockPage({
           ) : null}
 
           {/*
-            Rank and score lead: they are what the page exists to explain, and
-            every panel below is evidence for them. Six tiles also fill the 2-
-            and 3-column phone and tablet grids exactly; five left a hole.
+            The price leads, large, with today's move beside it; the returns over
+            1M to Max sit on the chart's range buttons below, so the figures and
+            the shape they describe are read together.
           */}
-          <dl className={cn("mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-row bg-border", verdict ? "sm:grid-cols-3 lg:grid-cols-6" : "lg:grid-cols-4")}>
-            {[
-              ...(verdict ? [{
-                label: "Rank",
-                value: (
-                  <>
+          <div className="mt-5 flex flex-wrap items-start gap-x-4 gap-y-3">
+            <div className="numeral tabular text-[2rem] font-semibold leading-tight tracking-tight">
+              <LivePrice symbol={row.symbol} barDate={row.price_bar_as_of} close={row.current_price} />
+            </div>
+            <div className="tabular pt-2.5 text-lead font-semibold">
+              <LiveChange symbol={row.symbol} barDate={row.price_bar_as_of} change={change1d} />
+              <span className="ml-1.5 text-xs font-normal text-muted-foreground">1D</span>
+            </div>
+            {verdict ? (
+              <dl className="ml-auto flex gap-6 pt-1">
+                <div>
+                  <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Rank</dt>
+                  <dd className="tabular text-lead font-semibold">
                     {row.investment_rank ?? MISSING}
-                    <span className="ml-1 text-xs font-normal text-muted-foreground">
-                      of {formatNumber(rankedCount, 0)}
-                    </span>
-                  </>
-                ),
-                tone: "",
-              },
-              {
-                label: "Score",
-                value: formatScore(row.final_score ?? row.evidence_score),
-                tone: "",
-              }] : []),
-              {
-                label: "Price",
-                value: (
-                  <LivePrice
-                    symbol={row.symbol}
-                    barDate={row.price_bar_as_of}
-                    close={row.current_price}
-                  />
-                ),
-                tone: "",
-              },
-              {
-                label: "1D",
-                value: (
-                  <LiveChange
-                    symbol={row.symbol}
-                    barDate={row.price_bar_as_of}
-                    change={change1d}
-                  />
-                ),
-                tone: "",
-              },
-              {
-                label: "1M",
-                value: formatPercent(row.pct_change_1m, 1, true),
-                tone: changeTone(row.pct_change_1m),
-              },
-              {
-                label: "3M",
-                value: formatPercent(row.pct_change_3m, 1, true),
-                tone: changeTone(row.pct_change_3m),
-              },
-            ].map((stat) => (
-              <div key={stat.label} className="bg-muted/40 px-4 py-3">
-                <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                  {stat.label}
-                </dt>
-                <dd className={`tabular mt-0.5 text-lead font-semibold ${stat.tone}`}>
-                  {stat.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">of {formatNumber(rankedCount, 0)}</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Score</dt>
+                  <dd className="tabular text-lead font-semibold">{formatScore(row.final_score ?? row.evidence_score)}</dd>
+                </div>
+              </dl>
+            ) : null}
+          </div>
 
           {/*
             Part of the summary rather than a panel further down. Price, the
@@ -1055,14 +850,19 @@ export default async function StockPage({
                     it is the only breakdown there is.
                   */}
                   <Panel
-                    title={verdict ? "Published score" : "How it measures up"}
+                    title={verdict ? "Published score" : "Factor profile"}
                     info={
                       !verdict ? (
-                        <p>
-                          How this stock compares with every stock in the{" "}
-                          {market.label} market on the last run, one measure at a
-                          time. Facts, not a recommendation.
-                        </p>
+                        <>
+                          <p>
+                            Each slice is how this stock compares with every stock
+                            in the {market.label} market on the last run, one
+                            factor at a time; the figures beside it are what that
+                            factor is scored on. The centre is {BLEND_LABEL}, the
+                            screener&apos;s mix of the five and the latest earnings
+                            call. Facts, not a recommendation.
+                          </p>
+                        </>
                       ) : (
                       <>
                         <p>{publicText(admin, PUBLISHED_SCORE_INFO)}</p>
@@ -1106,13 +906,59 @@ export default async function StockPage({
                         }
                       />
                       ) : null}
-                      {factorModel ? (
+                      {factorModel && !verdict ? (
+                        <FactorRose
+                          factors={FACTOR_BLOCKS.map((block) => ({
+                            key: block.key,
+                            label: block.label,
+                            caption: blockFactor(block.key)?.caption ?? null,
+                            percentile: row[`${block.key}_percentile`],
+                            coverage: row[`${block.key}_coverage`],
+                          }))}
+                          inputs={Object.fromEntries(FACTOR_BLOCKS.map((block) => [block.key, factorInputs(block.key, payload)]))}
+                          valueCapped={row.value_quality_cap_applied === true}
+                          market={market.code}
+                          runDate={row.run_date}
+                          rowCount={run.row_count ?? null}
+                          symbol={row.symbol}
+                        />
+                      ) : factorModel ? (
                         <FactorBlocks row={row} admin={verdict} />
                       ) : verdict ? (
                         <ScoreWaterfall row={row} />
                       ) : null}
                     </div>
                   </Panel>
+
+                  {factorModel && !verdict ? (
+                    <Panel
+                      title="Key metrics"
+                      info={
+                        <p>
+                          ROCE, CFO / EBITDA, EPS and cash flow growth are from the
+                          latest annual statements: EBIT is profit before tax plus
+                          interest, EBITDA adds depreciation, capital employed is
+                          equity plus borrowings. PEG is P/E over EPS growth a year,
+                          up to three years. Green and red: ROCE from 20% / under
+                          10%, CFO / EBITDA from 75% / under 45%, EV / EBITDA up to
+                          10× / from 20×, PEG under 1.5 / over 2, RS from 80 / under
+                          50. A figure that cannot be worked out, or grows from a
+                          loss, shows as {MISSING}.
+                        </p>
+                      }
+                    >
+                      <KeyMetricStrip
+                        metrics={keyFundamentals({
+                          annual: financials?.statements?.annual,
+                          peRatio: row.pe_ratio,
+                          evEbitda: numeric(payload, "EV_EBITDA"),
+                          rsRating: row.rs_rating,
+                          stage: row.stage,
+                        })}
+                        live={live}
+                      />
+                    </Panel>
+                  ) : null}
 
                   {verdict ? (
                     <Panel
@@ -1123,84 +969,13 @@ export default async function StockPage({
                     </Panel>
                   ) : null}
 
-                  <ExpectationsGap data={expectations} market={market} />
-
-                  {callTabs.length > 1 ? (
-                    <CallTabs
-                      panels={callTabs.map((panel) => ({ kind: panel.kind, body: <CallOutlook {...panel} bare /> }))}
-                    />
-                  ) : callTabs.length ? (
-                    <CallOutlook {...callTabs[0]} />
-                  ) : null}
-
-                  {factorModel ? (
-                    <Panel
-                      title="Stage"
-                      tag="Not scored"
-                      info={
-                        <>
-                          <p>
-                            Where the stock is in its cycle, from the 50/150/200-day
-                            averages, and what it has done since. The chart&apos;s
-                            Stage 2 and S3/S4 markers are these dates.
-                          </p>
-                          <p>
-                            Shown, not scored: adding it to the ranking lowered
-                            returns in every validation window, so the rank and
-                            rating ignore it.
-                          </p>
-                        </>
-                      }
-                    >
-                      <StageSummary
-                        row={row}
-                        asOf={row.price_bar_as_of ?? run.price_bar_as_of}
-                        market={market}
-                      />
-                    </Panel>
-                  ) : null}
-
-                  <div className="grid gap-4 lg:grid-cols-2">
-                    <Panel
-                      title="Fundamentals"
-                      info="Scored by the sector-specific model named below, not a single generic ratio set."
-                    >
-                      <FieldList fields={fundamentalFields} columns={2} visible={6} />
-                    </Panel>
-
-                    <Panel
-                      title="Technicals"
-                      info="All indicators computed on the same completed daily bar."
-                    >
-                      <FieldList fields={technicalFields} columns={2} visible={6} />
-                    </Panel>
-
-                    <Panel
-                      title="Reverse DCF"
-                      info="Solves the assumptions implied by today's market cap. Evidence, not a target price."
-                      // Alone on its row when there is no call to pair it with.
-                      className={runHasCall(row.transcript_status) ? undefined : "lg:col-span-2"}
-                    >
-                      <FieldList fields={dcfFields} columns={2} visible={4} />
-                    </Panel>
-
-                    {runHasCall(row.transcript_status) ? (
-                      <Panel
-                        title="Management transcript"
-                        info="How the latest call sounded (tone) and what it said (outlook), each against the median call."
-                      >
-                        <FieldList fields={transcriptFields} columns={2} visible={5} />
-                      </Panel>
+                  <div className="grid gap-4 lg:grid-cols-3">
+                    {factorModel ? (
+                      <TrendCard row={row} asOf={row.price_bar_as_of ?? run.price_bar_as_of} />
                     ) : null}
+                    <CallCard panels={callTabs} />
+                    <ExpectationsCard data={expectations} market={market} />
                   </div>
-
-                  {market.nseEvidence ? null : (
-                    <p className="px-1 text-xs leading-relaxed text-muted-foreground">
-                      The red-flag feed and impact cost are
-                      collected for NSE listings only, so they play no part in a{" "}
-                      {market.label} score.
-                    </p>
-                  )}
                 </>
               ),
             },
@@ -1266,161 +1041,166 @@ export default async function StockPage({
                   },
                 ]
               : []),
-            {
-              key: "audit",
-              label: "Audit",
-              content: (
-                <>
-                  <Panel
-                    title="Decision audit"
-                    info="Every explanation below comes from this row's exported evidence and policy fields; no company-specific rules are used."
-                  >
-                    <Tabs defaultValue="policy" className="gap-4">
-                      <TabsList variant="line" aria-label="Decision audit views" className="max-w-full overflow-x-auto overflow-y-hidden">
-                        <TabsTrigger value="policy">Policy ceiling</TabsTrigger>
-                        <TabsTrigger value="gates">Gate checks</TabsTrigger>
-                        <TabsTrigger value="coverage">Evidence coverage</TabsTrigger>
-                      </TabsList>
-
-                      <TabsContent value="policy" className="space-y-4">
-                        <div
-                          className={`rounded-row border p-4 ${
-                            capFlagged
-                              ? "border-caution/40 bg-caution/5"
-                              : "border-border bg-muted/20"
-                          }`}
-                        >
-                          <p className="text-sm font-medium">
-                            {capFlagged
-                              ? capEnforced
-                                ? `${gate.label} limited the published decision.`
-                                : admin
-                                  ? `${gate.label} would cap this at ${row.policy_eligible_rating ?? "a lower rating"}. Model 5.1 publishes research merit and reports the gate instead.`
-                                  : `${gate.label} is flagged. Model 5.1 publishes research merit and reports the gate instead.`
-                              : "No policy ceiling reduced this decision."}
-                          </p>
-                          {capReasons.length ? (
-                            <ul className="mt-2 space-y-1 text-xs leading-relaxed text-muted-foreground">
-                              {capReasons.map((reason) => (
-                                <li key={reason} className="flex gap-2">
-                                  <span aria-hidden>&bull;</span>
-                                  <span>{reason}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              The exported row contains no active cap reason.
-                            </p>
-                          )}
-                        </div>
-                        <FieldList fields={policyFields} columns={4} />
-                      </TabsContent>
-
-                      <TabsContent value="gates">
-                        <FieldList fields={gateFields} columns={4} />
-                      </TabsContent>
-
-                      <TabsContent value="coverage" className="space-y-5">
-                        <FieldList fields={coverageFields} columns={4} />
-                        <div>
-                          <h3 className="text-sm font-medium">Value evidence inputs</h3>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Coverage counts only inputs applicable to this row&apos;s sector and evidence state.
-                          </p>
-                          {valueAudit.length ? (
-                            <div className="mt-3 overflow-x-auto rounded-row border border-border">
-                              <table className="w-full min-w-[640px] text-left text-xs">
-                                <thead className="bg-muted/40 text-muted-foreground">
-                                  <tr>
-                                    <th scope="col" className="px-3 py-2 font-medium">Input</th>
-                                    <th scope="col" className="px-3 py-2 font-medium">Weight</th>
-                                    <th scope="col" className="px-3 py-2 font-medium">Status</th>
-                                    <th scope="col" className="px-3 py-2 font-medium">Source or reason</th>
-                                  </tr>
-                                </thead>
-                                <tbody className="divide-y divide-border">
-                                  {valueAudit.map((item) => (
-                                    <tr key={item.input}>
-                                      <th scope="row" className="px-3 py-2.5 font-medium">
-                                        {VALUE_INPUT_LABELS[item.input] ?? item.input}
-                                      </th>
-                                      <td className="px-3 py-2.5 font-mono tabular-nums">
-                                        {formatPercent(item.weight * 100, 0)}
-                                      </td>
-                                      <td className={`px-3 py-2.5 font-medium ${
-                                        item.status === "available"
-                                          ? "text-positive"
-                                          : item.status === "missing"
-                                            ? "text-caution"
-                                            : "text-muted-foreground"
-                                      }`}>
-                                        {item.status === "not_applicable"
-                                          ? "Not applicable"
-                                          : item.status === "available"
-                                            ? "Available"
-                                            : "Missing"}
-                                      </td>
-                                      <td className="px-3 py-2.5 text-muted-foreground">
-                                        {item.reason || item.source || MISSING}
-                                        {item.reason && item.source ? ` Source: ${item.source}.` : ""}
-                                      </td>
-                                    </tr>
-                                  ))}
-                                </tbody>
-                              </table>
-                            </div>
-                          ) : (
-                            <p className="mt-3 rounded-row border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
-                              Per-input availability will appear after the next snapshot is published.
-                            </p>
-                          )}
-                        </div>
-                      </TabsContent>
-                    </Tabs>
-                  </Panel>
-
-                  {/*
-                    Execution and counterfactual evidence. Neither moves the
-                    research score, so they sit with the gate checks they feed
-                    rather than among the Overview's scored evidence.
-                  */}
-                  <div className="grid gap-4 lg:grid-cols-2">
-                    <Panel
-                      title="Liquidity and execution"
-                      info={
-                        publicText(
-                          admin,
-                          factorModel
-                            ? "Execution evidence. It never changes the research score, but it can cap BUY eligibility and therefore affect the rating and eligibility-class rank."
-                            : "An execution overlay. It never changes the score, rating, or investment rank.",
-                        ) || "Execution evidence. It never changes the research score."
-                      }
-                      className={market.nseEvidence ? undefined : "lg:col-span-2"}
-                    >
-                      <FieldList fields={liquidityFields} columns={2} />
-                    </Panel>
-
-                    {market.nseEvidence ? (
+            // The decision record is the owner's: users see the Overview's figures, not the audit (16 Dec 2026).
+            ...(admin
+              ? [
+                {
+                  key: "audit",
+                  label: "Audit",
+                  content: (
+                    <>
                       <Panel
-                        title="Red-flag evidence"
-                        tag="Not scored"
-                        info="Counterfactual audit only. These never change the live score or rating."
+                        title="Decision audit"
+                        info="Every explanation below comes from this row's exported evidence and policy fields; no company-specific rules are used."
                       >
-                        <FieldList fields={redFlagFields} columns={2} />
-                      </Panel>
-                    ) : null}
-                  </div>
+                        <Tabs defaultValue="policy" className="gap-4">
+                          <TabsList variant="line" aria-label="Decision audit views" className="max-w-full overflow-x-auto overflow-y-hidden">
+                            <TabsTrigger value="policy">Policy ceiling</TabsTrigger>
+                            <TabsTrigger value="gates">Gate checks</TabsTrigger>
+                            <TabsTrigger value="coverage">Evidence coverage</TabsTrigger>
+                          </TabsList>
 
-                  <Panel
-                    title="Complete source record"
-                    info="Every field the screener exported for this row, including audit columns not surfaced above."
-                  >
-                    <PayloadExplorer payload={payload} />
-                  </Panel>
-                </>
-              ),
-            },
+                          <TabsContent value="policy" className="space-y-4">
+                            <div
+                              className={`rounded-row border p-4 ${
+                                capFlagged
+                                  ? "border-caution/40 bg-caution/5"
+                                  : "border-border bg-muted/20"
+                              }`}
+                            >
+                              <p className="text-sm font-medium">
+                                {capFlagged
+                                  ? capEnforced
+                                    ? `${gate.label} limited the published decision.`
+                                    : admin
+                                      ? `${gate.label} would cap this at ${row.policy_eligible_rating ?? "a lower rating"}. Model 5.1 publishes research merit and reports the gate instead.`
+                                      : `${gate.label} is flagged. Model 5.1 publishes research merit and reports the gate instead.`
+                                  : "No policy ceiling reduced this decision."}
+                              </p>
+                              {capReasons.length ? (
+                                <ul className="mt-2 space-y-1 text-xs leading-relaxed text-muted-foreground">
+                                  {capReasons.map((reason) => (
+                                    <li key={reason} className="flex gap-2">
+                                      <span aria-hidden>&bull;</span>
+                                      <span>{reason}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  The exported row contains no active cap reason.
+                                </p>
+                              )}
+                            </div>
+                            <FieldList fields={policyFields} columns={4} />
+                          </TabsContent>
+
+                          <TabsContent value="gates">
+                            <FieldList fields={gateFields} columns={4} />
+                          </TabsContent>
+
+                          <TabsContent value="coverage" className="space-y-5">
+                            <FieldList fields={coverageFields} columns={4} />
+                            <div>
+                              <h3 className="text-sm font-medium">Value evidence inputs</h3>
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                Coverage counts only inputs applicable to this row&apos;s sector and evidence state.
+                              </p>
+                              {valueAudit.length ? (
+                                <div className="mt-3 overflow-x-auto rounded-row border border-border">
+                                  <table className="w-full min-w-[640px] text-left text-xs">
+                                    <thead className="bg-muted/40 text-muted-foreground">
+                                      <tr>
+                                        <th scope="col" className="px-3 py-2 font-medium">Input</th>
+                                        <th scope="col" className="px-3 py-2 font-medium">Weight</th>
+                                        <th scope="col" className="px-3 py-2 font-medium">Status</th>
+                                        <th scope="col" className="px-3 py-2 font-medium">Source or reason</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-border">
+                                      {valueAudit.map((item) => (
+                                        <tr key={item.input}>
+                                          <th scope="row" className="px-3 py-2.5 font-medium">
+                                            {VALUE_INPUT_LABELS[item.input] ?? item.input}
+                                          </th>
+                                          <td className="px-3 py-2.5 font-mono tabular-nums">
+                                            {formatPercent(item.weight * 100, 0)}
+                                          </td>
+                                          <td className={`px-3 py-2.5 font-medium ${
+                                            item.status === "available"
+                                              ? "text-positive"
+                                              : item.status === "missing"
+                                                ? "text-caution"
+                                                : "text-muted-foreground"
+                                          }`}>
+                                            {item.status === "not_applicable"
+                                              ? "Not applicable"
+                                              : item.status === "available"
+                                                ? "Available"
+                                                : "Missing"}
+                                          </td>
+                                          <td className="px-3 py-2.5 text-muted-foreground">
+                                            {item.reason || item.source || MISSING}
+                                            {item.reason && item.source ? ` Source: ${item.source}.` : ""}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              ) : (
+                                <p className="mt-3 rounded-row border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
+                                  Per-input availability will appear after the next snapshot is published.
+                                </p>
+                              )}
+                            </div>
+                          </TabsContent>
+                        </Tabs>
+                      </Panel>
+
+                      {/*
+                        Execution and counterfactual evidence. Neither moves the
+                        research score, so they sit with the gate checks they feed
+                        rather than among the Overview's scored evidence.
+                      */}
+                      <div className="grid gap-4 lg:grid-cols-2">
+                        <Panel
+                          title="Liquidity and execution"
+                          info={
+                            publicText(
+                              admin,
+                              factorModel
+                                ? "Execution evidence. It never changes the research score, but it can cap BUY eligibility and therefore affect the rating and eligibility-class rank."
+                                : "An execution overlay. It never changes the score, rating, or investment rank.",
+                            ) || "Execution evidence. It never changes the research score."
+                          }
+                          className={market.nseEvidence ? undefined : "lg:col-span-2"}
+                        >
+                          <FieldList fields={liquidityFields} columns={2} />
+                        </Panel>
+
+                        {market.nseEvidence ? (
+                          <Panel
+                            title="Red-flag evidence"
+                            tag="Not scored"
+                            info="Counterfactual audit only. These never change the live score or rating."
+                          >
+                            <FieldList fields={redFlagFields} columns={2} />
+                          </Panel>
+                        ) : null}
+                      </div>
+
+                      <Panel
+                        title="Complete source record"
+                        info="Every field the screener exported for this row, including audit columns not surfaced above."
+                      >
+                        <PayloadExplorer payload={payload} />
+                      </Panel>
+                    </>
+                  ),
+                },
+                ]
+              : []),
           ]}
         />
     </ZoomIn>

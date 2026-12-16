@@ -227,3 +227,36 @@ test("tail from history: a full window that starts after the cutoff is not trust
   assert.equal(tailFromHistory(history, "2026-08-01", 3).length, 2);
   assert.deepEqual(tailFromHistory([], "2026-08-01", 180), []);
 });
+
+test("the return between two clicked sessions, whichever was clicked first", async () => {
+  const { measureReturn } = await import("./price-series.mjs");
+  const points = [
+    { time: "2026-01-01", close: 100 },
+    { time: "2026-01-02", close: 110 },
+    { time: "2026-01-05", close: 150 },
+  ];
+  const forward = measureReturn(points, "2026-01-01", "2026-01-05");
+  assert.equal(forward.pct, 50);
+  assert.equal(forward.change, 50);
+  assert.equal(forward.sessions, 2);
+  assert.deepEqual(measureReturn(points, "2026-01-05", "2026-01-01"), forward);
+  // An untraded day starts at the next session and ends at the one before.
+  assert.equal(measureReturn(points, "2026-01-03", "2026-01-05").from.time, "2026-01-05");
+  assert.equal(measureReturn(points, "2026-01-01", "2026-01-04").to.time, "2026-01-02");
+  // Off the series, or a start of nothing: no number.
+  assert.equal(measureReturn(points, "2026-02-01", "2026-03-01"), null);
+  assert.equal(measureReturn([{ time: "2026-01-01", close: 0 }, { time: "2026-01-02", close: 5 }], "2026-01-01", "2026-01-02"), null);
+});
+
+test("each range's return runs from the close its window starts at; too short is null", async () => {
+  const { rangeReturns } = await import("./price-series.mjs");
+  const points = Array.from({ length: 30 }, (_, i) => ({ time: `2026-01-${String(i + 1).padStart(2, "0")}`, close: 100 + i }));
+  const out = rangeReturns(points, [
+    { label: "1M", sessions: 21 },
+    { label: "6M", sessions: 126 },
+    { label: "Max", sessions: null },
+  ]);
+  assert.equal(out["1M"], (129 / 108 - 1) * 100);
+  assert.equal(out["6M"], null);
+  assert.ok(Math.abs(out.Max - 29) < 1e-9);
+});

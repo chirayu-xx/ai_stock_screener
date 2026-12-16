@@ -128,7 +128,15 @@ export function AddToWatchlist({
 
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="outline" className="gap-1.5" />}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="outline"
+            className="gap-1.5 max-sm:size-9 max-sm:px-0"
+            aria-label={count ? `On ${count} list${count > 1 ? "s" : ""}` : "Watch"}
+          />
+        }
+      >
         {pending ? (
           <Loader2 className="size-3.5 animate-spin" aria-hidden />
         ) : count ? (
@@ -136,7 +144,7 @@ export function AddToWatchlist({
         ) : (
           <BookmarkPlus className="size-3.5" aria-hidden />
         )}
-        {count ? `On ${count} list${count > 1 ? "s" : ""}` : "Watch"}
+        <span className="max-sm:sr-only">{count ? `On ${count} list${count > 1 ? "s" : ""}` : "Watch"}</span>
       </PopoverTrigger>
 
       <PopoverContent align="end" className="w-72">

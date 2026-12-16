@@ -209,3 +209,55 @@ export function clipFrom(series, from) {
   if (!from) return series;
   return series.filter((point) => point.time >= from);
 }
+
+/**
+ * The return between two sessions the viewer picks on the chart, earlier first
+ * whichever was clicked first. A time between sessions (an untraded day) takes
+ * the next traded session. Null when either end is off the series or the start
+ * close is not positive: a return on nothing is not a number.
+ *
+ * @param {{ time: string, close: number }[]} points sorted by time
+ * @param {string} a
+ * @param {string} b
+ */
+export function measureReturn(points, a, b) {
+  const [first, last] = a <= b ? [a, b] : [b, a];
+  const from = points.findIndex((point) => point.time >= first);
+  let to = -1;
+  for (let i = points.length - 1; i >= 0; i -= 1) {
+    if (points[i].time <= last) {
+      to = i;
+      break;
+    }
+  }
+  if (from < 0 || to < 0 || to < from || !(points[from].close > 0)) return null;
+  const start = points[from];
+  const end = points[to];
+  return {
+    from: start,
+    to: end,
+    change: end.close - start.close,
+    pct: (end.close / start.close - 1) * 100,
+    sessions: to - from,
+  };
+}
+
+/**
+ * Each range button's return: the last close against the close the range's
+ * window starts from (Max: the first close). Null where the series is shorter
+ * than the range, the same rule that hides that button.
+ *
+ * @param {{ time: string, close: number }[]} points
+ * @param {{ label: string, sessions: number | null }[]} ranges
+ * @returns {Record<string, number | null>}
+ */
+export function rangeReturns(points, ranges = RANGES) {
+  const out = {};
+  const last = points[points.length - 1];
+  for (const range of ranges) {
+    const base =
+      range.sessions === null ? points[0] : points.length > range.sessions ? points[points.length - 1 - range.sessions] : null;
+    out[range.label] = last && base && base.close > 0 ? (last.close / base.close - 1) * 100 : null;
+  }
+  return out;
+}
