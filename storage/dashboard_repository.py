@@ -1688,7 +1688,7 @@ class DashboardRepository:
 
     # -- commitments ledger (D1 only: workers/commitments.py) ----------------
 
-    def commitment_call_ids(self) -> dict[str, list[int]]:
+    def commitment_call_ids(self) -> dict[str, list[str]]:
         """Each company's calls already applied to its ledger, without the ledger itself."""
         rows = self._paged("commitment_ledgers", self._scoped({"select": "symbol,call_ids", "order": "symbol.asc"}))
         return {row["symbol"]: _json_list(row["call_ids"]) for row in rows}

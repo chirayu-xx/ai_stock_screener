@@ -4,7 +4,7 @@
 -- Created by `python -m tools.d1_tables apply`.
 CREATE TABLE IF NOT EXISTS "commitment_readings" (
     "market" TEXT NOT NULL DEFAULT 'NSE',
-    "transcript_id" INTEGER NOT NULL,
+    "transcript_id" TEXT NOT NULL,
     "symbol" TEXT NOT NULL,
     "call_date" TEXT NOT NULL,
     "model_name" TEXT NOT NULL,
