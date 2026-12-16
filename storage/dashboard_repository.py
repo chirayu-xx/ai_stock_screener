@@ -1686,6 +1686,34 @@ class DashboardRepository:
             headers={"Prefer": "return=minimal"},
         )
 
+    # -- commitments ledger (D1 only: workers/commitments.py) ----------------
+
+    def commitment_call_ids(self) -> dict[str, list[int]]:
+        """Each company's calls already applied to its ledger, without the ledger itself."""
+        rows = self._paged("commitment_ledgers", self._scoped({"select": "symbol,call_ids", "order": "symbol.asc"}))
+        return {row["symbol"]: _json_list(row["call_ids"]) for row in rows}
+
+    def commitment_ledgers(self, symbols: list[str]) -> dict[str, list[dict[str, Any]]]:
+        """The stored ledger of each of ``symbols`` that has one."""
+        ledgers: dict[str, list[dict[str, Any]]] = {}
+        for chunk in chunked(symbols, 100):
+            rows = self._request("GET", "commitment_ledgers", params=self._scoped(
+                {"select": "symbol,ledger", "symbol": f"in.({','.join(chunk)})"}))
+            ledgers.update({row["symbol"]: _json_list(row["ledger"]) for row in rows or []})
+        return ledgers
+
+    def store_commitment_reading(self, reading: dict[str, Any], ledger: dict[str, Any]) -> None:
+        """One call's reading, then its company's ledger with the call applied.
+
+        In that order: a ledger written without its reading would mark the call
+        applied with nothing kept; a reading without its ledger is read again
+        next run and overwritten. Both tables are D1 only (``TABLE_BACKEND_D1``).
+        """
+        for table, key, row in (("commitment_readings", "market,transcript_id", reading),
+                                ("commitment_ledgers", "market,symbol", ledger)):
+            self._request("POST", f"{table}?on_conflict={key}", json=self._stamped([row]),
+                          headers={"Prefer": "resolution=merge-duplicates,return=minimal"}, retries=2)
+
     def upsert_company_announcements(self, rows: list[dict[str, Any]], chunk_size: int = 500) -> int:
         """Write classified announcements; one already stored is left as it is.
 
@@ -2023,3 +2051,10 @@ class DashboardRepository:
             "dashboard_allowlist",
             params={"select": "*", "order": "email.asc"},
         ) or []
+
+
+def _json_list(value: Any) -> list[Any]:
+    """A JSON array column as D1 returns it: text, or already parsed."""
+    if isinstance(value, str):
+        value = json.loads(value or "[]")
+    return list(value or [])

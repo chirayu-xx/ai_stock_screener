@@ -26,7 +26,7 @@ TABLES: dict[str, str] = {
             "bulk_block_deals", "shareholding_patterns", "company_documents", "transcripts",
             "transcript_documents", "transcript_sentiments", "transcript_outlooks",
             "transcript_filings", "transcript_filing_documents", "estimate_history", "red_flag_snapshots", "fii_dii_flows", "ipo_issues",
-            "company_announcements",
+            "company_announcements", "commitment_readings", "commitment_ledgers",
         ),
         "evidence",
     ),
@@ -44,6 +44,8 @@ HAND_LAID = {
     "fii_dii_flows": SCHEMA_DIR / "market_flows.sql",
     "ipo_issues": SCHEMA_DIR / "ipo_issues.sql",
     "company_announcements": SCHEMA_DIR / "company_announcements.sql",
+    "commitment_readings": SCHEMA_DIR / "commitment_readings.sql",
+    "commitment_ledgers": SCHEMA_DIR / "commitment_ledgers.sql",
 }
 EXTRA_COLUMN = "extra"
 SKIPPED_COLUMNS = {"screener_snapshot": {"payload"}}
