@@ -49,8 +49,11 @@ FREE_MODEL = "z-ai/glm-5.3:free"
 KEY_URL = "https://openrouter.ai/api/v1/key"
 #: Free requests left for the day below which a run stops: room for retries and a person's checks.
 FREE_RESERVE = 25
-#: Free models allow 20 requests a minute; a call takes ~100 s, so 8 at once is ~5 a minute.
-DEFAULT_WORKERS = 8
+#: The free model is one provider's pool shared by every OpenRouter user; fewer at once adds less to it.
+DEFAULT_WORKERS = 4
+#: A call the busy pool refuses is asked again this many times, a minute apart, before the next run takes it.
+BUSY_RETRIES = 5
+BUSY_WAIT_SECONDS = 60
 
 
 def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbols=None) -> list[dict[str, Any]]:
@@ -103,17 +106,53 @@ def free_requests_left(session, provider: Provider) -> int | None:
         return None
 
 
-class Reader:
-    """Reads one call: the free model first, the paid one after a failure while the budget lasts."""
+class FreePoolBusy(RuntimeError):
+    """The free model's shared pool refused the call; the next run reads it, unpaid."""
 
-    def __init__(self, session, free: Provider, paid: Provider, max_cost: float):
-        self.session, self.free, self.paid, self.max_cost = session, free, paid, max_cost
+
+def pool_busy(exc: Exception) -> bool:
+    """Whether a failure is the free model's shared upstream pool being overloaded.
+
+    OpenRouter answers 429 with ``limit_source: upstream_provider_shared_pool``
+    (z-ai/glm-5.3:free, one provider, Decart; 16 Dec 2026): not our daily
+    allowance, and nothing a paid read should be bought for.
+    """
+    response = getattr(exc, "response", None)
+    if response is None or response.status_code != 429:
+        return False
+    try:
+        metadata = (response.json().get("error") or {}).get("metadata") or {}
+    except ValueError:
+        return False
+    return metadata.get("limit_source") == "upstream_provider_shared_pool" or (
+        metadata.get("provider_error_code") == "overloaded")
+
+
+class Reader:
+    """Reads one call on the free model; the paid one only after a failure that is not a busy pool."""
+
+    def __init__(self, session, free: Provider, paid: Provider, max_cost: float, *, sleep=time.sleep):
+        self.session, self.free, self.paid, self.max_cost, self.sleep = session, free, paid, max_cost, sleep
         self.spent = 0.0
+
+    def _free(self, args):
+        for attempt in range(BUSY_RETRIES + 1):
+            try:
+                return request_extract(self.session, self.free, *args)
+            except Exception as exc:
+                if not pool_busy(exc):
+                    raise
+                if attempt == BUSY_RETRIES:
+                    raise FreePoolBusy("free model's shared pool is busy") from exc
+                self.sleep(BUSY_WAIT_SECONDS)
+        raise AssertionError("unreachable")
 
     def read(self, call, ledger):
         args = (call["symbol"], call["symbol"], call["call_date"], call["text"], ledger)
         try:
-            return (self.free, *request_extract(self.session, self.free, *args))
+            return (self.free, *self._free(args))
+        except FreePoolBusy:
+            raise
         except Exception as exc:
             if self.spent >= self.max_cost:
                 raise
@@ -162,16 +201,16 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
     calls = filed_calls(transcripts)
     dates = {c["id"]: c["call_date"] for c in calls}
     applied = repository.commitment_call_ids()
-    counts = {"read": 0, "failed": 0, "rounds": 0}
+    counts = {"read": 0, "failed": 0, "busy": 0, "rounds": 0}
     failed: set[str] = set()
     # Read once, then counted down here: OpenRouter's counter may lag a round's requests.
     left = free_left()
     if left is not None:
         limit = min(limit, max(0, left - FREE_RESERVE))
         logger.info("Free requests left today: %d; reading at most %d", left, limit)
-    while counts["read"] + counts["failed"] < limit:
+    while counts["read"] + counts["failed"] + counts["busy"] < limit:
         due = [c for c in next_calls(calls, applied, symbols) if c["symbol"] not in failed]
-        due = due[: limit - counts["read"] - counts["failed"]]
+        due = due[: limit - counts["read"] - counts["failed"] - counts["busy"]]
         if not due:
             break
         logger.info("Round %d: %d calls%s", counts["rounds"] + 1, len(due), " (dry run)" if dry_run else "")
@@ -189,6 +228,7 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
             job = call | {"text": text, "applied_ids": ids, "applied_dates": [dates.get(i, "") for i in ids]}
             return read_and_store(reader, repository, job, ledgers.get(call["symbol"]) or [])
 
+        busy = 0
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             futures = [(pool.submit(one, call), call) for call in due]
             for future, call in futures:
@@ -196,6 +236,9 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
                     future.result()
                     applied[call["symbol"]] = (applied.get(call["symbol"]) or []) + [call["id"]]
                     counts["read"] += 1
+                except FreePoolBusy:
+                    failed.add(call["symbol"])
+                    busy += 1
                 except Exception as exc:
                     # Left for the next run; this run does not try the company again.
                     failed.add(call["symbol"])
@@ -203,9 +246,14 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
                     logger.error("%s %s (transcript %s) not read: %s",
                                  call["symbol"], call["call_date"], call["id"], str(exc)[:300])
         counts["rounds"] += 1
+        counts["busy"] += busy
+        if busy == len(due):
+            logger.warning("The free model's shared pool refused every call of the round; the next run goes on")
+            break
     waiting = len(next_calls(calls, applied, symbols))
-    logger.info("Read %d calls in %d rounds, %d failed; paid fallback spent $%.4f; %d companies have a call waiting",
-                counts["read"], counts["rounds"], counts["failed"], reader.spent, waiting)
+    logger.info("Read %d calls in %d rounds, %d failed, %d left for a busy free pool; paid fallback spent $%.4f; "
+                "%d companies have a call waiting",
+                counts["read"], counts["rounds"], counts["failed"], counts["busy"], reader.spent, waiting)
     return counts | {"waiting": waiting}
 
 

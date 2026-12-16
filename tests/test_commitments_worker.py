@@ -116,6 +116,50 @@ class RunTests(unittest.TestCase):
         self.assertEqual(store.readings, {})
 
 
+class Busy(Exception):
+    """The 429 OpenRouter sends when the free model's shared pool is overloaded."""
+
+    def __init__(self, limit_source="upstream_provider_shared_pool"):
+        super().__init__("429 Too Many Requests")
+        body = {"error": {"code": 429, "metadata": {"limit_source": limit_source, "provider_error_code": "overloaded"}}}
+        self.response = mock.Mock(status_code=429, json=lambda: body)
+
+
+class BusyPoolTests(unittest.TestCase):
+    job = {"symbol": "ABC", "call_date": "2026-05-01", "text": QUOTE}
+
+    def test_only_the_shared_pool_s_429_is_a_busy_pool(self):
+        self.assertTrue(worker.pool_busy(Busy()))
+        self.assertFalse(worker.pool_busy(RuntimeError("timeout")))
+        plain = Busy(limit_source="free_model_daily_requests")
+        plain.response.json = lambda: {"error": {"metadata": {"limit_source": "account"}}}
+        self.assertFalse(worker.pool_busy(plain))
+
+    def test_a_busy_pool_is_waited_out_and_never_bought_from_the_paid_model(self):
+        waits = []
+        reader = worker.Reader(None, FREE, PAID, 0.10, sleep=waits.append)
+        with mock.patch.object(worker, "request_extract", side_effect=Busy()) as sent, \
+                self.assertRaises(worker.FreePoolBusy):
+            reader.read(self.job, [])
+        self.assertEqual(sent.call_count, worker.BUSY_RETRIES + 1)
+        self.assertTrue(all(call.args[1] is FREE for call in sent.call_args_list))
+        self.assertEqual(len(waits), worker.BUSY_RETRIES)
+
+    def test_the_free_model_answering_after_a_wait_is_kept(self):
+        reader = worker.Reader(None, FREE, PAID, 0.10, sleep=lambda _: None)
+        with mock.patch.object(worker, "request_extract", side_effect=[Busy(), ({"commitments": []}, {})]):
+            provider, _, _ = reader.read(self.job, [])
+        self.assertIs(provider, FREE)
+
+    def test_a_round_the_pool_refuses_entirely_ends_the_run(self):
+        class BusyReader(Reader):
+            def read(self, call, ledger):
+                raise worker.FreePoolBusy("busy")
+        transcripts = Transcripts([call(i, f"S{i}", "2026-05-01") for i in range(1, 4)])
+        counts = worker.run(transcripts, Store(), BusyReader(), limit=10)
+        self.assertEqual((counts["read"], counts["failed"], counts["busy"], counts["rounds"]), (0, 0, 3, 1))
+
+
 class FallbackTests(unittest.TestCase):
     job = {"symbol": "ABC", "call_date": "2026-05-01", "text": QUOTE}
 

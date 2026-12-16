@@ -403,8 +403,10 @@ the scheduled workflows set the same flag.
   company, `call_ids` the calls applied; `storage/d1/commitment_*.sql`, hand-laid,
   evidence database). The reader is OpenRouter's `z-ai/glm-5.3:free` (owner, 16 Dec 2026):
   1,000 requests a UTC day for an account that bought $10 of credits, no token cap; a run
-  stops 25 short of it rather than pay, and a call the free model fails on is read by the
-  paid GLM 5.3 Flash within `--max-cost`. The same worker did the backfill (~3,500 calls,
+  stops 25 short of it rather than pay. The free model is one provider's pool shared by every
+  OpenRouter user (Decart; up 67% of an evening's half hour, 16 Dec 2026): its 429
+  (`upstream_provider_shared_pool`) is waited out, then left to the next run, never bought;
+  only another failure is read by the paid GLM 5.3 Flash, within `--max-cost`. The same worker did the backfill (~3,500 calls,
   a round per company at a time). Trial and prompt work: `python -m tools.commitments_trial`
   (Token Harbor locally; nothing stored). Never several free accounts to multiply an
   allowance: Token Harbor's terms forbid it (s. 3).
