@@ -53,7 +53,7 @@ FREE_RESERVE = 25
 DEFAULT_WORKERS = 8
 
 
-def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[int]], symbols=None) -> list[dict[str, Any]]:
+def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbols=None) -> list[dict[str, Any]]:
     """Each company's oldest filed call not yet applied to its ledger.
 
     shortcut: a call filed after a later-held call was applied is never read (a
@@ -85,7 +85,7 @@ def filed_calls(repository, page: int = 1000) -> list[dict[str, Any]]:
             "transcript_documents.extraction_method": "not.like.speech:*",
             "order": "id.asc", "limit": str(page), "offset": str(offset),
         }) or []
-        calls += [{"id": int(r["id"]), "market": r["market"], "symbol": r["symbol"],
+        calls += [{"id": str(r["id"]), "market": r["market"], "symbol": r["symbol"],
                    "call_date": str(r["call_date"])[:10]} for r in rows]
         if len(rows) < page:
             return calls

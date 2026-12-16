@@ -13,7 +13,7 @@ QUOTE = "We will build the Pune plant by FY27."
 
 
 def call(id_, symbol, day):
-    return {"id": id_, "market": "NSE", "symbol": symbol, "call_date": day}
+    return {"id": str(id_), "market": "NSE", "symbol": symbol, "call_date": day}
 
 
 def reading():
@@ -27,7 +27,7 @@ class Transcripts:
     market = "NSE"
 
     def __init__(self, calls, missing=()):
-        self.calls, self.missing = calls, set(missing)
+        self.calls, self.missing = calls, {str(m) for m in missing}
 
     def _request(self, method, path, params=None):
         offset, limit = int(params["offset"]), int(params["limit"])
@@ -65,13 +65,21 @@ class Reader(worker.Reader):
 class NextCallTests(unittest.TestCase):
     def test_each_company_s_oldest_unapplied_call(self):
         calls = [call(3, "ABC", "2026-08-01"), call(1, "ABC", "2026-05-01"), call(2, "XYZ", "2026-05-02")]
-        self.assertEqual([c["id"] for c in worker.next_calls(calls, {})], [1, 2])
-        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": [1]})], [2, 3])
-        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": [1]}, {"ABC"})], [3])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {})], ["1", "2"])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": ["1"]})], ["2", "3"])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": ["1"]}, {"ABC"})], ["3"])
 
     def test_a_call_held_before_one_already_applied_is_skipped(self):
         calls = [call(1, "ABC", "2026-05-01"), call(2, "ABC", "2026-08-01")]
-        self.assertEqual(worker.next_calls(calls, {"ABC": [2]}), [])
+        self.assertEqual(worker.next_calls(calls, {"ABC": ["2"]}), [])
+
+
+class FiledCallTests(unittest.TestCase):
+    def test_transcript_ids_stay_text(self):
+        # Transcript ids are UUIDs: the first run died turning one into an int (16 Dec 2026).
+        uuid = "000a6ddd-6501-4bb4-81ef-22cfaeb25467"
+        calls = worker.filed_calls(Transcripts([call(uuid, "ABC", "2026-05-01T10:00:00")]))
+        self.assertEqual(calls, [{"id": uuid, "market": "NSE", "symbol": "ABC", "call_date": "2026-05-01"}])
 
 
 class RunTests(unittest.TestCase):
@@ -82,10 +90,10 @@ class RunTests(unittest.TestCase):
         counts = worker.run(transcripts, store, reader, limit=10, workers=2)
         self.assertEqual((counts["read"], counts["rounds"], counts["waiting"]), (3, 2, 0))
         # The second ABC call was read given the ledger its first call built.
-        self.assertIn((2, ["ABC-1"]), reader.seen)
-        self.assertEqual(store.ledgers["ABC"]["call_ids"], [1, 2])
+        self.assertIn(("2", ["ABC-1"]), reader.seen)
+        self.assertEqual(store.ledgers["ABC"]["call_ids"], ["1", "2"])
         self.assertEqual(store.ledgers["ABC"]["call_dates"], ["2026-05-01", "2026-08-01"])
-        self.assertEqual(store.readings[2]["model_name"], "z-ai/glm-5.3:free")
+        self.assertEqual(store.readings["2"]["model_name"], "z-ai/glm-5.3:free")
         # A second run finds nothing to read.
         self.assertEqual(worker.run(transcripts, store, Reader(), limit=10)["read"], 0)
 
