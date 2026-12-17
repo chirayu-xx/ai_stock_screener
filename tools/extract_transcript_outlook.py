@@ -42,11 +42,13 @@ import logging
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sentiment.llm_provider import (  # noqa: E402
+    OPENROUTER,
     TOKENHARBOR,
     TOKENHARBOR_MODELS_URL,
     ProviderError,
@@ -144,11 +146,12 @@ class Budget:
             self.spent += float(cost or 0.0)
 
 
-def run(repository, transcripts, provider, *, workers, budget, write=True):
+def run(repository, transcripts, provider, *, workers, budget, write=True, reader=None):
     """Extract and store each transcript's outlook.
 
     ``write=False`` stores nothing; the readings are returned in
-    ``summary["rows"]`` for `outlook_report`.
+    ``summary["rows"]`` for `outlook_report`. With ``reader`` (``--free-first``)
+    each call is read through it, free model first, instead of by ``provider``.
     """
     import requests
 
@@ -173,7 +176,11 @@ def run(repository, transcripts, provider, *, workers, budget, write=True):
             text = transcript.get("cleaned_text") or repository.restore_transcript_text(transcript)
             if not text:
                 raise ValueError("transcript has no text in the column or in storage")
-            row = analyse_transcript(session(), provider, transcript, text)
+            if reader is None:
+                row = analyse_transcript(session(), provider, transcript, text)
+            else:
+                label = f"{transcript.get('symbol')} {transcript.get('call_date')}"
+                _, row = reader.read_with(label, transcript, text)
             # Billed now, stored or not: counted after the save, a failing save
             # (a full database) would leave every later call unbudgeted.
             budget.add(row["cost_usd"])
@@ -237,6 +244,27 @@ def list_models(provider):
     return sorted(str(entry.get("id", entry)) if isinstance(entry, dict) else str(entry) for entry in entries)
 
 
+def free_first_reader(provider, args):
+    """The free-first reader ``--free-first`` asks for, or None.
+
+    Free GLM 5.3 (z-ai/glm-5.3:free) reads a call differently from the paid Flash
+    (JUBLINGREA, 17 Dec 2026: 57 against 63), and the ranking compares each call
+    with the run's median, so the switch is made at the start of a results season.
+    """
+    if not args.free_first:
+        return None
+    if provider.name != OPENROUTER:
+        raise SystemExit("--free-first reads OpenRouter's free model; it needs --provider openrouter")
+    import requests
+
+    from workers.commitments import FREE_MODEL, Reader
+
+    return Reader(
+        requests.Session(), replace(provider, model=FREE_MODEL), provider, args.max_cost,
+        request=analyse_transcript, cost=lambda row: row["cost_usd"],
+    )
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--market", default="NSE")
@@ -256,6 +284,11 @@ def main(argv=None):
     parser.add_argument(
         "--refresh-since", default=None, metavar="YYYY-MM-DD",
         help="also read again calls held on or after this date that already have an outlook",
+    )
+    parser.add_argument(
+        "--free-first", action="store_true",
+        help="read on OpenRouter's free GLM 5.3 first, the paid model only after another failure "
+             "(the commitments worker's Reader; OUTLOOK_FREE_FIRST in the workflows)",
     )
     parser.add_argument("--dry-run", action="store_true", help="count and estimate; no API calls, no writes")
     args = parser.parse_args(argv)
@@ -317,7 +350,7 @@ def main(argv=None):
     budget = Budget(args.max_cost)
     summary = run(
         repository, pending, provider,
-        workers=args.workers, budget=budget, write=write,
+        workers=args.workers, budget=budget, write=write, reader=free_first_reader(provider, args),
     )
     if not write:
         print("\n".join(outlook_report(summary["rows"])))

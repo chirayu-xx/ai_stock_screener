@@ -282,7 +282,7 @@ jobs:
             echo "::warning::OPENROUTER_API_KEY secret is not set; outlook extraction skipped"
             exit 0
           fi
-          python -m tools.extract_transcript_outlook --latest-only --max-cost 0.25
+          python -m tools.extract_transcript_outlook --latest-only --max-cost 0.25 ${{ vars.OUTLOOK_FREE_FIRST == 'true' && '--free-first' || '' }}
 
       - name: Publish the concall feed
         env:

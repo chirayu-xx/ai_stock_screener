@@ -122,6 +122,16 @@ class MatchTests(unittest.TestCase):
         self.assertIn("1. Pune facility", text)
 
 
+class HighlightToneTests(unittest.TestCase):
+    def test_every_highlight_is_asked_for_a_tone(self):
+        from sentiment.commitments import EXTRACT_PROMPT, EXTRACT_SCHEMA, TONES
+
+        highlight = EXTRACT_SCHEMA["properties"]["highlights"]["items"]
+        self.assertIn("tone", highlight["required"])
+        self.assertEqual(highlight["properties"]["tone"]["enum"], list(TONES))
+        self.assertIn('- tone: "positive"', EXTRACT_PROMPT)
+
+
 class VerifyTests(unittest.TestCase):
     def test_an_item_whose_quote_is_not_in_the_call_is_dropped(self):
         transcript = "Management: We will commission the plant soon, in the third quarter."

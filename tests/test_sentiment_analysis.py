@@ -740,6 +740,38 @@ class OutlookRunTests(unittest.TestCase):
         self.assertAlmostEqual(estimate, (prompt * 0.10 + 2 * 800 * 1.20) / 1_000_000)
         self.assertIsNone(self.tool.estimate_cost(rows, "someone/unpriced-model"))
 
+    def test_free_first_reads_every_call_through_the_reader(self):
+        class Reader:
+            def __init__(self):
+                self.labels = []
+
+            def read_with(self, label, transcript, text):
+                self.labels.append(label)
+                return "free", {"transcript_id": transcript["id"], "cost_usd": 0.0,
+                                "verified_fields": 2, "unverified_fields": 0}
+
+        repository, saved = self.repository({})
+        reader = Reader()
+        with patch.object(self.tool, "analyse_transcript", side_effect=AssertionError("not by the provider")):
+            summary = self.tool.run(
+                repository, [{"id": "t1", "symbol": "ABC", "call_date": "2026-05-01", "cleaned_text": "x"}],
+                "provider", workers=1, budget=self.tool.Budget(1.0), reader=reader,
+            )
+        self.assertEqual((summary["extracted"], [r["transcript_id"] for r in saved]), (1, ["t1"]))
+        self.assertEqual(reader.labels, ["ABC 2026-05-01"])
+
+    def test_free_first_needs_openrouter(self):
+        from types import SimpleNamespace
+
+        from sentiment.llm_provider import Provider
+
+        args = SimpleNamespace(free_first=True, max_cost=0.5)
+        self.assertIsNone(self.tool.free_first_reader(None, SimpleNamespace(free_first=False)))
+        with self.assertRaises(SystemExit):
+            self.tool.free_first_reader(Provider("tokenharbor", "u", "k", "m"), args)
+        reader = self.tool.free_first_reader(Provider("openrouter", "u", "k", "z-ai/glm-5.3-flash"), args)
+        self.assertEqual((reader.free.model, reader.paid.model), ("z-ai/glm-5.3:free", "z-ai/glm-5.3-flash"))
+
     def test_an_unusable_reply_still_counts_toward_the_budget(self):
         from sentiment.outlook import ExtractionError
 

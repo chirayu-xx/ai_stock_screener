@@ -43,6 +43,8 @@ TAGS = (
 # An entry no call has mentioned for this many calls, with a date to be held
 # to, is marked silent: management rarely says it dropped something.
 SILENT_AFTER_CALLS = 2
+# What a highlight means for the business: the call sheet's green and red.
+TONES = ("positive", "negative", "neutral")
 CLOSED = ("done", "dropped")
 # At 15, 9 of 16 trial calls filled the list and a commitment the call did
 # update was left out, then marked silent (KMEW's Saphale yard, 16 Dec 2026).
@@ -51,7 +53,7 @@ MAX_HIGHLIGHTS = 12
 # GLM 5.3 spent 5,937 of 7,000 on one call (reasoning included, 16 Dec 2026): room so it never cuts off.
 EXTRACT_OUTPUT_TOKENS = 16000
 # Stored with each reading; change it when EXTRACT_PROMPT or the schema changes.
-PROMPT_VERSION = "2026-12-16"
+PROMPT_VERSION = "2026-12-17"
 MATCH_OUTPUT_TOKENS = 1500
 
 _TEXT = {"type": "string"}
@@ -94,11 +96,12 @@ EXTRACT_SCHEMA: dict[str, Any] = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["quote", "caption", "tag"],
+                "required": ["quote", "caption", "tag", "tone"],
                 "properties": {
                     "quote": _TEXT,
                     "caption": _TEXT,
                     "tag": {"type": "string", "enum": list(TAGS)},
+                    "tone": {"type": "string", "enum": list(TONES)},
                 },
             },
         },
@@ -266,7 +269,9 @@ from the transcript;
 - caption: one plain-English line of at most 15 words saying what it means \
 for the business, for a reader who is not a finance professional; no jargon, \
 no figure that is not in the quote;
-- tag: one of {", ".join(TAGS)}.
+- tag: one of {", ".join(TAGS)};
+- tone: "positive" if it is good news for the business, "negative" if it is \
+bad news or a risk, "neutral" if neither.
 """
 
 MATCH_PROMPT = """You keep a ledger of the commitments an Indian listed \
