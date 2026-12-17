@@ -258,7 +258,12 @@ export function announcementTabs(rows, symbol) {
  */
 export function onceEach(rows, symbol = "") {
   const value = (row) => (row.value_cr == null ? null : Math.round(Number(row.value_cr) * 100) / 100);
-  const order = [...rows].sort(
+  // A debt-segment copy of an equity filing of the same day and file name goes (Python's _filing_name; CANBK's ratings).
+  const debt = (row) => String(row.url).includes("/content/debt/");
+  const name = (row) =>
+    `${row.symbol ?? symbol}|${istDate(row.announced_at)}|${String(row.url ?? "").split("/").pop().replace(/^.*?_\d{14}_/, "").toLowerCase()}`;
+  const equity = new Set(rows.filter((row) => !debt(row)).map(name));
+  const order = rows.filter((row) => !debt(row) || !equity.has(name(row))).sort(
     (a, b) => (value(a) == null) - (value(b) == null) || Date.parse(a.announced_at) - Date.parse(b.announced_at) || String(a.url).localeCompare(String(b.url)),
   );
   const seen = new Map();

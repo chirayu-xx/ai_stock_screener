@@ -226,3 +226,11 @@ test("a filing NSE received twice is one row, the one with a figure; the same ca
   const { items } = announcementTabs([{ ...r("x", "2026-12-12T17:05:00+05:30"), category: "orders" }, { ...r("y", "2026-12-12T17:06:00+05:30"), category: "orders" }], "UNIDT");
   assert.equal(items.length, 1, "the stock tab shows it once");
 });
+
+test("a debt-segment copy of an equity filing is shown once, as Python's once_each", () => {
+  const r = (url, at) => ({ symbol: "CANBK", seq_id: url, url, announced_at: at, event: null });
+  const debt = r("https://nsearchives.nseindia.in/content/debt/WDM/CANBK_16122026125323_crisilratings.pdf", "2026-12-16T12:53:31+05:30");
+  const equity = r("https://nsearchives.nseindia.in/corporate/CANBK_16122026125526_crisilratings.pdf", "2026-12-16T12:55:44+05:30");
+  const other = r("https://nsearchives.nseindia.in/content/debt/WDM/CANBK_16122026130000_interestpayment.pdf", "2026-12-16T13:00:00+05:30");
+  assert.deepEqual(onceEach([debt, equity, other]).map((row) => row.url), [equity.url, other.url]);
+});

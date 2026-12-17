@@ -139,6 +139,16 @@ class WordsTests(unittest.TestCase):
         row = worker.describe({"symbol": "C", "event": None, "direction": 0, "category": "rating"}, "rated A+ by CARE. " * 20, ask, market_cap_crore=None)
         self.assertEqual(row["direction"], 0, "a grade the filing does not print moves nothing")
 
+    def test_a_line_naming_a_prompt_example_the_filing_does_not_print_is_dropped(self):
+        text = "Mr. Rahul Modak, Independent Director, has resigned with effect from 17 Dec 2026. " * 4
+        ask = mock.Mock(return_value={"line": "CFO Vikas Kapoor is not mentioned, but Independent Director Rahul Modak resigned"})
+        row = worker.describe({"symbol": "MARKOLINES", "event": "director_resigned", "category": "management"}, text, ask, market_cap_crore=None)
+        self.assertEqual(row["detail"], "")
+        text = "Mr. Vikas Kapoor, Chief Financial Officer, has resigned with effect from 11 Dec 2026. " * 4
+        ask = mock.Mock(return_value={"line": "CFO Vikas Kapoor resigned with effect from 11 Dec 2026"})
+        row = worker.describe({"symbol": "X", "event": "cfo_resigned", "category": "management"}, text, ask, market_cap_crore=None)
+        self.assertEqual(row["detail"], "CFO Vikas Kapoor resigned with effect from 11 Dec 2026", "a name the filing prints stays")
+
     def test_a_scan_is_stored_empty_without_asking(self):
         ask = mock.Mock()
         row = worker.describe({"symbol": "A", "event": "order_win", "category": "orders"}, "", ask, market_cap_crore=None)
