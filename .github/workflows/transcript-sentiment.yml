@@ -116,7 +116,7 @@ jobs:
             echo "::warning::OPENROUTER_API_KEY secret is not set; outlook extraction skipped"
             exit 0
           fi
-          python -m tools.extract_transcript_outlook --max-cost 0.50 ${{ vars.OUTLOOK_FREE_FIRST == 'true' && '--free-first' || '' }}
+          python -m tools.extract_transcript_outlook --max-cost 0.50 --free-first
 
       # The Concalls page reads this, not the transcript tables. A filed
       # transcript stored above replaces the same call's recording there.

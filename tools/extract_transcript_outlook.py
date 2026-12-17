@@ -249,7 +249,7 @@ def free_first_reader(provider, args):
 
     Free GLM 5.3 (z-ai/glm-5.3:free) reads a call differently from the paid Flash
     (JUBLINGREA, 17 Dec 2026: 57 against 63), and the ranking compares each call
-    with the run's median, so the switch is made at the start of a results season.
+    with the run's median: switched on for every workflow on 17 Dec 2026, between seasons.
     """
     if not args.free_first:
         return None
@@ -288,7 +288,7 @@ def main(argv=None):
     parser.add_argument(
         "--free-first", action="store_true",
         help="read on OpenRouter's free GLM 5.3 first, the paid model only after another failure "
-             "(the commitments worker's Reader; OUTLOOK_FREE_FIRST in the workflows)",
+             "(the commitments worker's Reader; every workflow passes it)",
     )
     parser.add_argument("--dry-run", action="store_true", help="count and estimate; no API calls, no writes")
     args = parser.parse_args(argv)
