@@ -871,8 +871,10 @@ class StockDataCollector:
                             or len(volumes) == 0
                         ):
                             # A new listing (stale bars failed above): shown unrated until it has the history.
+                            # The new-listings worker reads NSE's list alone, so a BSE-only one is shown here
+                            # (National Stock Exchange of India, NSE.BO, listed 24 Sep 2026).
                             if (
-                                (clean_sym in self.sme_symbols or not profile.new_listings_worker)
+                                (clean_sym in self.sme_symbols or not profile.new_listings_worker or is_bse_only(clean_sym))
                                 and len(raw_closes)
                                 and len(volumes)
                             ):

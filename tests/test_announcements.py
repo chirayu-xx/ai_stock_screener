@@ -579,3 +579,13 @@ class OnceEachTests(unittest.TestCase):
         self.assertEqual([row["url"] for row in worker.once_each(patel)], ["a"], "the first filed")
         two = [self.row("a", "2026-12-11T09:26:00+05:30", value=100.0), self.row("b", "2026-12-11T17:52:00+05:30", value=102.0)]
         self.assertEqual(len(worker.once_each(two)), 2)
+
+    def test_a_debt_segment_copy_of_an_equity_filing_is_shown_once(self):
+        debt = "https://nsearchives.nseindia.in/content/debt/WDM/CANBK_16122026125323_crisilratings.pdf"
+        equity = "https://nsearchives.nseindia.in/corporate/CANBK_16122026125526_crisilratings.pdf"
+        rows = [self.row(debt, "2026-12-16T12:53:31+05:30", symbol="CANBK", event=None),
+                self.row(equity, "2026-12-16T12:55:44+05:30", symbol="CANBK", event=None)]
+        self.assertEqual([row["url"] for row in worker.once_each(rows)], [equity])
+        other = "https://nsearchives.nseindia.in/content/debt/WDM/CANBK_16122026130000_interestpayment.pdf"
+        self.assertEqual(len(worker.once_each([*rows, self.row(other, "2026-12-16T13:00:00+05:30", symbol="CANBK", event=None)])), 2,
+                         "a debt filing of its own stays")

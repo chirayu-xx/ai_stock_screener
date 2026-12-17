@@ -344,6 +344,21 @@ class NewListingTests(unittest.TestCase):
         self.assertTrue(result.empty)
         self.assertEqual(collector.display_only, [])
 
+    def test_a_short_history_bse_only_listing_is_shown_unrated(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        config = SimpleNamespace(
+            OUTPUT_DIR=Path(directory.name), PRICE_CACHE_MAX_AGE_HOURS=18, FUND_CACHE_MAX_AGE_DAYS=7,
+            FACTOR_MODEL_ENABLED=False, NSE_MARKET_HOLIDAYS=HOLIDAYS, MARKET="NSE",
+        )
+        collector = StockDataCollector(config, clock=lambda: NOW)
+        collector.names = {"NSE.BO": "National Stock Exchange of India"}
+        with patch("screener.data_collection.yf.download", side_effect=[self._bars("NSE.BO", 57)]):
+            result = collector.download_stock_data(["NSE.BO"])
+        self.assertTrue(result.empty)
+        self.assertEqual([record["Symbol"] for record in collector.display_only], ["NSE.BO"],
+                         "the new-listings worker never sees a BSE-only name")
+
     def test_a_name_that_moved_from_bse_is_scored_on_its_bse_history(self):
         collector, result, download = self._collect(
             [self._bars("EXAMPLE.NS", 11), self._bars("EXAMPLEBSE.BO", 120)],

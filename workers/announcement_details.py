@@ -65,7 +65,7 @@ Reply with JSON only: {"line": "...", "amount": "...", "parts": [], "per_share":
 line: one plain sentence of 60 to 90 characters saying who did what, and to what: the counterparty, person, authority or place, AND the product, \
 project, shares or plant concerned and where. Use the space: a bare "Won order" or "Board approved buyback" says nothing the heading does not. \
 Examples: "Won 3 civil packages of the 1,125 MW Dorjilung hydro project in Bhutan"; \
-"Indian Navy ordered an IP/MPLS network"; "CFO Vikas Kapoor resigned with effect from 11 Dec 2026". \
+"Indian Navy ordered an IP/MPLS network". These examples show the form only: never mention them. \
 Never write the total rupee value (it is shown separately), though a price per share, a face value, dates, MW and tonnes are fine; \
 never name the filing company; no opinion. NONE if the filing says nothing beyond its heading.
 amount: the ONE figure that is the size of what is disclosed (an order's or contract's value, a deal's consideration, a penalty or tax demand, \
@@ -77,6 +77,9 @@ copied as written, e.g. "Rs. 1,450 per share". Never a percentage or a face valu
 rating_from, rating_to: for a credit rating, the company's main long-term rating before and after this action, each with its outlook, as written, \
 e.g. "CRISIL AA-/Stable" and "CRISIL AA/Positive"; the same in both when it was reaffirmed or confirmed; rating_from empty for a first rating. \
 Empty for any other filing."""
+#: Names only a prompt's example holds: a line with one the filing does not print was copied from the prompt
+#: ("CFO Vikas Kapoor is not mentioned, but ...", seven resignations of 23 Nov-17 Dec 2026).
+EXAMPLE_NAMES = ("Dorjilung", "IP/MPLS", "Indian Navy", "Vikas Kapoor")
 _RUPEES = re.compile(r"(?:₹|\bRs\.?|\bINR|\bRupees)\s*([0-9][0-9,.]*)\s*(crores?|cr\b|lakhs?|million|mn\b|m\b|billion|bn\b)?", re.IGNORECASE)
 #: A bare figure from here up is a total, not a price per share (₹1,00,000).
 _TOTAL_RUPEES = 100_000
@@ -223,6 +226,8 @@ def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | N
     sized = row.get("event") not in NO_SIZE_EVENTS and row["category"] != "rating"
     amount = quoted_amount(reading.get("amount"), reading.get("parts"), text) if sized else None
     words = clean_words(reading.get("line"))
+    if words and any(name.lower() in words.lower() and name.lower() not in text.lower() for name in EXAMPLE_NAMES):
+        words = None
     fact = None
     if row["category"] == "rating":
         row, fact = rating_fact(row, reading, text)

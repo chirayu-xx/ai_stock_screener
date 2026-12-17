@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import time
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
@@ -142,6 +143,12 @@ def _value(row: dict[str, Any]) -> float | None:
 SAME_FIGURE = 0.01
 
 
+def _filing_name(row: dict[str, Any]) -> tuple[str, str, str]:
+    """A filing's company, India date and file name without its upload time: ``CANBK_16122026125526_crisilratings.pdf`` is ``crisilratings.pdf``."""
+    name = re.sub(r"^.*?_\d{14}_", "", str(row.get("url") or "").rsplit("/", 1)[-1]).lower()
+    return row["symbol"], day_of(row), name
+
+
 def once_each(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     """The rows with a filing NSE received twice shown once: newest first.
 
@@ -149,8 +156,13 @@ def once_each(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     and its "(Sub-para 4-Para B)" twin, UNIDT on 3, 7 and 12 Dec 2026). Rows of one company, one
     event and one India date are one filing unless both state a figure and the figures differ by
     more than ``SAME_FIGURE`` (Patel Engineering's twin filings, ₹4,534 and ₹4,534.08 cr, 11 Dec 2026);
-    the one kept is the one with a figure, else the first filed. A row with no event is never merged.
+    the one kept is the one with a figure, else the first filed. A row with no event is never merged,
+    except a debt-segment copy (``/content/debt/``) of a filing the company made to the equity segment
+    the same India date under the same file name (CANBK's ratings, 4, 15 and 16 Dec 2026): it goes.
     Kept equal to ``onceEach`` in dashboard/lib/announcements.mjs by both modules' tests."""
+    rows = list(rows)
+    equity = {_filing_name(row) for row in rows if "/content/debt/" not in str(row.get("url"))}
+    rows = [row for row in rows if "/content/debt/" not in str(row.get("url")) or _filing_name(row) not in equity]
     kept: list[dict[str, Any]] = []
     seen: dict[tuple[str, str, str], list[float | None]] = {}
     for row in sorted(rows, key=lambda row: (_value(row) is None, _instant(row["announced_at"]), str(row.get("url")))):
