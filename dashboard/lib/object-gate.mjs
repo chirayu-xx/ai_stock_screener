@@ -43,6 +43,8 @@ const OBJECTS = {
   announcements: (market) => (market === "NSE" ? "live/NSE/announcements.json" : null),
   // Every kept announcement filed on one India date (workers/announcements.py publish_days): the Market page's "All".
   "announcements-day": (market, day) => (day && market === "NSE" ? `live/NSE/announcements-day/${day}.json` : null),
+  // One company's call highlights, newest call first (workers/commitments.py publish_highlights): the call sheet.
+  "call-highlights": (market, symbol) => (symbol && market === "NSE" ? `live/NSE/call-highlights/${symbol}.json` : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
   // Each stock's sector page (workers/sectors.py) and NSE indices (workers/index_bars.py): the Announcements page's filters.
   "sector-symbols": (market) => `sectors/${market}/symbols.json`,

@@ -206,12 +206,23 @@ export function windowDates(days, now = new Date()) {
  * @param {string} filedAt the first filing's time (ISO)
  */
 export function moveSince(points, filedAt) {
+  const at = baseIndex(points, filedAt);
+  const base = points?.[at];
+  const last = points?.at(-1);
+  if (at < 0 || base === last || !(base.close > 0)) return null;
+  return (last.close / base.close - 1) * 100;
+}
+
+/**
+ * The index of the last close before a filing could move the price (as `moveSince`
+ * measures from), or -1 when there is none.
+ * @param {{time: string, close: number}[]} points ascending daily closes
+ * @param {string} filedAt ISO time
+ */
+export function baseIndex(points, filedAt) {
   const ist = new Date(Date.parse(filedAt) + IST_MS);
-  if (!points?.length || Number.isNaN(ist.getTime())) return null;
+  if (!points?.length || Number.isNaN(ist.getTime())) return -1;
   const day = ist.toISOString().slice(0, 10);
   const afterClose = ist.getUTCHours() * 60 + ist.getUTCMinutes() >= CLOSE_MINUTES_IST;
-  const base = points.findLast((point) => (afterClose ? point.time <= day : point.time < day));
-  const last = points.at(-1);
-  if (!base || base === last || !(base.close > 0)) return null;
-  return (last.close / base.close - 1) * 100;
+  return points.findLastIndex((point) => (afterClose ? point.time <= day : point.time < day));
 }

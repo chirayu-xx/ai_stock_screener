@@ -1,8 +1,21 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { SegmentedControl } from "@/components/segmented-control";
+
+/** Opens a tab from inside another, with its own query (`?call=`), and brings the strip into view. */
+const OpenTab = createContext<((key: string, params?: Record<string, string>) => void) | null>(null);
+// What the last open asked for; the URL carries it too, but Next does not re-read a replaceState.
+const OpenedWith = createContext<Record<string, string>>({});
+
+export function useOpenStockTab() {
+  return useContext(OpenTab);
+}
+
+export function useStockTabParams() {
+  return useContext(OpenedWith);
+}
 
 export type StockTab = {
   key: string;
@@ -35,6 +48,7 @@ export function StockTabs({
   const [active, setActive] = useState(first);
   const strip = useRef<HTMLDivElement>(null);
   const [visited, setVisited] = useState<Set<string>>(() => new Set([first]));
+  const [openedWith, setOpenedWith] = useState<Record<string, string>>({});
 
   // A deep link (?tab=documents) opens with its tab in view, not past the edge.
   useEffect(() => {
@@ -46,20 +60,30 @@ export function StockTabs({
     box.scrollLeft += offset - (box.clientWidth - tab.offsetWidth) / 2;
   }, [active]);
 
-  const select = (key: string) => {
+  const select = (key: string, params: Record<string, string> = {}) => {
     setActive(key);
     setVisited((seen) => (seen.has(key) ? seen : new Set(seen).add(key)));
     try {
       const url = new URL(window.location.href);
       if (key === tabs[0].key) url.searchParams.delete("tab");
       else url.searchParams.set("tab", key);
+      for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
       window.history.replaceState(window.history.state, "", url);
     } catch {
       // A URL that cannot be rewritten only costs deep-linking, not the tab.
     }
   };
 
+  const open = (key: string, params?: Record<string, string>) => {
+    select(key, params);
+    setOpenedWith(params ?? {});
+    // After the sheet that asked has closed and handed focus back.
+    window.setTimeout(() => strip.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 250);
+  };
+
   return (
+    <OpenTab.Provider value={open}>
+    <OpenedWith.Provider value={openedWith}>
     <div className="space-y-4">
       {/* Scrolls inside itself when the strip is wider than the screen, and starts
           at the left; a centred flex box would spill off the left edge instead. */}
@@ -94,5 +118,7 @@ export function StockTabs({
         ) : null,
       )}
     </div>
+    </OpenedWith.Provider>
+    </OpenTab.Provider>
   );
 }
