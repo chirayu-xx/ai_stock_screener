@@ -38,6 +38,8 @@ import { Documents } from "@/components/stock/documents";
 import { Announcements } from "@/components/stock/announcements";
 import { getCompanyDocuments } from "@/lib/documents";
 import { StockTabs } from "@/components/stock/stock-tabs";
+import { EarningsCalls } from "@/components/stock/earnings-calls";
+import { CALLS_TAB } from "@/lib/call-highlights.mjs";
 import { PriceChart } from "@/components/stock/price-chart";
 import { StockChart } from "@/components/stock/stock-chart";
 import { NotRatedBadge } from "@/components/new-listing";
@@ -1024,6 +1026,15 @@ export default async function StockPage({
                     content: (
                       <Panel title="Announcements">
                         <Announcements symbol={row.symbol} />
+                      </Panel>
+                    ),
+                  },
+                  {
+                    key: CALLS_TAB,
+                    label: "Earnings calls",
+                    content: (
+                      <Panel title="Earnings calls">
+                        <EarningsCalls symbol={row.symbol} />
                       </Panel>
                     ),
                   },

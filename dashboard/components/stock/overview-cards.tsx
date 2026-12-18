@@ -3,10 +3,11 @@ import { ListChevronsUpDown } from "lucide-react";
 import { PanelSheet } from "@/components/panel-sheet";
 import { CallOutlook } from "@/components/stock/call-outlook";
 import { CallTabs } from "@/components/stock/call-tabs";
+import { ReadCallAction } from "@/components/stock/earnings-calls";
 import type { ExpectationsData } from "@/components/stock/expectations-gap";
 import { Panel } from "@/components/stock/field-list";
 import { Button } from "@/components/ui/button";
-import { SheetClose, SheetTrigger } from "@/components/ui/sheet";
+import { SheetTrigger } from "@/components/ui/sheet";
 import { callOutlook, followThrough } from "@/lib/call-outlook.mjs";
 import { previousCallLabels } from "@/lib/concalls.mjs";
 import { formatDate, formatMoney, formatPercent, formatScore, MISSING } from "@/lib/format";
@@ -199,7 +200,7 @@ export function CallCard({ panels }: { panels: CallPanel[] }) {
               <ListChevronsUpDown className="size-4" aria-hidden />
             </SheetTrigger>
           }
-          actions={<SheetClose render={<Button className="h-11 px-5" />}>Done</SheetClose>}
+          actions={<ReadCallAction callDate={outlook.callDate} />}
         >
           {panels.length > 1 ? (
             <CallTabs panels={panels.map((panel) => ({ kind: panel.kind, body: <CallOutlook {...panel} bare listsOnly /> }))} />

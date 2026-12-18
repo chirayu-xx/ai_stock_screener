@@ -187,6 +187,12 @@ Reuse these before writing a new one.
 - **PanelSheet** (`components/panel-sheet.tsx`): detail that would make a card
   grow (a full list, filters) opens here, side sheet on desktop and bottom sheet
   on phones. Never an inline `<details>` that stretches a card.
+- **Earnings calls tab** (`components/stock/earnings-calls.tsx`, stock page, NSE): one company's
+  call highlights inline. The move since the call's result is the key figure, the call picker's
+  segments carry each call's move, the call's first highlight leads with its quote open, and the
+  rest are topic chips and one-line rows that open to the quote. A dot marks a highlight's tone
+  (grey when unmarked). A Concalls row's icon button links to the tab on its call (`?tab=calls&call=`).
+  Rules in `lib/call-highlights.mjs`.
 - **Icon button**: secondary actions are icon-only, round, `size-9`, with an
   `aria-label` and a `title`, e.g. the call card's "All items" and the watch
   button on phones. No text buttons for "show more".

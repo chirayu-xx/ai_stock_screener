@@ -1,5 +1,6 @@
 import { ChevronRight, Mic } from "lucide-react";
 
+import { CallsLink } from "@/components/concalls/calls-link";
 import { StockIdentity } from "@/components/stock-identity";
 import { MISSING } from "@/lib/format";
 import { callKindLabel, highlightList, outlookTone, sourceLabel, stanceLabel } from "@/lib/concalls.mjs";
@@ -116,7 +117,13 @@ export function ConcallRow({
   return (
     <div className="grid gap-x-6 gap-y-3 px-4 py-3.5 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_minmax(0,13rem)]">
       <div className="min-w-0">
-        <StockIdentity symbol={call.symbol} company={call.company} logoDomain={logoDomain} />
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <StockIdentity symbol={call.symbol} company={call.company} logoDomain={logoDomain} />
+          </div>
+          {/* The ledger reads filed transcripts; a recording's call has no highlights. */}
+          {call.source === "transcript" ? <CallsLink symbol={call.symbol} callDate={call.call_date} /> : null}
+        </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {kind.label ? (
             <span className="rounded-md border border-brand bg-brand-soft px-2 py-0.5 text-[11px] font-medium text-brand">
