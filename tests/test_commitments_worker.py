@@ -97,6 +97,12 @@ class RunTests(unittest.TestCase):
         # A second run finds nothing to read.
         self.assertEqual(worker.run(transcripts, store, Reader(), limit=10)["read"], 0)
 
+    def test_the_companies_read_are_handed_back_for_publishing(self):
+        transcripts = Transcripts([call(1, "ABC", "2026-05-01"), call(2, "XYZ", "2026-05-02")], missing=[2])
+        read = set()
+        worker.run(transcripts, Store(), Reader(), limit=10, read_symbols=read)
+        self.assertEqual(read, {"ABC"})
+
     def test_a_failure_leaves_that_company_for_the_next_run_and_the_rest_go_on(self):
         transcripts = Transcripts([call(1, "ABC", "2026-05-01"), call(2, "ABC", "2026-08-01"),
                                    call(3, "XYZ", "2026-05-02")], missing={1})
@@ -200,6 +206,68 @@ class FallbackTests(unittest.TestCase):
             reader.read(self.job, [])
         self.assertEqual(sent.call_count, 1)
 
+    def test_any_one_call_request_reads_free_first_and_pays_only_after_a_failure(self):
+        # The outlook's --free-first: its request returns a row, billed in cost_usd.
+        sent = []
+
+        def outlook(session, provider, transcript, text):
+            sent.append(provider.model)
+            if provider is FREE:
+                raise RuntimeError("500 upstream error")
+            return {"transcript_id": transcript["id"], "cost_usd": 0.002}
+
+        reader = worker.Reader(None, FREE, PAID, 0.10, request=outlook, cost=lambda row: row["cost_usd"])
+        provider, row = reader.read_with("ABC 2026-05-01", {"id": "t1"}, "text")
+        self.assertEqual((provider, row["transcript_id"], sent), (PAID, "t1", [FREE.model, PAID.model]))
+        self.assertAlmostEqual(reader.spent, 0.002)
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+HIGHLIGHT = {"quote": QUOTE, "caption": "Pune plant by FY27", "tag": "Capacity"}
+
+
+class Published:
+    """The repository's reads for publishing, and the objects it was asked to write."""
+
+    def __init__(self, readings, broadcasts):
+        self.readings, self.broadcasts, self.objects = readings, broadcasts, {}
+
+    def commitment_highlights(self, symbols):
+        return [r for r in self.readings if r["symbol"] in symbols]
+
+    def result_broadcasts(self, symbols):
+        return [b for b in self.broadcasts if b["symbol"] in symbols]
+
+    def put_call_highlights_object(self, symbol, rows):
+        self.objects[symbol] = rows
+        return True
+
+
+class PublishTests(unittest.TestCase):
+    def test_a_call_follows_the_latest_result_announced_by_its_india_date(self):
+        broadcasts = ["2026-05-12T10:00:00+00:00", "2026-07-22T12:30:00+00:00"]
+        self.assertEqual(worker.result_before("2026-07-28", broadcasts), "2026-07-22T12:30:00+00:00")
+        # 22 Jul 19:00 UTC is 23 Jul in India: after a call held on the 22nd.
+        self.assertEqual(worker.result_before("2026-07-22", ["2026-07-22T19:00:00+00:00"]), None)
+
+    def test_a_result_older_than_the_window_is_a_previous_quarter_s(self):
+        self.assertIsNone(worker.result_before("2026-07-15", ["2026-05-12T10:00:00+00:00"]))
+
+    def test_one_object_per_company_newest_call_first_with_its_result(self):
+        repo = Published(
+            [{"symbol": "ABC", "call_date": "2026-05-18", "highlights": [HIGHLIGHT]},
+             {"symbol": "ABC", "call_date": "2026-07-28", "highlights": [HIGHLIGHT, HIGHLIGHT]},
+             {"symbol": "XYZ", "call_date": "2026-07-15", "highlights": []}],
+            [{"symbol": "ABC", "broadcast_at": "2026-05-12T10:00:00+00:00"},
+             {"symbol": "ABC", "broadcast_at": "2026-07-22T12:30:00+00:00"},
+             {"symbol": "ABC", "broadcast_at": None}])
+        self.assertEqual(worker.publish_highlights(repo, ["ABC", "XYZ", "NONE"]), 2)
+        self.assertEqual(repo.objects["ABC"], [
+            {"call_date": "2026-07-28", "result_at": "2026-07-22T12:30:00+00:00", "highlights": [HIGHLIGHT, HIGHLIGHT]},
+            {"call_date": "2026-05-18", "result_at": "2026-05-12T10:00:00+00:00", "highlights": [HIGHLIGHT]},
+        ])
+        self.assertEqual(repo.objects["XYZ"], [{"call_date": "2026-07-15", "result_at": None, "highlights": []}])
+        self.assertNotIn("NONE", repo.objects)

@@ -29,8 +29,9 @@ import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sentiment.commitments import (
     CLOSED,
@@ -61,6 +62,12 @@ RUN_MINUTES = 45
 
 class OutOfTime(Exception):
     """The run's minutes are spent; the call waits for the next run."""
+
+
+IST = ZoneInfo("Asia/Kolkata")
+# A call explains the result filed at most this long before it; an older one is a previous quarter's.
+RESULT_WINDOW_DAYS = 45
+PUBLISH_CHUNK = 100
 
 
 def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbols=None) -> list[dict[str, Any]]:
@@ -135,17 +142,30 @@ def pool_busy(exc: Exception) -> bool:
         metadata.get("provider_error_code") == "overloaded")
 
 
-class Reader:
-    """Reads one call on the free model; the paid one only after a failure that is not a busy pool."""
+def _usage_cost(result) -> float:
+    return (result[1] or {}).get("cost") or 0.0
 
-    def __init__(self, session, free: Provider, paid: Provider, max_cost: float, *, sleep=time.sleep):
+
+class Reader:
+    """Reads one call on the free model; the paid one only after a failure that is not a busy pool.
+
+    ``request(session, provider, *args)`` is the one-call request (the commitments
+    reading unless given another: `tools.extract_transcript_outlook --free-first`
+    gives the outlook's), and ``cost(result)`` what its result was billed.
+    """
+
+    def __init__(self, session, free: Provider, paid: Provider, max_cost: float, *,
+                 request=None, cost=_usage_cost, sleep=time.sleep):
         self.session, self.free, self.paid, self.max_cost, self.sleep = session, free, paid, max_cost, sleep
+        # Looked up when called, so a test that patches request_extract reaches it.
+        self.request = request or (lambda *args: request_extract(*args))
+        self.cost = cost
         self.spent = 0.0
 
     def _free(self, args):
         for attempt in range(BUSY_RETRIES + 1):
             try:
-                return request_extract(self.session, self.free, *args)
+                return self.request(self.session, self.free, *args)
             except Exception as exc:
                 if not pool_busy(exc):
                     raise
@@ -155,23 +175,29 @@ class Reader:
         raise AssertionError("unreachable")
 
     def read(self, call, ledger):
-        args = (call["symbol"], call["symbol"], call["call_date"], call["text"], ledger)
+        provider, (extraction, usage) = self.read_with(
+            f"{call['symbol']} {call['call_date']}",
+            call["symbol"], call["symbol"], call["call_date"], call["text"], ledger,
+        )
+        return provider, extraction, usage
+
+    def read_with(self, label: str, *args):
+        """``(provider, result)`` of ``request`` for one call: free first, paid after a failure, within budget."""
         try:
-            return (self.free, *self._free(args))
+            return self.free, self._free(args)
         except FreePoolBusy:
             raise
         except Exception as exc:
             if self.spent >= self.max_cost:
                 raise
-            logger.warning("%s %s: free model failed (%s); reading with %s",
-                           call["symbol"], call["call_date"], str(exc)[:200], self.paid.model)
+            logger.warning("%s: free model failed (%s); reading with %s", label, str(exc)[:200], self.paid.model)
         try:
-            extraction, usage = request_extract(self.session, self.paid, *args)
+            result = self.request(self.session, self.paid, *args)
         except ExtractionError as exc:
             self.spent += exc.cost_usd
             raise
-        self.spent += float(usage.get("cost") or 0.0)
-        return self.paid, extraction, usage
+        self.spent += float(self.cost(result) or 0.0)
+        return self.paid, result
 
 
 def read_and_store(reader: Reader, repository, call, ledger) -> list[dict[str, Any]]:
@@ -202,10 +228,45 @@ def read_and_store(reader: Reader, repository, call, ledger) -> list[dict[str, A
     return after
 
 
+def result_before(call_date: str, broadcasts: list[str]) -> str | None:
+    """The latest result announced on or before the call's India date, within ``RESULT_WINDOW_DAYS``; else None."""
+    held = date.fromisoformat(call_date[:10])
+    within = [(datetime.fromisoformat(at), at) for at in broadcasts]
+    within = [(when, at) for when, at in within
+              if held - timedelta(days=RESULT_WINDOW_DAYS) <= when.astimezone(IST).date() <= held]
+    return max(within)[1] if within else None
+
+
+def highlights_rows(readings: list[dict[str, Any]], broadcasts: list[str]) -> list[dict[str, Any]]:
+    """One company's object rows: each read call's highlights and the result it followed, newest call first."""
+    rows = [{"call_date": str(r["call_date"])[:10], "result_at": result_before(str(r["call_date"]), broadcasts),
+             "highlights": r["highlights"]} for r in readings]
+    return sorted(rows, key=lambda row: row["call_date"], reverse=True)
+
+
+def publish_highlights(repository, symbols: list[str]) -> int:
+    """Rewrite each company's call-highlights object from its stored readings; how many were written."""
+    written = 0
+    for start in range(0, len(symbols), PUBLISH_CHUNK):
+        chunk = symbols[start:start + PUBLISH_CHUNK]
+        readings: dict[str, list[dict[str, Any]]] = {}
+        for row in repository.commitment_highlights(chunk):
+            readings.setdefault(row["symbol"], []).append(row)
+        broadcasts: dict[str, list[str]] = {}
+        for row in repository.result_broadcasts(chunk):
+            if row.get("broadcast_at"):
+                broadcasts.setdefault(row["symbol"], []).append(str(row["broadcast_at"]))
+        for symbol, rows in readings.items():
+            written += repository.put_call_highlights_object(symbol, highlights_rows(rows, broadcasts.get(symbol, [])))
+    return written
+
+
 def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = DEFAULT_WORKERS,
         symbols=None, dry_run: bool = False, free_left=lambda: None,
-        deadline: float | None = None) -> dict[str, int]:
-    """Read up to ``limit`` calls, a round at a time (each company's next call); counts of what happened."""
+        deadline: float | None = None, read_symbols: set[str] | None = None) -> dict[str, int]:
+    """Read up to ``limit`` calls, a round at a time (each company's next call); counts of what happened.
+
+    Every company a call was read for is added to ``read_symbols``, for the caller to publish."""
     calls = filed_calls(transcripts)
     dates = {c["id"]: c["call_date"] for c in calls}
     applied = repository.commitment_call_ids()
@@ -250,6 +311,8 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
                     future.result()
                     applied[call["symbol"]] = (applied.get(call["symbol"]) or []) + [call["id"]]
                     counts["read"] += 1
+                    if read_symbols is not None:
+                        read_symbols.add(call["symbol"])
                 except FreePoolBusy:
                     failed.add(call["symbol"])
                     busy += 1
@@ -283,6 +346,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-cost", type=float, default=0.10, help="US$ the paid fallback may spend this run")
     parser.add_argument("--minutes", type=float, default=RUN_MINUTES, help="start no call after this many minutes")
     parser.add_argument("--dry-run", action="store_true", help="list the calls a run would read; read none")
+    parser.add_argument("--publish-all", action="store_true",
+                        help="rewrite every company's call-highlights object from the stored readings; read no call")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -291,17 +356,26 @@ def main(argv: list[str] | None = None) -> int:
     from storage.dashboard_repository import DashboardRepository
     from storage.supabase_repository import SupabaseRepository
 
+    dashboard = DashboardRepository.from_environment(args.market)
+    if args.publish_all:
+        symbols = sorted(dashboard.commitment_call_ids())
+        logger.info("Published %d of %d companies' call highlights", publish_highlights(dashboard, symbols), len(symbols))
+        return 0
+
     paid = resolve_provider(OPENROUTER)
     free = replace(paid, model=FREE_MODEL)
     session = requests.Session()
     reader = Reader(session, free, paid, args.max_cost)
     started = time.monotonic()
+    read: set[str] = set()
     counts = run(
-        SupabaseRepository.from_environment(args.market), DashboardRepository.from_environment(args.market),
+        SupabaseRepository.from_environment(args.market), dashboard,
         reader, limit=args.limit, workers=args.workers, symbols=set(args.symbols or []) or None,
-        dry_run=args.dry_run, free_left=lambda: free_requests_left(session, free),
+        dry_run=args.dry_run, free_left=lambda: free_requests_left(session, free), read_symbols=read,
         deadline=started + args.minutes * 60,
     )
+    if read:
+        logger.info("Published %d companies' call highlights", publish_highlights(dashboard, sorted(read)))
     logger.info("Done in %.0f s: %s", time.monotonic() - started, counts)
     # Red in the workflow log only when the run read calls and every one failed.
     return 1 if counts["failed"] and not counts["read"] else 0
