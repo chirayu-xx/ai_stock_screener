@@ -110,6 +110,21 @@ class RunTests(unittest.TestCase):
         counts = worker.run(transcripts, Store(), Reader(), limit=10, free_left=lambda: worker.FREE_RESERVE + 2)
         self.assertEqual(counts["read"], 2)
 
+    def test_a_run_whose_minutes_are_spent_starts_no_call_and_fails_none(self):
+        transcripts = Transcripts([call(str(i), f"S{i}", "2026-05-01") for i in range(1, 4)])
+        store = Store()
+        counts = worker.run(transcripts, store, Reader(), limit=10, deadline=0.0)
+        self.assertEqual((counts["read"], counts["failed"], counts["waiting"]), (0, 0, 3))
+        self.assertEqual(store.readings, {})
+
+    def test_calls_queued_when_time_runs_out_wait_for_the_next_run(self):
+        transcripts = Transcripts([call(str(i), f"S{i}", "2026-05-01") for i in range(1, 4)])
+        store = Store()
+        clock = iter([0.0, 0.0] + [100.0] * 50)  # the loop's check, the first call's, then time is up
+        with mock.patch.object(worker.time, "monotonic", lambda: next(clock)):
+            counts = worker.run(transcripts, store, Reader(), limit=10, workers=1, deadline=50.0)
+        self.assertEqual((counts["read"], counts["deferred"], counts["failed"], counts["waiting"]), (1, 2, 0, 2))
+
     def test_a_dry_run_writes_nothing(self):
         store = Store()
         worker.run(Transcripts([call(1, "ABC", "2026-05-01")]), store, Reader(), limit=5, dry_run=True)

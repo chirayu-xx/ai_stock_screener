@@ -54,6 +54,13 @@ DEFAULT_WORKERS = 4
 #: A call the busy pool refuses is asked again this many times, a minute apart, before the next run takes it.
 BUSY_RETRIES = 5
 BUSY_WAIT_SECONDS = 60
+#: Minutes a run starts calls for. A started call can take ~15 more (busy retries, a free timeout,
+#: the paid model, D1 retries), so the run ends near the hour, inside the step's 80 minutes.
+RUN_MINUTES = 45
+
+
+class OutOfTime(Exception):
+    """The run's minutes are spent; the call waits for the next run."""
 
 
 def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbols=None) -> list[dict[str, Any]]:
@@ -196,19 +203,24 @@ def read_and_store(reader: Reader, repository, call, ledger) -> list[dict[str, A
 
 
 def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = DEFAULT_WORKERS,
-        symbols=None, dry_run: bool = False, free_left=lambda: None) -> dict[str, int]:
+        symbols=None, dry_run: bool = False, free_left=lambda: None,
+        deadline: float | None = None) -> dict[str, int]:
     """Read up to ``limit`` calls, a round at a time (each company's next call); counts of what happened."""
     calls = filed_calls(transcripts)
     dates = {c["id"]: c["call_date"] for c in calls}
     applied = repository.commitment_call_ids()
-    counts = {"read": 0, "failed": 0, "busy": 0, "rounds": 0}
+    counts = {"read": 0, "failed": 0, "busy": 0, "deferred": 0, "rounds": 0}
+
+    def out_of_time() -> bool:
+        return deadline is not None and time.monotonic() > deadline
+
     failed: set[str] = set()
     # Read once, then counted down here: OpenRouter's counter may lag a round's requests.
     left = free_left()
     if left is not None:
         limit = min(limit, max(0, left - FREE_RESERVE))
         logger.info("Free requests left today: %d; reading at most %d", left, limit)
-    while counts["read"] + counts["failed"] + counts["busy"] < limit:
+    while counts["read"] + counts["failed"] + counts["busy"] < limit and not out_of_time():
         due = [c for c in next_calls(calls, applied, symbols) if c["symbol"] not in failed]
         due = due[: limit - counts["read"] - counts["failed"] - counts["busy"]]
         if not due:
@@ -221,6 +233,8 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
         ledgers = repository.commitment_ledgers([c["symbol"] for c in due])
 
         def one(call, ledgers=ledgers):
+            if out_of_time():
+                raise OutOfTime
             text = transcripts.restore_transcript_text(call)
             if not text:
                 raise ExtractionError("transcript text is not in storage")
@@ -239,6 +253,8 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
                 except FreePoolBusy:
                     failed.add(call["symbol"])
                     busy += 1
+                except OutOfTime:
+                    counts["deferred"] += 1
                 except Exception as exc:
                     # Left for the next run; this run does not try the company again.
                     failed.add(call["symbol"])
@@ -251,9 +267,10 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
             logger.warning("The free model's shared pool refused every call of the round; the next run goes on")
             break
     waiting = len(next_calls(calls, applied, symbols))
-    logger.info("Read %d calls in %d rounds, %d failed, %d left for a busy free pool; paid fallback spent $%.4f; "
-                "%d companies have a call waiting",
-                counts["read"], counts["rounds"], counts["failed"], counts["busy"], reader.spent, waiting)
+    logger.info("Read %d calls in %d rounds, %d failed, %d left for a busy free pool, %d for want of time; "
+                "paid fallback spent $%.4f; %d companies have a call waiting",
+                counts["read"], counts["rounds"], counts["failed"], counts["busy"], counts["deferred"],
+                reader.spent, waiting)
     return counts | {"waiting": waiting}
 
 
@@ -264,6 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--symbols", nargs="*", help="only these companies")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     parser.add_argument("--max-cost", type=float, default=0.10, help="US$ the paid fallback may spend this run")
+    parser.add_argument("--minutes", type=float, default=RUN_MINUTES, help="start no call after this many minutes")
     parser.add_argument("--dry-run", action="store_true", help="list the calls a run would read; read none")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -282,6 +300,7 @@ def main(argv: list[str] | None = None) -> int:
         SupabaseRepository.from_environment(args.market), DashboardRepository.from_environment(args.market),
         reader, limit=args.limit, workers=args.workers, symbols=set(args.symbols or []) or None,
         dry_run=args.dry_run, free_left=lambda: free_requests_left(session, free),
+        deadline=started + args.minutes * 60,
     )
     logger.info("Done in %.0f s: %s", time.monotonic() - started, counts)
     # Red in the workflow log only when the run read calls and every one failed.
