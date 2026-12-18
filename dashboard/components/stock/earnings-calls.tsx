@@ -218,7 +218,7 @@ function CallBody({
               />
             ) : null}
           </div>
-          <div className="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label="Filter highlights by topic">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter highlights by topic">
             <Chip active={topic === null} onClick={() => onTopic(null)} label="All" count={pool.length} />
             {topicCounts(pool).map(({ tag, count }) => (
               <Chip key={tag} active={topic === tag} onClick={() => onTopic(topic === tag ? null : tag)} label={tag} count={count} />
