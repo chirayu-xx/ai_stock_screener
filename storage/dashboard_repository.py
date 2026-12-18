@@ -1022,6 +1022,25 @@ class DashboardRepository:
         """``live/{market}/sectors.json``: each sector's change in the live session."""
         return self._cloudflare_put("sectors", rows)
 
+    def live_market(self, limit: int) -> Any:
+        """``live_market()``'s answer: the session's movers by index (storage/live_quotes_schema.sql)."""
+        return self._request("POST", "rpc/live_market", json={"p_market": self.market, "p_limit": int(limit)})
+
+    def put_live_market_object(self, answer: dict[str, Any]) -> bool:
+        """``live/{market}/market.json``: ``answer``'s indices as rows, with no rating (every viewer reads it)."""
+        unrated = lambda movers: [{**row, "rating": None} for row in movers or []]  # noqa: E731
+        indices = [
+            {**index, "gainers": unrated(index.get("gainers")), "losers": unrated(index.get("losers"))}
+            for index in answer.get("indices") or []
+        ]
+        return self._cloudflare_put(
+            "market",
+            indices,
+            session=answer.get("session"),
+            fetched_at=answer.get("fetched_at"),
+            traded_at=answer.get("traded_at"),
+        )
+
     def put_live_intraday_object(self, rows: list[dict[str, Any]], session: str) -> bool:
         """``live/{market}/intraday.json``: today's line of each headline index (workers/live_quotes.py)."""
         return self._cloudflare_put("intraday", rows, session=session)

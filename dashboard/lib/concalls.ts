@@ -5,6 +5,7 @@ import { digest, sharedRead } from "@/lib/home-cache";
 import type { Reader } from "@/lib/results";
 import { createClient } from "@/lib/supabase/server";
 import { readForSymbols } from "@/lib/symbol-scope.mjs";
+import { CONCALL_BASE_COLUMNS, CONCALL_COLUMNS } from "@/lib/concalls.mjs";
 import { readCallOutlooks, type LatestCall } from "@/lib/screener-reads";
 
 /**
@@ -54,11 +55,8 @@ export type ConcallWithOutlook = Concall & {
   outlook_detail: Record<string, unknown> | null;
 };
 
-const BASE_COLUMNS =
-  "symbol, company, quarter, call_date, source, tone_score, tone_percentile, guidance_direction, outlook_score, highlights, updated_at";
-// Added after the table first shipped; see getConcalls for what happens
-// while a deployment has not re-applied storage/concalls_schema.sql.
-const COLUMNS = `${BASE_COLUMNS}, management_stance, management_stance_quote`;
+const BASE_COLUMNS = CONCALL_BASE_COLUMNS;
+const COLUMNS = CONCALL_COLUMNS;
 
 export type ConcallQuery = {
   /** Restrict to these symbols. An empty list matches nothing. */
@@ -119,37 +117,6 @@ async function readConcalls(
   return rows;
 }
 
-/** Enough of a company's newest calls to hold its latest of each kind (`callPanels`). */
-const LATEST_CALLS = 4;
-
-/**
- * A company's newest calls with their full outlooks, newest first, any kind.
- *
- * For the stock page, which shows the latest earnings call when it is newer
- * than the call the published run scored, and an investor call held since.
- * Empty on any failure -- a missing table, or one without the `outlook_detail`
- * column yet -- and the page then shows the run's own call, as it did before
- * this existed.
- */
-export async function getLatestConcalls(market: MarketCode, symbol: string): Promise<ConcallWithOutlook[]> {
-  const supabase = await createClient();
-  const read = (columns: string) =>
-    supabase
-      .from("concall_feed")
-      .select(columns)
-      .eq("market", market)
-      .eq("symbol", symbol)
-      .order("call_date", { ascending: false })
-      .limit(LATEST_CALLS);
-  let { data, error } = await read(`${COLUMNS}, outlook_detail, kind`);
-  // Without the kind column yet: every row is an earnings call.
-  if (error) ({ data, error } = await read(`${COLUMNS}, outlook_detail`));
-  if (error) {
-    console.error("getLatestConcalls failed", error.message);
-    return [];
-  }
-  return (data ?? []) as unknown as ConcallWithOutlook[];
-}
 
 /** `readCallOutlooks` for the browser's score preview (`/api/live?kind=calls`), one shared read per market and day. */
 export async function getCallOutlooks(market: MarketCode, since: string): Promise<Record<string, LatestCall>> {

@@ -44,9 +44,9 @@ test("out of session the ticker keeps the last session's movers, flagged closed"
 });
 
 test("a fresh Home read replaces the kept one only when a market card read", () => {
-  assert.equal(homeWasRead({ pulse: [], live: null, breadth: null }), false);
-  assert.equal(homeWasRead({ pulse: [{}], live: null, breadth: null }), true);
-  assert.equal(homeWasRead({ pulse: [], live: { indices: [] }, breadth: null }), true);
+  assert.equal(homeWasRead({ pulse: [], breadth: null }), false);
+  assert.equal(homeWasRead({ pulse: [{}], breadth: null }), true);
+  assert.equal(homeWasRead({ pulse: [], breadth: { e50: 40 } }), true);
 });
 
 test("addDays crosses month and year ends", () => {

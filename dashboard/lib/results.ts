@@ -21,7 +21,6 @@ import {
   type ResultFeedEntry,
   type ResultFeedQuery,
 } from "@/lib/result-reads";
-import { halfYearResults } from "@/lib/results.mjs";
 import { PUSH_DOWN_MAX } from "@/lib/symbol-scope.mjs";
 
 /**
@@ -249,25 +248,3 @@ export type HalfYear = {
   is_consolidated: boolean;
   lines: Record<string, number | null>;
 };
-
-/**
- * A company's half-year statements (an SME files six months, not a quarter),
- * read as the viewer from the filings table. Empty on any failure.
- */
-export async function getHalfYears(market: MarketCode, symbol: string): Promise<HalfYear[]> {
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase
-      .from("quarterly_filings")
-      .select("period_end, is_consolidated, lines")
-      .eq("market", market)
-      .eq("symbol", symbol)
-      .order("period_end", { ascending: false })
-      .limit(40);
-    if (error) throw new Error(error.message);
-    return halfYearResults(data) as HalfYear[];
-  } catch (error) {
-    console.error("getHalfYears failed", error instanceof Error ? error.message : error);
-    return [];
-  }
-}

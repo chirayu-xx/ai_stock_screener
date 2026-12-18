@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import type { MarketCode } from "@/lib/markets";
-import { WATCHLIST_MAX_SYMBOLS } from "@/lib/types";
+import type { Market, MarketCode } from "@/lib/markets";
+import { WATCHLIST_MAX_LISTS, WATCHLIST_MAX_SYMBOLS } from "@/lib/types";
 
 /**
  * Watchlist writes on whichever client the caller has: the server actions'
@@ -52,6 +52,42 @@ export async function addSymbol(db: SupabaseClient, watchlistId: string, symbol:
   }
 
   await touchWatchlist(db, watchlistId);
+  return { ok: true };
+}
+
+/** Take a symbol off one list. */
+export async function removeSymbol(db: SupabaseClient, watchlistId: string, symbol: string): Promise<ActionResult> {
+  const { error } = await db.from("watchlist_items").delete().eq("watchlist_id", watchlistId).eq("symbol", symbol);
+  if (error) {
+    console.error("removeFromWatchlist failed", error.message);
+    return { ok: false, error: "Could not remove from the list." };
+  }
+  await touchWatchlist(db, watchlistId);
+  return { ok: true };
+}
+
+export function cleanName(raw: unknown): string {
+  return String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
+}
+
+/**
+ * A new list in one market: a list appears only on its market's tab, so the caller says which.
+ * Counted rather than left to a constraint, per market, so filling one tab does not lock the other.
+ */
+export async function createList(db: SupabaseClient, market: Market, raw: unknown): Promise<ActionResult> {
+  const name = cleanName(raw);
+  if (!name) return { ok: false, error: "Give the list a name." };
+  const { count } = await db.from("watchlists").select("id", { count: "exact", head: true }).eq("market", market.code);
+  if ((count ?? 0) >= WATCHLIST_MAX_LISTS) {
+    return { ok: false, error: `You already have ${WATCHLIST_MAX_LISTS} ${market.label} lists. Delete one first.` };
+  }
+  const { error } = await db.from("watchlists").insert({ name, market: market.code });
+  if (error) {
+    // 23505 is unique_violation, from watchlists_owner_name_idx: said as the human problem.
+    if (error.code === "23505") return { ok: false, error: `You already have a ${market.label} list called “${name}”.` };
+    console.error("createWatchlist failed", error.message);
+    return { ok: false, error: "Could not create the list." };
+  }
   return { ok: true };
 }
 

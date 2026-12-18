@@ -4,7 +4,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { pagesNotWorkerFirst, rscAsset, rscHeaders, segmentFile, serverActionsReached, staticPages } from "./static-pages.mjs";
+import { pagesNotWorkerFirst, rscAsset, rscHeaders, segmentFile, serverActionsReached, staticPages, stockShell, stockSymbol } from "./static-pages.mjs";
 
 const appPaths = {
   "/(static)/[market]/flows/page": "app/(static)/[market]/flows/page.js",
@@ -94,4 +94,17 @@ test("a static page missing from a config's run_worker_first is named", () => {
   const config = `{\n  // assets\n  "assets": { "directory": ".open-next/assets", "run_worker_first": ["/ind/flows"] }\n}`;
   assert.deepEqual(pagesNotWorkerFirst(["/ind/flows", "/us/flows"], config), ["/us/flows"]);
   assert.deepEqual(pagesNotWorkerFirst(["/ind/flows"], `{ "assets": {} }`), ["/ind/flows"]);
+});
+
+test("every stock URL is its market's shell, and the shell reads the symbol from the URL", () => {
+  assert.equal(stockShell("/ind/stocks/TCS"), "/ind/stock");
+  assert.equal(stockShell("/us/stocks/M%26M"), "/us/stock");
+  assert.equal(stockShell("/ind/stocks"), null);
+  assert.equal(stockShell("/ind/stocks/TCS/more"), null);
+  assert.equal(stockShell("/ind/screener"), null);
+  assert.equal(stockSymbol("/ind/stocks/m%26m"), "M&M");
+  assert.equal(stockSymbol("/ind/stocks/500325.BO"), "500325.BO");
+  assert.equal(stockSymbol("/ind/stocks/%E0%A4%A"), "%E0%A4%A");
+  assert.equal(stockSymbol("/ind/stock"), null);
+  assert.equal(stockSymbol(null), null);
 });

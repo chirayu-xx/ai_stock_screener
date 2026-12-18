@@ -1,5 +1,48 @@
 # Every page a static shell (owner, 1 Dec 2026)
 
+## Speed plan (18 Dec 2026, Workers Paid)
+
+Target: first paint and last data read under 1.5-2 s on every page. Measured from India today:
+
+- cupel.in is served from Marseille (`cf-ray …-MRS`); cloudflare.com from Bangalore. One round trip
+  is ~130-170 ms, a new connection ~0.45 s before the first byte. A Worker fast-path answer
+  (`cf-placement: local-MRS`) costs the same as a cached static file, so the Worker is not the delay.
+- The `market-data` bucket is in APAC: an uncached object read is India -> Marseille -> APAC.
+- Home's slowest read was `live_market()` (1.4-2.3 s), and its 1M movers waited on it, then read
+  the index lists and the run in turn.
+
+Order, each measured on a preview before the next:
+
+1. Done (`perf/edge-cache-reads`): the quote worker stores `live_market()`'s answer each run
+   (`live/{MARKET}/market.json`); Home and the movers poll read it. Home's 1M movers come from
+   `period-movers`. `/api/objects` answers from the edge cache after the token check
+   (`OBJECT_TTL`), so a repeat read skips the APAC trip.
+2. Done (same branch): the stock page is a static shell (Pending item 5 below); it was 2-5 s
+   server-rendered. Preview alias, signed in, India: first byte 0.38-0.62 s; first paint 0.58 s
+   with the JS cached (1.7 s on a first visit to the host); a stock not seen before has its data
+   1.4-2.4 s after the click (3.0 s on a full load); a revisit draws the kept copy at ~0.7 s.
+3. **Next: the stock page draws in parts** (target: a new stock readable in ~1 s).
+   - `StockPage` waits for the whole of `loadStock` (~30 reads) before drawing anything. Split it:
+     the row, payload and price series draw the header, price and chart; financials,
+     shareholding, documents, calls, sector and index links fill in as each arrives (each its own
+     `usePageData` key, or one promise per section passed down).
+   - The payload read waits for the run read (`readLatestRun`, 0.8-1.8 s in under load). Start it
+     with the run date the kept run copy or the search index already holds, and re-read only when
+     the fresh run date differs.
+   - Six `screener_snapshot_visible` score chunks (the whole run, for "Your score") are read on
+     every stock view. Read them once a visit (memory/IndexedDB, keyed by run date), or publish
+     them as one object per run beside the search index.
+   - About 20 Supabase reads go out at once and each slows to ~1 s; with the above, the first
+     draw needs four.
+   - A first view of a stock misses the edge cache for its per-symbol objects (price series ~1 s,
+     payload ~0.8 s, from the APAC bucket); a repeat is 3-10 ms. Nothing to fix there beyond
+     starting them first.
+4. Home's movers object (`live/{MARKET}/market.json`) is written by the quote worker from `main`
+   only; measure Home again once a live-quotes run after the merge has written it (it read the
+   old `live_market()` RPC on the preview: done at 2.9 s).
+5. Results season and Screener run as objects (item 3 below; the read plan's fixes 8-9).
+6. The remaining server-rendered pages in `SERVER_RENDERED_PAGES`.
+
 Goal: every signed-in page readable in under 2 s, no page able to trip the Worker's 10 ms
 CPU limit (Error 1102), and no loading flash on a page already seen. The Flows page
 (22 Nov) is the pattern; this extends it to every page and fixes what makes it look slow.
@@ -136,9 +179,12 @@ Measured on the preview alias (one load at a time, India, Supabase reads):
    every viewer: publish them as one R2 object per market from the evening run, read through
    `/api/objects`. The `live_market` RPC alone takes 2.3 s: read the live object instead.
 4. ~~**Screener**~~: done (see Status); production deploy pending with the rest.
-5. **Stock page** (`/[market]/stocks/[symbol]`): one static shell for every symbol, answered by
-   `worker.mjs` for `/*/stocks/*`, the symbol read from the URL; the snapshot payload object,
-   financials, filings, shareholding, price series through `/api/objects` and `/api/d1`.
+5. ~~**Stock page**~~: done (18 Dec 2026). `app/(static)/[market]/stock` is one shell a market;
+   `worker.mjs` serves it for `/{market}/stocks/{symbol}` as a rewrite (`stockShell`, the RSC
+   answer naming the shell in `x-nextjs-rewritten-path`; `next.config.ts` rewrites the same under
+   `next dev`), and the page reads the symbol from the URL (`stockSymbol`). Reads in
+   `lib/stock-reads.ts`; the payload object is redacted for the viewer by `/api/objects`
+   (`TRANSFORM`); the Watch control writes from the browser (`lib/watchlist-writes.ts`).
 6. Results, Concalls, Market, Breadth, Sectors, Indices, IPOs; then Notifications, Watchlists,
    Health, Returns (admin), Account. Each page's readers move to a `*-reads.ts` module the
    server wraps until its last server caller goes.

@@ -8,7 +8,8 @@ import { issueStatus } from "@/lib/ipos.mjs";
 import { monthsBefore } from "@/lib/financials.mjs";
 import { addDays } from "@/lib/home.mjs";
 import { monthlyMovers, profitMovers, pulseBases } from "@/lib/home-market.mjs";
-import { normalizeLiveMarket, LIVE_MOVERS_LIMIT, type LiveMarket } from "@/lib/live-market";
+import { LIVE_MOVERS_LIMIT, type LiveMarket } from "@/lib/live-market";
+import { readLiveMovers } from "@/lib/live-movers-reads";
 import { decodeRow, indexPoints, metricPoints } from "@/lib/market-breadth.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { decodeSeries } from "@/lib/price-series.mjs";
@@ -85,9 +86,7 @@ export type SignalRow = {
 export type HomeData = {
   watched: string[];
   bell: BellState;
-  live: LiveMarket | null;
   pulse: PulseIndex[];
-  monthly: MonthlyMovers;
   breadth: BreadthNow | null;
   season: ResultsSeason | null;
   linedUp: LinedUp | null;
@@ -96,6 +95,9 @@ export type HomeData = {
   upcoming: UpcomingEvent[];
   signals: SignalRow[];
 };
+
+/** The movers, read apart from HomeData so neither waits on the other (loadHomeMarket). */
+export type HomeMarket = { live: LiveMarket | null; monthly: MonthlyMovers };
 
 /** Home's reads through the Worker's `/api/objects`, kept apart from HomeData (loadHomeObjects). */
 export type HomeObjects = {
@@ -140,35 +142,6 @@ export async function readPulseIndices(db: Db, market: MarketCode): Promise<Puls
     const bases = pulseBases(points);
     return bases ? [{ name: row.name as string, ...bases, trend: points.slice(-PULSE_TREND).map((point: { value: number }) => point.value) }] : [];
   });
-}
-
-/** One-month gainers and losers inside each of `indices`, from the run's `pct_change_1m`; no rating is read. */
-export async function readMonthlyMovers(db: Db, market: MarketCode, indices: string[], runDate: string): Promise<MonthlyMovers> {
-  if (!indices.length) return {};
-  const members = await readAll<{ index_name: string; symbol: string }>((from, to) =>
-    db.from("index_members").select("index_name, symbol").eq("market", market).in("index_name", indices).order("symbol").range(from, to),
-  );
-  // Only the members' rows, in chunks that keep the URL short, rather than paging through the whole run.
-  const symbols = [...new Set(members.map((member) => member.symbol))];
-  const stocks: MonthlyMover[] = [];
-  for (let at = 0; at < symbols.length; at += SYMBOL_CHUNK) {
-    stocks.push(
-      ...(await readAll<MonthlyMover>((from, to) =>
-        db
-          .from("screener_snapshot_visible")
-          .select("symbol, company, pct_change_1m")
-          .eq("market", market)
-          .eq("run_date", runDate)
-          .not("investment_rank", "is", null)
-          .in("symbol", symbols.slice(at, at + SYMBOL_CHUNK))
-          .order("symbol")
-          .range(from, to),
-      )),
-    );
-  }
-  const bySymbols = new Map<string, string[]>();
-  for (const { index_name, symbol } of members) bySymbols.set(index_name, [...(bySymbols.get(index_name) ?? []), symbol]);
-  return Object.fromEntries(monthlyMovers(bySymbols, stocks, MONTHLY_LIMIT)) as MonthlyMovers;
 }
 
 /**
@@ -312,14 +285,11 @@ function settle<T>(read: Promise<T>, fallback: T, name: string): Promise<T> {
   });
 }
 
-/**
- * Every card's data in one object, read in parallel. `admin` decides only whether the live
- * movers keep their ratings, as the server's getLiveMarket does.
- */
-export async function loadHome(db: Db, market: { code: MarketCode; timezone: string }, today: string, admin: boolean): Promise<HomeData> {
+/** Every card's data but the movers in one object, read in parallel. */
+export async function loadHome(db: Db, market: { code: MarketCode; timezone: string }, today: string): Promise<HomeData> {
   const code = market.code;
-  // Each card waits only on what it needs: the market cards start at once, the movers on the
-  // live indices, the watchlist cards on the viewer's symbols.
+  // Each card waits only on what it needs: the market cards start at once, the watchlist
+  // cards on the viewer's symbols.
   const watchedP = settle(readWatchedSymbols(db, code), [] as string[], "watched");
   const runP = settle(
     Promise.resolve(
@@ -327,14 +297,6 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
     ).then(({ data }) => (data?.run_date as string | undefined) ?? null),
     null,
     "run",
-  );
-  const liveP = settle(
-    Promise.resolve(db.rpc("live_market", { p_market: code, p_limit: LIVE_MOVERS_LIMIT })).then(({ data, error }) => (error ? null : normalizeLiveMarket(data, admin))),
-    null,
-    "live",
-  );
-  const monthlyP = Promise.all([runP, liveP]).then(([run, live]): Promise<MonthlyMovers> =>
-    run ? settle(readMonthlyMovers(db, code, live?.indices.map((entry) => entry.name) ?? [], run), {}, "movers") : Promise.resolve({}),
   );
   const noDeals = { deals: [] as WatchedDeal[], newest: null };
   const watchP = Promise.all([watchedP, runP]).then(([watched, run]) =>
@@ -345,10 +307,8 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
       watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals") : [],
     ]),
   );
-  const [watched, live, monthly, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, signals]] = await Promise.all([
+  const [watched, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, signals]] = await Promise.all([
     watchedP,
-    liveP,
-    monthlyP,
     readBellState(db, code),
     settle(readPulseIndices(db, code), [], "pulse"),
     settle(readBreadthNow(db, code), null, "breadth"),
@@ -356,7 +316,20 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
     settle(readLinedUp(db, code, today), null, "lined-up"),
     watchP,
   ]);
-  return { watched, bell, live, pulse, monthly, breadth, season, linedUp, shareholding, deals, upcoming, signals };
+  return { watched, bell, pulse, breadth, season, linedUp, shareholding, deals, upcoming, signals };
+}
+
+/**
+ * The tape's and the movers card's data: the session's movers (lib/live-movers-reads.ts) and
+ * the month's at the close (`period-movers`), two objects read at once, where the month's
+ * used to wait on the session's and then read the index lists and the run in turn.
+ */
+export async function loadHomeMarket(db: Db, code: MarketCode, admin: boolean): Promise<HomeMarket> {
+  const [live, period] = await Promise.all([
+    settle(readLiveMovers(db, code, LIVE_MOVERS_LIMIT, admin), null, "live"),
+    settle(readObject<unknown>(code, "period-movers"), null, "movers"),
+  ]);
+  return { live, monthly: monthlyMovers(period, MONTHLY_LIMIT) as MonthlyMovers };
 }
 
 /**

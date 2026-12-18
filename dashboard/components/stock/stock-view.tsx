@@ -1,4 +1,3 @@
-import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
@@ -7,14 +6,11 @@ import { CompanyLogo } from "@/components/company-logo";
 import { EntryBadge } from "@/components/entry-badge";
 import { SymbolText } from "@/components/symbol-text";
 import { LiveChange, LivePrice } from "@/components/live-quote";
-import { getLatestConcalls } from "@/lib/concalls";
 import { callPanels } from "@/lib/concalls.mjs";
-import { decodeSeries, tailFromHistory, withTail } from "@/lib/price-series.mjs";
-import { decodeSymbolParam } from "@/lib/symbol.mjs";
-import { isAdmin } from "@/lib/auth";
+import { decodeSeries, withTail } from "@/lib/price-series.mjs";
 import { cn } from "@/lib/utils";
 import { PUBLISHED_SCORE_INFO, SHOW_VERDICT, publicText } from "@/lib/ratings.mjs";
-import { marketFromSlug, marketPath } from "@/lib/markets";
+import { marketPath, type Market } from "@/lib/markets";
 import { ZoomIn } from "@/components/motion";
 import { DecisionScore } from "@/components/stock/decision-score";
 import { FactorBlocks, researchBasisNote } from "@/components/stock/factor-blocks";
@@ -32,11 +28,9 @@ import { ScoreWaterfall } from "@/components/stock/score-waterfall";
 import { stageMarkers } from "@/components/stock/stage-summary";
 import { Financials } from "@/components/stock/financials";
 import { UpcomingResultChip } from "@/components/upcoming/upcoming-result-chip";
-import { getUpcomingResultDate } from "@/lib/upcoming";
 import { Shareholding } from "@/components/stock/shareholding";
 import { Documents } from "@/components/stock/documents";
 import { Announcements } from "@/components/stock/announcements";
-import { getCompanyDocuments } from "@/lib/documents";
 import { StockTabs } from "@/components/stock/stock-tabs";
 import { EarningsCalls } from "@/components/stock/earnings-calls";
 import { CALLS_TAB } from "@/lib/call-highlights.mjs";
@@ -44,12 +38,12 @@ import { PriceChart } from "@/components/stock/price-chart";
 import { StockChart } from "@/components/stock/stock-chart";
 import { NotRatedBadge } from "@/components/new-listing";
 import { HalfYearResults } from "@/components/stock/half-year-results";
-import { NewListingView } from "@/components/stock/new-listing-view";
 import { SectorPeers } from "@/components/stock/sector-peers";
 import { IndexMemberships } from "@/components/stock/index-memberships";
-import { readIndexSymbols, readSector, readSectorSymbols } from "@/lib/sector-objects";
-import { byNseGroup, stockIndices } from "@/lib/indices.mjs";
-import { stockIndustry, stockSectorSlug } from "@/lib/sectors.mjs";
+import { byNseGroup } from "@/lib/indices.mjs";
+import { stockIndustry } from "@/lib/sectors.mjs";
+import type { StockReads } from "@/lib/stock-reads";
+import type { SnapshotRowWithPayload } from "@/lib/types";
 import {
   Tabs,
   TabsContent,
@@ -72,24 +66,6 @@ import {
   primaryGate,
   stabilityStatus,
 } from "@/lib/labels";
-import {
-  getFinancialStatements,
-  getLatestRun,
-  getNewListing,
-  getIndexDirectory,
-  getPriceCalendar,
-  getPriceSeries,
-  getPriceTail,
-  getShareholding,
-  getRankedCount,
-  getStock,
-  getStockHistory,
-  STOCK_HISTORY_LIMIT,
-} from "@/lib/queries";
-import { getHalfYears } from "@/lib/results";
-import { getWatchlistMembership, getWatchlists } from "@/lib/watchlists";
-
-export const dynamic = "force-dynamic";
 
 function pick(payload: Record<string, unknown>, key: string): unknown {
   const value = payload?.[key];
@@ -171,146 +147,19 @@ const VALUE_INPUT_LABELS: Record<string, string> = {
   DCF_Valuation_Score: "Reverse DCF",
 };
 
-export async function generateMetadata({
-  params,
-}: PageProps<"/[market]/stocks/[symbol]">) {
-  const { market, symbol } = await params;
-  // The same ticker is a different company in each market, so the title says
-  // which one -- otherwise two open tabs of "TCS" are indistinguishable.
-  const label = marketFromSlug(market)?.label;
-  const ticker = decodeSymbolParam(symbol).toUpperCase();
-  return { title: label ? `${ticker} · ${label}` : ticker };
-}
-
-export default async function StockPage({
-  params,
-  searchParams,
-}: PageProps<"/[market]/stocks/[symbol]">) {
-  // Next.js 16: params and searchParams are Promises.
-  const { market: marketSlug, symbol: rawSymbol } = await params;
-  const { tab } = await searchParams;
-  const market = marketFromSlug(marketSlug)!;
-  // Whether the host hands this back percent-encoded varies, and ten tickers
-  // contain an ampersand. Decoding is idempotent here, so it is correct either
-  // way. See lib/symbol.mjs.
-  const symbol = decodeSymbolParam(rawSymbol);
-
-  // Every read starts now, and each waits only on what it actually needs: the
-  // snapshot row on the run date, the chart's tail on the base series' last
-  // session. Everything else is independent of both. Awaited in stages, this
-  // was four round trips end to end (~1.2s measured); started together the
-  // longest chain is two.
-  //
-  // Statements are fetched on every view, not only when the Financials tab is
-  // asked for: they are one small row, and having them in hand is what makes
-  // the tab switch instant instead of a server round trip.
-  //
-  // The viewer's own lists, and which of them already hold this symbol, are
-  // needed to render the Watch control's initial checked state, so they are
-  // fetched here rather than by the client on open -- a popover that opens
-  // empty and then fills in is worse than one that opens correct. The
-  // company's newest call rides along: one row, and "What management said"
-  // reads it when it is newer than the call this run scored. On a new listing
-  // these three go unused; that is three small reads on a rare page, against a
-  // round trip on every scored one.
-  const runRead = getLatestRun(market.code);
-  const rowRead = runRead.then((run) =>
-    run ? getStock(market.code, run.run_date, symbol) : null,
-  );
-  const seriesRead = getPriceSeries(market.code, symbol);
-  // Which sector page and NSE industry the stock has; display evidence, so a failed read drops only them.
-  const sectorSymbolsRead = readSectorSymbols(market.code).catch(() => null);
-  const historyRead = getStockHistory(market.code, symbol);
-  // Sessions since the base series was last rebuilt. The cutoff is the base's
-  // own last_session; with no base there is nothing to append to, and the
-  // daily rows alone would draw an unadjusted stub. The rank history already
-  // read covers it unless the base is older than that window; only then is it
-  // a read of its own.
-  const tailRead = Promise.all([seriesRead, historyRead]).then(([series, rows]) =>
-    series
-      ? (tailFromHistory(rows, series.last_session, STOCK_HISTORY_LIMIT) ??
-        getPriceTail(market.code, symbol, series.last_session))
-      : [],
-  );
-
-  const [
-    run,
-    row,
-    history,
-    priceSeries,
-    priceTail,
-    sessions,
-    financials,
-    shareholding,
-    documents,
-    watchlists,
-    watchlistMembership,
-    latestCalls,
-    upcomingResult,
-    rankedCount,
-    halfYears,
-    sector,
-    sectorSymbols,
-    indexLinks,
-  ] = await Promise.all([
-    runRead,
-    rowRead,
-    historyRead,
-    seriesRead,
-    tailRead,
-    getPriceCalendar(market.code),
-    getFinancialStatements(market.code, symbol),
-    getShareholding(market.code, symbol),
-    getCompanyDocuments(market.code, symbol),
-    getWatchlists(market.code),
-    getWatchlistMembership(market.code, symbol),
-    getLatestConcalls(market.code, symbol),
-    getUpcomingResultDate(
-      market.code,
-      symbol,
-      new Intl.DateTimeFormat("en-CA", { timeZone: market.timezone }).format(new Date()),
-    ),
-    // "Rank of N" counts ranked companies only; row_count includes the unrated.
-    runRead.then((r) => (r ? getRankedCount(market.code, r.run_date, r.row_count) : 0)),
-    getHalfYears(market.code, symbol),
-    // The stock's sector, for the peers panel; display evidence, so a failed read only drops it.
-    Promise.all([rowRead, sectorSymbolsRead])
-      .then(([r, index]) => {
-        const slug = r && stockSectorSlug(index?.symbols, r.symbol, r.sector);
-        return slug ? readSector(market.code, slug) : null;
-      })
-      .catch(() => null),
-    sectorSymbolsRead,
-    // The NSE indices the stock is listed in; display evidence, so a failed read drops only the links.
-    Promise.all([readIndexSymbols(market.code), getIndexDirectory(market.code)])
-      .then(([symbols, directory]) => stockIndices(symbols, symbol, directory))
-      .catch(() => []),
-  ]);
-  if (!run) notFound();
-
-  if (!row) {
-    // Not in the scored universe. A recent listing still gets a page -- its
-    // facts, why it is waiting, and its statements -- instead of a 404 that
-    // reads as "the screener has never heard of this company".
-    const listing = await getNewListing(market.code, symbol);
-    if (!listing) notFound();
-    return (
-      <NewListingView
-        listing={listing}
-        market={market}
-        financials={financials}
-        shareholding={shareholding}
-        watchlists={watchlists}
-        watchlistMembership={watchlistMembership}
-        priceSeries={priceSeries}
-        sessions={sessions ?? []}
-        priceTail={priceTail}
-        asOf={run.price_bar_as_of}
-        tab={typeof tab === "string" ? tab : "overview"}
-      />
-    );
-  }
-
+/** The stock page of a scored company (components/stock/stock-page.tsx reads its data). */
+export function StockView({
+  market,
+  tab,
+  admin,
+  data,
+}: {
+  market: Market;
+  tab: string;
+  admin: boolean;
+  data: StockReads & { row: SnapshotRowWithPayload };
+}) {
+  const { run, row, history, priceSeries, priceTail, sessions, financials, shareholding, documents, watchlists, watchlistMembership, latestCalls, upcomingResult, rankedCount, halfYears, sector, sectorSymbols, indexLinks } = data;
   // Last completed session's move. Now that the model publishes it, the row is
   // the source: it puts this tile on the same number the screener grid's 1D
   // column shows, and on the same adjusted-close basis as the 1M and 3M tiles
@@ -359,8 +208,6 @@ export default async function StockPage({
   const capFlagged =
     row.decision_cap_applied === true || row.rating_capped === true;
   const gateWarning = text(payload, "Gate_Warning");
-  // Ratings are admin-only (lib/ratings.mjs); the row arrives without them.
-  const admin = await isAdmin();
   // The model's score and rank: shown to nobody while SHOW_VERDICT is off (lib/ratings.mjs).
   const verdict = admin && SHOW_VERDICT;
 

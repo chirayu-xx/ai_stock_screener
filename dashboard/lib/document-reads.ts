@@ -1,7 +1,5 @@
-import "server-only";
-
 import type { MarketCode } from "@/lib/markets";
-import { createClient } from "@/lib/supabase/server";
+import type { Reader } from "@/lib/screener-reads";
 
 export type DocumentRow = {
   kind: string;
@@ -20,9 +18,8 @@ const quarterEnd = (iso: string) =>
  * applied by hand). Until that table exists its read fails and the tab shows the
  * filings alone; nothing else breaks. NSE only: no other market has a source.
  */
-export async function getCompanyDocuments(market: MarketCode, symbol: string): Promise<DocumentRow[]> {
+export async function readCompanyDocuments(supabase: Reader, market: MarketCode, symbol: string): Promise<DocumentRow[]> {
   if (market !== "NSE") return [];
-  const supabase = await createClient();
   const code = symbol.toUpperCase();
   const [filings, documents] = await Promise.all([
     supabase

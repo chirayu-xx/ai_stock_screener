@@ -7,7 +7,6 @@ import { createClient } from "@/lib/supabase/server";
 import { runCompanyNames } from "@/lib/results";
 import { eventsFromRows } from "@/lib/upcoming.mjs";
 import {
-  MISSING_TABLE,
   readUpcoming,
   UpcomingTableMissing,
   type UpcomingEvent,
@@ -66,28 +65,4 @@ async function readUpcomingRows(
     if (!missing) console.error("getUpcoming failed", error instanceof Error ? error.message : error);
     return null;
   }
-}
-
-/** The date of this company's coming results, or null. */
-export async function getUpcomingResultDate(
-  market: MarketCode,
-  symbol: string,
-  today: string,
-): Promise<string | null> {
-  if (market === "NSE" && process.env.UPCOMING_FIXTURES === "1") {
-    return eventsFromRows(fixtureRows(today), "results", today).find((event: UpcomingEvent) => event.symbol === symbol)?.event_date ?? null;
-  }
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("upcoming_events")
-    .select("next_result_date")
-    .eq("market", market)
-    .eq("symbol", symbol)
-    .gte("next_result_date", today)
-    .maybeSingle();
-  if (error) {
-    if (!MISSING_TABLE.has(error.code)) console.error("getUpcomingResultDate failed", error.message);
-    return null;
-  }
-  return (data?.next_result_date as string | undefined) ?? null;
 }

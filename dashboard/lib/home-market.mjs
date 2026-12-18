@@ -4,6 +4,7 @@
  */
 
 import { pointAt, rangeStart } from "./market-breadth.mjs";
+import { periodMovers } from "./period-movers.mjs";
 
 /** Percent change from `from` to `to`; null when either is missing or `from` is not positive. */
 export function pctChange(from, to) {
@@ -57,26 +58,21 @@ export function profitMovers(cards, limit) {
   };
 }
 
-/** What a mover row may carry to the browser: no rank or score. */
-const shown = ({ symbol, company, pct_change_1m }) => ({ symbol, company, pct_change_1m });
-
 /**
- * One-month gainers and losers inside each index.
+ * One-month gainers and losers inside each index, from the close's period movers
+ * (`period-movers`, workers/period_movers.py: 21 sessions, the run's own 1M lookback), so
+ * Home reads one object rather than the index lists and then the run. Stocks with a page
+ * in the run only.
  *
- * @param {Map<string, string[]>} members symbols by index name
- * @param {{symbol: string, pct_change_1m: number | null}[]} rows the run's stocks
- * @returns {Map<string, {gainers: object[], losers: object[]}>}
+ * @param {unknown} body the period-movers object
+ * @param {number} limit
+ * @returns {Record<string, {gainers: object[], losers: object[]}>}
  */
-export function monthlyMovers(members, rows, limit) {
-  const bySymbol = new Map(rows.filter((row) => Number.isFinite(row.pct_change_1m)).map((row) => [row.symbol, row]));
-  const out = new Map();
-  for (const [name, symbols] of members) {
-    const priced = symbols.map((symbol) => bySymbol.get(symbol)).filter(Boolean);
-    priced.sort((a, b) => b.pct_change_1m - a.pct_change_1m);
-    out.set(name, {
-      gainers: priced.filter((row) => row.pct_change_1m > 0).slice(0, limit).map(shown),
-      losers: priced.filter((row) => row.pct_change_1m < 0).slice(-limit).reverse().map(shown),
-    });
-  }
-  return out;
+export function monthlyMovers(body, limit) {
+  const pick = (list) =>
+    list
+      .filter((row) => row.rated)
+      .slice(0, limit)
+      .map((row) => ({ symbol: row.symbol, company: row.company, pct_change_1m: row.change_pct }));
+  return Object.fromEntries((periodMovers(body, "m1")?.indices ?? []).map((index) => [index.name, { gainers: pick(index.gainers), losers: pick(index.losers) }]));
 }

@@ -6,7 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { SegmentedControl } from "@/components/segmented-control";
 import { formatDate } from "@/lib/format";
 import { groupDocuments } from "@/lib/documents.mjs";
-import type { DocumentRow } from "@/lib/documents";
+import type { DocumentRow } from "@/lib/document-reads";
 import { cn } from "@/lib/utils";
 
 const SHOWN = 5;

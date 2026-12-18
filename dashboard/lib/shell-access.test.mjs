@@ -158,3 +158,44 @@ test("the landing page sends only a viewer with access into the app", () => {
   assert.equal(landingRedirect(sessionCookie(claims()), NOW), null);
   assert.equal(landingRedirect(sessionCookie(claims({ plan: "admin", email: "" })), NOW), null);
 });
+
+test("an object is read from R2 once and then from the edge cache, after the token check", async () => {
+  const store = new Map();
+  const cache = { match: async (key) => store.get(key.url)?.clone(), put: async (key, value) => void store.set(key.url, value) };
+  let reads = 0;
+  const r2 = { get: async () => ((reads += 1), { body: new Response('{"rows":[1]}').body }) };
+  const pending = [];
+  const ctx = { waitUntil: (promise) => pending.push(promise) };
+
+  const first = await serveObject(request("market=NSE&name=live-market", "good"), r2, verify, cache, ctx);
+  assert.equal(await first.text(), '{"rows":[1]}');
+  await Promise.all(pending);
+  assert.equal(first.headers.get("cache-control"), "private, max-age=60");
+  assert.equal(store.get("https://x.test/__objects/live/NSE/market.json").headers.get("cache-control"), "public, max-age=60");
+
+  const second = await serveObject(request("market=NSE&name=live-market", "good"), r2, verify, cache, ctx);
+  assert.equal(await second.text(), '{"rows":[1]}');
+  assert.equal(reads, 1);
+
+  const refused = await serveObject(request("market=NSE&name=live-market", "forged"), r2, verify, { match: () => assert.fail("read the cache") }, ctx);
+  assert.equal(refused.status, 401);
+
+  await serveObject(request("market=NSE&name=fpi-flows", "good"), r2, verify, cache, ctx);
+  await Promise.all(pending);
+  assert.equal(store.get("https://x.test/__objects/live/NSE/fpi-flows.json").headers.get("cache-control"), "public, max-age=300");
+});
+
+test("a company's payload is redacted for the viewer, never passed through", async () => {
+  const stored = { Rating: "BUY", Final_Score: 71, Sector: "Energy" };
+  const gz = async () => ({ body: new Response(JSON.stringify(stored)).body.pipeThrough(new CompressionStream("gzip")) });
+  const keys = [];
+  const r2 = { get: async (key) => (keys.push(key), gz()) };
+  const admin = async (token) => (token === "admin" ? claims({ plan: "admin" }) : verify(token));
+  const read = async (token) => (await serveObject(request("market=NSE&name=snapshot-payload&symbol=2026-12-17/RELIANCE", token), r2, admin)).json();
+
+  assert.deepEqual(await read("good"), { Sector: "Energy" });
+  assert.deepEqual(await read("admin"), { Rating: "BUY", Sector: "Energy" });
+  assert.equal(keys[0], "snapshot-payload/NSE/2026-12-17/RELIANCE.json.gz");
+  assert.equal(objectKey("NSE", "snapshot-payload", "../RELIANCE"), null);
+  assert.equal(objectKey("NSE", "sector", "weights"), null);
+});

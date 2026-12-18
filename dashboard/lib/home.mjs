@@ -90,8 +90,8 @@ export function addDays(day, days) {
 /**
  * Whether a fresh Home read may replace the one drawn: only when some market-wide card read
  * (an offline or refused pass reads none, and must not wipe the kept page).
- * @param {{ pulse: unknown[], live: unknown, breadth: unknown }} home
+ * @param {{ pulse: unknown[], breadth: unknown }} home
  */
 export function homeWasRead(home) {
-  return home.pulse.length > 0 || Boolean(home.live) || Boolean(home.breadth);
+  return home.pulse.length > 0 || Boolean(home.breadth);
 }

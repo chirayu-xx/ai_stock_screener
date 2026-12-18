@@ -121,11 +121,6 @@ export function readIndexBarDirectory(market: MarketCode): Promise<IndexBarDirec
   return market === "NSE" ? read<IndexBarDirectory>(market, "directory", "index-bars") : Promise.resolve(null);
 }
 
-/** `{symbol: [index slug, ...]}`: the NSE indices each stock is listed in (workers/index_bars.py), or null. */
-export function readIndexSymbols(market: MarketCode): Promise<Record<string, string[]> | null> {
-  return market === "NSE" ? read<Record<string, string[]>>(market, "symbols", "index-members") : Promise.resolve(null);
-}
-
 /** One NSE index's constituents (`index-members/NSE/{slug}.json`, workers/index_bars.py), or null. */
 export async function readIndexMembers(market: MarketCode, slug: string): Promise<{ symbol: string; company: string | null }[] | null> {
   if (market !== "NSE" || !SLUG.test(slug)) return null;
@@ -140,9 +135,6 @@ export function readSectorDirectory(market: MarketCode): Promise<SectorDirectory
 
 /** `symbols.json`: each member's page slug and, for NSE, its NSE industry; null when not published. */
 export type SectorSymbols = { symbols?: Record<string, string>; industries?: Record<string, string> };
-export function readSectorSymbols(market: MarketCode): Promise<SectorSymbols | null> {
-  return read<SectorSymbols>(market, "symbols");
-}
 
 /** One sector by its slug, or null when there is none. */
 export function readSector(market: MarketCode, slug: string): Promise<SectorObject | null> {

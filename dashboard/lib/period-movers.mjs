@@ -58,3 +58,16 @@ export function periodMovers(body, period) {
   const session = /** @type {any} */ (body).session;
   return { session: typeof session === "string" ? session : null, indices };
 }
+
+/**
+ * The session's movers the quote worker stores each run (`live-market`, workers/live_quotes.py:
+ * live_market()'s answer, its indices as `rows`, no rating) in live_market()'s shape, or null
+ * when there is no object or it holds no index.
+ *
+ * @param {unknown} body
+ */
+export function storedLiveMarket(body) {
+  const object = /** @type {any} */ (body);
+  if (!Array.isArray(object?.rows) || !object.rows.length || typeof object.session !== "string") return null;
+  return { session: object.session, fetched_at: object.fetched_at ?? null, traded_at: object.traded_at ?? null, indices: object.rows };
+}
