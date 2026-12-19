@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 
 import { useMarket } from "@/components/market-provider";
-import { useRouter } from "next/navigation";
 import { BookmarkCheck, BookmarkPlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -16,12 +15,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  addToWatchlist,
-  createWatchlist,
-  quickAddToWatchlist,
-  removeFromWatchlist,
-} from "@/app/(app)/[market]/watchlists/actions";
+import { createClient } from "@/lib/supabase/client";
+import { readWatchlistMembership, readWatchlists } from "@/lib/watchlist-reads";
+import { addSymbol, createList, quickAddToWatchlist, removeSymbol } from "@/lib/watchlist-writes";
 import { WATCHLIST_MAX_LISTS, type Watchlist } from "@/lib/types";
 
 /**
@@ -32,9 +28,10 @@ import { WATCHLIST_MAX_LISTS, type Watchlist } from "@/lib/types";
  * the control is symmetric and the reader does not have to go to the watchlist
  * page to undo an add.
  *
- * The list of lists is passed in from the server rather than fetched here: the
- * page already reads it to render this component's initial checked state, and a
- * second client fetch would only add a spinner.
+ * The list of lists is passed in: the page already reads it to render this
+ * component's initial checked state. Writes go from the browser under RLS (the
+ * stock page is static and cannot call a server action), and a change that adds a
+ * list reads the lists again.
  */
 export function AddToWatchlist({
   symbol,
@@ -46,15 +43,21 @@ export function AddToWatchlist({
   /** Ids of the lists that already contain this symbol. */
   memberOf: string[];
 }) {
-  const router = useRouter();
   const market = useMarket();
   const [pending, startTransition] = useTransition();
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState("");
 
-  // Server state is the source of truth; this mirrors it so a checkbox responds
-  // to the click rather than to the round trip. Reconciled from the refresh.
+  // The database is the source of truth; this mirrors it so a checkbox responds
+  // to the click rather than to the round trip. Reconciled by `reload`.
   const [checked, setChecked] = useState<Set<string>>(new Set(memberOf));
+  const [shown, setShown] = useState(lists);
+  const reload = async () => {
+    const db = createClient();
+    const [fresh, member] = await Promise.all([readWatchlists(db, market.code), readWatchlistMembership(db, market.code, symbol)]);
+    setShown(fresh);
+    setChecked(new Set(member));
+  };
 
   const toggle = (list: Watchlist) => {
     const isMember = checked.has(list.id);
@@ -68,12 +71,8 @@ export function AddToWatchlist({
     });
 
     startTransition(async () => {
-      const formData = new FormData();
-      formData.set("watchlistId", list.id);
-      formData.set("symbol", symbol);
-      const result = await (isMember
-        ? removeFromWatchlist(formData)
-        : addToWatchlist(formData));
+      const db = createClient();
+      const result = await (isMember ? removeSymbol(db, list.id, symbol) : addSymbol(db, list.id, symbol));
 
       if (!result.ok) {
         setChecked((current) => {
@@ -83,34 +82,25 @@ export function AddToWatchlist({
           return next;
         });
         toast.error(result.error);
-        return;
       }
-      router.refresh();
     });
   };
 
   const quickAdd = () =>
     startTransition(async () => {
-      const form = new FormData();
-      form.set("market", market.slug);
-      form.set("symbol", symbol);
-      const result = await quickAddToWatchlist(form);
+      const result = await quickAddToWatchlist(createClient(), market.code, symbol);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      router.refresh();
+      await reload();
     });
 
   const submitCreate = () => {
     const name = draft.trim();
     if (!name) return;
     startTransition(async () => {
-      const created = new FormData();
-      created.set("name", name);
-      // See watchlist-selector: the market is part of a new list's identity.
-      created.set("market", market.slug);
-      const result = await createWatchlist(created);
+      const result = await createList(createClient(), market, name);
       if (!result.ok) {
         toast.error(result.error);
         return;
@@ -120,7 +110,7 @@ export function AddToWatchlist({
       toast.success(`Created “${name}”`, {
         description: `Tick it to add ${symbol}.`,
       });
-      router.refresh();
+      await reload();
     });
   };
 
@@ -153,9 +143,9 @@ export function AddToWatchlist({
             Watchlists
           </p>
 
-          {lists.length ? (
+          {shown.length ? (
             <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
-              {lists.map((list) => (
+              {shown.map((list) => (
                 <div key={list.id} className="flex items-center gap-2">
                   <Checkbox
                     id={`watch-${list.id}`}
@@ -213,7 +203,7 @@ export function AddToWatchlist({
                 Add
               </Button>
             </div>
-          ) : lists.length < WATCHLIST_MAX_LISTS ? (
+          ) : shown.length < WATCHLIST_MAX_LISTS ? (
             <Button
               variant="ghost"
               className="h-8 w-full justify-start gap-1.5 px-2 text-xs"

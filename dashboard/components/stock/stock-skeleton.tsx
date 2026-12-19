@@ -2,19 +2,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { PanelSkeleton, RingSkeleton } from "@/components/skeletons";
 
 /**
- * Shown while a stock detail page loads.
- *
- * This is the route the loading boundary matters most on: it is reached by
- * clicking a row in a 100-row grid, and it issues two Supabase reads (the full
- * snapshot row and up to 180 days of history). Without a boundary the grid sat
- * frozen under the cursor for the whole of that.
+ * The stock page before its first read lands (components/stock/stock-page.tsx); a later
+ * visit draws the copy kept from the last one instead.
  *
  * Each block mirrors the page it stands in for -- the hero panel with its
  * identity row, six tiles and 300px chart, the tab strip, then the Overview's
  * score column beside factor blocks and waterfall -- so nothing re-flows when
- * the data lands. Keep it in step with page.tsx.
+ * the data lands. Keep it in step with stock-view.tsx.
  */
-export default function StockLoading() {
+export function StockSkeleton() {
   return (
     <div className="space-y-4 px-4 py-5 sm:px-6" aria-busy="true" aria-live="polite">
       <span className="sr-only">Loading stock…</span>

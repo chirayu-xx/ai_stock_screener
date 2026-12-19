@@ -13,6 +13,7 @@ import { StockListRow } from "@/components/stock-identity";
 import { TickFlash } from "@/components/tick-flash";
 import { Skeleton } from "@/components/ui/skeleton";
 import { readObject } from "@/lib/browser-objects";
+import { readLiveMovers } from "@/lib/live-movers-reads";
 import { formatDate, formatMoney, formatPercent } from "@/lib/format";
 import { REFRESH_MS, nextPollDelay, quoteFreshness } from "@/lib/live-quotes.mjs";
 import {
@@ -327,7 +328,8 @@ export function useLiveMarket(
       const { data: fresh, error } = fromR2
         ? await liveApi({ market: market.code, kind: "market", limit: String(limit) })
         : await lazyClient()
-            .then((client) => client.rpc("live_market", { p_market: market.code, p_limit: limit }))
+            .then((client) => readLiveMovers(client, market.code, limit, showRatings))
+            .then((movers) => ({ data: movers, error: movers ? null : "no movers" }))
             .catch(importFailed);
       if (stopped) return;
       const next = error ? null : normalizeLiveMarket(fresh, showRatings);

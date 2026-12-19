@@ -693,7 +693,10 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   index from Yahoo's chart endpoint, rebuilt whole each run), which the home page's
   index tiles draw as today's line (`dashboard/lib/intraday.mjs`); its baseline is
   the previous close the tile's own 1D implies, because Yahoo's is two sessions old
-  after a holiday. The tables are in
+  after a holiday. Each run also stores `live_market()`'s answer, ratings stripped, as
+  `live/{MARKET}/market.json` (`publish_live_market`): Home and the movers poll read it
+  through `/api/objects` (`lib/live-movers-reads.ts`), the function only when it is absent
+  or a longer list is asked for. The tables are in
   `storage/live_quotes_schema.sql` and must be applied by hand. `market_calendar` (`storage/market_calendar_schema.sql`, applied by hand; rebuilt by this worker once a day from `screener/market_calendar.py`: NSE's trading-holiday list, a checked-in list of special sessions with their hours -- Muhurat trading -- to extend each year from the exchange's circular, NYSE's static holidays) lets a special session run on its own hours without `--force` and a holiday return before any fetch; absent the table the worker keeps its weekday rule. cron-job.org gets a one-off schedule on each special-session day (a Sunday), not a 7-day schedule. The Market
   page's breadth charts take a live point from the same quotes:
   `tools/publish_market_breadth.py` also writes each stock's next-session
@@ -794,6 +797,12 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
     non-admin; the Worker's `TABLE_BACKEND` reaches the browser in the `cupel-tables` cookie. A page's
     readers live in a `*-reads.ts` module any client can call (`lib/result-reads.ts`); the server
     module wraps it in its caches. Status and what is left: `docs/static_pages_plan.md`.
+    **The stock page is one shell a market (18 Dec 2026).** `app/(static)/[market]/stock` is served for
+    every `/{market}/stocks/{symbol}` as a rewrite (`stockShell`, `lib/static-pages.mjs`; the RSC answer
+    names the shell in `x-nextjs-rewritten-path`, so the router keeps the URL; `next.config.ts` rewrites
+    the same under `next dev`); the page takes the symbol from the URL. Its reads are `lib/stock-reads.ts`;
+    the company's payload object is redacted for the viewer inside `/api/objects` (`TRANSFORM`), never
+    passed through, and the Watch control writes from the browser (`lib/watchlist-writes.ts`).
   - Before a production deploy, burst ~30 signed-in loads at `cupel-preview`
     with `npx wrangler tail --format json` and count `exceededCpu` against
     `main`. Rollback: `npx wrangler rollback <version> -y`.

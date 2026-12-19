@@ -97,6 +97,17 @@ class FakeRepo:
     def put_live_sectors_object(self, rows):
         self.live_sectors = rows
 
+    movers = None
+    live_movers = None
+
+    def live_market(self, limit):
+        if isinstance(self.movers, Exception):
+            raise self.movers
+        return self.movers
+
+    def put_live_market_object(self, answer):
+        self.live_movers = answer
+
     bar_names = ()
 
     def index_bar_names(self):
@@ -369,6 +380,28 @@ class RunTests(unittest.TestCase):
         fetch, _ = fetcher({"AAA.NS": quote(101), "BBB.NS": quote(99)})
         run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
         self.assertEqual([(row["slug"], row["d1"], row["traded"]) for row in repo.live_sectors], [("energy", 0.5, 2)])
+
+    def test_stores_the_live_movers_once_per_run(self):
+        repo = FakeRepo(snapshot=["AAA"])
+        repo.movers = {"session": "2026-10-16", "indices": [{"name": "Nifty 50", "gainers": [], "losers": []}]}
+        fetch, _ = fetcher({"AAA.NS": quote(101)})
+        run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
+        self.assertEqual(repo.live_movers, repo.movers)
+
+    def test_a_failing_movers_read_still_writes_the_quotes(self):
+        repo = FakeRepo(snapshot=["AAA"])
+        repo.movers = RuntimeError("function timed out")
+        fetch, _ = fetcher({"AAA.NS": quote(101)})
+        summary = run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
+        self.assertEqual(summary["status"], "written")
+        self.assertIsNone(repo.live_movers)
+
+    def test_no_movers_object_without_indices(self):
+        repo = FakeRepo(snapshot=["AAA"])
+        repo.movers = {"session": None, "indices": []}
+        fetch, _ = fetcher({"AAA.NS": quote(101)})
+        run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
+        self.assertIsNone(repo.live_movers)
 
     def test_charted_indices_are_quoted_without_a_movers_list(self):
         # The Nasdaq Composite and Russell 2000 have no movers list, but the

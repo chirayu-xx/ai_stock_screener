@@ -28,6 +28,13 @@ const nextConfig: NextConfig = {
       { source: "/nse/:path*", destination: "/ind/:path*", permanent: true },
     ];
   },
+  /*
+   * Every stock's URL is its market's static shell (lib/static-pages.mjs stockShell). In
+   * production worker.mjs answers first; this is the same rewrite for `next dev`.
+   */
+  async rewrites() {
+    return [{ source: "/:market/stocks/:symbol", destination: "/:market/stock" }];
+  },
   experimental: {
     /*
      * Client Router Cache retention.

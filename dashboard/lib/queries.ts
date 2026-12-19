@@ -6,7 +6,6 @@ import { isAdmin } from "@/lib/auth";
 import { formatWeights } from "@/lib/custom-score.mjs";
 import {
   FETCH_CHUNK,
-  NEW_LISTING_COLUMNS,
   RUN_COLUMNS,
   chunkOffsets,
   readBseOnlyCount,
@@ -15,7 +14,6 @@ import {
   readLatestRun,
   readNewListings,
   readNotRatedRows,
-  readRankedCount,
   readRunScores,
   readSectors,
   readSnapshotPage,
@@ -28,9 +26,7 @@ import {
 } from "@/lib/screener-reads";
 import {
   priceCalendarPath,
-  priceSeriesPath,
   readMarketObject,
-  snapshotPayloadPath,
 } from "@/lib/market-data";
 import {
   LIVE_MOVERS_LIMIT,
@@ -38,7 +34,6 @@ import {
   type LiveMarket,
 } from "@/lib/live-market";
 import { readsFromCloudflare } from "@/lib/db/market-repository";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { indexSlug, withNseIndices } from "@/lib/indices.mjs";
 import { readIndexBarDirectory, readIndexMembers } from "@/lib/sector-objects";
@@ -48,7 +43,6 @@ import { sharedMemo } from "@/lib/shared-memo.mjs";
 import { createDayMemo, localDay, MARKET_DAY_COLUMNS, marketDayFromRow, type MarketDay } from "@/lib/market-calendar.mjs";
 import type { MarketCode } from "@/lib/markets";
 import type {
-  HistoryRow,
   IndexInfo,
   MoverRow,
   ScreenerFilters,
@@ -56,7 +50,6 @@ import type {
   StageBreak,
   SearchEntry,
   SnapshotRow,
-  SnapshotRowWithPayload,
 } from "@/lib/types";
 
 export { PAGE_SIZE, UNRATED_LIST_LIMIT } from "@/lib/screener-reads";
@@ -435,47 +428,6 @@ export const runUsesFactorModel = cache(
 );
 
 /**
- * One snapshot row with its complete source record.
- *
- * The record is a Storage object beside the run (lib/market-data.ts); a row
- * published before it moved there still carries it in `payload`. The object
- * is asked for alongside the row, so the page waits for one round trip, not
- * two. A missing object leaves an empty payload, which the page renders as
- * fields not reported rather than failing.
- */
-export async function getStock(
-  market: MarketCode,
-  runDate: string,
-  symbol: string,
-): Promise<SnapshotRowWithPayload | null> {
-  const supabase = await createClient();
-  const code = symbol.toUpperCase();
-  // The payload holds the ratings, so the bucket's policy keeps `snapshot-payload/`
-  // from viewers (storage/market_data_storage.sql); the server reads it as the
-  // service role and only returns it once the viewer's own row query has passed.
-  const payloadReader = createAdminClient() ?? supabase;
-  const [{ data, error }, stored] = await Promise.all([
-    supabase
-      .from("screener_snapshot_visible")
-      .select("*")
-      .eq("market", market)
-      .eq("run_date", runDate)
-      .eq("symbol", code)
-      .maybeSingle(),
-    readMarketObject<Record<string, unknown>>(payloadReader, snapshotPayloadPath(market, runDate, code)),
-  ]);
-
-  if (error) {
-    console.error("getStock failed", error.message);
-    return null;
-  }
-  if (!data) return null;
-  // The stored payload is the publisher's, ratings included, so it is redacted here.
-  const row = { ...data, payload: data.payload ?? stored ?? {} } as SnapshotRowWithPayload;
-  return (await forViewer([row]))[0];
-}
-
-/**
  * The encoded daily price series for one symbol, plus the shared calendar.
  *
  * Both are objects in the `market-data` Storage bucket (lib/market-data.ts),
@@ -508,14 +460,6 @@ export type PriceSeriesRow = {
   last_session: string;
 };
 
-export async function getPriceSeries(
-  market: MarketCode,
-  symbol: string,
-): Promise<PriceSeriesRow | null> {
-  const supabase = await createClient();
-  return readMarketObject<PriceSeriesRow>(supabase, priceSeriesPath(market, symbol.toUpperCase()));
-}
-
 export type FinancialStatementSeries = {
   periods: string[];
   rows: Record<string, (number | null)[]>;
@@ -538,32 +482,6 @@ export type FinancialStatementsRow = {
   latest_quarter: string | null;
   fetched_at: string;
 };
-
-/**
- * Reported statements for the Financials tab: one small row per symbol,
- * refreshed in the background by workers/financial_statements.py. Null means
- * the worker has not reached this symbol yet (or the table is not deployed),
- * which the tab distinguishes from `has_data: false` -- "the source reports
- * nothing".
- */
-export async function getFinancialStatements(
-  market: MarketCode,
-  symbol: string,
-): Promise<FinancialStatementsRow | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("financial_statements")
-    .select("statements, has_data, currency, source, latest_annual, latest_quarter, fetched_at")
-    .eq("market", market)
-    .eq("symbol", symbol.toUpperCase())
-    .maybeSingle();
-
-  if (error) {
-    console.error("getFinancialStatements failed", error.message);
-    return null;
-  }
-  return (data as FinancialStatementsRow | null) ?? null;
-}
 
 /** One quarter's shareholding pattern as filed. See storage/shareholding_schema.sql. */
 export type ShareholdingPatternRow = {
@@ -593,46 +511,6 @@ export type Shareholding = {
   deals: BulkBlockDealRow[];
 };
 
-/** Deals listed on the tab: the newest, which on any company is years of them. */
-const DEALS_SHOWN = 200;
-
-/**
- * The Shareholding tab's filings and deals (workers/shareholding.py). NSE
- * only; any other market has neither and is not asked. Like the statements,
- * read on every view so the tab switch needs no round trip.
- */
-export async function getShareholding(
-  market: MarketCode,
-  symbol: string,
-): Promise<Shareholding | null> {
-  if (market !== "NSE") return null;
-  const supabase = await createClient();
-  const code = symbol.toUpperCase();
-  const [patterns, deals] = await Promise.all([
-    supabase
-      .from("shareholding_patterns")
-      .select("period_end, filed_at, document_url, promoter, fii, dii, public, shareholders, holders")
-      .eq("market", market)
-      .eq("symbol", code)
-      .order("period_end", { ascending: false })
-      .limit(16),
-    supabase
-      .from("bulk_block_deals")
-      .select("kind, deal_date, client_name, side, quantity, price, remarks")
-      .eq("market", market)
-      .eq("symbol", code)
-      .order("deal_date", { ascending: false })
-      .limit(DEALS_SHOWN),
-  ]);
-  if (patterns.error || deals.error) {
-    console.error("getShareholding failed", (patterns.error ?? deals.error)!.message);
-    return null;
-  }
-  return {
-    patterns: (patterns.data ?? []) as ShareholdingPatternRow[],
-    deals: (deals.data ?? []) as BulkBlockDealRow[],
-  };
-}
 
 export const getNewListings = cache(
   async (market: MarketCode): Promise<NewListingRow[]> => readNewListings(await createClient(), market),
@@ -651,100 +529,10 @@ export async function getUnratedRows(
   return readUnratedRows(await createClient(), market, runDate, q);
 }
 
-export const getRankedCount = cache(
-  async (market: MarketCode, runDate: string, rowCount: number): Promise<number> =>
-    readRankedCount(await createClient(), market, runDate, rowCount),
-);
-
 export const countBseOnly = cache(
   async (market: MarketCode, runDate: string): Promise<number> => readBseOnlyCount(await createClient(), market, runDate),
 );
 
-export async function getNewListing(
-  market: MarketCode,
-  symbol: string,
-): Promise<NewListingRow | null> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("new_listings")
-    .select(NEW_LISTING_COLUMNS)
-    .eq("market", market)
-    .eq("symbol", symbol.toUpperCase())
-    .maybeSingle();
-  if (error) {
-    console.error("getNewListing failed", error.message);
-    return null;
-  }
-  return (data as unknown as NewListingRow | null) ?? null;
-}
-
-/**
- * Sessions observed after the published series ends.
- *
- * The base series is rebuilt from the archive only periodically, because it is
- * back-adjusted -- a new split has to restate every historical price, which an
- * append cannot do. Between rebuilds the daily run is already writing a row per
- * symbol into `screener_history`, so the chart reads that tail rather than
- * going stale.
- *
- * These closes are unadjusted, which is correct until the next corporate
- * action: they are on the same scale as the adjusted base right up to the
- * moment a split happens, after which a rebuild restates both.
- */
-export async function getPriceTail(
-  market: MarketCode,
-  symbol: string,
-  after: string,
-): Promise<{ time: string; close: number; volume: number }[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("screener_history_visible")
-    .select("observed_on, current_price, volume")
-    .eq("market", market)
-    .eq("symbol", symbol.toUpperCase())
-    .gt("observed_on", after)
-    .order("observed_on", { ascending: true });
-
-  if (error) {
-    // A stale tail is a far smaller problem than a blank stock page.
-    console.error("getPriceTail failed", error.message);
-    return [];
-  }
-  return (data ?? [])
-    .filter((row) => row.current_price !== null && Number(row.current_price) > 0)
-    .map((row) => ({
-      time: row.observed_on as string,
-      close: Number(row.current_price),
-      volume: row.volume === null ? 0 : Number(row.volume),
-    }));
-}
-
-/** Rows of rank history the stock page reads; also bounds `tailFromHistory`. */
-export const STOCK_HISTORY_LIMIT = 180;
-
-export async function getStockHistory(
-  market: MarketCode,
-  symbol: string,
-  limit = STOCK_HISTORY_LIMIT,
-): Promise<HistoryRow[]> {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("screener_history_visible")
-    .select(
-      "observed_on, symbol, investment_rank, decision_score, final_score, fundamental_score, technical_score, rating, current_price, volume",
-    )
-    .eq("market", market)
-    .eq("symbol", symbol.toUpperCase())
-    .order("observed_on", { ascending: false })
-    .limit(limit);
-
-  if (error) {
-    console.error("getStockHistory failed", error.message);
-    return [];
-  }
-  // Reversed so charts read left-to-right in time order.
-  return (await forViewer((data ?? []) as HistoryRow[])).reverse();
-}
 
 export const getSectors = cache(
   async (market: MarketCode, runDate: string, rowCount?: number): Promise<string[]> =>

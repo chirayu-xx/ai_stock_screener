@@ -8,6 +8,13 @@
 import { callOutlook } from "./call-outlook.mjs";
 import { quarterLabel } from "./results.mjs";
 
+/** The concall_feed columns every reader asks for. */
+export const CONCALL_BASE_COLUMNS =
+  "symbol, company, quarter, call_date, source, tone_score, tone_percentile, guidance_direction, outlook_score, highlights, updated_at";
+// Added after the table first shipped: a deployment that has not re-applied
+// storage/concalls_schema.sql is read with CONCALL_BASE_COLUMNS (lib/concalls.ts).
+export const CONCALL_COLUMNS = `${CONCALL_BASE_COLUMNS}, management_stance, management_stance_quote`;
+
 function number(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value === "string" && value.trim() !== "") {

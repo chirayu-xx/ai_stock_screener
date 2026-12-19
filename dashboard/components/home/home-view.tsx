@@ -16,7 +16,7 @@ import { ResultsSeasonCard } from "@/components/home/results-season-card";
 import { SignalsCard } from "@/components/home/signals-card";
 import { StartWatchingCard } from "@/components/home/start-watching-card";
 import { useMarket } from "@/components/market-provider";
-import { loadHome, loadHomeObjects, type HomeData, type HomeObjects } from "@/lib/home-data";
+import { loadHome, loadHomeMarket, loadHomeObjects, type HomeData, type HomeMarket, type HomeObjects } from "@/lib/home-data";
 import { heatSpans } from "@/lib/home-signals.mjs";
 import { homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
@@ -51,9 +51,16 @@ export function HomeView() {
   const market = useMarket();
   const viewer = useShellViewer();
   const data = usePageData<HomeData>(viewer ? pageKey(viewer.id, market.code, "home") : null, async () => {
-    const home = await loadHome(createClient(), market, marketToday(market), viewer?.role === "admin");
+    const home = await loadHome(createClient(), market, marketToday(market));
     return homeWasRead(home) ? home : null;
   });
+  // The movers, read beside Home's tables rather than after them.
+  const movers = usePageData<HomeMarket>(viewer ? pageKey(viewer.id, market.code, "home-market") : null, async () => {
+    const read = await loadHomeMarket(createClient(), market.code, viewer?.role === "admin");
+    return read.live || Object.keys(read.monthly).length ? read : null;
+  });
+  const live = movers?.live ?? null;
+  const monthly = movers?.monthly ?? {};
   // The watched symbols come from Home's own read (kept or fresh), so this pass adds no table read.
   const watched = data?.watched.join(",") ?? null;
   const objects = usePageData<HomeObjects>(viewer && watched !== null ? pageKey(viewer.id, market.code, `home-objects:${watched}`) : null, () =>
@@ -74,21 +81,21 @@ export function HomeView() {
   return (
     <WatchedProvider symbols={data.watched}>
       <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
-        <MarketTape live={data.live} />
+        <MarketTape live={live} />
         {/* Rows stretch to their tallest card; the heat tiles and the breadth chart take the slack. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           <div className="flex min-w-0 flex-col gap-4">
             {smallWatchlist ? (
               <>
                 <HeatGrid data={data} volumes={volumes} />
-                <MoversCard market={market} live={data.live} monthly={data.monthly} />
+                <MoversCard market={market} live={live} monthly={monthly} />
               </>
             ) : watching ? (
               <HeatGrid data={data} volumes={volumes} className="flex-1" />
             ) : (
               <>
-                <StartWatchingCard market={market} live={data.live} />
-                <MoversCard market={market} live={data.live} monthly={data.monthly} />
+                <StartWatchingCard market={market} live={live} />
+                <MoversCard market={market} live={live} monthly={monthly} />
               </>
             )}
           </div>
@@ -108,7 +115,7 @@ export function HomeView() {
               deals={data.deals.deals}
               upcoming={data.upcoming}
             />
-            <MoversCard market={market} live={data.live} monthly={data.monthly} />
+            <MoversCard market={market} live={live} monthly={monthly} />
           </div>
         ) : null}
         <AnnouncementsCard market={market} rows={objects?.announcements} watched={data.watched} />

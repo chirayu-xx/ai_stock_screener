@@ -56,6 +56,19 @@ class LiveObjectTests(unittest.TestCase):
         repo(store).replace_index_members([{"index_name": "NIFTY 50", "position": 0, "symbol": "A", "company": "a"}])
         self.assertEqual([m["symbol"] for m in rows_of(store, "live/NSE/index-members.json")], ["A"])
 
+    def test_live_movers_object_carries_no_rating(self):
+        store = MemoryStore()
+        mover = {"symbol": "A", "price": 1, "change_pct": 2.5, "rated": True, "rating": "BUY"}
+        repo(store).put_live_market_object({
+            "session": "2026-12-18", "fetched_at": "2026-12-18T06:00:00+00:00", "traded_at": None,
+            "indices": [{"name": "Nifty 50", "members": 50, "gainers": [mover], "losers": [{**mover, "change_pct": -1}]}],
+        })
+        body = json.loads(store.objects["live/NSE/market.json"])
+        self.assertEqual(body["session"], "2026-12-18")
+        index = body["rows"][0]
+        self.assertEqual([index["gainers"][0]["rating"], index["losers"][0]["rating"]], [None, None])
+        self.assertTrue(index["gainers"][0]["rated"])
+
     def test_an_r2_failure_never_fails_the_table_write(self):
         r = repo(MemoryStore(fail=True))
         self.assertEqual(r.replace_index_members([{"index_name": "X", "position": 0, "symbol": "A"}]), 1)

@@ -5,6 +5,8 @@
  * scripts/static-pages.mjs copies their HTML after `opennextjs-cloudflare build`.
  */
 
+import { decodeSymbolParam } from "./symbol.mjs";
+
 export const STATIC_GROUP = "/(static)";
 
 /**
@@ -34,6 +36,26 @@ export function staticPages(appPaths, prerender) {
  * empty 404 for a segment the build did not emit -- never the whole page, which the router
  * would not count as the segment and would ask for again.
  */
+
+/*
+ * A stock's page, `/{market}/stocks/{symbol}`, is one shell a market (app/(static)/[market]/stock),
+ * served for every symbol as a rewrite: worker.mjs answers with the shell's files and, on a
+ * client navigation, names the shell in `x-nextjs-rewritten-path`, as Next's own rewrite
+ * (next.config.ts) does under `next dev`. The page reads the symbol from the URL.
+ */
+const STOCK_URL = /^\/([a-z]+)\/stocks\/([^/]+)$/;
+
+/** The shell that answers a stock's URL, e.g. "/ind/stocks/TCS" -> "/ind/stock", or null. */
+export function stockShell(pathname) {
+  const match = STOCK_URL.exec(pathname);
+  return match ? `/${match[1]}/stock` : null;
+}
+
+/** The symbol a stock's URL names, decoded and upper-cased ("/ind/stocks/m%26m" -> "M&M"), or null. */
+export function stockSymbol(pathname) {
+  const match = STOCK_URL.exec(pathname ?? "");
+  return match ? decodeSymbolParam(match[2]).toUpperCase() || null : null;
+}
 
 export const RSC_VARY = "RSC, Next-Router-State-Tree, Next-Router-Prefetch, Next-Router-Segment-Prefetch, Next-Url";
 

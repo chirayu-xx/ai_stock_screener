@@ -7,7 +7,7 @@ import { SIZE_UNITS } from "@/lib/event-filters.mjs";
 import { BSE_SUFFIX } from "@/lib/listing.mjs";
 import { trailingLists } from "@/lib/new-listings.mjs";
 import type { MarketCode } from "@/lib/markets";
-import { SHOW_VERDICT, isVerdictField, withoutRatings, withoutVerdict } from "@/lib/ratings.mjs";
+import { SHOW_VERDICT, isVerdictField, rowForViewer } from "@/lib/ratings.mjs";
 import { readPages } from "@/lib/paged-read.mjs";
 import { RANGES, columnBounds } from "@/lib/screener-ranges.mjs";
 import type { ScreenerFilters, ScreenerRun, SnapshotRow } from "@/lib/types";
@@ -161,8 +161,7 @@ export const RUN_COLUMNS = [
 
 /** `rows` as this viewer may see them: ratings are admin-only, the verdict nobody's (lib/ratings.mjs). */
 export function rowsForViewer<T>(admin: boolean, rows: T[]): T[] {
-  if (!admin) return rows.map((row) => withoutRatings(row) as T);
-  return SHOW_VERDICT ? rows : rows.map((row) => withoutVerdict(row) as T);
+  return rows.map((row) => rowForViewer(admin, row) as T);
 }
 
 /** The newest completed run, as `db`'s viewer may read it; null on failure. */

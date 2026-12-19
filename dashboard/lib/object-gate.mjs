@@ -12,6 +12,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 
+import { rowForViewer } from "./ratings.mjs";
 import { shellAccess } from "./shell-access.mjs";
 
 export const OBJECTS_PATH = "/api/objects";
@@ -35,6 +36,8 @@ const OBJECTS = {
   "fpi-flows": (market) => `live/${market}/fpi-flows.json`,
   // Today's five-minute line of each headline index (workers/live_quotes.py publish_intraday).
   intraday: (market) => `live/${market}/intraday.json`,
+  // The session's movers by index, live_market()'s answer stored each quote run (workers/live_quotes.py).
+  "live-market": (market) => `live/${market}/market.json`,
   // Each index's week, month, year and YTD movers at the close (workers/period_movers.py).
   "period-movers": (market) => `live/${market}/period-movers.json`,
   // NSE's issues (workers/ipos.py): Home's last-day card.
@@ -46,9 +49,16 @@ const OBJECTS = {
   // One company's call highlights, newest call first (workers/commitments.py publish_highlights): the call sheet.
   "call-highlights": (market, symbol) => (symbol && market === "NSE" ? `live/NSE/call-highlights/${symbol}.json` : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
+  // One sector's page (workers/sectors.py): the stock page's peers.
+  sector: (market, slug) => (slug && !SECTOR_FILES.has(slug) ? `sectors/${market}/${slug}.json` : null),
   // Each stock's sector page (workers/sectors.py) and NSE indices (workers/index_bars.py): the Announcements page's filters.
   "sector-symbols": (market) => `sectors/${market}/symbols.json`,
   "index-symbols": (market) => (market === "NSE" ? "index-members/NSE/symbols.json" : null),
+  // NSE's indices with candles, by group (workers/index_bars.py): the stock page's index links.
+  "index-bar-directory": (market) => (market === "NSE" ? "index-bars/NSE/directory.json" : null),
+  // One company's full record on one run, "{run date}/{symbol}" (lib/market-data.ts snapshotPayloadPath).
+  // It holds the ratings, so it is redacted for the viewer here (TRANSFORM), never passed through.
+  "snapshot-payload": (market, runSymbol) => (runSymbol ? `snapshot-payload/${market}/${runSymbol}.json.gz` : null),
   // The newest run's company facts, no rating (workers/dashboard_publisher.py put_company_facts): Results.
   facts: (market) => `facts/${market}/latest.json`,
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
@@ -64,7 +74,19 @@ export const SYMBOL = /^[A-Z0-9][A-Z0-9&._-]{0,29}$/;
 const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 // An India date, YYYY-MM-DD.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const ARGUMENT = { "index-bars": SLUG, "announcements-day": DAY };
+// A run date and a symbol.
+const RUN_SYMBOL = new RegExp(`^\\d{4}-\\d{2}-\\d{2}/${SYMBOL.source.slice(1, -1)}$`);
+const ARGUMENT = { "index-bars": SLUG, sector: SLUG, "announcements-day": DAY, "snapshot-payload": RUN_SYMBOL };
+// Files in sectors/{MARKET}/ that are not a sector page.
+const SECTOR_FILES = new Set(["directory", "weights", "symbols"]);
+
+/** Objects that are not passed through: the body, inflated and rewritten for this viewer. */
+const TRANSFORM = {
+  "snapshot-payload": async (body, admin) => {
+    const payload = await new Response(body.pipeThrough(new DecompressionStream("gzip"))).json();
+    return JSON.stringify(rowForViewer(admin, { payload }).payload);
+  },
+};
 
 /** The R2 key for a named object, or null for anything not on the list. */
 export function objectKey(market, name, symbol = null) {
@@ -87,26 +109,65 @@ export function refuse(status, error) {
  * @param {(token: string) => Promise<Record<string, unknown> | null>} verify
  */
 export async function isViewer(request, verify) {
+  return (await viewerOf(request, verify)) !== null;
+}
+
+/** The token's viewer (`shellAccess`), or null when it does not verify or grant the dashboard. */
+async function viewerOf(request, verify) {
   const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
   const claims = token ? await verify(token).catch(() => null) : null;
-  return shellAccess(claims, "/").kind === "viewer";
+  const access = shellAccess(claims, "/");
+  return access.kind === "viewer" ? access.viewer : null;
 }
+
+/**
+ * Seconds an object may be served from the edge cache (and the browser's) after it was read
+ * from R2. The bucket is in APAC and India's requests land in Europe, so a miss is a second
+ * long trip; every viewer gets the same bytes, so after one miss per location they are hits.
+ * Each is at most its writer's cadence: a five-minute quote run, a 15-minute filings run, the
+ * evening close. Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
+ */
+export const OBJECT_TTL = { intraday: 60, "live-market": 60, announcements: 120, "announcements-day": 120 };
+const DEFAULT_TTL = 300;
 
 /**
  * @param {Request} request
  * @param {{ get(key: string): Promise<{ body: ReadableStream } | null> } | undefined} bucket the MARKET_DATA binding
  * @param {(token: string) => Promise<Record<string, unknown> | null>} verify the token's claims, or null when it does not verify
+ * @param {{ match(key: Request): Promise<Response | undefined>, put(key: Request, value: Response): Promise<void> }} [cache] the edge cache (caches.default)
+ * @param {{ waitUntil(promise: Promise<unknown>): void }} [ctx]
  */
-export async function serveObject(request, bucket, verify) {
+export async function serveObject(request, bucket, verify, cache, ctx) {
   const params = new URL(request.url).searchParams;
-  const key = objectKey(params.get("market"), params.get("name"), params.get("symbol"));
+  const name = params.get("name");
+  const key = objectKey(params.get("market"), name, params.get("symbol"));
   if (!key) return refuse(400, "bad request");
-  if (!(await isViewer(request, verify))) return refuse(401, "unauthorized");
-  if (!bucket) return refuse(503, "no bucket");
-  const object = await bucket.get(key);
-  if (!object) return refuse(404, "not published");
-  // private: per viewer; the objects are rewritten at most every few minutes.
-  return new Response(object.body, {
-    headers: { "content-type": key.endsWith(".gz") ? "application/gzip" : "application/json", "cache-control": "private, max-age=60" },
-  });
+  // The token first, always: the cache is shared by every viewer.
+  const viewer = await viewerOf(request, verify);
+  if (!viewer) return refuse(401, "unauthorized");
+  const ttl = OBJECT_TTL[name] ?? DEFAULT_TTL;
+  const type = key.endsWith(".gz") ? "application/gzip" : "application/json";
+  const cacheKey = new Request(new URL(`/__objects/${key}`, request.url));
+  let body = cache ? (await cache.match(cacheKey).catch(() => undefined))?.body : undefined;
+  if (!body) {
+    if (!bucket) return refuse(503, "no bucket");
+    const object = await bucket.get(key);
+    if (!object) return refuse(404, "not published");
+    if (cache) {
+      const [served, kept] = object.body.tee();
+      body = served;
+      const stored = cache
+        .put(cacheKey, new Response(kept, { headers: { "content-type": type, "cache-control": `public, max-age=${ttl}` } }))
+        .catch(() => undefined);
+      ctx?.waitUntil(stored);
+    } else body = object.body;
+  }
+  // private: the browser's copy is the viewer's alone.
+  const transform = TRANSFORM[name];
+  if (transform) {
+    const text = await transform(body, viewer.role === "admin").catch(() => null);
+    if (text === null) return refuse(502, "unreadable object");
+    return new Response(text, { headers: { "content-type": "application/json", "cache-control": `private, max-age=${ttl}` } });
+  }
+  return new Response(body, { headers: { "content-type": type, "cache-control": `private, max-age=${ttl}` } });
 }

@@ -16,14 +16,8 @@ import { decodeSeries, withTail } from "@/lib/price-series.mjs";
 import { STATUS_LABEL } from "@/lib/new-listings.mjs";
 import { formatDate, formatMoneyCompact, formatPercent, MISSING } from "@/lib/format";
 import { marketPath, type Market } from "@/lib/markets";
-import type {
-  FinancialStatementsRow,
-  NewListingRow,
-  PriceSeriesRow,
-  getPriceTail,
-  getShareholding,
-} from "@/lib/queries";
-import type { getWatchlistMembership, getWatchlists } from "@/lib/watchlists";
+import type { FinancialStatementsRow, NewListingRow, PriceSeriesRow } from "@/lib/queries";
+import type { StockReads } from "@/lib/stock-reads";
 
 /** Gain or loss colour, and none for a return that was not reported. */
 function changeTone(value: number | null | undefined): string {
@@ -51,12 +45,12 @@ export function NewListingView({
   listing: NewListingRow;
   market: Market;
   financials: FinancialStatementsRow | null;
-  shareholding: Awaited<ReturnType<typeof getShareholding>>;
-  watchlists: Awaited<ReturnType<typeof getWatchlists>>;
-  watchlistMembership: Awaited<ReturnType<typeof getWatchlistMembership>>;
+  shareholding: StockReads["shareholding"];
+  watchlists: StockReads["watchlists"];
+  watchlistMembership: StockReads["watchlistMembership"];
   priceSeries: PriceSeriesRow | null;
   sessions: string[];
-  priceTail: Awaited<ReturnType<typeof getPriceTail>>;
+  priceTail: StockReads["priceTail"];
   asOf: string | null;
   tab: string;
 }) {

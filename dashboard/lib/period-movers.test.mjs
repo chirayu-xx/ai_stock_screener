@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MOVER_PERIODS, periodMovers } from "./period-movers.mjs";
+import { MOVER_PERIODS, periodMovers, storedLiveMarket } from "./period-movers.mjs";
 
 const body = {
   session: "2026-12-02",
@@ -41,4 +41,17 @@ test("the day, an unknown period or a missing object has no published movers", (
   assert.equal(periodMovers(body, "q1"), null);
   assert.equal(periodMovers(null, "m1"), null);
   assert.equal(periodMovers({ rows: [] }, "m1"), null);
+});
+
+test("the stored live movers read as live_market()'s answer, or null without an index", () => {
+  const indices = [{ name: "Nifty 50", gainers: [], losers: [] }];
+  assert.deepEqual(storedLiveMarket({ session: "2026-12-18", fetched_at: "t", rows: indices }), {
+    session: "2026-12-18",
+    fetched_at: "t",
+    traded_at: null,
+    indices,
+  });
+  assert.equal(storedLiveMarket({ session: "2026-12-18", rows: [] }), null);
+  assert.equal(storedLiveMarket({ rows: indices }), null);
+  assert.equal(storedLiveMarket(null), null);
 });

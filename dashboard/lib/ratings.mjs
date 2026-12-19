@@ -105,6 +105,12 @@ export function withoutVerdict(row) {
   return redact(row, isVerdictField);
 }
 
+/** `row` as this viewer may see it: ratings are admin-only, the verdict nobody's. */
+export function rowForViewer(admin, row) {
+  if (!admin) return withoutRatings(row);
+  return SHOW_VERDICT ? row : withoutVerdict(row);
+}
+
 const RATING_WORD = /\b(STRONG BUY|BUY|HOLD|REDUCE|SELL)\b/;
 
 /**

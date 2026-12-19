@@ -37,18 +37,16 @@ test("profit movers skip a loss for a base and rank by rate", () => {
   assert.deepEqual(falls.map((row) => row.symbol), ["E", "B"]);
 });
 
-test("monthly movers are ranked within each index", () => {
-  const rows = [
-    { symbol: "A", pct_change_1m: 5 },
-    { symbol: "B", pct_change_1m: -7 },
-    { symbol: "C", pct_change_1m: 12 },
-    { symbol: "D", pct_change_1m: null },
-    { symbol: "X", pct_change_1m: 99 },
-  ];
-  const out = monthlyMovers(new Map([["Nifty 50", ["A", "B", "C", "D"]]]), rows, 1);
-  const index = out.get("Nifty 50");
-  assert.deepEqual(index.gainers.map((row) => row.symbol), ["C"]);
-  assert.deepEqual(index.losers.map((row) => row.symbol), ["B"]);
+test("monthly movers come from the period movers object, pages only", () => {
+  const row = (symbol, change, rated = true) => ({ symbol, company: symbol, price: 10, change_pct: change, rated });
+  const body = {
+    session: "2026-12-17",
+    rows: [{ name: "Nifty 50", members: 50, periods: { m1: { gainers: [row("X", 30, false), row("C", 12), row("A", 5)], losers: [row("B", -7)] } } }],
+  };
+  const index = monthlyMovers(body, 1)["Nifty 50"];
+  assert.deepEqual(index.gainers, [{ symbol: "C", company: "C", pct_change_1m: 12 }]);
+  assert.deepEqual(index.losers.map((r) => r.symbol), ["B"]);
+  assert.deepEqual(monthlyMovers(null, 5), {});
 });
 
 test("a shared read is served from memory inside its window, and a rejected result is retried", async () => {
@@ -82,7 +80,8 @@ test("a change that prints as zero has no sign", async () => {
 test("a mover carries no rank or score to the browser", async () => {
   const { liveMover } = await import("./live-quotes.mjs");
   const verdict = { investment_rank: 3, final_score: 71 };
-  const [row] = monthlyMovers(new Map([["Nifty 50", ["A"]]]), [{ symbol: "A", company: "A Ltd", pct_change_1m: 5, ...verdict }], 5).get("Nifty 50").gainers;
+  const body = { rows: [{ name: "Nifty 50", periods: { m1: { gainers: [{ symbol: "A", company: "A Ltd", price: 10, change_pct: 5, rated: true, ...verdict }] } } }] };
+  const [row] = monthlyMovers(body, 5)["Nifty 50"].gainers;
   const live = liveMover({ symbol: "A", company: "A Ltd", price: "10", change_pct: "1", rated: true, rating: "BUY", ...verdict }, false);
   for (const out of [row, live]) {
     assert.equal("investment_rank" in out, false);

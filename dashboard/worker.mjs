@@ -13,7 +13,7 @@ import { CANDLES_PATH, serveCandles } from "./lib/candle-gate.mjs";
 import { D1_PATH, serveD1, tablesCookie } from "./lib/d1-gate.mjs";
 import { OBJECTS_PATH, serveObject, tokenVerifier } from "./lib/object-gate.mjs";
 import { landingRedirect } from "./lib/shell-access.mjs";
-import { RSC_VARY, rscAsset } from "./lib/static-pages.mjs";
+import { RSC_VARY, rscAsset, stockShell } from "./lib/static-pages.mjs";
 
 // The Next server is evaluated on the first request that needs it, so a new isolate's first
 // static page, object or candle request does not pay for it. Its Durable Object classes are not
@@ -31,7 +31,7 @@ const worker = {
     const setting = typeof env.TABLE_BACKEND === "string" ? env.TABLE_BACKEND.trim() : "";
     if (pathname === OBJECTS_PATH || pathname === D1_PATH) {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-      return pathname === D1_PATH ? serveD1(request, env, verify, setting) : serveObject(request, env.MARKET_DATA, verify);
+      return pathname === D1_PATH ? serveD1(request, env, verify, setting) : serveObject(request, env.MARKET_DATA, verify, globalThis.caches?.default, ctx);
     }
     if (pathname === CANDLES_PATH) {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
@@ -42,8 +42,11 @@ const worker = {
     // navigation's RSC request is left to components/landing/signed-in-redirect.tsx.
     const home = pathname === "/" && !request.headers.has("rsc") && landingRedirect(request.headers.get("cookie"));
     if (home) return new Response(null, { status: 307, headers: { location: home, "cache-control": "private, no-store" } });
-    const served = Object.hasOwn(STATIC_PAGES, pathname)
-      ? serveStatic(request, env.ASSETS, pathname, STATIC_PAGES[pathname])
+    // A stock's URL is its market's shell, as a rewrite (lib/static-pages.mjs stockShell).
+    const shell = stockShell(pathname);
+    const page = Object.hasOwn(STATIC_PAGES, pathname) ? pathname : shell && Object.hasOwn(STATIC_PAGES, shell) ? shell : null;
+    const served = page
+      ? serveStatic(request, env.ASSETS, page, STATIC_PAGES[page], page !== pathname)
       : nextServer().then((next) => next.fetch(request, env, ctx));
     // A page load tells the browser where the market tables are (lib/db/browser-tables.mjs).
     const cookie = request.headers.get("sec-fetch-dest") === "document" ? tablesCookie(setting, request.headers.get("cookie")) : null;
@@ -57,7 +60,7 @@ function withCookie(response, cookie) {
   return out;
 }
 
-async function serveStatic(request, assets, page, headers) {
+async function serveStatic(request, assets, page, headers, rewritten) {
   const target = rscAsset(page, request.headers.get("rsc"), request.headers.get("next-router-segment-prefetch"));
   // A Request built over the original keeps its method and conditional headers (If-None-Match).
   const asset = (path) => assets.fetch(new Request(new URL(path, request.url), request));
@@ -70,6 +73,8 @@ async function serveStatic(request, assets, page, headers) {
       "cache-control": file.headers.get("cache-control") ?? "public, max-age=0, must-revalidate",
       vary: RSC_VARY,
       ...headers,
+      // The router reads the shell's params from here, and keeps the stock's URL in the address bar.
+      ...(rewritten ? { "x-nextjs-rewritten-path": page } : {}),
       // As Next marks a prerendered segment (OpenNext's cache interceptor does the same).
       ...(target.segment ? { "x-nextjs-prerender": "1", "x-nextjs-postponed": "2" } : {}),
     },

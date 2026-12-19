@@ -78,6 +78,9 @@ PRUNE_AFTER = timedelta(days=7)
 #: a vendor outage shows in the Actions history rather than as stale prices.
 MIN_COVERAGE = 0.5
 
+# Movers per index in live/{MARKET}/market.json: LIVE_MOVERS_LIMIT in dashboard/lib/live-market.ts.
+LIVE_MOVERS_LIMIT = 10
+
 KIND_STOCK = "stock"
 KIND_INDEX = "index"
 
@@ -462,6 +465,7 @@ def run(
         repo.prune_live_quotes(cutoff)
         repo.put_live_quotes_object(rows, cutoff)
         publish_live_sectors(repo, stocks)
+        publish_live_market(repo)
         if fetch_intraday is not None:
             publish_intraday(repo, profile, fetch_intraday, today)
     logger.info("Live quotes for %s: %s", profile.code, summary)
@@ -481,6 +485,19 @@ def publish_live_sectors(repo, stocks: list[dict[str, Any]]) -> None:
         repo.put_live_sectors_object(live_sector_changes(weights, {row["symbol"]: row for row in stocks}))
     except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
         logger.warning("Live sectors not written: %s", exc)
+
+
+def publish_live_market(repo) -> None:
+    """``live/{MARKET}/market.json``: ``live_market()``'s movers by index, asked once per
+    run, so Home and the Market page read one small object instead of each view running
+    the function (1.4-2.3 s from India). Every viewer reads it, so it carries no rating.
+    Never fails the run."""
+    try:
+        answer = repo.live_market(LIVE_MOVERS_LIMIT)
+        if isinstance(answer, dict) and answer.get("indices"):
+            repo.put_live_market_object(answer)
+    except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
+        logger.warning("Live movers not written: %s", exc)
 
 
 def publish_intraday(repo, profile: MarketProfile, fetch: IntradayFetcher, session: str) -> None:
