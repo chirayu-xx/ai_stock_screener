@@ -242,6 +242,56 @@ class BusyPoolTests(unittest.TestCase):
             reader.read(self.job, [])
         self.assertEqual(self.asked, [FREE.model] + [SECOND.model] * 3)
 
+    def test_a_pause_starts_at_a_minute_doubles_while_refused_and_starts_again_after_an_answer(self):
+        clock, read = [1000.0], ({"commitments": []}, {})
+        replies = {FREE.model: Busy(), SECOND.model: Busy(), PAID.model: read}
+        reader = self.reader(replies, max_cost=9.0, busy_pause=900)
+
+        def pause():
+            """Seconds until the second model is asked again, a call every ten seconds."""
+            start = clock[0]
+            while True:
+                clock[0] += 10
+                self.asked.clear()
+                reader.read(self.job, [])
+                if SECOND.model in self.asked:
+                    return clock[0] - start
+
+        with mock.patch.object(worker.time, "monotonic", lambda: clock[0]):
+            reader.read(self.job, [])
+            self.assertEqual([pause() for _ in range(6)], [60, 120, 240, 480, 900, 900])
+            replies[SECOND.model] = read
+            pause()  # it answers
+            replies[SECOND.model] = Busy()
+            pause()
+            self.assertEqual(pause(), 60)
+
+    def test_requests_refused_together_are_one_refusal(self):
+        reader = self.reader({}, busy_pause=900)
+        with mock.patch.object(worker.time, "monotonic", lambda: 1000.0):
+            for _ in range(4):  # the four workers'
+                reader._leave_alone(SECOND.model)
+        self.assertEqual(reader.busy_until[SECOND.model], 1060.0)
+
+    def test_one_refusal_does_not_send_the_rest_of_a_run_to_the_paid_model(self):
+        # 19 Dec 2026: GLM busy throughout, intellect-4 refusing once, at its 15th call of 75.
+        clock, read, calls = [1000.0], ({"commitments": []}, {"cost": 0.002}), [0]
+
+        def request(session, provider, *args):
+            clock[0] += 5
+            if provider is FREE:
+                raise Busy()
+            if provider is SECOND:
+                calls[0] += 1
+                if calls[0] == 15:
+                    raise Busy()
+            return read
+
+        reader = worker.Reader(None, FREE, PAID, 0.20, second=SECOND, request=request, pay_when_busy=True, busy_pause=900)
+        with mock.patch.object(worker.time, "monotonic", lambda: clock[0]):
+            models = [reader.read(self.job, [])[0].model for _ in range(75)]
+        self.assertLess(models.count(PAID.model), 15)
+
     def test_both_free_models_are_free(self):
         self.assertTrue(worker.FREE_MODEL.endswith(":free") and worker.SECOND_FREE_MODEL.endswith(":free"))
 

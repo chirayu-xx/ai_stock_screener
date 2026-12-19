@@ -60,8 +60,11 @@ DEFAULT_WORKERS = 4
 #: A call the busy pool refuses is asked again this many times, a minute apart, before the next run takes it.
 BUSY_RETRIES = 5
 BUSY_WAIT_SECONDS = 60
-#: Where another model may be asked, a pool found busy is left alone this long: each refusal takes ~50 s.
+#: Where another model may be asked, a pool found busy is left alone, as each refusal takes ~50 s: a minute, then
+#: twice as long at every refusal in a row, up to this. GLM's is busy for hours; intellect-4's was for a moment, and
+#: a first pause of 15 minutes sent 57 calls of 75 to the paid model (19 Dec 2026).
 BUSY_PAUSE_SECONDS = 15 * 60
+FIRST_PAUSE_SECONDS = 60
 #: Minutes a run starts calls for. A started call can take ~15 more (busy retries, a free timeout,
 #: the paid model, D1 retries), so the run ends near the hour, inside the step's 80 minutes.
 RUN_MINUTES = 45
@@ -166,7 +169,7 @@ class Reader:
     then it is a failure like another, given up after one request's own retries (~50 s).
     On 19 Dec 2026 the waiting held all four workers and runs read 1-33 calls of 75.
 
-    ``busy_pause`` is how long a pool found busy is not asked again (0: every call asks it).
+    ``busy_pause`` is the longest a pool found busy is not asked again (0: every call asks it).
 
     ``request(session, provider, *args)`` is the one-call request (the commitments
     reading unless given another: `tools.extract_transcript_outlook --free-first`
@@ -182,8 +185,15 @@ class Reader:
         self.request = request or (lambda *args: request_extract(*args))
         self.cost = cost
         self.pay_when_busy = pay_when_busy
-        self.busy_pause, self.busy_until = busy_pause, {}
+        self.busy_pause, self.busy_until, self.refusals = busy_pause, {}, {}
         self.spent = 0.0
+
+    def _leave_alone(self, model: str) -> None:
+        if time.monotonic() < self.busy_until.get(model, 0.0):
+            return  # another worker's request, sent before the pause and refused in it, is the same refusal
+        pause = min(self.busy_pause, FIRST_PAUSE_SECONDS * 2 ** self.refusals.get(model, 0))
+        self.refusals[model] = self.refusals.get(model, 0) + 1
+        self.busy_until[model] = time.monotonic() + pause
 
     def _ask_free(self, provider: Provider, args):
         if time.monotonic() < self.busy_until.get(provider.model, 0.0):
@@ -191,12 +201,14 @@ class Reader:
         retries = 0 if self.pay_when_busy or len(self.free) > 1 else BUSY_RETRIES
         for attempt in range(retries + 1):
             try:
-                return self.request(self.session, provider, *args)
+                result = self.request(self.session, provider, *args)
+                self.refusals.pop(provider.model, None)
+                return result
             except Exception as exc:
                 if not pool_busy(exc):
                     raise
                 if attempt == retries:
-                    self.busy_until[provider.model] = time.monotonic() + self.busy_pause
+                    self._leave_alone(provider.model)
                     raise FreePoolBusy("free model's shared pool is busy") from exc
                 self.sleep(BUSY_WAIT_SECONDS)
         raise AssertionError("unreachable")
