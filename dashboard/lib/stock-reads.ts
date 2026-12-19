@@ -3,8 +3,10 @@ import { CONCALL_COLUMNS } from "@/lib/concalls.mjs";
 import { readCompanyDocuments } from "@/lib/document-reads";
 import { stockIndices, withNseIndices } from "@/lib/indices.mjs";
 import type { Market, MarketCode } from "@/lib/markets";
+import { keep, pageKey, readKept } from "@/lib/page-cache.mjs";
 import { tailFromHistory } from "@/lib/price-series.mjs";
-import { rowForViewer } from "@/lib/ratings.mjs";
+import { SHOW_VERDICT, rowForViewer } from "@/lib/ratings.mjs";
+import { readAhead, readInParts } from "@/lib/read-parts.mjs";
 import { halfYearResults } from "@/lib/results.mjs";
 import {
   NEW_LISTING_COLUMNS,
@@ -28,7 +30,7 @@ import type {
 } from "@/lib/queries";
 import type { HalfYear } from "@/lib/results";
 import type { IndexBarDirectory, SectorObject, SectorSymbols } from "@/lib/sector-objects";
-import type { HistoryRow, IndexInfo, ScreenerRun, SnapshotRowWithPayload, Watchlist } from "@/lib/types";
+import type { HistoryRow, IndexInfo, ScreenerRun, SnapshotRow, SnapshotRowWithPayload, Watchlist } from "@/lib/types";
 
 /*
  * The stock page's reads, in the browser (app/(static)/[market]/stock): the tables under RLS
@@ -46,7 +48,9 @@ export type PriceTail = { time: string; close: number; volume: number }[];
 
 export type StockReads = {
   run: ScreenerRun;
-  row: SnapshotRowWithPayload | null;
+  row: SnapshotRow | null;
+  /** The complete source record, from Storage; an empty one when the run published none. */
+  payload: Record<string, unknown>;
   listing: NewListingRow | null;
   history: HistoryRow[];
   priceSeries: PriceSeriesRow | null;
@@ -66,69 +70,91 @@ export type StockReads = {
   indexLinks: IndexInfo[];
 };
 
+/** A scored company's page while its reads land: a name that is absent is still being read. */
+export type StockParts = Partial<StockReads> & { run: ScreenerRun; row: SnapshotRow };
+
+/** What the page needs before it draws: the header and price. The links are here so they do not push the chart down. */
+const FIRST: (keyof StockReads)[] = ["run", "row", "sectorSymbols", "indexLinks"];
+
 /**
- * Everything the stock page shows, or null when there is no run or the company is in neither
- * the run nor the new listings (the page's not found). Each read waits only on what it needs:
- * the row on the run date, the chart's tail on the base series' last session.
+ * Everything the stock page shows, or null when the company is in neither the run nor the new
+ * listings (the page's not found); `onPart` gets a scored company's page as it fills in. Each read
+ * waits only on what it needs, and the tabs behind the Overview start after the row, so the first
+ * draw does not share the database with them.
  */
-export async function loadStock(db: Reader, market: Market, rawSymbol: string, admin: boolean): Promise<StockReads | null> {
+export async function loadStock(
+  db: Reader,
+  market: Market,
+  rawSymbol: string,
+  admin: boolean,
+  onPart: (parts: StockParts) => void,
+): Promise<StockReads | null> {
   const code = market.code;
   const symbol = rawSymbol.toUpperCase();
-  const runRead = readLatestRun(db, code).then((run) => (run ? rowsForViewer(admin, [run])[0] : null));
-  const rowRead = runRead.then((run) => (run ? readStockRow(db, code, run.run_date, symbol, admin) : null));
+  const runRead = readLatestRun(db, code).then((run) => {
+    // A run that could not be read is a failure, not a company that does not exist.
+    if (!run) throw new Error("no run");
+    return rowsForViewer(admin, [run])[0];
+  });
+  // The run changes once a day, so the row and its record are asked for under the last one seen.
+  const runKey = pageKey("run", code, "date");
+  const lastRun = readKept(runKey) as Promise<string | undefined>;
+  const runDate = runRead.then((run) => (void keep(runKey, run.run_date), run.run_date));
+  const rowRead = readAhead(lastRun, runDate, (date: string) => readStockRow(db, code, date, symbol, admin)) as Promise<SnapshotRowWithPayload | null>;
+  const recordRead = readAhead(lastRun, runDate, (date: string) => readObject(code, "snapshot-payload", `${date}/${symbol}`)) as Promise<StockReads["payload"] | null>;
+  const afterRow = <T>(read: () => Promise<T>) => rowRead.then(read);
+
   const seriesRead = readObject<PriceSeriesRow>(code, "price-series", symbol);
   const sectorSymbolsRead = readObject<SectorSymbols>(code, "sector-symbols");
   const historyRead = readStockHistory(db, code, symbol, admin);
-  // Sessions since the base series was last rebuilt; the history already read covers them
-  // unless the base is older than its window.
-  const tailRead = Promise.all([seriesRead, historyRead]).then(([series, rows]) =>
-    series ? (tailFromHistory(rows, series.last_session, STOCK_HISTORY_LIMIT) ?? readPriceTail(db, code, symbol, series.last_session)) : [],
-  );
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: market.timezone }).format(new Date());
 
-  const [run, row, listing, history, priceSeries, priceTail, sessions, financials, shareholding, documents, watchlists, watchlistMembership, latestCalls, upcomingResult, rankedCount, halfYears, sector, sectorSymbols, indexLinks] =
-    await Promise.all([
-      runRead,
-      rowRead,
-      // Not in the scored universe: a recent listing still gets a page.
-      Promise.all([runRead, rowRead]).then(([r, scored]) => (r && !scored ? readNewListing(db, code, symbol) : null)),
-      historyRead,
-      seriesRead,
-      tailRead,
-      readPriceCalendar(code),
-      readFinancialStatements(db, code, symbol),
-      readShareholding(db, code, symbol),
-      readCompanyDocuments(db, code, symbol),
-      readWatchlists(db, code),
-      readWatchlistMembership(db, code, symbol),
-      readLatestConcalls(db, code, symbol),
-      readUpcomingResultDate(db, code, symbol, today),
-      // "Rank of N" counts ranked companies only; row_count includes the unrated.
-      runRead.then((r) => (r ? readRankedCount(db, code, r.run_date, r.row_count) : 0)),
-      readHalfYears(db, code, symbol),
-      // Display evidence: a failed read drops only the peers panel.
-      Promise.all([rowRead, sectorSymbolsRead]).then(([r, index]) => {
-        const slug = r && stockSectorSlug(index?.symbols, r.symbol, r.sector);
-        return slug ? readObject<SectorObject>(code, "sector", slug) : null;
-      }),
-      sectorSymbolsRead,
-      readIndexLinks(code, symbol),
-    ]);
-  if (!run || (!row && !listing)) return null;
-  return { run, row, listing, history, priceSeries, priceTail, sessions, financials, shareholding, documents, watchlists, watchlistMembership, latestCalls, upcomingResult, rankedCount, halfYears, sector, sectorSymbols, indexLinks };
+  const reads: { [K in keyof StockReads]: Promise<StockReads[K]> } = {
+    run: runRead,
+    row: rowRead,
+    payload: Promise.all([rowRead, recordRead]).then(([row, record]) => row?.payload ?? record ?? {}),
+    // Not in the scored universe: a recent listing still gets a page.
+    listing: rowRead.then((row) => (row ? null : readNewListing(db, code, symbol))),
+    history: historyRead,
+    priceSeries: seriesRead,
+    // Sessions since the base series was last rebuilt; the history already read covers them
+    // unless the base is older than its window.
+    priceTail: Promise.all([seriesRead, historyRead]).then(([series, rows]) =>
+      series ? (tailFromHistory(rows, series.last_session, STOCK_HISTORY_LIMIT) ?? readPriceTail(db, code, symbol, series.last_session)) : [],
+    ),
+    sessions: readPriceCalendar(code),
+    financials: readFinancialStatements(db, code, symbol),
+    latestCalls: readLatestConcalls(db, code, symbol),
+    watchlists: readWatchlists(db, code),
+    watchlistMembership: readWatchlistMembership(db, code, symbol),
+    shareholding: afterRow(() => readShareholding(db, code, symbol)),
+    documents: afterRow(() => readCompanyDocuments(db, code, symbol)),
+    upcomingResult: afterRow(() => readUpcomingResultDate(db, code, symbol, today)),
+    halfYears: afterRow(() => readHalfYears(db, code, symbol)),
+    // "Rank of N", shown with the verdict only; row_count includes the unrated.
+    rankedCount: admin && SHOW_VERDICT ? runRead.then((run) => readRankedCount(db, code, run.run_date, run.row_count)) : Promise.resolve(0),
+    // Display evidence: a failed read drops only the peers panel.
+    sector: Promise.all([rowRead, sectorSymbolsRead]).then(([row, index]) => {
+      const slug = row && stockSectorSlug(index?.symbols, row.symbol, row.sector);
+      return slug ? readObject<SectorObject>(code, "sector", slug) : null;
+    }),
+    sectorSymbols: sectorSymbolsRead,
+    indexLinks: readIndexLinks(code, symbol),
+  };
+  const whole = (await readInParts(reads, FIRST, (parts: Partial<StockReads>) => {
+    if (parts.row) onPart(parts as StockParts);
+  })) as StockReads;
+  return whole.row || whole.listing ? whole : null;
 }
 
-/** The company's row on the run, with its full record from Storage. A failed read throws: the page keeps what it drew. */
-async function readStockRow(db: Reader, market: MarketCode, runDate: string, symbol: string, admin: boolean) {
-  const [{ data, error }, stored] = await Promise.all([
-    db.from("screener_snapshot_visible").select("*").eq("market", market).eq("run_date", runDate).eq("symbol", symbol).maybeSingle(),
-    readObject<Record<string, unknown>>(market, "snapshot-payload", `${runDate}/${symbol}`),
-  ]);
+/** The company's row on the run. A failed read throws: the page keeps what it drew. */
+async function readStockRow(db: Reader, market: MarketCode, runDate: string, symbol: string, admin: boolean): Promise<SnapshotRowWithPayload | null> {
+  const { data, error } = await db.from("screener_snapshot_visible").select("*").eq("market", market).eq("run_date", runDate).eq("symbol", symbol).maybeSingle();
   if (error) throw new Error(`stock row: ${error.message}`);
-  if (!data) return null;
-  return rowForViewer(admin, { ...data, payload: data.payload ?? stored ?? {} }) as SnapshotRowWithPayload;
+  return data ? (rowForViewer(admin, data) as SnapshotRowWithPayload) : null;
 }
 
+/** The rank history; a failed read is an empty one, and the chart's tail is then read by itself. */
 async function readStockHistory(db: Reader, market: MarketCode, symbol: string, admin: boolean): Promise<HistoryRow[]> {
   const { data, error } = await db
     .from("screener_history_visible")
@@ -137,7 +163,10 @@ async function readStockHistory(db: Reader, market: MarketCode, symbol: string, 
     .eq("symbol", symbol)
     .order("observed_on", { ascending: false })
     .limit(STOCK_HISTORY_LIMIT);
-  if (error) throw new Error(`stock history: ${error.message}`);
+  if (error) {
+    console.error("stock history", error.message);
+    return [];
+  }
   // Reversed so charts read left to right in time.
   return rowsForViewer(admin, (data ?? []) as HistoryRow[]).reverse();
 }

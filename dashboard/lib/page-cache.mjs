@@ -6,7 +6,7 @@
  */
 
 /** Bumped when a kept value's shape changes, so an old one is never drawn. */
-export const CACHE_VERSION = 1;
+export const CACHE_VERSION = 2;
 const DB_NAME = "cupel-pages";
 const STORE = "pages";
 
@@ -25,6 +25,11 @@ export function entryFor(value, now = Date.now()) {
 /** The kept value, or undefined when there is none of this version. */
 export function usable(entry) {
   return entry && entry.version === CACHE_VERSION ? entry.value : undefined;
+}
+
+/** Whether a kept figure of a run still stands: of this run, and kept under `maxAgeMs` ago. */
+export function keptForRun(kept, runDate, maxAgeMs, now = Date.now()) {
+  return Boolean(kept) && kept.runDate === runDate && now - kept.at < maxAgeMs;
 }
 
 /** The value kept in memory for `key`, synchronously (a client navigation draws it in its first frame). */

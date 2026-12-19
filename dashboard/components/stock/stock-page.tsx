@@ -12,16 +12,17 @@ import { StockView } from "@/components/stock/stock-view";
 import { retitled } from "@/lib/notifications.mjs";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { stockSymbol } from "@/lib/static-pages.mjs";
-import { loadStock, type StockReads } from "@/lib/stock-reads";
+import { loadStock, type StockParts, type StockReads } from "@/lib/stock-reads";
 import { createClient } from "@/lib/supabase/client";
 import { usePageData } from "@/lib/use-page-data";
 
-/** What a read found: the company, or that the market has no such company. */
-type Found = StockReads | "missing";
+/** What a read found: the company, whole or as it fills in, or that the market has no such company. */
+type Found = StockReads | StockParts | "missing";
 
 /**
  * A stock's page (app/(static)/[market]/stock), for whichever symbol the URL names: drawn from
- * the copy kept from the last visit, then from the browser's reads (lib/stock-reads.ts).
+ * the copy kept from the last visit, then from the browser's reads (lib/stock-reads.ts); with no
+ * copy, the header and price first and each section as it lands.
  */
 export function StockPage() {
   const market = useMarket();
@@ -31,8 +32,8 @@ export function StockPage() {
   const admin = viewer?.role === "admin";
   const key = viewer && symbol ? pageKey(viewer.id, market.code, `stock:${symbol}`) : null;
   const [failed, setFailed] = useState<string | null>(null);
-  const data = usePageData<Found>(key, () =>
-    loadStock(createClient(), market, symbol!, admin).then(
+  const data = usePageData<Found>(key, (part) =>
+    loadStock(createClient(), market, symbol!, admin, part).then(
       (found) => found ?? "missing",
       () => (setFailed(key), null),
     ),
@@ -66,22 +67,26 @@ export function StockPage() {
     }
     return <StockSkeleton />;
   }
+  // Keyed by the symbol: the page stays mounted from one stock to the next, and the open tab and
+  // the watchlist ticks belong to the stock.
   if (!data.row) {
+    const listed = data as StockReads;
     return (
       <NewListingView
-        listing={data.listing!}
+        key={symbol}
+        listing={listed.listing!}
         market={market}
-        financials={data.financials}
-        shareholding={data.shareholding}
-        watchlists={data.watchlists}
-        watchlistMembership={data.watchlistMembership}
-        priceSeries={data.priceSeries}
-        sessions={data.sessions ?? []}
-        priceTail={data.priceTail}
-        asOf={data.run.price_bar_as_of}
+        financials={listed.financials}
+        shareholding={listed.shareholding}
+        watchlists={listed.watchlists}
+        watchlistMembership={listed.watchlistMembership}
+        priceSeries={listed.priceSeries}
+        sessions={listed.sessions ?? []}
+        priceTail={listed.priceTail}
+        asOf={listed.run.price_bar_as_of}
         tab={tab}
       />
     );
   }
-  return <StockView market={market} tab={tab} admin={admin} data={{ ...data, row: data.row }} />;
+  return <StockView key={symbol} market={market} tab={tab} admin={admin} data={{ ...data, row: data.row }} />;
 }

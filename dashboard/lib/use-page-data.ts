@@ -11,8 +11,10 @@ import { keep, memoryValue, readKept } from "@/lib/page-cache.mjs";
  * it. `data` is null only when nothing was ever kept: the one case a page shows its skeleton.
  * A failed read (null) keeps what is drawn. `key` null waits (no viewer yet). A new `version`
  * reads again under the same key, keeping what is drawn meanwhile (a page that refreshes itself).
+ * `read` may hand over a `part` before it has everything: drawn only while no whole value is, and
+ * never kept.
  */
-export function usePageData<T>(key: string | null, read: () => Promise<T | null>, version = 0): T | null {
+export function usePageData<T>(key: string | null, read: (part: (value: T) => void) => Promise<T | null>, version = 0): T | null {
   const [state, setState] = useState<{ key: string | null; data: T | null }>(() => ({
     key,
     data: key ? ((memoryValue(key) as T | undefined) ?? null) : null,
@@ -24,10 +26,15 @@ export function usePageData<T>(key: string | null, read: () => Promise<T | null>
     if (!key) return;
     let current = true;
     let fresh = false;
+    let whole = memoryValue(key) !== undefined;
     readKept(key).then((kept) => {
-      if (current && !fresh && kept !== undefined) setState({ key, data: kept as T });
+      if (!current || fresh || kept === undefined) return;
+      whole = true;
+      setState({ key, data: kept as T });
     });
-    read().then(
+    read((value) => {
+      if (current && !whole && !fresh) setState({ key, data: value });
+    }).then(
       (value) => {
         if (!current || value === null) return;
         fresh = true;

@@ -21,22 +21,22 @@ Order, each measured on a preview before the next:
    server-rendered. Preview alias, signed in, India: first byte 0.38-0.62 s; first paint 0.58 s
    with the JS cached (1.7 s on a first visit to the host); a stock not seen before has its data
    1.4-2.4 s after the click (3.0 s on a full load); a revisit draws the kept copy at ~0.7 s.
-3. **Next: the stock page draws in parts** (target: a new stock readable in ~1 s).
-   - `StockPage` waits for the whole of `loadStock` (~30 reads) before drawing anything. Split it:
-     the row, payload and price series draw the header, price and chart; financials,
-     shareholding, documents, calls, sector and index links fill in as each arrives (each its own
-     `usePageData` key, or one promise per section passed down).
-   - The payload read waits for the run read (`readLatestRun`, 0.8-1.8 s in under load). Start it
-     with the run date the kept run copy or the search index already holds, and re-read only when
-     the fresh run date differs.
-   - Six `screener_snapshot_visible` score chunks (the whole run, for "Your score") are read on
-     every stock view. Read them once a visit (memory/IndexedDB, keyed by run date), or publish
-     them as one object per run beside the search index.
-   - About 20 Supabase reads go out at once and each slows to ~1 s; with the above, the first
-     draw needs four.
-   - A first view of a stock misses the edge cache for its per-symbol objects (price series ~1 s,
-     payload ~0.8 s, from the APAC bucket); a repeat is 3-10 ms. Nothing to fix there beyond
-     starting them first.
+3. Done (`perf/stock-page-parts`): the stock page draws in parts (`readInParts`,
+   `lib/read-parts.mjs`): the header and price once the row is in, then the chart and each section
+   as its read lands, a skeleton holding its place. A part is never kept, and is drawn only when
+   there is no kept copy.
+   - The row and its record are asked for under the last run date seen, before the run read answers
+     (`readAhead`), and again only if the run has changed.
+   - Shareholding, documents, half years and the next result start after the row, so the first draw
+     does not share the database with the tabs behind it.
+   - The run's scores were already read once a page load (not on every stock, as first written
+     here); they are now kept on the device for an hour, so a reload reads them no more.
+   - Preview, India, signed in, stocks not opened before. A link: header and price 0.4-0.7 s, chart
+     0.7-1.5 s, everything 1.0-1.9 s (five stocks; before, nothing until 1.4-2.4 s). A full load:
+     first byte 0.36-0.56 s, row in 0.6-1.1 s, price series 1.1-1.3 s (three stocks).
+     The first load after the upload was slower: first byte 1.7 s, row in 3.6 s, all reads 5.0 s.
+     First paint was not captured.
+   - What is left is the per-symbol objects' first trip to the APAC bucket (price series, record).
 4. Home's movers object (`live/{MARKET}/market.json`) is written by the quote worker from `main`
    only; measure Home again once a live-quotes run after the merge has written it (it read the
    old `live_market()` RPC on the preview: done at 2.9 s).

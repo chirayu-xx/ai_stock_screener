@@ -42,8 +42,10 @@ import { SectorPeers } from "@/components/stock/sector-peers";
 import { IndexMemberships } from "@/components/stock/index-memberships";
 import { byNseGroup } from "@/lib/indices.mjs";
 import { stockIndustry } from "@/lib/sectors.mjs";
-import type { StockReads } from "@/lib/stock-reads";
-import type { SnapshotRowWithPayload } from "@/lib/types";
+import type { StockParts } from "@/lib/stock-reads";
+import { ChartSkeleton, OverviewSkeleton } from "@/components/stock/stock-skeleton";
+import { PanelSkeleton } from "@/components/skeletons";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Tabs,
   TabsContent,
@@ -147,7 +149,11 @@ const VALUE_INPUT_LABELS: Record<string, string> = {
   DCF_Valuation_Score: "Reverse DCF",
 };
 
-/** The stock page of a scored company (components/stock/stock-page.tsx reads its data). */
+/**
+ * The stock page of a scored company (components/stock/stock-page.tsx reads its data). It draws as
+ * the reads land: a section whose data is still undefined holds its place with a skeleton, since
+ * null or an empty list there means the company has none.
+ */
 export function StockView({
   market,
   tab,
@@ -157,9 +163,9 @@ export function StockView({
   market: Market;
   tab: string;
   admin: boolean;
-  data: StockReads & { row: SnapshotRowWithPayload };
+  data: StockParts;
 }) {
-  const { run, row, history, priceSeries, priceTail, sessions, financials, shareholding, documents, watchlists, watchlistMembership, latestCalls, upcomingResult, rankedCount, halfYears, sector, sectorSymbols, indexLinks } = data;
+  const { run, row, payload: record, history, priceSeries, priceTail, sessions, financials, shareholding, documents, watchlists, watchlistMembership, latestCalls, upcomingResult, rankedCount, halfYears, sector, sectorSymbols, indexLinks } = data;
   // Last completed session's move. Now that the model publishes it, the row is
   // the source: it puts this tile on the same number the screener grid's 1D
   // column shows, and on the same adjusted-close basis as the 1M and 3M tiles
@@ -170,9 +176,10 @@ export function StockView({
   // column existed. It is second, not first, so a corporate action cannot make
   // the tile contradict the grid.
   const chartPoints = withTail(
-    decodeSeries(priceSeries, sessions ?? []).points,
-    priceTail,
+    decodeSeries(priceSeries ?? null, sessions ?? []).points,
+    priceTail ?? [],
   );
+  const chartRead = priceSeries !== undefined && priceTail !== undefined && sessions !== undefined;
   const derivedChange1d =
     chartPoints.length >= 2
       ? (() => {
@@ -184,8 +191,9 @@ export function StockView({
   const change1d = row.pct_change_1d ?? derivedChange1d;
   const industry = stockIndustry(sectorSymbols?.industries, row.symbol, row.industry);
 
-  const payload = row.payload ?? {};
-  const callTabs = callPanels(payload, latestCalls);
+  const payload = record ?? {};
+  const rowWithRecord = { ...row, payload };
+  const callTabs = callPanels(payload, latestCalls ?? []);
   const valueAudit = valueInputAudit(pick(payload, "Value_Input_Audit"));
   const missingFundamentalFields = text(payload, "Fundamental_Missing_Fields");
   const missingTechnicalComponents = text(payload, "Technical_Missing_Components");
@@ -569,15 +577,19 @@ export function StockView({
                 numbers. Watching is a decision about this company, not a fact
                 about its current evidence. */}
             <div className="ml-auto shrink-0 self-start">
-              <AddToWatchlist
-                symbol={row.symbol}
-                lists={watchlists}
-                memberOf={watchlistMembership}
-              />
+              {watchlists && watchlistMembership ? (
+                <AddToWatchlist
+                  symbol={row.symbol}
+                  lists={watchlists}
+                  memberOf={watchlistMembership}
+                />
+              ) : (
+                <Skeleton className="h-8 w-20 max-sm:size-9" />
+              )}
             </div>
           </div>
 
-          <p className="mt-1.5 text-xs text-muted-foreground">
+          <div className="mt-1.5 text-xs text-muted-foreground">
             {sector ? (
               <Link
                 prefetch={false}
@@ -586,13 +598,15 @@ export function StockView({
               >
                 {sector.name}
               </Link>
+            ) : sector === undefined ? (
+              <Skeleton className="inline-block h-3 w-28 align-middle" />
             ) : (
               (row.sector ?? MISSING)
             )}
             {industry ? ` · ${industry}` : ""} · Market cap{" "}
             {formatMoneyCompact(row.market_cap, market)}
-          </p>
-          {indexLinks.length ? <IndexMemberships market={market.slug} sections={byNseGroup(indexLinks)} /> : null}
+          </div>
+          {indexLinks?.length ? <IndexMemberships market={market.slug} sections={byNseGroup(indexLinks)} /> : null}
           {row.unrated_reason ? (
             <p className="mt-2 text-sm text-muted-foreground">
               {row.unrated_reason}. It has no score or rank until the run has what it needs.
@@ -618,7 +632,7 @@ export function StockView({
                   <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">Rank</dt>
                   <dd className="tabular text-lead font-semibold">
                     {row.investment_rank ?? MISSING}
-                    <span className="ml-1 text-xs font-normal text-muted-foreground">of {formatNumber(rankedCount, 0)}</span>
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">of {formatNumber(rankedCount ?? null, 0)}</span>
                   </dd>
                 </div>
                 <div>
@@ -641,14 +655,18 @@ export function StockView({
               symbol={row.symbol}
               sector={sector ? { name: sector.name, level: sector.level } : null}
             >
-              <PriceChart
-                series={priceSeries}
-                sessions={sessions ?? []}
-                tail={priceTail}
-                height={300}
-                markers={stageMarkers(row)}
-                live={{ symbol: row.symbol, barDate: row.price_bar_as_of ?? null }}
-              />
+              {chartRead ? (
+                <PriceChart
+                  series={priceSeries}
+                  sessions={sessions ?? []}
+                  tail={priceTail}
+                  height={300}
+                  markers={stageMarkers(row)}
+                  live={{ symbol: row.symbol, barDate: row.price_bar_as_of ?? null }}
+                />
+              ) : (
+                <ChartSkeleton />
+              )}
             </StockChart>
           </div>
         </div>
@@ -660,6 +678,8 @@ export function StockView({
         */}
         {sector ? (
           <SectorPeers market={market} sector={sector} symbol={row.symbol} pe={row.pe_ratio} barDate={row.price_bar_as_of} />
+        ) : sector === undefined ? (
+          <PanelSkeleton lines={3} />
         ) : null}
 
         {/*
@@ -677,7 +697,9 @@ export function StockView({
             {
               key: "overview",
               label: "Overview",
-              content: (
+              content: !record ? (
+                <OverviewSkeleton />
+              ) : (
                 <>
                   {/*
                     Order is the argument: the score and how it was produced
@@ -724,7 +746,7 @@ export function StockView({
                               observed. The transcript is added after the blend,
                               measured against the median call of the run.
                             </p>
-                            <p>{researchBasisNote(row)}</p>
+                            <p>{researchBasisNote(rowWithRecord)}</p>
                           </>
                         ) : null}
                         {capFlagged && (gateWarning !== MISSING || row.rating_cap_reason) ? (
@@ -772,9 +794,9 @@ export function StockView({
                           symbol={row.symbol}
                         />
                       ) : factorModel ? (
-                        <FactorBlocks row={row} admin={verdict} />
+                        <FactorBlocks row={rowWithRecord} admin={verdict} />
                       ) : verdict ? (
-                        <ScoreWaterfall row={row} />
+                        <ScoreWaterfall row={rowWithRecord} />
                       ) : null}
                     </div>
                   </Panel>
@@ -796,16 +818,20 @@ export function StockView({
                         </p>
                       }
                     >
-                      <KeyMetricStrip
-                        metrics={keyFundamentals({
-                          annual: financials?.statements?.annual,
-                          peRatio: row.pe_ratio,
-                          evEbitda: numeric(payload, "EV_EBITDA"),
-                          rsRating: row.rs_rating,
-                          stage: row.stage,
-                        })}
-                        live={live}
-                      />
+                      {financials === undefined ? (
+                        <Skeleton className="h-16 w-full" />
+                      ) : (
+                        <KeyMetricStrip
+                          metrics={keyFundamentals({
+                            annual: financials?.statements?.annual,
+                            peRatio: row.pe_ratio,
+                            evEbitda: numeric(payload, "EV_EBITDA"),
+                            rsRating: row.rs_rating,
+                            stage: row.stage,
+                          })}
+                          live={live}
+                        />
+                      )}
                     </Panel>
                   ) : null}
 
@@ -814,7 +840,7 @@ export function StockView({
                       title="Rank history"
                       info={`Position in the ${market.label} universe on each run, #1 at the top.`}
                     >
-                      <RankHistoryChart history={history} />
+                      <RankHistoryChart history={history ?? []} />
                     </Panel>
                   ) : null}
 
@@ -822,7 +848,7 @@ export function StockView({
                     {factorModel ? (
                       <TrendCard row={row} asOf={row.price_bar_as_of ?? run.price_bar_as_of} />
                     ) : null}
-                    <CallCard panels={callTabs} />
+                    {latestCalls ? <CallCard panels={callTabs} /> : <PanelSkeleton lines={2} />}
                     <ExpectationsCard data={expectations} market={market} />
                   </div>
                 </>
@@ -837,13 +863,17 @@ export function StockView({
                   info="Quarterly results, profit and loss, balance sheet and cash flow as reported, with growth measured against the same period a quarter and a year earlier."
                 >
                   {upcomingResult ? <UpcomingResultChip date={upcomingResult} /> : null}
-                  <Financials
-                    data={financials}
-                    market={market}
-                    symbol={row.symbol}
-                    asOf={row.price_bar_as_of ?? run.price_bar_as_of}
-                  />
-                  <HalfYearResults halfYears={halfYears} market={market} />
+                  {financials === undefined ? (
+                    <Skeleton className="h-80 w-full" />
+                  ) : (
+                    <Financials
+                      data={financials}
+                      market={market}
+                      symbol={row.symbol}
+                      asOf={row.price_bar_as_of ?? run.price_bar_as_of}
+                    />
+                  )}
+                  <HalfYearResults halfYears={halfYears ?? []} market={market} />
                 </Panel>
               ),
             },
@@ -858,7 +888,11 @@ export function StockView({
                         title="Shareholding"
                         info="Promoter, FII, DII and public stakes by quarter as filed with NSE, the named holders behind them, and bulk and block deals."
                       >
-                        <Shareholding data={shareholding} market={market} symbol={row.symbol} />
+                        {shareholding === undefined ? (
+                          <Skeleton className="h-80 w-full" />
+                        ) : (
+                          <Shareholding data={shareholding} market={market} symbol={row.symbol} />
+                        )}
                       </Panel>
                     ),
                   },
@@ -893,7 +927,7 @@ export function StockView({
                         title="Documents"
                         info="Links to the company's filings and documents on the exchange, newest first. Nothing is copied here."
                       >
-                        <Documents rows={documents} symbol={row.symbol} />
+                        {documents ? <Documents rows={documents} symbol={row.symbol} /> : <Skeleton className="h-80 w-full" />}
                       </Panel>
                     ),
                   },
@@ -905,7 +939,9 @@ export function StockView({
                 {
                   key: "audit",
                   label: "Audit",
-                  content: (
+                  content: !record ? (
+                    <PanelSkeleton lines={4} />
+                  ) : (
                     <>
                       <Panel
                         title="Decision audit"
