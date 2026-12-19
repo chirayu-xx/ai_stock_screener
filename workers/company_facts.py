@@ -35,9 +35,11 @@ from screener.business_figures import fold, group_of, names_a_driver
 from sentiment.company_facts import PROMPT_VERSION, UNREAD, parts, read_part, slide_text, verified_facts
 from sentiment.llm_provider import OPENROUTER, resolve_provider
 from workers.commitments import (
+    BUSY_PAUSE_SECONDS,
     DEFAULT_WORKERS,
     FREE_MODEL,
     FREE_RESERVE,
+    SECOND_FREE_MODEL,
     FreePoolBusy,
     Reader,
     filed_calls,
@@ -50,8 +52,6 @@ logger = logging.getLogger(__name__)
 SINCE_DAYS = 365
 RUN_MINUTES = 45
 MAX_DECK_PAGES = 150
-#: A refusal takes the free pool ~50 s, and it stays busy for hours: each document was asking it again.
-BUSY_PAUSE_SECONDS = 15 * 60
 
 
 def reported_quarter(filed_on: str) -> str:
@@ -153,7 +153,7 @@ def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: 
     ask = reader.request
 
     def counted(session, provider, *args):
-        asked[0] += provider.model == reader.free.model
+        asked[0] += provider in reader.free
         return ask(session, provider, *args)
 
     reader.request = counted
@@ -239,8 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     paid = resolve_provider(OPENROUTER)
     free = replace(paid, model=FREE_MODEL)
     session = requests.Session()
-    last = paid if args.max_cost > 0 else free
-    reader = Reader(session, free, paid, args.max_cost, busy_pause=BUSY_PAUSE_SECONDS,
+    second = replace(paid, model=SECOND_FREE_MODEL)
+    last = paid if args.max_cost > 0 else second
+    reader = Reader(session, free, paid, args.max_cost, second=second, busy_pause=BUSY_PAUSE_SECONDS,
                     request=lambda session, provider, *rest: read_part(session, provider, *rest, last=provider is last),
                     cost=lambda result: sum(float((usage or {}).get("cost") or 0.0) for usage in result[1]),
                     pay_when_busy=args.max_cost > 0)

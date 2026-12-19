@@ -55,7 +55,7 @@ import time
 from typing import Any
 
 from screener.numeric import round_half_up
-from sentiment.llm_provider import OPENROUTER_MODEL, Provider
+from sentiment.llm_provider import OPENROUTER_MODEL, THINKING_ROOM, Provider
 
 logger = logging.getLogger(__name__)
 
@@ -759,7 +759,7 @@ def request_body(
         "model": provider.model,
         "messages": messages,
         "temperature": 0,
-        "max_tokens": max_tokens,
+        "max_tokens": max_tokens + THINKING_ROOM.get(provider.model, 0),
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": name, "strict": True, "schema": schema},

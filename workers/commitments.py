@@ -49,6 +49,9 @@ from sentiment.outlook import ExtractionError
 logger = logging.getLogger(__name__)
 
 FREE_MODEL = "z-ai/glm-5.3:free"
+#: Asked where GLM's pool is busy, which it was all evening on 19 Dec 2026. Free alone: it always thinks first,
+#: some 16,000 tokens a call, so its paid version costs four times GLM Flash.
+SECOND_FREE_MODEL = "prime-intellect/intellect-4:free"
 KEY_URL = "https://openrouter.ai/api/v1/key"
 #: Free requests left for the day below which a run stops: room for retries and a person's checks.
 FREE_RESERVE = 25
@@ -57,6 +60,8 @@ DEFAULT_WORKERS = 4
 #: A call the busy pool refuses is asked again this many times, a minute apart, before the next run takes it.
 BUSY_RETRIES = 5
 BUSY_WAIT_SECONDS = 60
+#: Where another model may be asked, a pool found busy is left alone this long: each refusal takes ~50 s.
+BUSY_PAUSE_SECONDS = 15 * 60
 #: Minutes a run starts calls for. A started call can take ~15 more (busy retries, a free timeout,
 #: the paid model, D1 retries), so the run ends near the hour, inside the step's 80 minutes.
 RUN_MINUTES = 45
@@ -144,14 +149,20 @@ def pool_busy(exc: Exception) -> bool:
         metadata.get("provider_error_code") == "overloaded")
 
 
+def _day_spent(exc: Exception) -> bool:
+    """Whether the account's own free requests ran out: one daily count for every free model, so no other is asked."""
+    response = getattr(exc, "response", None)
+    return response is not None and response.status_code == 429 and not pool_busy(exc)
+
+
 def _usage_cost(result) -> float:
     return (result[1] or {}).get("cost") or 0.0
 
 
 class Reader:
-    """Reads one call on the free model; the paid one after a failure, within ``max_cost``.
+    """Reads one call on the free model, then on ``second``, free too; the paid one after both fail, within ``max_cost``.
 
-    A busy pool is waited out (~10 minutes) and left unpaid, unless ``pay_when_busy``:
+    A busy pool is waited out (~10 minutes) and left unpaid, unless ``pay_when_busy`` or there is a ``second``:
     then it is a failure like another, given up after one request's own retries (~50 s).
     On 19 Dec 2026 the waiting held all four workers and runs read 1-33 calls of 75.
 
@@ -162,29 +173,30 @@ class Reader:
     gives the outlook's), and ``cost(result)`` what its result was billed.
     """
 
-    def __init__(self, session, free: Provider, paid: Provider, max_cost: float, *,
+    def __init__(self, session, free: Provider, paid: Provider, max_cost: float, *, second: Provider | None = None,
                  request=None, cost=_usage_cost, sleep=time.sleep, pay_when_busy: bool = False,
                  busy_pause: float = 0.0):
-        self.session, self.free, self.paid, self.max_cost, self.sleep = session, free, paid, max_cost, sleep
+        self.session, self.paid, self.max_cost, self.sleep = session, paid, max_cost, sleep
+        self.free = [free, second] if second else [free]
         # Looked up when called, so a test that patches request_extract reaches it.
         self.request = request or (lambda *args: request_extract(*args))
         self.cost = cost
         self.pay_when_busy = pay_when_busy
-        self.busy_pause, self.busy_until = busy_pause, 0.0
+        self.busy_pause, self.busy_until = busy_pause, {}
         self.spent = 0.0
 
-    def _free(self, args):
-        if time.monotonic() < self.busy_until:
+    def _ask_free(self, provider: Provider, args):
+        if time.monotonic() < self.busy_until.get(provider.model, 0.0):
             raise FreePoolBusy("free model's shared pool was busy minutes ago")
-        retries = 0 if self.pay_when_busy else BUSY_RETRIES
+        retries = 0 if self.pay_when_busy or len(self.free) > 1 else BUSY_RETRIES
         for attempt in range(retries + 1):
             try:
-                return self.request(self.session, self.free, *args)
+                return self.request(self.session, provider, *args)
             except Exception as exc:
                 if not pool_busy(exc):
                     raise
                 if attempt == retries:
-                    self.busy_until = time.monotonic() + self.busy_pause
+                    self.busy_until[provider.model] = time.monotonic() + self.busy_pause
                     raise FreePoolBusy("free model's shared pool is busy") from exc
                 self.sleep(BUSY_WAIT_SECONDS)
         raise AssertionError("unreachable")
@@ -197,13 +209,21 @@ class Reader:
         return provider, extraction, usage
 
     def read_with(self, label: str, *args):
-        """``(provider, result)`` of ``request`` for one call: free first, paid after a failure, within budget."""
-        try:
-            return self.free, self._free(args)
-        except Exception as exc:
-            if self.spent >= self.max_cost or (isinstance(exc, FreePoolBusy) and not self.pay_when_busy):
-                raise
-            logger.warning("%s: free model failed (%s); reading with %s", label, str(exc)[:200], self.paid.model)
+        """``(provider, result)`` of ``request`` for one call: each free model, then the paid one, within budget."""
+        failure: Exception | None = None
+        for provider in self.free:
+            try:
+                return provider, self._ask_free(provider, args)
+            except Exception as exc:
+                logger.warning("%s: %s failed (%s)", label, provider.model, str(exc)[:200])
+                # Busy is what is told only where every pool is: a run stops for that.
+                if failure is None or isinstance(failure, FreePoolBusy):
+                    failure = exc
+                if _day_spent(exc):
+                    break
+        if self.spent >= self.max_cost or (isinstance(failure, FreePoolBusy) and not self.pay_when_busy):
+            raise failure
+        logger.warning("%s: reading with %s", label, self.paid.model)
         try:
             result = self.request(self.session, self.paid, *args)
         except ExtractionError as exc:
@@ -375,7 +395,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--symbols", nargs="*", help="only these companies")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
     parser.add_argument("--max-cost", type=float, default=0.20,
-                        help="US$ the paid fallback may spend this run; 0 reads on the free model alone")
+                        help="US$ the paid fallback may spend this run; 0 reads on the free models alone")
     parser.add_argument("--minutes", type=float, default=RUN_MINUTES, help="start no call after this many minutes")
     parser.add_argument("--dry-run", action="store_true", help="list the calls a run would read; read none")
     parser.add_argument("--publish-all", action="store_true",
@@ -397,7 +417,8 @@ def main(argv: list[str] | None = None) -> int:
     paid = resolve_provider(OPENROUTER)
     free = replace(paid, model=FREE_MODEL)
     session = requests.Session()
-    reader = Reader(session, free, paid, args.max_cost, pay_when_busy=True)
+    reader = Reader(session, free, paid, args.max_cost, second=replace(paid, model=SECOND_FREE_MODEL),
+                    pay_when_busy=True, busy_pause=BUSY_PAUSE_SECONDS)
     started = time.monotonic()
     read: set[str] = set()
     counts = run(

@@ -214,6 +214,18 @@ class RunTests(unittest.TestCase):
         counts, _ = self.run_worker([document("KIMS", str(n)) for n in range(4)], reader, free_left=worker.FREE_RESERVE + 2)
         self.assertEqual(counts["read"], 4)
 
+    def test_requests_to_either_free_model_use_up_the_free_day(self):
+        second = Provider("openrouter", "url", "key", "another:free")
+
+        def request(session, provider, *rest):
+            if provider is FREE:
+                raise Busy()
+            return [dict(f) for f in FOUND], [{}]
+
+        reader = Reader(None, FREE, FREE, 0.0, second=second, request=request, busy_pause=900)
+        counts, _ = self.run_worker([document("KIMS", str(n)) for n in range(5)], reader, free_left=worker.FREE_RESERVE + 3)
+        self.assertEqual((counts["read"], counts["deferred"]), (2, 3))
+
     def test_the_paid_model_is_never_asked_without_a_budget(self):
         paid = Provider("openrouter", "url", "key", "paid")
         providers = []

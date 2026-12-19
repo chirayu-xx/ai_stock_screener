@@ -413,9 +413,9 @@ the scheduled workflows set the same flag.
   apart. Drivers are named per industry in `screener/industry_drivers.json`, with the names companies use for each:
   edit it by hand, then run `--publish-all`; no document is read again. Two values for one slot show neither, and a
   value that lost its scale is held. A deck is sent without the slides that name no driver
-  (`charted_slides`). Accuracy by hand, 19 Dec 2026: 94 of 100, and 93 on GLM 5.3 Flash, which reads what the free
-  model is too busy for, only when `max_cost` is given. A section no reply can be had for is stored as a held
-  fact (`UNREAD`) and the rest of its document kept; a run with no budget stops at the first busy pool.
+  (`charted_slides`). Accuracy by hand, 19 Dec 2026: 94 of 100, and 93 on GLM 5.3 Flash, which reads what both
+  free models (the commitments ledger's) fail on, only when `max_cost` is given. A section no reply can be had for is stored as a held
+  fact (`UNREAD`) and the rest of its document kept; a run with no budget stops once both free pools are busy.
   A rule is about a kind of mistake, never a company: measure it on the trial figures, and test it in
   `tests/test_company_figure_rules.py`. A document whose revenue and profit are another size than the filed ones is left out. Design: `docs/company_facts_design.md`.
 - **Each company's commitments ledger is D1 only, read by the free GLM 5.3; nothing
@@ -431,7 +431,9 @@ the scheduled workflows set the same flag.
   1,000 requests a UTC day for an account that bought $10 of credits, no token cap; a run
   stops 25 short of it rather than pay. The free model is one provider's pool shared by every
   OpenRouter user (Decart; up 67% of an evening's half hour, 16 Dec 2026): its 429
-  (`upstream_provider_shared_pool`), like any other failure, sends the call to the paid GLM 5.3
+  (`upstream_provider_shared_pool`), like any other failure, sends the call to a second free model,
+  `prime-intellect/intellect-4:free` (the same 1,000 a day; it always thinks first, so `THINKING_ROOM` gives it
+  48,000 more tokens, and its paid version costs four times Flash: never use it), then to the paid GLM 5.3
   Flash (~$0.002 a call) within `--max-cost` ($0.20 a run; 0 reads free only). Waited out instead,
   it held every worker and runs read 1-33 calls of 75 (19 Dec 2026). A run that had calls to read
   and read none is red; its page shows what it left. The same worker did the backfill (~3,500 calls,

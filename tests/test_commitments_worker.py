@@ -4,12 +4,15 @@ import json
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 from sentiment.llm_provider import Provider
+from sentiment.outlook import ExtractionError
 from workers import commitments as worker
 
 FREE = Provider("openrouter", "url", "key", "z-ai/glm-5.3:free")
+SECOND = replace(FREE, model=worker.SECOND_FREE_MODEL)
 PAID = Provider("openrouter", "url", "key", "z-ai/glm-5.3-flash")
 QUOTE = "We will build the Pune plant by FY27."
 
@@ -191,6 +194,56 @@ class BusyPoolTests(unittest.TestCase):
         with mock.patch.object(worker, "request_extract", side_effect=[Busy(), ({"commitments": []}, {})]):
             provider, _, _ = reader.read(self.job, [])
         self.assertIs(provider, FREE)
+
+    def reader(self, replies, max_cost=0.10, **options):
+        """A reader of both free models whose requests are answered by model: an exception is raised, else returned."""
+        self.asked, self.waits = [], []
+
+        def request(session, provider, *args):
+            self.asked.append(provider.model)
+            reply = replies[provider.model]
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+        return worker.Reader(None, FREE, PAID, max_cost, second=SECOND, request=request, sleep=self.waits.append,
+                             pay_when_busy=True, **options)
+
+    def test_the_free_models_are_asked_in_turn_before_the_paid_one(self):
+        read, cut = ({"commitments": []}, {"cost": 0.002}), ExtractionError("cut off")
+        every = [FREE.model, SECOND.model, PAID.model]
+        for first, then, asked in ((read, read, every[:1]), (Busy(), read, every[:2]), (cut, read, every[:2]),
+                                   (Busy(), Busy(), every), (Busy(), cut, every), (cut, Busy(), every)):
+            with self.subTest(first=repr(first)[:20], then=repr(then)[:20]):
+                reader = self.reader(dict(zip(every, (first, then, read))))
+                provider, _, _ = reader.read(self.job, [])
+                self.assertEqual((self.asked, provider.model, self.waits), (asked, asked[-1], []))
+                self.assertEqual(reader.spent, 0.002 if provider is PAID else 0.0)
+
+    def test_without_a_budget_nothing_is_paid_and_busy_means_every_pool_is(self):
+        read, cut = ({"commitments": []}, {}), ExtractionError("cut off")
+        for first, then, error in ((Busy(), Busy(), worker.FreePoolBusy), (Busy(), cut, ExtractionError),
+                                   (cut, Busy(), ExtractionError)):
+            reader = self.reader({FREE.model: first, SECOND.model: then, PAID.model: read}, max_cost=0.0)
+            with self.assertRaises(error):
+                reader.read(self.job, [])
+            self.assertEqual(self.asked, [FREE.model, SECOND.model])
+
+    def test_the_days_free_requests_are_one_count_for_both_models(self):
+        spent = Busy()
+        spent.response.json = lambda: {"error": {"message": "free-models-per-day", "metadata": {}}}
+        reader = self.reader({FREE.model: spent, PAID.model: ({"commitments": []}, {})})
+        reader.read(self.job, [])
+        self.assertEqual(self.asked, [FREE.model, PAID.model])
+
+    def test_each_busy_pool_is_left_alone_by_itself(self):
+        reader = self.reader({FREE.model: Busy(), SECOND.model: ({"commitments": []}, {})}, busy_pause=900)
+        for _ in range(3):
+            reader.read(self.job, [])
+        self.assertEqual(self.asked, [FREE.model] + [SECOND.model] * 3)
+
+    def test_both_free_models_are_free(self):
+        self.assertTrue(worker.FREE_MODEL.endswith(":free") and worker.SECOND_FREE_MODEL.endswith(":free"))
 
     def test_a_round_the_pool_refuses_entirely_ends_the_run(self):
         class BusyReader(Reader):
