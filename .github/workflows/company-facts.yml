@@ -1,0 +1,97 @@
+name: Company figures
+
+# Reads each NSE company's calls and investor decks for every operating figure
+# they state (workers/company_facts.py): D1 fact_readings, then the company's
+# file in R2 (business/NSE/{SYMBOL}.json). Only companies whose industry has
+# drivers in screener/industry_drivers.json. Read by OpenRouter's free GLM 5.3,
+# whose 1,000 requests a UTC day the Commitments ledger also uses; the paid
+# GLM 5.3 Flash reads what it is too busy for, only when max_cost is given.
+#
+# Dispatch-only: started by hand, and by cron-job.org once the backfill is
+# approved; do not add a schedule:, it would double every run.
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Documents to read this run
+        required: false
+        default: "20"
+      symbols:
+        description: Only these companies (space-separated), for a trial
+        required: false
+        default: ""
+      max_cost:
+        description: US$ the paid model may spend this run
+        required: false
+        default: "0"
+      mode:
+        description: read documents, list what a run would read, or rebuild every file after a dictionary edit
+        required: false
+        default: read
+        type: choice
+        options: [read, dry-run, publish-all]
+
+permissions:
+  contents: read
+
+concurrency:
+  # One run at a time: two would read the same document twice.
+  group: company-facts
+  cancel-in-progress: false
+
+jobs:
+  read:
+    name: NSE
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      MARKET: NSE
+      OBJECT_STORE_BACKEND: ${{ secrets.R2_BUCKET && 'r2' || '' }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements-ci.txt
+
+      - name: Route tables to D1
+        env:
+          D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
+        run: |
+          {
+            echo "TABLE_BACKEND_DUAL=${{ vars.TABLE_BACKEND_DUAL }}"
+            echo "TABLE_BACKEND_DUAL_D1=${{ vars.TABLE_BACKEND_DUAL_D1 }}"
+            echo "TABLE_BACKEND_D1=${{ vars.TABLE_BACKEND_D1 }}"
+            echo "D1_ACCOUNT_ID=${{ vars.D1_ACCOUNT_ID }}"
+            echo "D1_API_TOKEN=${D1_API_TOKEN}"
+            echo "D1_DATABASE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_CORE_ID=${{ vars.D1_CORE_ID }}"
+            echo "D1_EVIDENCE_ID=${{ vars.D1_EVIDENCE_ID }}"
+            echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
+          } >> "$GITHUB_ENV"
+
+      - name: Read calls and decks
+        timeout-minutes: 80
+        env:
+          TABLE_BACKEND_D1: fact_readings,${{ vars.TABLE_BACKEND_D1 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          LIMIT: ${{ inputs.limit || '20' }}
+          SYMBOLS: ${{ inputs.symbols }}
+          MAX_COST: ${{ inputs.max_cost || '0' }}
+          MODE: ${{ inputs.mode != 'read' && format('--{0}', inputs.mode) || '' }}
+        run: |
+          python -m workers.company_facts --limit "$LIMIT" --max-cost "$MAX_COST" ${MODE} \
+            ${SYMBOLS:+--symbols $SYMBOLS}
