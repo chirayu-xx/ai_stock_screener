@@ -803,6 +803,10 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
     the same under `next dev`); the page takes the symbol from the URL. Its reads are `lib/stock-reads.ts`;
     the company's payload object is redacted for the viewer inside `/api/objects` (`TRANSFORM`), never
     passed through, and the Watch control writes from the browser (`lib/watchlist-writes.ts`).
+    It draws in parts (`readInParts`, `lib/read-parts.mjs`): in `StockParts` a name that is absent is still
+    being read (a skeleton), null or empty means the company has none. `StockView` is keyed by the symbol,
+    because the page stays mounted from one stock to the next. The bell and the page both hold the tab's
+    title; a page that sets its own uses `retitled`, or the two rewrite each other and freeze the tab.
   - Before a production deploy, burst ~30 signed-in loads at `cupel-preview`
     with `npx wrangler tail --format json` and count `exceededCpu` against
     `main`. Rollback: `npx wrangler rollback <version> -y`.
