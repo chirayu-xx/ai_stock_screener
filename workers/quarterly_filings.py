@@ -12,6 +12,8 @@ table and fetches nothing:
 * the screener's latest-quarter growth (`screener.quarterly_results`);
 * the notification bell's "results filed" events (`workers.market_events`),
   which therefore never announce a result the page cannot show;
+* the segments and balance sheet of the same document, kept in ``filing_details``
+  (`screener.filing_details`);
 * the trailing-year lines of ``valuation_basis`` (`refresh_valuation_basis`),
   so the dashboard's P/E moves minutes after a company files rather than at
   the next evening run.
@@ -57,7 +59,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from screener import quarterly_results, valuation_basis
+from screener import filing_details, quarterly_results, valuation_basis
 from screener.markets import resolve as resolve_market
 from screener.numeric import safe_float
 from workers import nse_feeds
@@ -323,6 +325,7 @@ def run(
         blocked = getattr(fetcher, "forbidden", 0) * 2 > len(batch)
         parsed_at = datetime.now(UTC).isoformat(timespec="seconds")
         rows = []
+        documents = []
         for row, text in zip(batch, texts, strict=True):
             key = (row["Symbol"], row["Period_End"].isoformat(), bool(row["Is_Consolidated"]))
             source = row
@@ -348,10 +351,16 @@ def run(
                     parsed_at=parsed_at,
                 )
             )
+            documents.append((rows[-1], text))
             if not quarterly_results.covers_a_quarter(text):
                 half_years.append((rows[-1], text))
         if rows and not dry_run:
             repo.upsert_quarterly_filings(rows)
+            try:
+                details = [filing_details.detail_row(row, text) for row, text in documents]
+                repo.upsert_filing_details([row for row in details if row])
+            except Exception as exc:  # the results stand; workers.filing_details reads these again
+                logger.warning("Segments and balance sheets not stored: %s", exc)
         counts["stored"] += len(rows)
         touched += [row["symbol"] for row in rows]
         sleep(max(MIN_SECONDS_PER_BATCH - (clock() - asked_at), 0))
