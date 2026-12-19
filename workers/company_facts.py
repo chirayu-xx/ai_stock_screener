@@ -1,0 +1,238 @@
+"""Company figures: read each call and investor deck once, then rebuild that company's file.
+
+A run takes the calls and decks of companies whose industry has drivers written
+(`screener/industry_drivers.json`) that have no row in ``fact_readings`` yet, newest first, reads each in
+parts (`sentiment.company_facts`), stores every figure with its quote and the check it failed (D1 only,
+``TABLE_BACKEND_D1``), and folds the company's readings into ``business/{market}/{symbol}.json`` in R2
+(`screener/business_figures.py`). A document is stored only once every part of it was read.
+
+Read by OpenRouter's free GLM 5.3, whose 1,000 requests a UTC day are shared with the commitments ledger;
+a part it fails on or is too busy for is read by GLM 5.3 Flash within ``--max-cost``, which is 0 unless
+given (by hand, 19 Dec 2026: 93 figures of 100 right, the full model 94). Display evidence: nothing scores it.
+
+Dispatch-only (``.github/workflows/company-facts.yml``).
+
+Usage::
+
+    python -m workers.company_facts --symbols KIMS --limit 2   # a trial
+    python -m workers.company_facts --dry-run                  # what a run would read
+    python -m workers.company_facts --publish-all              # re-fold after a dictionary edit; reads nothing
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from typing import Any
+
+from screener.business_figures import fold, group_of, names_a_driver
+from sentiment.company_facts import PROMPT_VERSION, parts, read_part, slide_text, verified_facts
+from sentiment.llm_provider import OPENROUTER, resolve_provider
+from workers.commitments import (
+    DEFAULT_WORKERS,
+    FREE_MODEL,
+    FREE_RESERVE,
+    Reader,
+    filed_calls,
+    free_requests_left,
+)
+
+logger = logging.getLogger(__name__)
+
+#: A deck carries the last five quarters, so a year of documents holds two years of figures.
+SINCE_DAYS = 365
+RUN_MINUTES = 45
+MAX_DECK_PAGES = 150
+
+
+def reported_quarter(filed_on: str) -> str:
+    """The quarter a document filed on a day reports: the last one ended, "Q2 FY27 (July to September 2026)"."""
+    day = date.fromisoformat(filed_on[:10])
+    ended = date(day.year, (day.month - 1) // 3 * 3 + 1, 1) - timedelta(days=1)
+    number = ((ended.month - 4) % 12) // 3 + 1
+    year = ended.year + (ended.month > 3)
+    months = {6: "April to June", 9: "July to September", 12: "October to December", 3: "January to March"}
+    return f"Q{number} FY{year % 100:02d} ({months[ended.month]} {ended.year})"
+
+
+def due_documents(decks, calls, industries: dict[str, str], read: set[str], symbols=None) -> list[dict[str, Any]]:
+    """The documents no run has read, of companies an industry's drivers are written for, newest first."""
+    found = [{"symbol": d["symbol"], "source": "presentation", "source_id": d["url"], "filed_on": d["announced_at"][:10]}
+             for d in decks]
+    found += [{"symbol": c["symbol"], "source": "transcript", "source_id": c["id"], "filed_on": c["call_date"]}
+              for c in calls]
+    due = [d for d in found if d["source_id"] not in read and group_of(industries.get(d["symbol"]))
+           and (not symbols or d["symbol"] in symbols)]
+    due.sort(key=lambda d: (d["symbol"], d["source_id"]))
+    return sorted(due, key=lambda d: d["filed_on"], reverse=True)
+
+
+def deck_text(url: str) -> str:
+    """An investor deck's slides, laid out as they look, with a form feed between them; "" where the file is not a
+    readable PDF, so it is stored as read and not met again every run."""
+    import pymupdf
+
+    from screener.nse_archive import download
+
+    with TemporaryDirectory() as folder:
+        path = download(url, Path(folder))
+        try:
+            deck = pymupdf.open(path)
+        except pymupdf.FileDataError:
+            return ""
+        with deck:
+            if deck.needs_pass:
+                return ""
+            return "\f".join(slide_text(deck[number]) for number in range(min(len(deck), MAX_DECK_PAGES)))
+
+
+def charted_slides(text: str, group: str) -> str:
+    """A deck with the slides that name none of its industry's drivers left blank, so the page numbers hold.
+
+    They are half of what would be sent and held 2% of the figures charted (27 documents, 19 Dec 2026). A driver added
+    later needs those decks read again.
+    """
+    return "\f".join(slide if names_a_driver(slide, group) else "" for slide in text.split("\f"))
+
+
+def read_document(reader: Reader, pool: ThreadPoolExecutor, document: dict[str, Any], text: str) -> dict[str, Any]:
+    """One document's row: every figure in it, checked. A document with no text is stored with none, read once.
+
+    Its parts are read side by side: Axis Bank's deck has 21, half an hour one after another on a busy pool.
+    """
+    source, quarter = document["source"], reported_quarter(document["filed_on"])
+    facts, tokens, cost, models = [], 0, 0.0, set()
+
+    def ask(part: str):
+        return reader.read_with(f"{document['symbol']} {source} {document['filed_on']}",
+                                document["symbol"], source, document["filed_on"], quarter, part)
+
+    for provider, (found, usages) in pool.map(ask, parts(text, source)):
+        facts += found
+        tokens += sum(int((usage or {}).get("completion_tokens") or 0) for usage in usages)
+        cost += sum(float((usage or {}).get("cost") or 0.0) for usage in usages)
+        models.add(provider.stored_model_name)
+    return {
+        **{key: document[key] for key in ("symbol", "source", "source_id", "filed_on")},
+        "facts": verified_facts(facts, text, source), "model_name": ",".join(sorted(models)) or "none",
+        "prompt_version": PROMPT_VERSION, "completion_tokens": tokens, "cost_usd": cost,
+        "read_at": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+
+
+def publish(repository, symbols, industries: dict[str, str]) -> int:
+    """Rebuild each company's file from its stored readings; how many were written."""
+    written = 0
+    for symbol in sorted(symbols):
+        body = fold(symbol, industries.get(symbol), repository.fact_readings(symbol))
+        written += body is not None and repository.put_business_object(symbol, body)
+    return written
+
+
+def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: int = DEFAULT_WORKERS,
+        free_left: int | None = None, deadline: float | None = None) -> tuple[dict[str, int], set[str]]:
+    """``(counts, symbols read)`` after reading up to ``limit`` documents."""
+    asked = [0]
+    ask = reader.request
+
+    def counted(*args):
+        asked[0] += 1
+        return ask(*args)
+
+    reader.request = counted
+
+    def spent() -> bool:
+        out_of_requests = free_left is not None and asked[0] >= free_left - FREE_RESERVE
+        return out_of_requests or (deadline is not None and time.monotonic() > deadline)
+
+    counts = {"read": 0, "failed": 0, "deferred": 0, "figures": 0, "held": 0}
+    read: set[str] = set()
+    documents = documents[:limit]
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        for number, document in enumerate(documents):
+            if spent():
+                counts["deferred"] = len(documents) - number
+                break
+            try:
+                row = read_document(reader, pool, document, text_of(document))
+                repository.store_fact_reading(row)
+            except Exception as exc:  # one document's failure is left for the next run
+                counts["failed"] += 1
+                logger.error("%s %s %s not read: %s", document["symbol"], document["source"], document["source_id"],
+                             str(exc)[:300])
+                continue
+            counts["read"] += 1
+            counts["figures"] += len(row["facts"])
+            counts["held"] += sum(bool(fact["held"]) for fact in row["facts"])
+            read.add(document["symbol"])
+            logger.info("%s %s %s: %d figures", document["symbol"], document["source"], document["filed_on"],
+                        len(row["facts"]))
+    return counts, read
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--market", default="NSE", choices=("NSE",), help="the prompt is written for Indian filings")
+    parser.add_argument("--limit", type=int, default=20, help="documents to read this run")
+    parser.add_argument("--symbols", nargs="*", help="only these companies")
+    parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="parts of a document read at once")
+    parser.add_argument("--max-cost", type=float, default=0.0, help="US$ the paid model may spend this run")
+    parser.add_argument("--minutes", type=float, default=RUN_MINUTES, help="start no document after this many minutes")
+    parser.add_argument("--dry-run", action="store_true", help="list what a run would read; read nothing")
+    parser.add_argument("--publish-all", action="store_true", help="rebuild every company's file; read nothing")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+    import requests
+
+    from storage.dashboard_repository import DashboardRepository
+    from storage.supabase_repository import SupabaseRepository
+
+    started = time.monotonic()
+    dashboard = DashboardRepository.from_environment(args.market)
+    transcripts = SupabaseRepository.from_environment(args.market)
+    industries = {row["symbol"]: row.get("basic") for row in (dashboard.nse_sectors_object() or {}).get("rows") or []}
+    if args.publish_all:
+        symbols = {s for s in (args.symbols or industries) if group_of(industries.get(s))}
+        logger.info("Published %d companies' files", publish(dashboard, symbols, industries))
+        return 0
+    since = (datetime.now(UTC).date() - timedelta(days=SINCE_DAYS)).isoformat()
+    calls = {call["id"]: call for call in filed_calls(transcripts) if call["call_date"] >= since}
+    documents = due_documents(dashboard.dated_documents("presentation", since), calls.values(), industries,
+                              dashboard.read_fact_documents(), set(args.symbols or []))
+    logger.info("%d documents to read of %d companies", len(documents), len({d["symbol"] for d in documents}))
+    if args.dry_run:
+        for document in documents[: args.limit]:
+            logger.info("  %s %s %s", document["filed_on"], document["symbol"], document["source"])
+        return 0
+
+    def text_of(document) -> str:
+        if document["source"] == "presentation":
+            return charted_slides(deck_text(document["source_id"]), group_of(industries[document["symbol"]]))
+        text = transcripts.restore_transcript_text(calls[document["source_id"]])
+        if not text:
+            raise ValueError("transcript text is not in storage")
+        return text
+
+    paid = resolve_provider(OPENROUTER)
+    free = replace(paid, model=FREE_MODEL)
+    session = requests.Session()
+    reader = Reader(session, free, paid, args.max_cost, request=read_part,
+                    cost=lambda result: sum(float((usage or {}).get("cost") or 0.0) for usage in result[1]),
+                    pay_when_busy=args.max_cost > 0)
+    counts, read = run(documents, dashboard, reader, text_of, limit=args.limit, workers=args.workers,
+                       free_left=free_requests_left(session, free), deadline=started + args.minutes * 60)
+    logger.info("Published %d companies' files", publish(dashboard, read, industries))
+    logger.info("Done in %.0f s: %s", time.monotonic() - started, counts)
+    # Red in the workflow log only when the run read documents and every one failed.
+    return 1 if counts["failed"] and not counts["read"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

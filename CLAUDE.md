@@ -403,6 +403,18 @@ the scheduled workflows set the same flag.
   make the label better, make the outlook score better. Do not label a call
   from the word-list tone score: its risk component counts vocabulary, and
   called a wealth manager "Bearish" for discussing market risk.
+- **Operating figures (ARPOB, ARPU, capacity) are read from calls and decks, stored once, folded per company;
+  nothing scores them.** `workers/company_facts.py` (the Company figures workflow, dispatch-only; never a
+  `schedule:`) reads each NSE call and investor deck in parts on the free GLM 5.3 (`sentiment/company_facts.py`: the
+  model copies a figure as printed, code converts and checks it; a deck keeps its slide layout, `slide_text`) into the
+  D1 table `fact_readings` (`storage/d1/fact_readings.sql`, hand-laid, no Supabase twin; `TABLE_BACKEND_D1`), one row a
+  document, every figure kept with the check it failed (`held`). `screener/business_figures.py` folds a company's rows
+  into R2 `business/NSE/{SYMBOL}.json`: a series per driver, part of the company and version of the accounts, plans
+  apart. Drivers are named per industry in `screener/industry_drivers.json`, with the names companies use for each:
+  edit it by hand, then run `--publish-all`; no document is read again. Two values for one slot show neither, and a
+  value that lost its scale is held. A deck is sent without the slides that name no driver
+  (`charted_slides`). Accuracy by hand, 19 Dec 2026: 94 of 100, and 93 on GLM 5.3 Flash, which reads what the free
+  model is too busy for, only when `max_cost` is given. Design: `docs/company_facts_design.md`.
 - **Each company's commitments ledger is D1 only, read by the free GLM 5.3; nothing
   scores it.** `workers/commitments.py` (the Commitments ledger workflow, dispatch-only:
   cron-job.org hourly, body `{"ref":"main","inputs":{"limit":"75"}}`) reads each

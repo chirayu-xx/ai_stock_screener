@@ -1775,6 +1775,41 @@ class DashboardRepository:
             self._request("POST", f"{table}?on_conflict={key}", json=self._stamped([row]),
                           headers={"Prefer": "resolution=merge-duplicates,return=minimal"}, retries=2)
 
+    # -- company figures (D1 and R2 only: workers/company_facts.py) -----------
+
+    def dated_documents(self, kind: str, since: str) -> list[dict[str, Any]]:
+        """Stored documents of one kind announced since a date, with when they were."""
+        return self._paged("company_documents", self._scoped(
+            {"select": "symbol,url,announced_at", "kind": f"eq.{kind}", "announced_at": f"gte.{since}",
+             "order": "symbol.asc,url.asc"}))
+
+    def read_fact_documents(self) -> set[str]:
+        """The ``source_id`` of every document already read, without its figures."""
+        rows = self._paged("fact_readings", self._scoped(
+            {"select": "symbol,source,source_id", "order": "symbol.asc,source.asc,source_id.asc"}))
+        return {row["source_id"] for row in rows}
+
+    def fact_readings(self, symbol: str) -> list[dict[str, Any]]:
+        """Every reading of one company's documents."""
+        rows = self._request("GET", "fact_readings", params=self._scoped(
+            {"select": "source,source_id,filed_on,facts", "symbol": f"eq.{symbol}"})) or []
+        return [row | {"facts": _json_list(row["facts"])} for row in rows]
+
+    def store_fact_reading(self, reading: dict[str, Any]) -> None:
+        """One document's figures; a second reading of it replaces the first."""
+        self._request("POST", "fact_readings?on_conflict=market,symbol,source,source_id", json=self._stamped([reading]),
+                      headers={"Prefer": "resolution=merge-duplicates,return=minimal"}, retries=2)
+
+    def put_business_object(self, symbol: str, body: dict[str, Any]) -> bool:
+        """``business/{market}/{symbol}.json``: one company's operating figures over time."""
+        store = self._cloudflare()
+        if store is None:
+            return False
+        body = {"market": self.market, "written_at": datetime.now(UTC).isoformat(timespec="seconds"), **body}
+        store.put(f"business/{self.market}/{symbol}.json",
+                  json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode(), "application/json")
+        return True
+
     def upsert_company_announcements(self, rows: list[dict[str, Any]], chunk_size: int = 500) -> int:
         """Write classified announcements; one already stored is left as it is.
 

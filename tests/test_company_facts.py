@@ -1,0 +1,237 @@
+"""A stated figure: read into one unit, and held unless the document bears it out."""
+
+import unittest
+from unittest import mock
+
+from sentiment.company_facts import (
+    MAX_FACTS,
+    PART_CHARACTERS,
+    amount,
+    parts,
+    read_part,
+    slide_text,
+    unique,
+    verified_facts,
+)
+from sentiment.outlook import ExtractionError
+
+
+def fact(figure, unit, quote, **more):
+    return {"scope": "company", "metric": "revenue", "kind": "actual", "figure": figure, "unit": unit,
+            "negative": False, "period": "Q2 FY27", "quote": quote, **more}
+
+
+class AmountTests(unittest.TestCase):
+    def test_one_figure_in_three_scales_is_one_number(self):
+        # Zydus's EBITDA, as its call, its deck and its filing print it.
+        for figure, unit in (("INR 18.9 billion", ""), ("18,900", "Rs. mn"), ("1,890", "Rs crore")):
+            self.assertEqual(amount(figure, unit), (1.89e10, 1.89e10, "INR"))
+
+    def test_a_scale_beside_the_number_wins_over_the_headings(self):
+        self.assertEqual(amount("₹6,000 crores", "Rs mn"), (6e10, 6e10, "INR"))
+
+    def test_thousand_crore_is_a_scale_and_5000_crore_a_number(self):
+        self.assertEqual(amount("510.0", "₹ '000 Cr"), (5.1e12, 5.1e12, "INR"))
+        self.assertEqual(amount("₹5,000 crore", "Rs crore"), (5e10, 5e10, "INR"))
+
+    def test_crs_is_crores(self):
+        self.assertEqual(amount("₹666 crs", "Rs crs"), (6.66e9, 6.66e9, "INR"))
+
+    def test_an_exchange_rate_is_in_the_currency_it_is_quoted_in(self):
+        self.assertEqual(amount("95.8", "INR/USD"), (95.8, 95.8, "INR/usd"))
+
+    def test_indian_grouping_and_lakh_crore(self):
+        self.assertEqual(amount("2,58,06,235", "Rs"), (25806235, 25806235, "INR"))
+        self.assertEqual(amount("1.9 lakh crore", "Rs"), (1.9e12, 1.9e12, "INR"))
+
+    def test_ranges(self):
+        self.assertEqual(amount("1.3-1.4 million", "units"), (1.3e6, 1.4e6, "units"))
+        self.assertEqual(amount("between 10.5% to 11%", "%"), (10.5, 11, "%"))
+        self.assertEqual(amount("INR 15,000 crore to INR 20,000 crore", ""), (1.5e11, 2e11, "INR"))
+
+    def test_what_a_figure_is_per_is_kept_and_not_scaled(self):
+        self.assertEqual(amount("1,052", "Rs/tonne"), (1052, 1052, "INR/tonnes"))
+        self.assertEqual(amount("6.5", "Rs crore per MW"), (6.5e7, 6.5e7, "INR/mw"))
+        self.assertEqual(amount("200", "Rs per million units"), (200, 200, "INR/million units"))
+
+    def test_percent_bps_and_counts_are_not_scaled(self):
+        self.assertEqual(amount("24%", "%"), (24, 24, "%"))
+        self.assertEqual(amount("150 basis points", ""), (150, 150, "bps"))
+        self.assertEqual(amount("five", "hospitals"), (5, 5, "hospitals"))
+        self.assertEqual(amount("3.5", "mn tonnes"), (3.5e6, 3.5e6, "tonnes"))
+
+    def test_tonnes_have_one_name(self):
+        # UltraTech, JSW and JK Cement, Q2 FY27.
+        for figure, unit in (("5mtpa", "million tonnes per annum"), ("5", "mtpa"), ("5", "MnTPA")):
+            self.assertEqual(amount(figure, unit), (5e6, 5e6, "tonnes/annum"))
+        self.assertEqual(amount("0.52", "MnT"), amount("5.2", "lakh tons"))
+        self.assertEqual(amount("2,023", "kt"), (2.023e6, 2.023e6, "tonnes"))
+        self.assertEqual(amount("974", "Rs./t")[2], amount("974", "Rs/tonne")[2])
+        self.assertEqual(amount("120", "INR per ton")[2], amount("120", "Rs/tonne")[2])
+
+    def test_a_dollar_figure_is_not_rupees(self):
+        self.assertEqual(amount("$347 million", ""), (3.47e8, 3.47e8, "USD"))
+
+    def test_a_fall_is_below_zero(self):
+        self.assertEqual(amount("3-4%", "%", negative=True), (-4, -3, "%"))
+
+    def test_a_phrase_is_not_a_number(self):
+        for figure in ("high single digit", "double", "two-thirds to three-fourths", "18 of 24"):
+            self.assertIsNone(amount(figure, "%"))
+
+
+CALL = "Revenue was INR 1,890 crores. We have done approximately 9.7 billion. Margins were high double-digit teen."
+
+
+class VerifyTests(unittest.TestCase):
+    def held(self, figure, unit, quote, text=CALL, source="transcript"):
+        return verified_facts([fact(figure, unit, quote)], text, source)[0]["held"]
+
+    def test_a_figure_in_its_sentence_passes(self):
+        self.assertIsNone(self.held("INR 1,890 crores", "Rs crore", "Revenue was INR 1,890 crores."))
+
+    def test_a_figure_the_model_made_or_corrected_is_held(self):
+        # Dixon, Q2 FY27: "high double-digit teen" read as 13-19%, "9.7 billion" phones as 9.7 million.
+        self.assertEqual(self.held("13-19%", "%", "Margins were high double-digit teen."), "figure not in its quote")
+        self.assertEqual(
+            self.held("9.7 million", "units", "We have done approximately 9.7 billion."), "figure not in its quote")
+
+    def test_part_of_a_longer_number_is_not_the_figure(self):
+        self.assertEqual(self.held("890", "Rs crore", "Revenue was INR 1,890 crores."), "figure not in its quote")
+
+    def test_a_number_run_into_its_unit_is_found(self):
+        self.assertIsNone(self.held("24", "%", "Margin at 24% now", "Margin at 24% now. Rs6,000crores spent"))
+        self.assertIsNone(self.held("6,000", "Rs crore", "now Rs 6,000 crores spent", "now Rs6,000crores spent"))
+
+    def test_a_sentence_not_in_the_document_is_held(self):
+        self.assertEqual(self.held("24%", "%", "Margin will be 24% next year"), "quote not in the document")
+
+    def test_a_sentence_over_a_page_break_is_found(self):
+        said = "volumes rose to 11.3 million tons as compared to 9.49 million tons"
+        broken = "Volumes rose to 11.3 million JK Cement Limited October 27, 2026 {} tons as compared to 9.49 million tons."
+        self.assertIsNone(self.held("11.3", "million tons", said, broken.format("Page 3 of 19")))
+        self.assertEqual(
+            self.held("11.3", "million tons", said, broken.format("may reach")), "quote not in the document")
+
+    def test_a_table_row_names_its_figure(self):
+        deck = "Particulars   Q2 FY27   Q1 FY27\nARPOB (Rs.)   48,277   47,950\nNet debt   5,614   4,601"
+        self.assertIsNone(self.held("48,277", "Rs", "ARPOB (Rs.) ... 48,277 ... Q2 FY27", deck, "presentation"))
+        self.assertIsNotNone(self.held("48,277", "Rs", "Net debt 48,277", deck, "presentation"))
+
+    def test_a_chart_figure_away_from_its_label_is_held(self):
+        # Trent's 41 is gross, Hindustan Unilever's 40% covers two boxes (Q2 FY27): the slide's text cannot say.
+        trent = "Zudio\n11   41\nH1   H1\nFY27   FY27\n11   36\nGross Added   Net Added"
+        self.assertEqual(
+            self.held("41", "stores", "41 H1 FY27 Net Added", trent, "presentation"), "label not on the figure's row")
+        hul = "Consumption   Premiumisation   Market Making\nMORE USAGE   MORE BENEFITS   MORE USERS\n40% delta   40% delta"
+        self.assertIsNotNone(self.held("40%", "%", "Premiumisation MORE BENEFITS 40% delta", hul, "presentation"))
+
+    def test_a_row_is_known_by_the_metrics_name_where_the_quote_gives_only_the_column(self):
+        deck = "Particulars   FY26   H1 FY27\nOccupied Beds   2,450   2,903\nCensus Beds   3,845   4,508"
+        said = [fact("2,903", "beds", "H1 FY27 2,903", metric=metric) for metric in ("occupied beds", "census beds")]
+        self.assertEqual([f["held"] for f in verified_facts(said, deck, "presentation")],
+                         [None, "label not on the figure's row"])
+
+    def test_a_row_sharing_only_letters_is_not_the_figures(self):
+        # Bajaj Finance, Q2 FY27: the row below's figures were given to "Captive 2W & 3W Finance".
+        deck = "Captive 2W & 3W Finance   503   7.12%\nOpen Market 2W & 3W Finance   173   1.17%"
+        self.assertIsNotNone(self.held("1.17%", "%", "Captive 2W & 3W Finance ... 1.17%", deck, "presentation"))
+        self.assertIsNone(self.held("7.12%", "%", "Captive 2W & 3W Finance ... 7.12%", deck, "presentation"))
+        self.assertIsNone(self.held("3,686", "Rs crore", "T&D 3,686", "T&D:   3,686   4,080", "presentation"))
+
+    def test_a_slide_figure_carries_its_page(self):
+        deck = "Cover\fARPOB (Rs.)   48,277   47,950\fNet debt   5,614"
+        facts = verified_facts([fact("5,614", "Rs crore", "Net debt 5,614")], deck, "presentation")
+        self.assertEqual((facts[0]["held"], facts[0]["page"]), (None, 3))
+
+    def test_a_slides_sentence_is_found_over_its_line_breaks(self):
+        deck = "Star revenues grew by over 20% during\nthe quarter. The sales mix"
+        self.assertIsNone(self.held("20%", "%", "revenues grew by over 20% during the quarter", deck, "presentation"))
+
+    def test_a_date_is_not_a_figure(self):
+        call = "we are confident of commissioning in the first half of FY28, within September 2027"
+        for date in ("first half of FY28", "within September 2027"):
+            self.assertEqual(self.held(date, "period", call, call), "a date")
+
+    def test_a_figure_about_nobody_is_held(self):
+        said = fact("INR 1,890 crores", "Rs crore", "Revenue was INR 1,890 crores.", scope="scope")
+        self.assertEqual(verified_facts([said], CALL, "transcript")[0]["held"], "no scope")
+
+    def test_a_number_of_nothing_is_held(self):
+        self.assertEqual(self.held("1,890", "", "Revenue was INR 1,890 crores."), "no unit")
+
+
+class SlideTests(unittest.TestCase):
+    def slide(self, *words):
+        page = mock.Mock()
+        page.rect.width = 1500
+        page.get_text.return_value = [(x, y, x + 10 * len(word), y + 20, word, 0, 0, 0) for x, y, word in words]
+        return slide_text(page).splitlines()
+
+    def test_a_figure_stays_under_its_label(self):
+        # Marico, Q2 FY27: the PDF lists the right-hand column's label last, beside the left one's figure.
+        lines = self.slide((900, 100, "Digital-First"), (900, 300, "1150"), (100, 300, "500+"), (100, 100, "Premium"))
+        self.assertEqual([line.split() for line in lines], [["Premium", "Digital-First"], ["500+", "1150"]])
+        self.assertEqual(lines[0].index("Digital-First"), lines[1].index("1150"))
+
+    def test_a_tables_row_is_one_line(self):
+        lines = self.slide((800, 104, "51.0%"), (100, 100, "Kotak"), (170, 100, "Investments"), (100, 130, "Insurance"))
+        self.assertEqual([line.split() for line in lines], [["Kotak", "Investments", "51.0%"], ["Insurance"]])
+
+
+class PartTests(unittest.TestCase):
+    def test_a_slide_is_never_split_between_parts(self):
+        deck = "\f".join(f"slide {n}\n" + "figure " * 300 for n in range(8))
+        pieces = parts(deck, "presentation")
+        self.assertGreater(len(pieces), 1)
+        self.assertEqual(sum(piece.count("slide ") for piece in pieces), 8)
+        self.assertTrue(all(piece.startswith("slide ") for piece in pieces))
+
+    def test_parts_hold_every_line_once_within_the_limit(self):
+        text = "\n".join(f"line {n} of the call" for n in range(3000))
+        pieces = parts(text, "transcript")
+        self.assertGreater(len(pieces), 1)
+        self.assertEqual("".join(pieces), text)
+        self.assertLessEqual(max(len("".join(p.split())) for p in pieces), PART_CHARACTERS["transcript"])
+
+    def test_a_part_too_full_for_one_reply_is_read_in_halves(self):
+        # Kotak's deck, Q2 FY27: 7,000 characters of table overflowed the reply.
+        part, asked = "row of figures\n" * 400, []
+
+        def reply(*args):
+            asked.append(args[-1])
+            if len(args[-1]) > 2000:
+                raise ExtractionError("reply hit the output limit")
+            return [{"n": len(asked)}], {"completion_tokens": 1}
+
+        with mock.patch("sentiment.company_facts.request_facts", side_effect=reply):
+            facts, usages = read_part(None, None, "KOTAKBANK", "presentation", "2026-10-24", "Q2 FY27", part)
+        read = [piece for piece in asked if len(piece) <= 2000]
+        self.assertEqual("".join(read), part)
+        self.assertEqual((len(facts), len([use for use in usages if use])), (len(read), len(read)))
+
+    def test_a_reply_that_lists_as_many_as_it_may_is_read_again_in_halves(self):
+        def reply(*args):
+            return [{}] * (MAX_FACTS if len(args[-1]) > 3000 else 80), {"cost": 1}
+
+        with mock.patch("sentiment.company_facts.request_facts", side_effect=reply):
+            facts, usages = read_part(None, None, "KIMS", "presentation", "2026-11-04", "Q2 FY27", "a row\n" * 800)
+        self.assertEqual((len(facts), len(usages)), (160, 3))
+
+    def test_a_short_part_that_still_fails_is_an_error(self):
+        with mock.patch("sentiment.company_facts.request_facts", side_effect=ExtractionError("cut")), \
+                self.assertRaises(ExtractionError):
+            read_part(None, None, "X", "presentation", "2026-10-24", "Q2 FY27", "a\n" * 100)
+
+    def test_a_figure_said_twice_is_kept_once_and_the_checked_one_wins(self):
+        base = fact("24%", "%", "x") | {"value_low": 24, "value_high": 24, "base_unit": "%"}
+        self.assertEqual([f["held"] for f in unique([base | {"held": "no"}, base | {"held": None}])], [None])
+
+    def test_one_line_in_two_versions_of_the_accounts_is_two_facts(self):
+        # KEC, Q2 FY27: EBITDA fell 45% standalone and 37% consolidated; a shared figure must not merge them.
+        base = fact("45%", "%", "x") | {"value_low": 45, "value_high": 45, "base_unit": "%", "held": None}
+        self.assertEqual(len(unique([base | {"basis": "standalone"}, base | {"basis": "consolidated"}])), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
