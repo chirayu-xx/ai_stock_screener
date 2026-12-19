@@ -87,15 +87,25 @@ export function badgeText(count) {
   return count > 9 ? "9+" : String(count);
 }
 
+const UNREAD_PREFIX = /^\(\d+\+?\) /;
+
 /**
  * The browser tab's title with the unread count in front, "(3) Notifications · Cupel",
  * so a result reaches a reader who is in another tab. An earlier count is replaced,
  * never stacked; none leaves the bare title.
  */
 export function titleWithUnread(title, count) {
-  const bare = String(title ?? "").replace(/^\(\d+\+?\) /, "");
+  const bare = String(title ?? "").replace(UNREAD_PREFIX, "");
   const badge = badgeText(count);
   return badge ? `(${badge}) ${bare}` : bare;
+}
+
+/**
+ * `title` behind the unread count `current` already carries. A page that holds its own title must
+ * keep the bell's count: both watch the head, and dropping it has each rewrite the other for ever.
+ */
+export function retitled(current, title) {
+  return (UNREAD_PREFIX.exec(String(current ?? ""))?.[0] ?? "") + title;
 }
 
 function parts(value, timeZone, options) {

@@ -11,6 +11,7 @@ import {
   groupByDay,
   isUnread,
   quarterLabel,
+  retitled,
   titleWithUnread,
 } from "./notifications.mjs";
 
@@ -149,6 +150,18 @@ test("the tab title carries the unread count, replaced rather than stacked", () 
   assert.equal(titleWithUnread("(9+) Screener · Cupel", 0), "Screener · Cupel");
   // A title that only starts with a bracket is not a count.
   assert.equal(titleWithUnread("(Q2) Results · Cupel", 0), "(Q2) Results · Cupel");
+});
+
+test("the bell's count and a page's own title settle instead of rewriting each other", () => {
+  for (const [unread, settled] of [[0, "AAPL · US · Cupel"], [1, "(1) AAPL · US · Cupel"], [12, "(9+) AAPL · US · Cupel"]]) {
+    const page = (title) => retitled(title, "AAPL · US · Cupel");
+    const bell = (title) => titleWithUnread(title, unread);
+    const once = bell(page("Stock · Cupel"));
+    assert.equal(once, settled);
+    // Neither writer changes a settled title, so neither observer fires again.
+    assert.equal(page(once), once);
+    assert.equal(bell(once), once);
+  }
 });
 
 test("an announcement says what happened, coloured by its impact, and points at the Announcements tab", () => {
