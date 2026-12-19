@@ -10,9 +10,10 @@ read, so the backfill drains over several runs and a quiet day reads nothing.
 
 The reader is OpenRouter's free GLM 5.3 (owner, 16 Dec 2026): 1,000 requests a
 UTC day for an account that bought $10 of credits, no token cap. A call the
-free model fails on is read by the paid GLM 5.3 Flash, until the run has spent
-``--max-cost``. A run stops when the free day's requests run low, rather than
-paying for the rest. Display evidence: nothing scores it.
+free model fails on, or its shared pool is too busy for, is read by the paid
+GLM 5.3 Flash (~$0.002 a call), until the run has spent ``--max-cost`` (0: free
+only). A run stops when the free day's requests run low, rather than paying for
+the rest. Display evidence: nothing scores it.
 
 Dispatch-only (``.github/workflows/commitments.yml``), started by cron-job.org.
 
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -121,7 +123,7 @@ def free_requests_left(session, provider: Provider) -> int | None:
 
 
 class FreePoolBusy(RuntimeError):
-    """The free model's shared pool refused the call; the next run reads it, unpaid."""
+    """The free model's shared pool refused the call, and no paid reading was allowed; the next run reads it."""
 
 
 def pool_busy(exc: Exception) -> bool:
@@ -129,7 +131,7 @@ def pool_busy(exc: Exception) -> bool:
 
     OpenRouter answers 429 with ``limit_source: upstream_provider_shared_pool``
     (z-ai/glm-5.3:free, one provider, Decart; 16 Dec 2026): not our daily
-    allowance, and nothing a paid read should be bought for.
+    allowance, so `Reader` buys a paid read for it only when told to.
     """
     response = getattr(exc, "response", None)
     if response is None or response.status_code != 429:
@@ -147,7 +149,11 @@ def _usage_cost(result) -> float:
 
 
 class Reader:
-    """Reads one call on the free model; the paid one only after a failure that is not a busy pool.
+    """Reads one call on the free model; the paid one after a failure, within ``max_cost``.
+
+    A busy pool is waited out (~10 minutes) and left unpaid, unless ``pay_when_busy``:
+    then it is a failure like another, given up after one request's own retries (~50 s).
+    On 19 Dec 2026 the waiting held all four workers and runs read 1-33 calls of 75.
 
     ``request(session, provider, *args)`` is the one-call request (the commitments
     reading unless given another: `tools.extract_transcript_outlook --free-first`
@@ -155,21 +161,23 @@ class Reader:
     """
 
     def __init__(self, session, free: Provider, paid: Provider, max_cost: float, *,
-                 request=None, cost=_usage_cost, sleep=time.sleep):
+                 request=None, cost=_usage_cost, sleep=time.sleep, pay_when_busy: bool = False):
         self.session, self.free, self.paid, self.max_cost, self.sleep = session, free, paid, max_cost, sleep
         # Looked up when called, so a test that patches request_extract reaches it.
         self.request = request or (lambda *args: request_extract(*args))
         self.cost = cost
+        self.pay_when_busy = pay_when_busy
         self.spent = 0.0
 
     def _free(self, args):
-        for attempt in range(BUSY_RETRIES + 1):
+        retries = 0 if self.pay_when_busy else BUSY_RETRIES
+        for attempt in range(retries + 1):
             try:
                 return self.request(self.session, self.free, *args)
             except Exception as exc:
                 if not pool_busy(exc):
                     raise
-                if attempt == BUSY_RETRIES:
+                if attempt == retries:
                     raise FreePoolBusy("free model's shared pool is busy") from exc
                 self.sleep(BUSY_WAIT_SECONDS)
         raise AssertionError("unreachable")
@@ -185,10 +193,8 @@ class Reader:
         """``(provider, result)`` of ``request`` for one call: free first, paid after a failure, within budget."""
         try:
             return self.free, self._free(args)
-        except FreePoolBusy:
-            raise
         except Exception as exc:
-            if self.spent >= self.max_cost:
+            if self.spent >= self.max_cost or (isinstance(exc, FreePoolBusy) and not self.pay_when_busy):
                 raise
             logger.warning("%s: free model failed (%s); reading with %s", label, str(exc)[:200], self.paid.model)
         try:
@@ -337,13 +343,32 @@ def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = D
     return counts | {"waiting": waiting}
 
 
+def read_nothing(counts: dict[str, int]) -> bool:
+    """Whether a run had calls to read and read none: red, whatever stopped it. A run with none due is green."""
+    return not counts["read"] and bool(counts["failed"] or counts["busy"] or counts["deferred"])
+
+
+def write_summary(counts: dict[str, int], spent: float) -> None:
+    """The run's counts on its GitHub page, so a run that read few calls says so without opening the log."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(
+            "| Read | Free pool busy | Out of time | Failed | Paid | Companies waiting |\n"
+            "|---|---|---|---|---|---|\n"
+            f"| {counts['read']} | {counts['busy']} | {counts['deferred']} | {counts['failed']} "
+            f"| ${spent:.4f} | {counts['waiting']} |\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--market", default="NSE", choices=("NSE",), help="the prompt is written for Indian filings")
     parser.add_argument("--limit", type=int, default=150, help="calls to read this run")
     parser.add_argument("--symbols", nargs="*", help="only these companies")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
-    parser.add_argument("--max-cost", type=float, default=0.10, help="US$ the paid fallback may spend this run")
+    parser.add_argument("--max-cost", type=float, default=0.20,
+                        help="US$ the paid fallback may spend this run; 0 reads on the free model alone")
     parser.add_argument("--minutes", type=float, default=RUN_MINUTES, help="start no call after this many minutes")
     parser.add_argument("--dry-run", action="store_true", help="list the calls a run would read; read none")
     parser.add_argument("--publish-all", action="store_true",
@@ -365,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     paid = resolve_provider(OPENROUTER)
     free = replace(paid, model=FREE_MODEL)
     session = requests.Session()
-    reader = Reader(session, free, paid, args.max_cost)
+    reader = Reader(session, free, paid, args.max_cost, pay_when_busy=True)
     started = time.monotonic()
     read: set[str] = set()
     counts = run(
@@ -377,8 +402,8 @@ def main(argv: list[str] | None = None) -> int:
     if read:
         logger.info("Published %d companies' call highlights", publish_highlights(dashboard, sorted(read)))
     logger.info("Done in %.0f s: %s", time.monotonic() - started, counts)
-    # Red in the workflow log only when the run read calls and every one failed.
-    return 1 if counts["failed"] and not counts["read"] else 0
+    write_summary(counts, reader.spent)
+    return 1 if read_nothing(counts) else 0
 
 
 if __name__ == "__main__":

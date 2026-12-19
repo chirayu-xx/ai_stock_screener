@@ -1,6 +1,8 @@
 """The commitments worker: which call is read next, rounds, failures, the free allowance, the paid fallback."""
 
 import json
+import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -166,6 +168,24 @@ class BusyPoolTests(unittest.TestCase):
         self.assertTrue(all(call.args[1] is FREE for call in sent.call_args_list))
         self.assertEqual(len(waits), worker.BUSY_RETRIES)
 
+    def test_told_to_pay_a_busy_call_is_read_by_the_paid_model_without_the_long_wait(self):
+        waits = []
+        reader = worker.Reader(None, FREE, PAID, 0.10, sleep=waits.append, pay_when_busy=True)
+        with mock.patch.object(worker, "request_extract",
+                               side_effect=[Busy(), ({"commitments": []}, {"cost": 0.002})]) as sent:
+            provider, _, _ = reader.read(self.job, [])
+        self.assertIs(provider, PAID)
+        self.assertEqual((sent.call_count, waits), (2, []))
+        self.assertAlmostEqual(reader.spent, 0.002)
+
+    def test_a_busy_call_waits_for_the_next_run_once_the_budget_is_spent(self):
+        # max_cost 0 is the switch back to the free model alone.
+        reader = worker.Reader(None, FREE, PAID, 0.0, sleep=lambda _: None, pay_when_busy=True)
+        with mock.patch.object(worker, "request_extract", side_effect=Busy()) as sent, \
+                self.assertRaises(worker.FreePoolBusy):
+            reader.read(self.job, [])
+        self.assertTrue(all(call.args[1] is FREE for call in sent.call_args_list))
+
     def test_the_free_model_answering_after_a_wait_is_kept(self):
         reader = worker.Reader(None, FREE, PAID, 0.10, sleep=lambda _: None)
         with mock.patch.object(worker, "request_extract", side_effect=[Busy(), ({"commitments": []}, {})]):
@@ -179,6 +199,25 @@ class BusyPoolTests(unittest.TestCase):
         transcripts = Transcripts([call(i, f"S{i}", "2026-05-01") for i in range(1, 4)])
         counts = worker.run(transcripts, Store(), BusyReader(), limit=10)
         self.assertEqual((counts["read"], counts["failed"], counts["busy"], counts["rounds"]), (0, 0, 3, 1))
+
+
+class OutcomeTests(unittest.TestCase):
+    none = {"read": 0, "failed": 0, "busy": 0, "deferred": 0, "rounds": 1, "waiting": 9}
+
+    def test_a_run_that_read_nothing_it_was_due_is_red(self):
+        # 18 Dec 2026, 11:50 IST: 0 read, 20 busy, 55 out of time, and the run was green.
+        self.assertTrue(worker.read_nothing(self.none | {"busy": 20, "deferred": 55}))
+        self.assertTrue(worker.read_nothing(self.none | {"failed": 1}))
+        self.assertFalse(worker.read_nothing(self.none))
+        self.assertFalse(worker.read_nothing(self.none | {"read": 1, "busy": 20}))
+
+    def test_the_run_s_page_shows_what_was_not_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "summary.md")
+            with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": path}):
+                worker.write_summary(self.none | {"read": 10, "busy": 12, "deferred": 53, "waiting": 973}, 0.0012)
+            with open(path, encoding="utf-8") as handle:
+                self.assertIn("| 10 | 12 | 53 | 0 | $0.0012 | 973 |", handle.read())
 
 
 class FallbackTests(unittest.TestCase):
