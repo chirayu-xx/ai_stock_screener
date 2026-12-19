@@ -195,6 +195,43 @@ at 150 figures and said nothing: KIMS lost three regions. Such a part is now rea
 
 Expect somewhat more: four decks in the test were cut off at 150 figures, and only three were read again in full.
 
+**First live run, 19 Dec 2026** (KIMS, MARICO, TRENT; six documents, Flash, under $0.10): five read in 12 minutes, 419
+figures, 22 of the 25 charted points right. What it showed, and what was changed:
+
+- KIMS's deck was lost to one section whose reply never ended. Such a section is now recorded as held
+  (`section not read`, with its first words) and the rest of the deck kept.
+- Marico's "Domestic Volume Growth" was charted as the company's, and the group's margin as India's: see the rules
+  below, which are about kinds of mistake and not companies.
+- Asking the busy free pool cost ~50 s a document, or ten minutes with no budget. It is now left alone for 15 minutes
+  once found busy, and a run with no budget stops there.
+
+### Rules for every company
+
+Found by sorting every known mistake by kind, then measuring each candidate rule on the trial's 5,511 kept figures of
+26 companies before keeping it. The text steps were also run on the newest deck of 90 companies in all 19 groups: none
+failed, one (HDFC Bank's) is pictures, five name no driver on any slide, 16 report in lakhs.
+
+| Mistake | Rule | Measured |
+|---|---|---|
+| A part spelt several ways | `_part`: case, plurals, "business" and the like tell no part from another | 26 merges, none wrong |
+| A slide's title or the company's name read as a part | `_part`: it is the whole company | Kotak, JSW |
+| The company's figure given to a part | Left out where no quote names the part and its every figure is the company's | Six points, all repeats |
+| A whole document of another size (lakhs read as crores) | `disagrees_with_filings`: most of its revenue, EBITDA and profit over three times off the filed ones | 104 figures, the furthest 2.5 times off |
+| The company's margin | Within 5 points of the filed one | 25 of 25 within 3 |
+| An impossible value | `signed` in the dictionary; a share is at most 130% | None in the trial |
+| "Our 1000th store" | Held: a place in a row | Three |
+| "(45)", "Rs Mln", "in Cr" | Below zero; a million; a scale with no unit | Bugs, found by the tests |
+
+Not used: stated revenue growth against the filed (19 of 25 near: dollars, mergers), and a part larger than the whole
+(JSW's combined operations, Kotak's customer assets: both true).
+
+`tests/test_company_figure_rules.py` holds a class for each kind, a fold of made-up companies of every group that must
+not depend on order, repeats, the company's name or held figures, replies of any shape, and 291 figures checked by hand.
+Each rule was broken on purpose in a copy to see a test fail. A new mistake is added there by its kind, with examples
+from more than one company, and its rule measured on the trial before it is kept.
+
+The size check needs a filing with the quarter's lines, so a half-yearly SME is not covered by it.
+
 ## Industry drivers: a few engines cover every industry
 
 The metrics for each industry are listed in `docs/industry_metrics.xlsx` (194 NSE industries in 79 groups);

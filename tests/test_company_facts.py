@@ -6,6 +6,7 @@ from unittest import mock
 from sentiment.company_facts import (
     MAX_FACTS,
     PART_CHARACTERS,
+    UNREAD,
     amount,
     parts,
     read_part,
@@ -222,6 +223,25 @@ class PartTests(unittest.TestCase):
         with mock.patch("sentiment.company_facts.request_facts", side_effect=ExtractionError("cut")), \
                 self.assertRaises(ExtractionError):
             read_part(None, None, "X", "presentation", "2026-10-24", "Q2 FY27", "a\n" * 100)
+
+    def test_one_unreadable_section_is_recorded_and_the_rest_of_the_part_kept(self):
+        # KIMS's deck, 19 Dec 2026: one section's reply never ended, and the whole deck was lost.
+        part = "".join(f"row {n}\n" for n in range(600)) + "BAD section\n"
+
+        def reply(*args):
+            if "BAD" in args[-1]:
+                raise ExtractionError("cut", cost_usd=0.003)
+            return [fact("10%", "%", "Revenue grew 10%")], {"cost": 0.001}
+
+        with mock.patch("sentiment.company_facts.request_facts", side_effect=reply):
+            facts, usages = read_part(None, None, "KIMS", "presentation", "2026-11-04", "Q2 FY27", part, last=True)
+        held = [f["held"] for f in verified_facts(facts, "Revenue grew 10%", "presentation")]
+        self.assertEqual(sorted(held, key=str), [None, UNREAD])
+        self.assertTrue(next(f["quote"] for f in facts if f.get("held")).startswith("row 454 "))  # where to look
+        # The replies that could not be used were paid for too.
+        failed = sum(use["cost"] == 0.003 for use in usages)
+        self.assertGreater(failed, 1)
+        self.assertEqual(len(usages), failed + len(facts) - 1)
 
     def test_a_figure_said_twice_is_kept_once_and_the_checked_one_wins(self):
         base = fact("24%", "%", "x") | {"value_low": 24, "value_high": 24, "base_unit": "%"}

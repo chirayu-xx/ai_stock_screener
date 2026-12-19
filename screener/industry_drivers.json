@@ -17,11 +17,11 @@
       "drivers": [
         {"key": "customers", "label": "Customers", "unit": "count", "better": "up", "names": ["subscriber base", "total subscribers", "customer base", "total customer base", "mobile customers"]},
         {"key": "data_customers", "label": "4G and 5G customers", "unit": "count", "better": "up", "names": ["4g/5g subscribers", "4g 5g subscribers", "smartphone data customers"]},
-        {"key": "net_adds", "label": "Net additions", "unit": "count", "better": "up", "names": ["net adds", "customer net adds", "net customer additions", "revenue earning customer net adds"]},
+        {"key": "net_adds", "signed": true, "label": "Net additions", "unit": "count", "better": "up", "names": ["net adds", "customer net adds", "net customer additions", "revenue earning customer net adds"]},
         {"key": "arpu", "label": "ARPU", "unit": "INR", "better": "up", "names": ["arpu", "blended arpu", "average revenue per user"]},
         {"key": "churn", "label": "Churn", "unit": "%", "better": "down", "names": ["churn", "blended churn", "monthly churn"]},
         {"key": "capex", "label": "Capex", "unit": "INR", "better": "none", "names": ["capex"]},
-        {"key": "net_debt_ebitda", "label": "Net debt / EBITDA", "unit": "x", "better": "down", "names": ["net debt to ebitda", "net debt to ebitdaal"]}
+        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "names": ["net debt to ebitda", "net debt to ebitdaal"]}
       ]
     },
     "cement": {
@@ -44,7 +44,7 @@
         {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "names": ["capacity utilisation", "utilisation", "utilization", "capacity utilization"]},
         {"key": "realisation", "label": "Realisation", "unit": "INR/tonnes", "better": "up", "names": ["realisation", "sales realisation", "net sales realisation", "realisation per tonne"]},
         {"key": "ebitda_per_tonne", "label": "EBITDA a tonne", "unit": "INR/tonnes", "better": "up", "names": ["ebitda per tonne", "operating ebitda per tonne", "ebitda per ton", "ebitda/t"]},
-        {"key": "net_debt_ebitda", "label": "Net debt / EBITDA", "unit": "x", "better": "down", "names": ["net debt to ebitda", "net debt to ebitdaal"]}
+        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "names": ["net debt to ebitda", "net debt to ebitdaal"]}
       ]
     },
     "vehicles": {
@@ -63,9 +63,9 @@
       "drivers": [
         {"key": "units", "label": "Units made", "unit": "count", "better": "up", "names": ["units sold", "volume", "units produced", "volumes"]},
         {"key": "capacity", "label": "Capacity", "unit": "count", "better": "up", "names": ["capacity", "annual capacity", "production capacity"]},
-        {"key": "ebitda_margin", "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]},
         {"key": "order_book", "label": "Order book", "unit": "INR", "better": "up", "names": ["order book", "order book position", "unexecuted order book", "orders in hand"]},
-        {"key": "working_capital_days", "label": "Working capital days", "unit": "days", "better": "down", "names": ["net working capital", "working capital days", "net working capital days"]}
+        {"key": "working_capital_days", "signed": true, "label": "Working capital days", "unit": "days", "better": "down", "names": ["net working capital", "working capital days", "net working capital days"]}
       ]
     },
     "banks": {
@@ -78,8 +78,8 @@
         {"key": "gnpa", "label": "Gross NPA", "unit": "%", "better": "down", "names": ["gross npa ratio", "gross npa", "gnpa ratio", "gnpa"]},
         {"key": "nnpa", "label": "Net NPA", "unit": "%", "better": "down", "names": ["net npa ratio", "net npa", "nnpa ratio", "nnpa"]},
         {"key": "slippages", "label": "Slippages", "unit": "INR", "better": "down", "names": ["slippages", "gross npa additions"]},
-        {"key": "credit_cost", "label": "Credit cost", "unit": "%", "better": "down", "names": ["credit cost", "annualised loan loss to average assets under finance", "loan losses to average auf"]},
-        {"key": "roa", "label": "Return on assets", "unit": "%", "better": "up", "names": ["return on assets", "roa", "annualised roa", "return on average assets"]},
+        {"key": "credit_cost", "signed": true, "label": "Credit cost", "unit": "%", "better": "down", "names": ["credit cost", "annualised loan loss to average assets under finance", "loan losses to average auf"]},
+        {"key": "roa", "signed": true, "label": "Return on assets", "unit": "%", "better": "up", "names": ["return on assets", "roa", "annualised roa", "return on average assets"]},
         {"key": "capital_adequacy", "label": "Capital adequacy", "unit": "%", "better": "up", "names": ["capital adequacy ratio", "capital adequacy", "car", "crar", "total capital adequacy ratio"]}
       ]
     },
@@ -92,8 +92,8 @@
         {"key": "cost_of_funds", "label": "Cost of funds", "unit": "%", "better": "down", "names": ["cost of funds", "cost of borrowing", "cost of borrowings"]},
         {"key": "stage3", "label": "Gross stage 3", "unit": "%", "better": "down", "names": ["gross stage 3", "stage 3", "gross npa ratio", "gnpa ratio", "gross npa", "gnpa"]},
         {"key": "net_stage3", "label": "Net stage 3", "unit": "%", "better": "down", "names": ["net stage 3", "net npa ratio", "nnpa ratio", "net npa", "nnpa"]},
-        {"key": "credit_cost", "label": "Credit cost", "unit": "%", "better": "down", "names": ["credit cost", "annualised loan loss to average assets under finance", "loan losses to average auf"]},
-        {"key": "roa", "label": "Return on assets", "unit": "%", "better": "up", "names": ["return on assets", "roa", "annualised roa", "return on average assets", "return on assets pbt", "roa pbt"]},
+        {"key": "credit_cost", "signed": true, "label": "Credit cost", "unit": "%", "better": "down", "names": ["credit cost", "annualised loan loss to average assets under finance", "loan losses to average auf"]},
+        {"key": "roa", "signed": true, "label": "Return on assets", "unit": "%", "better": "up", "names": ["return on assets", "roa", "annualised roa", "return on average assets", "return on assets pbt", "roa pbt"]},
         {"key": "capital_adequacy", "label": "Capital adequacy", "unit": "%", "better": "up", "names": ["capital adequacy ratio", "capital adequacy", "car", "crar", "total capital adequacy ratio"]}
       ]
     },
@@ -102,9 +102,9 @@
       "drivers": [
         {"key": "order_book", "label": "Order book", "unit": "INR", "better": "up", "names": ["order book", "order book position", "unexecuted order book", "orders in hand"]},
         {"key": "order_inflow", "label": "Order inflow", "unit": "INR", "better": "up", "names": ["order inflow", "order intake", "ytd order intake", "ytd orders", "orders received", "orders secured"]},
-        {"key": "ebitda_margin", "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]},
-        {"key": "working_capital_days", "label": "Working capital days", "unit": "days", "better": "down", "names": ["net working capital", "working capital days", "net working capital days"]},
-        {"key": "net_debt", "label": "Net debt", "unit": "INR", "better": "down", "names": ["net debt"]}
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]},
+        {"key": "working_capital_days", "signed": true, "label": "Working capital days", "unit": "days", "better": "down", "names": ["net working capital", "working capital days", "net working capital days"]},
+        {"key": "net_debt", "signed": true, "label": "Net debt", "unit": "INR", "better": "down", "names": ["net debt"]}
       ]
     },
     "power_equipment": {
@@ -113,9 +113,9 @@
         {"key": "order_book", "label": "Order book", "unit": "INR", "better": "up", "names": ["order book", "order book position", "unexecuted order book", "orders in hand"]},
         {"key": "order_inflow", "label": "Order inflow", "unit": "INR", "better": "up", "names": ["order inflow", "order intake", "ytd order intake", "ytd orders", "orders received", "orders secured"]},
         {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "names": ["capacity utilisation", "utilisation", "utilization", "capacity utilization"]},
-        {"key": "gross_margin", "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
-        {"key": "ebitda_margin", "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]},
-        {"key": "working_capital_days", "label": "Working capital days", "unit": "days", "better": "down", "names": ["net working capital", "working capital days", "net working capital days"]}
+        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]},
+        {"key": "working_capital_days", "signed": true, "label": "Working capital days", "unit": "days", "better": "down", "names": ["net working capital", "working capital days", "net working capital days"]}
       ]
     },
     "defence": {
@@ -124,17 +124,17 @@
         {"key": "order_book", "label": "Order book", "unit": "INR", "better": "up", "names": ["order book", "order book position", "unexecuted order book", "orders in hand"]},
         {"key": "order_inflow", "label": "Order inflow", "unit": "INR", "better": "up", "names": ["order inflow", "order intake", "ytd order intake", "ytd orders", "orders received", "orders secured"]},
         {"key": "pipeline", "label": "Order pipeline", "unit": "INR", "better": "up", "names": ["order pipeline", "expected orders", "expected order inflow"]},
-        {"key": "ebitda_margin", "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]}
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]}
       ]
     },
     "jewellery": {
       "industries": ["Gems Jewellery And Watches"],
       "drivers": [
         {"key": "stores", "label": "Stores", "unit": "count", "better": "up", "names": ["store count", "stores", "number of stores", "total stores"]},
-        {"key": "same_store_growth", "label": "Same-store growth", "unit": "%", "better": "up", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth"]},
+        {"key": "same_store_growth", "signed": true, "label": "Same-store growth", "unit": "%", "better": "up", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth"]},
         {"key": "studded_share", "label": "Studded share", "unit": "%", "better": "up", "names": ["studded share", "studded ratio"]},
-        {"key": "gross_margin", "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
-        {"key": "ebit_margin", "label": "EBIT margin", "unit": "%", "better": "up", "names": ["ebit margin"]}
+        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
+        {"key": "ebit_margin", "signed": true, "label": "EBIT margin", "unit": "%", "better": "up", "names": ["ebit margin"]}
       ]
     },
     "retail": {
@@ -142,9 +142,9 @@
       "drivers": [
         {"key": "stores", "label": "Stores", "unit": "count", "better": "up", "names": ["store count", "stores", "number of stores", "total stores"]},
         {"key": "retail_area", "label": "Retail area", "unit": "sq ft", "better": "up", "names": ["retail area", "retail footprint", "retail business area"]},
-        {"key": "same_store_growth", "label": "Same-store growth", "unit": "%", "better": "up", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth"]},
+        {"key": "same_store_growth", "signed": true, "label": "Same-store growth", "unit": "%", "better": "up", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth"]},
         {"key": "sales_per_sqft", "label": "Sales a sq ft", "unit": "INR", "better": "up", "names": ["sales per sq ft", "revenue per sq ft"]},
-        {"key": "gross_margin", "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]}
+        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]}
       ]
     },
     "restaurants": {
@@ -152,17 +152,17 @@
       "drivers": [
         {"key": "stores", "label": "Stores", "unit": "count", "better": "up", "names": ["store count", "stores", "number of stores", "total stores"]},
         {"key": "daily_sales", "label": "Daily sales a store", "unit": "INR", "better": "up", "names": ["average daily sales per store", "average daily sales", "ads"]},
-        {"key": "same_store_growth", "label": "Same-store growth", "unit": "%", "better": "up", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth"]},
-        {"key": "gross_margin", "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
-        {"key": "restaurant_margin", "label": "Restaurant margin", "unit": "%", "better": "up", "names": ["restaurant margin", "restaurant operating margin", "store ebitda margin"]}
+        {"key": "same_store_growth", "signed": true, "label": "Same-store growth", "unit": "%", "better": "up", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth"]},
+        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
+        {"key": "restaurant_margin", "signed": true, "label": "Restaurant margin", "unit": "%", "better": "up", "names": ["restaurant margin", "restaurant operating margin", "store ebitda margin"]}
       ]
     },
     "it_services": {
       "industries": ["Computers - Software & Consulting", "IT Enabled Services", "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)"],
       "drivers": [
-        {"key": "cc_growth", "label": "Constant currency growth", "unit": "%", "better": "up", "names": ["constant currency revenue growth qoq", "cc revenue growth qoq", "constant currency growth qoq", "q o q cc revenue growth"]},
+        {"key": "cc_growth", "signed": true, "label": "Constant currency growth", "unit": "%", "better": "up", "names": ["constant currency revenue growth qoq", "cc revenue growth qoq", "constant currency growth qoq", "q o q cc revenue growth"]},
         {"key": "deal_wins", "label": "Deal wins", "unit": "USD", "better": "up", "names": ["tcv bookings", "tcv", "fresh order intake", "order intake", "deal wins tcv", "deal wins"]},
-        {"key": "ebit_margin", "label": "EBIT margin", "unit": "%", "better": "up", "names": ["ebit margin"]},
+        {"key": "ebit_margin", "signed": true, "label": "EBIT margin", "unit": "%", "better": "up", "names": ["ebit margin"]},
         {"key": "headcount", "label": "Headcount", "unit": "count", "better": "up", "names": ["headcount", "total headcount", "grand total headcount"]},
         {"key": "attrition", "label": "Attrition", "unit": "%", "better": "down", "names": ["attrition", "attrition rate", "trailing 12 months attrition", "ltm attrition"]},
         {"key": "utilisation", "label": "Utilisation", "unit": "%", "better": "up", "names": ["utilisation", "utilization", "utilization including trainees", "utilization incl trainees"]}
@@ -174,18 +174,18 @@
         {"key": "india_sales", "label": "India formulations", "unit": "INR", "better": "up", "names": ["india formulations sales", "india formulations revenue", "india business revenue"]},
         {"key": "us_sales", "label": "US sales", "unit": "any money", "better": "up", "names": ["us formulations sales", "us formulations revenue", "north america sales", "us revenue", "us sales"]},
         {"key": "rnd", "label": "R&D spend", "unit": "%", "better": "none", "names": ["r&d spend", "r&d share of revenue", "r&d as share of revenue", "r&d share of sales"]},
-        {"key": "gross_margin", "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
-        {"key": "ebitda_margin", "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]}
+        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]}
       ]
     },
     "staples": {
       "industries": ["Diversified FMCG", "Edible Oil", "Household Products", "Other Beverages", "Other Food Products", "Packaged Foods", "Personal Care"],
       "drivers": [
-        {"key": "volume_growth", "label": "Volume growth", "unit": "%", "better": "up", "names": ["volume growth yoy", "underlying volume growth", "underlying volume growth yoy", "domestic volume growth yoy"]},
-        {"key": "sales_growth", "label": "Sales growth", "unit": "%", "better": "up", "names": ["underlying sales growth", "underlying sales growth yoy", "revenue growth yoy", "value growth yoy"]},
-        {"key": "gross_margin", "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
+        {"key": "volume_growth", "signed": true, "label": "Volume growth", "unit": "%", "better": "up", "names": ["volume growth yoy", "underlying volume growth", "underlying volume growth yoy", "domestic volume growth yoy"]},
+        {"key": "sales_growth", "signed": true, "label": "Sales growth", "unit": "%", "better": "up", "names": ["underlying sales growth", "underlying sales growth yoy", "revenue growth yoy", "value growth yoy"]},
+        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "names": ["gross margin"]},
         {"key": "ad_spend", "label": "Advertising spend", "unit": "%", "better": "none", "names": ["advertising spend share of revenue", "a&p share of sales", "asp share of revenue"]},
-        {"key": "ebitda_margin", "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]}
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "names": ["ebitda margin"]}
       ]
     },
     "power": {
@@ -194,7 +194,7 @@
         {"key": "capacity", "label": "Installed capacity", "unit": "watts", "better": "up", "names": ["installed capacity", "capacity", "operational capacity"]},
         {"key": "pipeline", "label": "Being built", "unit": "watts", "better": "up", "names": ["capacity under construction", "capacity addition", "under construction capacity"]},
         {"key": "plf", "label": "Plant load factor", "unit": "%", "better": "up", "names": ["plant load factor", "plf"]},
-        {"key": "net_debt_ebitda", "label": "Net debt / EBITDA", "unit": "x", "better": "down", "names": ["net debt to ebitda", "net debt to ebitdaal"]}
+        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "names": ["net debt to ebitda", "net debt to ebitdaal"]}
       ]
     },
     "real_estate": {
@@ -203,7 +203,7 @@
         {"key": "pre_sales", "label": "Pre-sales", "unit": "INR", "better": "up", "names": ["pre sales", "presales", "bookings", "booking value"]},
         {"key": "collections", "label": "Collections", "unit": "INR", "better": "up", "names": ["collections", "total collections"]},
         {"key": "pre_sales_area", "label": "Pre-sales area", "unit": "sq ft", "better": "up", "names": ["pre sales area", "area sold"]},
-        {"key": "net_debt", "label": "Net debt", "unit": "INR", "better": "down", "names": ["net debt"]},
+        {"key": "net_debt", "signed": true, "label": "Net debt", "unit": "INR", "better": "down", "names": ["net debt"]},
         {"key": "launches", "label": "Launches", "unit": "INR", "better": "up", "names": ["launches", "launch gdv"]}
       ]
     }

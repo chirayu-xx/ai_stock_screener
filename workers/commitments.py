@@ -155,21 +155,27 @@ class Reader:
     then it is a failure like another, given up after one request's own retries (~50 s).
     On 19 Dec 2026 the waiting held all four workers and runs read 1-33 calls of 75.
 
+    ``busy_pause`` is how long a pool found busy is not asked again (0: every call asks it).
+
     ``request(session, provider, *args)`` is the one-call request (the commitments
     reading unless given another: `tools.extract_transcript_outlook --free-first`
     gives the outlook's), and ``cost(result)`` what its result was billed.
     """
 
     def __init__(self, session, free: Provider, paid: Provider, max_cost: float, *,
-                 request=None, cost=_usage_cost, sleep=time.sleep, pay_when_busy: bool = False):
+                 request=None, cost=_usage_cost, sleep=time.sleep, pay_when_busy: bool = False,
+                 busy_pause: float = 0.0):
         self.session, self.free, self.paid, self.max_cost, self.sleep = session, free, paid, max_cost, sleep
         # Looked up when called, so a test that patches request_extract reaches it.
         self.request = request or (lambda *args: request_extract(*args))
         self.cost = cost
         self.pay_when_busy = pay_when_busy
+        self.busy_pause, self.busy_until = busy_pause, 0.0
         self.spent = 0.0
 
     def _free(self, args):
+        if time.monotonic() < self.busy_until:
+            raise FreePoolBusy("free model's shared pool was busy minutes ago")
         retries = 0 if self.pay_when_busy else BUSY_RETRIES
         for attempt in range(retries + 1):
             try:
@@ -178,6 +184,7 @@ class Reader:
                 if not pool_busy(exc):
                     raise
                 if attempt == retries:
+                    self.busy_until = time.monotonic() + self.busy_pause
                     raise FreePoolBusy("free model's shared pool is busy") from exc
                 self.sleep(BUSY_WAIT_SECONDS)
         raise AssertionError("unreachable")
