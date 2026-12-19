@@ -181,6 +181,17 @@ the scheduled workflows set the same flag.
   not read -- the latter listed by the full run only) is written to a `filing-attempts` artifact of the
   workflow run (JSON, kept 14 days) with its reason, and counted in the run's summary; no table.
   Annual statements, valuation ratios and prices are still Yahoo's.
+- **A results filing's segments and balance sheet are in D1's `filing_details`, apart from
+  `quarterly_filings`.** `screener/filing_details.py` reads both from the document the Quarterly
+  filings worker already holds (no extra fetch): revenue, result, assets and liabilities by
+  segment each quarter, the balance sheet each half year. The table is D1 only, hand-laid
+  (`storage/d1/filing_details.sql`, evidence database, created by the nightly `apply`), because the
+  dashboard reads `quarterly_filings.lines` whole; a failure writing it never loses the result.
+  `workers/filing_details.py`, a step of the daily full run, reads what is missing or was read by
+  an older `PARSER_VERSION` (its own, not `quarterly_results`'). `segments.reconciled` says the
+  segments add up to filed revenue or total income within 1% (95% do: 232 of 244, 19 Dec 2026); the rest
+  are as filed, with the company's `note` (Reliance's include GST). Insurers are not read. Nothing
+  scores it.
 - **A company listed on BSE alone is screened in the NSE run as `SYMBOL.BO`.**
   `NSE_UNIVERSE_SOURCE=nse_with_bse_only` (set in the NSE screener and price
   series workflows) adds every mainboard company whose ISIN NSE does not list,

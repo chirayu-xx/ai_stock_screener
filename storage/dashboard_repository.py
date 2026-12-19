@@ -705,6 +705,33 @@ class DashboardRepository:
             found.setdefault(str(row["symbol"]), []).append(row)
         return found
 
+    def stored_filing_documents(self) -> list[dict[str, Any]]:
+        """Every stored filing's key, taxonomy and document address."""
+        return self._keyed(
+            "quarterly_filings", {"select": "symbol,period_end,is_consolidated,taxonomy,document_url"})
+
+    def filing_detail_state(self) -> dict[tuple[str, str, bool], tuple[str, int]]:
+        """(symbol, quarter, basis) -> the document its details were read from, and by which parser."""
+        rows = self._keyed(
+            "filing_details", {"select": "symbol,period_end,is_consolidated,document_url,parser_version"})
+        return {
+            (str(row["symbol"]), str(row["period_end"])[:10], bool(row["is_consolidated"])):
+                (str(row["document_url"]), int(row["parser_version"]))
+            for row in rows
+        }
+
+    def upsert_filing_details(self, rows: list[dict[str, Any]]) -> int:
+        """Segments and balance sheets (``screener.filing_details``); D1 only (``TABLE_BACKEND_D1``)."""
+        if rows:
+            self._request(
+                "POST",
+                "filing_details?on_conflict=market,symbol,period_end,is_consolidated",
+                json=self._stamped(rows),
+                headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+                retries=2,
+            )
+        return len(rows)
+
     def result_broadcasts_since(self, since: str) -> list[dict[str, Any]]:
         """Each stored filing first announced at or after ``since``: symbol and time only, in symbol order.
 
