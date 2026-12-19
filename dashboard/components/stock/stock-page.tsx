@@ -9,6 +9,7 @@ import { useMarket } from "@/components/market-provider";
 import { NewListingView } from "@/components/stock/new-listing-view";
 import { StockSkeleton } from "@/components/stock/stock-skeleton";
 import { StockView } from "@/components/stock/stock-view";
+import { retitled } from "@/lib/notifications.mjs";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { stockSymbol } from "@/lib/static-pages.mjs";
 import { loadStock, type StockReads } from "@/lib/stock-reads";
@@ -42,7 +43,8 @@ export function StockPage() {
     if (!symbol) return;
     const title = `${symbol} · ${market.label} · Cupel`;
     const hold = () => {
-      if (document.title !== title) document.title = title;
+      const next = retitled(document.title, title);
+      if (next !== document.title) document.title = next;
     };
     hold();
     const watch = new MutationObserver(hold);
