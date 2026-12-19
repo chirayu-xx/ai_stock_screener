@@ -433,7 +433,7 @@ the scheduled workflows set the same flag.
   OpenRouter user (Decart; up 67% of an evening's half hour, 16 Dec 2026): its 429
   (`upstream_provider_shared_pool`), like any other failure, sends the call to a second free model,
   `prime-intellect/intellect-4:free` (the same 1,000 a day; it always thinks first, so `THINKING_ROOM` gives it
-  48,000 more tokens, and its paid version costs four times Flash: never use it), then to the paid GLM 5.3
+  48,000 more tokens, and its paid version costs four times Flash: never use it; a pool that refuses is left alone for a minute, doubling to 15), then to the paid GLM 5.3
   Flash (~$0.002 a call) within `--max-cost` ($0.20 a run; 0 reads free only). Waited out instead,
   it held every worker and runs read 1-33 calls of 75 (19 Dec 2026). A run that had calls to read
   and read none is red; its page shows what it left. The same worker did the backfill (~3,500 calls,
