@@ -770,7 +770,7 @@ class OutlookRunTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.tool.free_first_reader(Provider("tokenharbor", "u", "k", "m"), args)
         reader = self.tool.free_first_reader(Provider("openrouter", "u", "k", "z-ai/glm-5.3-flash"), args)
-        self.assertEqual((reader.free.model, reader.paid.model), ("z-ai/glm-5.3:free", "z-ai/glm-5.3-flash"))
+        self.assertEqual(([p.model for p in reader.free], reader.paid.model), (["z-ai/glm-5.3:free"], "z-ai/glm-5.3-flash"))
 
     def test_an_unusable_reply_still_counts_toward_the_budget(self):
         from sentiment.outlook import ExtractionError

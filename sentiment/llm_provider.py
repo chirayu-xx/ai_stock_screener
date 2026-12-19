@@ -28,6 +28,9 @@ TOKENHARBOR_URL = "https://tokenharbor.ai/v1/chat/completions"
 TOKENHARBOR_MODELS_URL = "https://tokenharbor.ai/v1/models"
 
 OPENROUTER_MODEL = "z-ai/glm-5.3-flash"
+# Models that think before every reply, which cannot be turned off, and the tokens to leave for it: at the 16,000 a
+# commitments reply is given, intellect-4 was cut off on six calls of six (19 Dec 2026).
+THINKING_ROOM = {"prime-intellect/intellect-4:free": 48_000}
 # Token Harbor's free tier has no GLM model, so a development trial runs the
 # DeepSeek model production used before GLM: close, not identical. Its models
 # are named without a vendor prefix, and the same name without ":free" is

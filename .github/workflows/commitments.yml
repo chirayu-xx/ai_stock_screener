@@ -3,9 +3,10 @@ name: Commitments ledger
 # Reads each company's next filed earnings call into its commitments ledger
 # (workers/commitments.py): the backfill of every stored call first, a round
 # at a time, then each day's new calls. D1 only (commitment_readings,
-# commitment_ledgers). Read by OpenRouter's free GLM 5.3, 1,000 requests a UTC
-# day; a call it fails on, or its pool (shared by every OpenRouter user) is too
-# busy for, is read by the paid GLM 5.3 Flash, ~$0.002 a call, within max_cost.
+# commitment_ledgers). Read by OpenRouter's free GLM 5.3; a call it fails on, or
+# its pool (shared by every OpenRouter user) is too busy for, by the free
+# intellect-4 (one count of 1,000 requests a UTC day for both); then by the paid
+# GLM 5.3 Flash, ~$0.002 a call, within max_cost.
 #
 # Dispatch-only: cron-job.org calls it every hour, body
 # {"ref":"main","inputs":{"limit":"75"}}; do not add a schedule:, it would

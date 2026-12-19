@@ -64,6 +64,13 @@ class RequestBodyTests(unittest.TestCase):
         self.assertEqual(body["reasoning"], {"effort": "minimal"})
         self.assertIs(body["response_format"]["json_schema"]["schema"], SCHEMA)
 
+    def test_a_model_that_always_thinks_is_left_room_to(self):
+        def room(model):
+            return request_body(Provider("openrouter", OPENROUTER_URL, "k", model), self.MESSAGES, max_tokens=16_000)["max_tokens"]
+
+        self.assertEqual(room("z-ai/glm-5.3:free"), 16_000)
+        self.assertEqual(room("prime-intellect/intellect-4:free"), 64_000)
+
     def test_token_harbor_is_sent_the_standard_fields_with_thinking_off(self):
         body = request_body(Provider("tokenharbor", TOKENHARBOR_URL, "k", TOKENHARBOR_MODEL), self.MESSAGES)
         self.assertEqual(
