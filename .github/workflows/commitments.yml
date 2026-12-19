@@ -4,15 +4,15 @@ name: Commitments ledger
 # (workers/commitments.py): the backfill of every stored call first, a round
 # at a time, then each day's new calls. D1 only (commitment_readings,
 # commitment_ledgers). Read by OpenRouter's free GLM 5.3, 1,000 requests a UTC
-# day; a call it fails on is read by the paid GLM 5.3 Flash within max_cost.
+# day; a call it fails on, or its pool (shared by every OpenRouter user) is too
+# busy for, is read by the paid GLM 5.3 Flash, ~$0.002 a call, within max_cost.
 #
 # Dispatch-only: cron-job.org calls it every hour, body
-# {"ref":"main","inputs":{"limit":"150"}}; do not add a schedule:, it would
-# double every run. A run reads at most `limit` calls (~25 minutes for 150,
-# 8 at once) and stops when the day's free requests run low, so ~7 runs a day
-# drain the backfill (~3,500 calls) in about four days when the free pool is
-# not busy (it is shared by every OpenRouter user; a busy run leaves its calls
-# to the next, unpaid); after that most runs read nothing and take a minute.
+# {"ref":"main","inputs":{"limit":"75"}}; do not add a schedule:, it would
+# double every run. A run reads at most `limit` calls, starts none after 45
+# minutes, and stops when the day's free requests run low. Once the backfill is
+# drained most runs read nothing and take a minute. The run's page shows what it
+# read and what it left; a run that had calls to read and read none is red.
 
 on:
   workflow_dispatch:
@@ -26,9 +26,9 @@ on:
         required: false
         default: ""
       max_cost:
-        description: US$ the paid fallback may spend this run
+        description: US$ the paid fallback may spend this run (0 reads free only)
         required: false
-        default: "0.10"
+        default: "0.20"
       dry_run:
         description: List the calls a run would read, read none
         required: false
@@ -93,7 +93,7 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           LIMIT: ${{ inputs.limit || '150' }}
           SYMBOLS: ${{ inputs.symbols }}
-          MAX_COST: ${{ inputs.max_cost || '0.10' }}
+          MAX_COST: ${{ inputs.max_cost || '0.20' }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: |
           python -m workers.commitments --limit "$LIMIT" --max-cost "$MAX_COST" ${DRY_RUN} \

@@ -394,7 +394,7 @@ the scheduled workflows set the same flag.
   called a wealth manager "Bearish" for discussing market risk.
 - **Each company's commitments ledger is D1 only, read by the free GLM 5.3; nothing
   scores it.** `workers/commitments.py` (the Commitments ledger workflow, dispatch-only:
-  cron-job.org hourly, body `{"ref":"main","inputs":{"limit":"150"}}`) reads each
+  cron-job.org hourly, body `{"ref":"main","inputs":{"limit":"75"}}`) reads each
   company's oldest filed NSE call not yet in its ledger, given the ledger's open entries
   (`sentiment/commitments.py`: one request a call, an 8-step prompt, quotes checked
   against the transcript; status rules decided in code, e.g. "on track" needs
@@ -405,10 +405,12 @@ the scheduled workflows set the same flag.
   1,000 requests a UTC day for an account that bought $10 of credits, no token cap; a run
   stops 25 short of it rather than pay. The free model is one provider's pool shared by every
   OpenRouter user (Decart; up 67% of an evening's half hour, 16 Dec 2026): its 429
-  (`upstream_provider_shared_pool`) is waited out, then left to the next run, never bought;
-  only another failure is read by the paid GLM 5.3 Flash, within `--max-cost`. The same worker did the backfill (~3,500 calls,
+  (`upstream_provider_shared_pool`), like any other failure, sends the call to the paid GLM 5.3
+  Flash (~$0.002 a call) within `--max-cost` ($0.20 a run; 0 reads free only). Waited out instead,
+  it held every worker and runs read 1-33 calls of 75 (19 Dec 2026). A run that had calls to read
+  and read none is red; its page shows what it left. The same worker did the backfill (~3,500 calls,
   a round per company at a time). Trial and prompt work: `python -m tools.commitments_trial`
-  (Token Harbor locally; nothing stored). After each run the worker rewrites `live/NSE/call-highlights/{SYMBOL}.json` for every company it read (`publish_highlights`: each read call's highlights and the result announced up to 45 days before it), which the stock page's Earnings calls tab reads through `/api/objects` (a Concalls row links to it on its call); `--publish-all` rewrites every company's. Each highlight carries a tone (positive, negative, neutral; `PROMPT_VERSION` 2026-12-17; earlier readings have none). The outlook and the commitments stay two requests a call: one request asking for both (17 Dec 2026, JUBLINGREA on one model) kept the outlook but listed 10-14 of the 25 commitments the commitments prompt alone found, on both tries. Every workflow reads the outlook on the same free model (`tools.extract_transcript_outlook --free-first`, the worker's `Reader` with its request swapped; paid Flash only after another failure), since 17 Dec 2026, between seasons: free GLM 5.3 reads a call differently from the paid Flash, so recut `STANCE_BANDS` after the next season's first ~200 calls. Never several free accounts to multiply an
+  (Token Harbor locally; nothing stored). After each run the worker rewrites `live/NSE/call-highlights/{SYMBOL}.json` for every company it read (`publish_highlights`: each read call's highlights and the result announced up to 45 days before it), which the stock page's Earnings calls tab reads through `/api/objects` (a Concalls row links to it on its call); `--publish-all` rewrites every company's. Each highlight carries a tone (positive, negative, neutral; `PROMPT_VERSION` 2026-12-17; earlier readings have none). The outlook and the commitments stay two requests a call: one request asking for both (17 Dec 2026, JUBLINGREA on one model) kept the outlook but listed 10-14 of the 25 commitments the commitments prompt alone found, on both tries. Every workflow reads the outlook on the same free model (`tools.extract_transcript_outlook --free-first`, the worker's `Reader` with its request swapped; a busy pool is waited out there, paid Flash only after another failure), since 17 Dec 2026, between seasons: free GLM 5.3 reads a call differently from the paid Flash, so recut `STANCE_BANDS` after the next season's first ~200 calls. Never several free accounts to multiply an
   allowance: Token Harbor's terms forbid it (s. 3).
 - **Said vs did and dropped guidance are stored beside a call, never scored.**
   With `OUTLOOK_PROMISE_TRACKING=true` (off by default) `workers/concall_feed.py`
