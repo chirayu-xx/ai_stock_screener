@@ -68,8 +68,8 @@ jobs:
     runs-on: ubuntu-latest
     # Step budgets 22 + 12 + 6 minutes, plus setup and the events step, the
     # upcoming-events step (8) and, in the full run only, the annual-report
-    # sweep (25).
-    timeout-minutes: 75
+    # sweep (25) and the segments backfill (10).
+    timeout-minutes: 90
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -116,8 +116,10 @@ jobs:
           key: valuation-basis-marker-NSE-${{ github.run_id }}
           restore-keys: valuation-basis-marker-NSE-
 
+      # Each filing's segments and balance sheet go to D1's filing_details beside it.
       - name: Store new filings
         env:
+          TABLE_BACKEND_D1: filing_details,${{ vars.TABLE_BACKEND_D1 }}
           # The archive feeds are kept in R2 (workers/nse_feeds.py).
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
@@ -156,6 +158,16 @@ jobs:
           path: ${{ runner.temp }}/filing-attempts.json
           retention-days: 14
           if-no-files-found: ignore
+
+      # Segments and balance sheets of filings stored before they were kept, or read
+      # by an older parser (workers/filing_details.py); about 6,500 filings a run.
+      - name: Read segments and balance sheets of stored filings
+        if: ${{ !cancelled() && inputs.full }}
+        timeout-minutes: 14
+        env:
+          TABLE_BACKEND_D1: filing_details,${{ vars.TABLE_BACKEND_D1 }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m workers.filing_details --market NSE --time-budget-minutes 10 ${DRY_RUN}
 
       # Shareholding patterns and bulk/block deals for the stock page. Runs
       # even if the results step failed; the two share nothing. The first
@@ -255,6 +267,7 @@ jobs:
       - name: Store BSE-only filings
         if: ${{ !cancelled() }}
         env:
+          TABLE_BACKEND_D1: filing_details,${{ vars.TABLE_BACKEND_D1 }}
           FULL: ${{ inputs.full && '--full' || '' }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: |

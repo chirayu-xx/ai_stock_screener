@@ -1,6 +1,6 @@
 # Company facts and forward metrics: system design
 
-19 Dec 2026. Step 1 is built (PR 484, not merged); step 2's reader scored 94 of the 95 it needs and
+19 Dec 2026. Step 1 is merged (PR 484); step 2's reader scored 94 of the 95 it needs and
 the owner accepted it; step 3 is built, not live; no page is built. Screens and diagrams: section D of `docs/investorstack-plan/index.html`. It widens phase 3 of
 `docs/investorstack-plan/index.html` from "ARPOB and ARPU" to every operating figure a company
 states, and adds what those figures make possible: forward P/E, PEG, incremental ROCE and a
@@ -167,7 +167,7 @@ Two checks were added after the owner accepted 94:
   is no majority and the values differ a hundredfold, none is shown. A genuine tenfold jump in one quarter looks the
   same and is held too.
 
-Not built: adding up to the filed total (needs `filing_details`, PR 484), `business/NSE/latest.json` and the industry
+Not built: adding up to the filed total (needs `filing_details`), `business/NSE/latest.json` and the industry
 columns, which come with the pages that read them.
 
 **The backfill has not been run.** Two things made it cheaper (19 Dec 2026):
