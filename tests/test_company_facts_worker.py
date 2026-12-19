@@ -1,13 +1,20 @@
 """The company figures worker: what is due, one row a document, the free allowance, and the file it publishes."""
 
 import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
+import requests
+
+from sentiment.company_facts import UNREAD
 from sentiment.llm_provider import Provider
 from storage.d1_layout import SCHEMA_DIR
+from tests.test_commitments_worker import Busy
 from tests.test_d1_backend import repository, sqlite_session
 from workers import company_facts as worker
-from workers.commitments import Reader
+from workers.commitments import BUSY_RETRIES, Reader
 
 FREE = Provider("openrouter", "url", "key", "z-ai/glm-5.3:free")
 DECK = "Investor Presentation\fOccupancy   54.3%   50.2%\nARPOB (Rs.)   48,277   47,200"
@@ -30,6 +37,9 @@ def document(symbol="KIMS", source_id="deck", filed_on="2026-11-04", source="pre
 class Objects(dict):
     def put(self, path, body, content_type):
         self[path] = json.loads(body)
+
+    def remove(self, paths):
+        return sum(self.pop(path, None) is not None for path in paths)
 
 
 class DueTests(unittest.TestCase):
@@ -54,12 +64,56 @@ class SlideTests(unittest.TestCase):
         self.assertEqual(worker.charted_slides(deck, "hospitals").split("\f"), ["", "Occupancy 54.3%", "", "ARPOB 48,277"])
 
 
+class DeckFileTests(unittest.TestCase):
+    """What the exchange's archive holds under a deck's link."""
+
+    def text(self, body):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "deck.pdf"
+            path.write_bytes(body)
+            with mock.patch("screener.nse_archive.download", return_value=path):
+                return worker.deck_text("https://example.test/deck.pdf")
+
+    def pdf(self, *slides, **options):
+        import pymupdf
+
+        with pymupdf.open() as deck:
+            for slide in slides:
+                page = deck.new_page(width=960, height=540)
+                if slide:
+                    page.insert_text((72, 72), slide)
+            return deck.tobytes(**options)
+
+    def test_slides_keep_their_numbers_when_some_are_pictures(self):
+        pages = self.text(self.pdf("Occupancy 54.3%", "", "ARPOB 48,277")).split("\f")
+        self.assertEqual([" ".join(page.split()) for page in pages], ["Occupancy 54.3%", "", "ARPOB 48,277"])
+
+    def test_a_file_that_is_no_readable_pdf_has_no_text(self):
+        import pymupdf
+
+        locked = self.pdf("Occupancy 54.3%", encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="secret")
+        for name, body in (("empty", b""), ("a zip", b"PK\x03\x04junk"),
+                           ("a password", locked)):
+            with self.subTest(name):
+                self.assertEqual(self.text(body).strip(), "")
+
+    def test_a_refusal_page_is_an_error_to_try_again_not_a_deck(self):
+        for body in (b"<html>Access Denied</html>", b"<!DOCTYPE html>\n<HTML><BODY><H1>Access Denied</H1>"):
+            with self.assertRaisesRegex(ValueError, "web page"):
+                self.text(body)
+
+    def test_a_deck_stops_at_the_most_pages(self):
+        with mock.patch.object(worker, "MAX_DECK_PAGES", 2):
+            self.assertEqual(len(self.text(self.pdf("a 1", "b 2", "c 3")).split("\f")), 2)
+
+
 class RunTests(unittest.TestCase):
     def setUp(self):
         self.session, self.db = sqlite_session((SCHEMA_DIR / "fact_readings.sql").read_text())
         self.repo = repository(self.session)
         self.objects = Objects()
         self.repo._cloudflare = lambda: self.objects
+        self.repo.quarterly_filings = lambda symbols: {}
         self.asked = []
 
     def reader(self, fail=()):
@@ -115,6 +169,51 @@ class RunTests(unittest.TestCase):
         counts, _ = self.run_worker(documents, free_left=worker.FREE_RESERVE + 2)
         self.assertEqual((counts["read"], counts["deferred"]), (2, 3))
 
+    def test_a_document_with_one_section_unread_is_stored_and_one_with_none_read_is_not(self):
+        missing = {**fact(UNREAD, "", "", "a section"), "value_low": None, "value_high": None, "base_unit": None,
+                   "page": None, "held": UNREAD}
+        for found, read in ((FOUND + [missing], 1), ([missing], 0)):
+            reader = Reader(None, FREE, FREE, 0.0, request=lambda *args, found=found: ([dict(f) for f in found], [{}]))
+            counts, _ = self.run_worker([document()], reader)
+            self.assertEqual((counts["read"], counts["failed"]), (read, 1 - read))
+        self.assertIn(UNREAD, self.db.execute("select facts from fact_readings").fetchone()[0])
+
+    def test_a_busy_free_pool_with_nothing_to_pay_stops_the_run(self):
+        # 19 Dec 2026: three documents waited ten minutes each, one after another, for the same refusal.
+        def request(*args):
+            self.asked.append(1)
+            raise Busy()
+
+        reader = Reader(None, FREE, FREE, 0.0, request=request, sleep=lambda _: None)
+        counts, _ = self.run_worker([document("KIMS", str(n)) for n in range(5)], reader)
+        self.assertEqual((counts["deferred"], counts["failed"], len(self.asked)), (5, 0, BUSY_RETRIES + 1))
+
+    def test_a_pool_found_busy_is_not_asked_again_for_a_while(self):
+        paid = Provider("openrouter", "url", "key", "paid")
+        asked = []
+
+        def request(session, provider, *rest):
+            asked.append(provider.model)
+            if provider is FREE:
+                raise Busy()
+            return [dict(f) for f in FOUND], [{"cost": 0.001}]
+
+        reader = Reader(None, FREE, paid, 1.0, request=request, cost=lambda _: 0.001, pay_when_busy=True, busy_pause=900)
+        counts, _ = self.run_worker([document("KIMS", str(n)) for n in range(3)], reader)
+        self.assertEqual((counts["read"], asked), (3, [FREE.model, "paid", "paid", "paid"]))
+
+    def test_paid_readings_do_not_use_up_the_free_days_requests(self):
+        paid = Provider("openrouter", "url", "key", "paid")
+
+        def request(session, provider, *rest):
+            if provider is FREE:
+                raise Busy()
+            return [dict(f) for f in FOUND], [{}]
+
+        reader = Reader(None, FREE, paid, 1.0, request=request, cost=lambda _: 0.001, pay_when_busy=True, busy_pause=900)
+        counts, _ = self.run_worker([document("KIMS", str(n)) for n in range(4)], reader, free_left=worker.FREE_RESERVE + 2)
+        self.assertEqual(counts["read"], 4)
+
     def test_the_paid_model_is_never_asked_without_a_budget(self):
         paid = Provider("openrouter", "url", "key", "paid")
         providers = []
@@ -125,6 +224,40 @@ class RunTests(unittest.TestCase):
 
         self.run_worker([document()], Reader(None, FREE, paid, 0.0, request=request))
         self.assertEqual(providers, [FREE.model])
+
+    def test_any_failure_of_one_document_leaves_the_rest_to_be_read(self):
+        failures = (requests.ConnectionError("reset"), requests.Timeout("400 s"), requests.HTTPError("404"),
+                    ValueError("transcript text is not in storage"), KeyError("figure"), MemoryError("a 900 MB deck"))
+        for failure in failures:
+            with self.subTest(failure=repr(failure)):
+                def text_of(document, failure=failure):
+                    if document["source_id"] == "bad":
+                        raise failure
+                    return DECK
+
+                documents = [document("KIMS", "bad"), document("MAX", f"good {failure!r}")]
+                counts, read = worker.run(documents, self.repo, self.reader(), text_of, limit=10, workers=1)
+                self.assertEqual((counts["failed"], counts["read"], read), (1, 1, {"MAX"}))
+                self.assertNotIn("bad", self.repo.read_fact_documents())
+
+    def test_a_document_nothing_was_found_in_is_counted(self):
+        counts, _ = self.run_worker([document()], text="Board of Directors\fSafe harbour")
+        self.assertEqual(counts["nothing found"], 0)  # the reader was asked and found figures
+        counts, _ = self.run_worker([document()], text="")
+        self.assertEqual(counts["nothing found"], 1)
+
+    def test_a_document_another_size_than_its_filings_is_not_published(self):
+        lakhs = [fact("revenue", "1,20,000", "Rs cr", "Revenue 1,20,000"), fact("PAT", "9,000", "Rs cr", "PAT 9,000"),
+                 fact("occupancy", "54.3%", "%", "Occupancy 54.3%")]
+        text = "Revenue 1,20,000\nPAT 9,000\nOccupancy 54.3%"
+        self.run_worker([document()], Reader(None, FREE, FREE, 0.0, request=lambda *a: (lakhs, [{}])), text=text)
+        self.assertEqual(worker.publish(self.repo, {"KIMS"}, INDUSTRIES), 1)
+        self.repo.quarterly_filings = lambda symbols: {"KIMS": [
+            {"period_end": "2026-09-30", "lines": {"revenue": 1.2e10, "net_profit": 9e8}}]}
+        with self.assertLogs("screener.business_figures", "WARNING") as logged:
+            self.assertEqual(worker.publish(self.repo, {"KIMS"}, INDUSTRIES), 0)
+        self.assertIn("KIMS", logged.output[0])
+        self.assertEqual(self.objects, {})  # and the file published before its filing came is taken down
 
     def test_a_companys_readings_are_found_by_its_key(self):
         self.run_worker([document()])

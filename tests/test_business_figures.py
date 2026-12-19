@@ -101,6 +101,37 @@ class FoldTests(unittest.TestCase):
             deck(fact("occupancy", "54.3%", 54.3, "%")))
         self.assertEqual(series(out, "occupancy"), {"Q2 FY27": 54.3})
 
+    def test_a_domestic_figure_in_the_companys_table_is_indias(self):
+        # Marico, Q2 FY27: "Domestic Volume Growth (%) 10%" stands in the consolidated table.
+        out = fold("MARICO", "Personal Care", [deck(
+            fact("domestic volume growth yoy", "10%", 10, "%"),
+            fact("volume growth yoy", "10%", 10, "%", scope="India business", quote="The India business delivered 10%"))])
+        self.assertEqual(series(out, "volume_growth", "India"), {"Q2 FY27": 10})
+        self.assertEqual(len(next(d for d in out["drivers"] if d["key"] == "volume_growth")["parts"]), 1)
+
+    def test_a_driver_about_india_is_still_the_companys(self):
+        out = fold("SUNPHARMA", "Pharmaceuticals", [deck(fact("india formulations sales", "Rs 4,500 cr", 4.5e10, "INR"))])
+        self.assertEqual(series(out, "india_sales"), {"Q2 FY27": 4.5e10})
+
+    def test_the_companys_figure_read_as_a_parts_is_left_out_unless_the_quote_names_the_part(self):
+        # Marico, Q2 FY27: "EBITDA margin expanded ~200 bps to 18.2%", the group's, under the India heading.
+        margin = fact("EBITDA margin", "18.2%", 18.2, "%")
+        unnamed = margin | {"scope": "India business", "quote": "EBITDA margin expanded ~200 bps to 18.2%"}
+        out = fold("MARICO", "Personal Care", [deck(margin, unnamed)])
+        self.assertEqual([p["scope"] for p in out["drivers"][0]["parts"]], [""])
+        out = fold("MARICO", "Personal Care", [deck(margin, unnamed | {"quote": "India EBITDA margin was 18.2%"})])
+        self.assertEqual([p["scope"] for p in out["drivers"][0]["parts"]], ["", "India business"])
+        earlier = unnamed | {"period": "Q1 FY27", "value_low": 21, "value_high": 21}
+        out = fold("MARICO", "Personal Care", [deck(margin, unnamed, earlier)])
+        self.assertEqual(series(out, "ebitda_margin", "India business"), {"Q1 FY27": 21, "Q2 FY27": 18.2})
+
+    def test_a_parts_figure_also_read_as_the_companys_stays_where_the_company_has_another(self):
+        # Bajaj Finance, Q2 FY27: Bajaj Housing's loan book was read as the company's too, beside the company's own.
+        housing = fact("aum", "1,58,205", 1.58205e12, "INR", quote="AUM 1,58,205")
+        out = fold("BAJFINANCE", "Non Banking Financial Company (NBFC)", [deck(
+            housing | {"scope": "Bajaj Housing"}, housing, fact("aum", "5,12,000", 5.12e12, "INR"))])
+        self.assertEqual([p["scope"] for p in out["drivers"][0]["parts"]], ["Bajaj Housing"])
+
     def test_values_whose_scale_was_lost_are_held(self):
         # M&M, Q2 FY27: 66,000 a month, then "82" and "64.5".
         lost = [fact("capacity", "66,000", 66000, "units"), fact("capacity", "64.5", 64.5, "units", "Q1 FY27"),

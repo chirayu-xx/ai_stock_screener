@@ -414,7 +414,10 @@ the scheduled workflows set the same flag.
   edit it by hand, then run `--publish-all`; no document is read again. Two values for one slot show neither, and a
   value that lost its scale is held. A deck is sent without the slides that name no driver
   (`charted_slides`). Accuracy by hand, 19 Dec 2026: 94 of 100, and 93 on GLM 5.3 Flash, which reads what the free
-  model is too busy for, only when `max_cost` is given. Design: `docs/company_facts_design.md`.
+  model is too busy for, only when `max_cost` is given. A section no reply can be had for is stored as a held
+  fact (`UNREAD`) and the rest of its document kept; a run with no budget stops at the first busy pool.
+  A rule is about a kind of mistake, never a company: measure it on the trial figures, and test it in
+  `tests/test_company_figure_rules.py`. A document whose revenue and profit are another size than the filed ones is left out. Design: `docs/company_facts_design.md`.
 - **Each company's commitments ledger is D1 only, read by the free GLM 5.3; nothing
   scores it.** `workers/commitments.py` (the Commitments ledger workflow, dispatch-only:
   cron-job.org hourly, body `{"ref":"main","inputs":{"limit":"75"}}`) reads each

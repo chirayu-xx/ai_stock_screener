@@ -1800,6 +1800,11 @@ class DashboardRepository:
         self._request("POST", "fact_readings?on_conflict=market,symbol,source,source_id", json=self._stamped([reading]),
                       headers={"Prefer": "resolution=merge-duplicates,return=minimal"}, retries=2)
 
+    def remove_business_object(self, symbol: str) -> None:
+        """Take down a company's file; no error where there is none."""
+        if (store := self._cloudflare()) is not None:
+            store.remove([f"business/{self.market}/{symbol}.json"])
+
     def put_business_object(self, symbol: str, body: dict[str, Any]) -> bool:
         """``business/{market}/{symbol}.json``: one company's operating figures over time."""
         store = self._cloudflare()

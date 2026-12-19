@@ -21,6 +21,8 @@ OUTPUT_TOKENS = 16_000
 #: A part shorter than this whose reply still overflows is the model repeating itself, not a full page.
 SMALLEST_PART = 1_500
 TIMEOUT_SECONDS = 400
+#: Why a section no reply could be had for is held: what else its document says is kept.
+UNREAD = "section not read"
 
 KINDS = ("actual", "guidance", "target")
 _TEXT = {"type": "string"}
@@ -113,8 +115,8 @@ _WORDS = {
 _SCALES = (
     # "AUM (₹ '000 Cr)  510.0"; the apostrophe tells it from the end of "5,000 crore".
     (r"['’‘]000\s+(?:crores?|crs?)|thousand\s+(?:crores?|crs?)", 1e10),
-    (r"lakhs?\s+(?:crores?|crs?)", 1e12), (r"trillions?|trn|tn", 1e12), (r"billions?|bn", 1e9),
-    (r"crores?|crs?", 1e7), (r"millions?|mn|mio", 1e6), (r"lakhs?|lacs?", 1e5), (r"thousands?|'000s?|k", 1e3),
+    (r"lakhs?\s+(?:crores?|crs?)", 1e12), (r"trillions?|trn|tn", 1e12), (r"billions?|bln|bn", 1e9),
+    (r"crores?|crs?", 1e7), (r"millions?|mln|mn|mio", 1e6), (r"lakhs?|lacs?", 1e5), (r"thousands?|'000s?|k", 1e3),
 )
 _CURRENCIES = (
     (r"us\s*\$|usd|u\.s\. dollars?|\$|dollars?", "USD"), (r"€|eur|euros?", "EUR"),
@@ -130,6 +132,8 @@ _DATE_RE = re.compile(
     r"\bFY\s*'?\d|\b(?:calendar|fiscal|financial) year|"
     r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.IGNORECASE,
 )
+#: "Our 1000th store": which one, not how many.
+_ORDINAL_RE = re.compile(r"\d(?:st|nd|rd|th)\b", re.IGNORECASE)
 _PERCENT_RE = re.compile(r"%|per\s?cent(?:age)?\b", re.IGNORECASE)
 _BPS_RE = re.compile(r"\bbps\b|basis points?", re.IGNORECASE)
 
@@ -184,11 +188,14 @@ def amount(figure: str, unit: str, negative: bool = False) -> tuple[float, float
         scale = beside if beside != 1.0 else heading
         # Not in what it is per: "INR/USD" is rupees.
         kind = next((code for pattern, code in _CURRENCY_RES if pattern.search(f"{figure} {counted}")), None)
-        kind = kind or " ".join(re.sub(r"[^\w\s]", " ", rest).split()).lower()
+        # "in Cr" is a scale with no unit.
+        kind = kind or " ".join(re.sub(r"[^\w\s]|\bin\b", " ", rest, flags=re.IGNORECASE).split()).lower()
         if per := per.strip().lower():
             kind += f"/{'tonnes' if per == 't' else per}"
     # Through decimals: 8.2 x 1e9 in floats is 8199999999.999999.
     low, high = (float(Decimal(str(number)) * Decimal(str(scale))) for number in numbers)
+    # An accountant's "(45)" is below zero, whether or not the reader said so.
+    negative = negative or bool(re.fullmatch(r"\W*\(\s*[^()]*\d[^()]*\)\s*%?", figure))
     return (-high, -low, kind) if negative else (low, high, kind)
 
 
@@ -249,19 +256,29 @@ def _page_of(said: str, needle: str, metric: str, pages: list[list[str]], source
     return None
 
 
+def _clean(fact: dict[str, Any]) -> dict[str, Any]:
+    """A reply's fact with every field there and of its type: a free model does not always keep to the schema."""
+    text = {name: " ".join(str(fact[name]).split()) if isinstance(fact.get(name), (str, int, float)) else ""
+            for name in _FIELDS}
+    return {**text, "negative": fact.get("negative") is True, "basis": text["basis"] or None, "period": text["period"] or None}
+
+
 def verify_fact(fact: dict[str, Any], pages: list[list[str]], source: str) -> dict[str, Any]:
     """The fact with ``value_low``, ``value_high``, ``base_unit``, ``page`` (a deck's) and ``held``: why it is not
     shown, or None.
 
     ``pages`` is the document's pages, each its lines as `document_words` gives them.
     """
-    figure = str(fact.get("figure") or "")
-    value = amount(figure, str(fact.get("unit") or ""), bool(fact.get("negative")))
-    needle, said = document_words(figure), document_words(str(fact.get("quote") or ""))
-    metric = document_words(str(fact.get("metric") or ""))
+    fact = _clean(fact)
+    figure = fact["figure"]
+    value = amount(figure, fact["unit"], fact["negative"])
+    needle, said = document_words(figure), document_words(fact["quote"])
+    metric = document_words(fact["metric"])
     page = _page_of(said, needle, metric, pages, source) if needle else None
     if _DATE_RE.search(figure):
         value, held = None, "a date"
+    elif _ORDINAL_RE.search(figure) or (needle and re.search(rf" {re.escape(needle)} (?:st|nd|rd|th) ", f" {said} ")):
+        value, held = None, "a place in a row"
     elif value is None:
         held = "not one number"
     elif not needle or f" {needle} " not in f" {said} ":
@@ -270,7 +287,9 @@ def verify_fact(fact: dict[str, Any], pages: list[list[str]], source: str) -> di
         held = "quote not in the document" if source == "transcript" else "label not on the figure's row"
     elif not value[2]:
         held = "no unit"
-    elif str(fact.get("scope") or "").strip().lower() in ("", "scope"):
+    elif fact["kind"] not in KINDS:
+        held = "neither said nor planned"
+    elif fact["scope"].lower() in ("", "scope"):
         # KEC's deck, Q2 FY27: the model wrote the field's own name for 49 figures.
         held = "no scope"
     else:
@@ -336,22 +355,37 @@ def request_facts(session, provider, symbol: str, source: str, filed_on: str, qu
     return [fact for fact in reply.get("facts") or [] if isinstance(fact, dict)], usage
 
 
-def read_part(session, provider, symbol: str, source: str, filed_on: str, quarter: str, part: str):
-    """``(facts, usages)`` of a part; one holding more figures than a reply can is read as two halves."""
+def _unread(part: str) -> dict[str, Any]:
+    """The held fact that stands for a section no reply could be had for, so its row says what is missing."""
+    return {"scope": "company", "basis": None, "metric": UNREAD, "kind": "actual", "figure": "", "unit": "",
+            "negative": False, "period": None, "quote": " ".join(part.split())[:240], "value_low": None,
+            "value_high": None, "base_unit": None, "page": None, "held": UNREAD}
+
+
+def read_part(session, provider, symbol: str, source: str, filed_on: str, quarter: str, part: str, *,
+              last: bool = False):
+    """``(facts, usages)`` of a part; one holding more figures than a reply can is read as two halves.
+
+    ``last``: no other model will be asked, so a section too short to halve that still has no usable reply is
+    recorded as `UNREAD`. KIMS's whole deck was lost, after it was paid for, to one such section (19 Dec 2026).
+    """
     args = (session, provider, symbol, source, filed_on, quarter)
     facts, usage, failure = [], {}, None
     try:
         facts, usage = request_facts(*args, part)
     except ExtractionError as exc:
         failure = exc
+        usage = {"cost": exc.cost_usd} if exc.cost_usd else {}
     # A reply of exactly the most it may list stopped there: KIMS's deck lost three regions so (19 Dec 2026).
     if failure or len(facts) >= MAX_FACTS:
         if len(part) < SMALLEST_PART:
-            if failure:
+            if failure and not last:
                 raise failure
+            if failure:
+                return [_unread(part)], [usage]
             return facts, [usage]
         cut = part.rfind("\n", 0, len(part) // 2) + 1 or len(part) // 2
-        halves = [read_part(*args, half) for half in (part[:cut], part[cut:])]
+        halves = [read_part(*args, half, last=last) for half in (part[:cut], part[cut:])]
         # The overfull reply was still paid for.
         return [fact for half, _ in halves for fact in half], [usage, *(use for _, used in halves for use in used)]
     return facts, [usage]
@@ -362,7 +396,8 @@ def unique(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     seen: dict[tuple, dict[str, Any]] = {}
     for fact in facts:
         key = (str(fact["scope"]).lower(), str(fact.get("basis") or "").lower(), str(fact["metric"]).lower(), fact["kind"], fact["period"],
-               fact["value_low"], fact["value_high"], fact["base_unit"])
+               fact["value_low"], fact["value_high"], fact["base_unit"],
+               fact["quote"] if fact["held"] == UNREAD else "")
         if key not in seen or (seen[key]["held"] and not fact["held"]):
             seen[key] = fact
     return list(seen.values())
@@ -371,4 +406,4 @@ def unique(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def verified_facts(facts: list[dict[str, Any]], text: str, source: str) -> list[dict[str, Any]]:
     pages = [[row for line in page.splitlines() if (row := document_words(line))]
              for page in (text.split("\f") if source == "presentation" else [text])]
-    return unique([verify_fact(fact, pages, source) for fact in facts])
+    return unique([fact if fact.get("held") == UNREAD else verify_fact(fact, pages, source) for fact in facts])

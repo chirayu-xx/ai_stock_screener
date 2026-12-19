@@ -32,12 +32,13 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from screener.business_figures import fold, group_of, names_a_driver
-from sentiment.company_facts import PROMPT_VERSION, parts, read_part, slide_text, verified_facts
+from sentiment.company_facts import PROMPT_VERSION, UNREAD, parts, read_part, slide_text, verified_facts
 from sentiment.llm_provider import OPENROUTER, resolve_provider
 from workers.commitments import (
     DEFAULT_WORKERS,
     FREE_MODEL,
     FREE_RESERVE,
+    FreePoolBusy,
     Reader,
     filed_calls,
     free_requests_left,
@@ -49,6 +50,8 @@ logger = logging.getLogger(__name__)
 SINCE_DAYS = 365
 RUN_MINUTES = 45
 MAX_DECK_PAGES = 150
+#: A refusal takes the free pool ~50 s, and it stays busy for hours: each document was asking it again.
+BUSY_PAUSE_SECONDS = 15 * 60
 
 
 def reported_quarter(filed_on: str) -> str:
@@ -87,6 +90,9 @@ def deck_text(url: str) -> str:
         except pymupdf.FileDataError:
             return ""
         with deck:
+            if "HTML" in (deck.metadata or {}).get("format", ""):
+                # The archive's "Access Denied" opens as a one-page document; the deck is there another day.
+                raise ValueError("the archive sent a web page, not the deck")
             if deck.needs_pass:
                 return ""
             return "\f".join(slide_text(deck[number]) for number in range(min(len(deck), MAX_DECK_PAGES)))
@@ -118,6 +124,8 @@ def read_document(reader: Reader, pool: ThreadPoolExecutor, document: dict[str, 
         tokens += sum(int((usage or {}).get("completion_tokens") or 0) for usage in usages)
         cost += sum(float((usage or {}).get("cost") or 0.0) for usage in usages)
         models.add(provider.stored_model_name)
+    if facts and all(fact.get("held") == UNREAD for fact in facts):
+        raise ValueError("no section of it could be read")
     return {
         **{key: document[key] for key in ("symbol", "source", "source_id", "filed_on")},
         "facts": verified_facts(facts, text, source), "model_name": ",".join(sorted(models)) or "none",
@@ -128,10 +136,13 @@ def read_document(reader: Reader, pool: ThreadPoolExecutor, document: dict[str, 
 
 def publish(repository, symbols, industries: dict[str, str]) -> int:
     """Rebuild each company's file from its stored readings; how many were written."""
-    written = 0
+    written, filings = 0, repository.quarterly_filings(sorted(symbols)) if symbols else {}
     for symbol in sorted(symbols):
-        body = fold(symbol, industries.get(symbol), repository.fact_readings(symbol))
-        written += body is not None and repository.put_business_object(symbol, body)
+        body = fold(symbol, industries.get(symbol), repository.fact_readings(symbol), filings.get(symbol, []))
+        if body is None:  # what an earlier rule or reading let through must not stay up
+            repository.remove_business_object(symbol)
+        else:
+            written += repository.put_business_object(symbol, body)
     return written
 
 
@@ -141,9 +152,9 @@ def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: 
     asked = [0]
     ask = reader.request
 
-    def counted(*args):
-        asked[0] += 1
-        return ask(*args)
+    def counted(session, provider, *args):
+        asked[0] += provider.model == reader.free.model
+        return ask(session, provider, *args)
 
     reader.request = counted
 
@@ -151,7 +162,7 @@ def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: 
         out_of_requests = free_left is not None and asked[0] >= free_left - FREE_RESERVE
         return out_of_requests or (deadline is not None and time.monotonic() > deadline)
 
-    counts = {"read": 0, "failed": 0, "deferred": 0, "figures": 0, "held": 0}
+    counts = {"read": 0, "failed": 0, "deferred": 0, "figures": 0, "held": 0, "nothing found": 0}
     read: set[str] = set()
     documents = documents[:limit]
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
@@ -162,6 +173,10 @@ def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: 
             try:
                 row = read_document(reader, pool, document, text_of(document))
                 repository.store_fact_reading(row)
+            except FreePoolBusy as exc:  # and nothing may be paid: every document after it would wait as long
+                counts["deferred"] = len(documents) - number
+                logger.warning("Stopped: %s; %d documents left for the next run", exc, counts["deferred"])
+                break
             except Exception as exc:  # one document's failure is left for the next run
                 counts["failed"] += 1
                 logger.error("%s %s %s not read: %s", document["symbol"], document["source"], document["source_id"],
@@ -169,6 +184,7 @@ def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: 
                 continue
             counts["read"] += 1
             counts["figures"] += len(row["facts"])
+            counts["nothing found"] += not row["facts"]  # pictures, or no slide names a driver as the dictionary does
             counts["held"] += sum(bool(fact["held"]) for fact in row["facts"])
             read.add(document["symbol"])
             logger.info("%s %s %s: %d figures", document["symbol"], document["source"], document["filed_on"],
@@ -223,7 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     paid = resolve_provider(OPENROUTER)
     free = replace(paid, model=FREE_MODEL)
     session = requests.Session()
-    reader = Reader(session, free, paid, args.max_cost, request=read_part,
+    last = paid if args.max_cost > 0 else free
+    reader = Reader(session, free, paid, args.max_cost, busy_pause=BUSY_PAUSE_SECONDS,
+                    request=lambda session, provider, *rest: read_part(session, provider, *rest, last=provider is last),
                     cost=lambda result: sum(float((usage or {}).get("cost") or 0.0) for usage in result[1]),
                     pay_when_busy=args.max_cost > 0)
     counts, read = run(documents, dashboard, reader, text_of, limit=args.limit, workers=args.workers,
