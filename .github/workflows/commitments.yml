@@ -95,7 +95,8 @@ jobs:
       - name: Read calls into the ledger
         timeout-minutes: 80
         env:
-          TABLE_BACKEND_D1: commitment_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
+          # concall_feed (D1 alone) for the day each call was held.
+          TABLE_BACKEND_D1: commitment_readings,commitment_ledgers,concall_feed,${{ vars.TABLE_BACKEND_D1 }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           LIMIT: ${{ inputs.limit || '150' }}
           SYMBOLS: ${{ inputs.symbols }}
