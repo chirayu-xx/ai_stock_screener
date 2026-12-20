@@ -33,6 +33,21 @@ class DueTests(unittest.TestCase):
     def test_a_bare_year_is_the_fiscal_year_it_ends(self):
         self.assertEqual(check_status("stated", "FY30", "2030", is_new=False), "mentioned")
 
+    def test_calendar_dates_end_when_they_say(self):
+        # "December 2026" was read as March 2026: a plant due this month showed as past due (20 Dec 2026).
+        for text, end in (
+            ("December 2026", date(2026, 12, 31)), ("July-August 2026", date(2026, 8, 31)), ("Feb 2028", date(2028, 2, 29)),
+            ("CY2027", date(2027, 12, 31)), ("CY28", date(2028, 12, 31)), ("Q1 CY2027", date(2027, 3, 31)),
+            ("H1 CY27", date(2027, 6, 30)), ("2027", date(2027, 3, 31)), ("2026", date(2026, 12, 31)),
+        ):
+            self.assertEqual(due_end(text, "2026-11-06"), end, text)
+        for text in ("Q2 2027", "2029-2031", "FY29-30"):
+            self.assertIsNone(due_end(text, "2026-11-06"), text)
+
+    def test_a_calendar_date_restated_is_not_a_moved_one(self):
+        self.assertEqual(
+            check_status("stated", "Q3 FY27", "December 2026", is_new=False, said="2026-11-06"), "mentioned")
+
     def test_no_period_is_none(self):
         for text in (None, "", "soon", "next year"):
             self.assertIsNone(due_end(text))

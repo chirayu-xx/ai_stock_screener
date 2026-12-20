@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sentiment.outlook import _normalise, _post, _shortened, quote_found, request_body
@@ -384,12 +384,24 @@ def parse_matches(reply: dict[str, Any], ledger: list[dict[str, Any]], count: in
 # -- the ledger, in code ------------------------------------------------------
 
 _QUARTER = re.compile(r"\bQ([1-4])\s*'?\s*FY\s*'?(\d{2,4})\b", re.IGNORECASE)
-_CALENDAR_YEAR = re.compile(r"\b(20\d\d)\b")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_MONTH = re.compile(rf"\b({'|'.join(_MONTHS)})[a-z]*\.?\s*'?(20\d\d)\b", re.IGNORECASE)
+_CY = re.compile(r"(?:\b([QH])([1-4])\s*)?\bCY\s*'?(\d{4}|\d{2})\b", re.IGNORECASE)
+#: A year alone: not the "Q2" of "Q2 2027" (whose year it is, is not said), nor either end of "2029-2031".
+_BARE_YEAR = re.compile(r"(?<![\d-])(20\d\d)(?!\s*[-\u2013]\s*\d)")
 _QUARTER_END = ((6, 30), (9, 30), (12, 31), (3, 31))
 
 
-def due_end(due: Any) -> date | None:
-    """The last day of the period ``due`` names, for ordering a moved date; None when it names none."""
+def _month_end(year: int, month: int) -> date:
+    return date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
+
+
+def due_end(due: Any, said: str | None = None) -> date | None:
+    """The last day of the period ``due`` names, for ordering a moved date; None when it names none.
+
+    ``said`` is the call's date: "2026" on a call held after March 2026 can only be the calendar year.
+    The dashboard reads dates the same way (``dashboard/lib/commitments.mjs`` dueEnd).
+    """
     text = str(due or "")
     quarter = _QUARTER.search(text)
     if quarter:
@@ -400,16 +412,26 @@ def due_end(due: Any) -> date | None:
     quarters = period_quarters(text)
     if quarters:
         return quarters[-1]
-    if "FY" not in text.upper():
-        calendar = _CALENDAR_YEAR.search(text)
-        if calendar:
-            # An Indian company's "by 2030" is its FY30: read as December, the
-            # same goal restated as "FY30" showed as three quarters early.
-            return date(int(calendar.group(1)), 3, 31)
+    if "FY" in text.upper():
+        return None
+    month = _MONTH.search(text)
+    if month:
+        return _month_end(int(month.group(2)), _MONTHS.index(month.group(1).lower()) + 1)
+    calendar = _CY.search(text)
+    if calendar:
+        year = int(calendar.group(3)) + (2000 if len(calendar.group(3)) == 2 else 0)
+        part = {"Q": 3, "H": 6}.get((calendar.group(1) or "").upper())
+        return _month_end(year, min(12, part * int(calendar.group(2))) if part else 12)
+    bare = _BARE_YEAR.search(text)
+    if bare and not re.search(r"\b[QH][1-4]\b", text, re.IGNORECASE):
+        # An Indian company's "by 2030" is its FY30: read as December, the
+        # same goal restated as "FY30" showed as three quarters early.
+        fiscal = date(int(bare.group(1)), 3, 31)
+        return date(fiscal.year, 12, 31) if said and said[:10] > fiscal.isoformat() else fiscal
     return None
 
 
-def check_status(stated: str, previous_due: Any, due: Any, *, is_new: bool) -> str:
+def check_status(stated: str, previous_due: Any, due: Any, *, is_new: bool, said: str | None = None) -> str:
     """The status a call gives an entry.
 
     What management says wins when it names progress. Otherwise a due date
@@ -423,7 +445,7 @@ def check_status(stated: str, previous_due: Any, due: Any, *, is_new: bool) -> s
         return stated
     if is_new:
         return "new"
-    before, now = due_end(previous_due), due_end(due)
+    before, now = due_end(previous_due, said), due_end(due, said)
     if before and now and now > before:
         return "delayed"
     if before and now and now < before:
@@ -485,7 +507,7 @@ def apply_call(
             ledger.append(entry)
             by_id[entry["id"]] = entry
         else:
-            status = check_status(stated, entry.get("due"), item.get("due"), is_new=False)
+            status = check_status(stated, entry.get("due"), item.get("due"), is_new=False, said=call["call_date"])
         entry["checks"].append(_check(call, item, status))
         for field in ("title", "metric", "value_low", "value_high", "unit"):
             entry[field] = item.get(field)

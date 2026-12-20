@@ -576,6 +576,19 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   event ids equal to Python's. A point-in-time study found no lift from scoring them
   (`docs/Review/p12_announcements_preregistration.md`); the scoring code was removed and is at
   commit d6c9ea2.
+- **Management's promises are display evidence, shown on the stock page's Timeline tab (NSE).**
+  `workers/commitments.py` reads each filed call into a ledger in D1 (`commitment_ledgers`) and, after each
+  run, writes the read companies' `live/NSE/commitments/{SYMBOL}.json` (`--publish-all`, the workflow's
+  `publish_all` input, rewrites every company's), read through `/api/objects`. Where a promise stands, its
+  slip, its section and its gauge are `dashboard/lib/commitments.mjs`; its `dueEnd` and the worker's
+  `due_end` read a date the same way, held equal by the same cases in both tests. Only a company-wide
+  revenue, revenue growth or EBITDA margin promise for one named year is set against the filed quarters
+  (`yardstick`: any other word in its title leaves it unchecked; banks never), EBITDA without other income.
+  A reading carries the day its transcript was filed; everything published goes under the day the call was
+  held, the Concalls feed's (`held_days`), so a link finds its call. `call-highlights-index.json` lists the
+  read calls: the Concalls icon and "Read the call" show for those alone. The latest waiting calls are read first.
+  "Past due" needs a call after the date that still speaks of it; a date no later call mentions is
+  "Unanswered". Nothing scores it.
 - **Company documents are links to the exchange's archive, one row each.**
   `workers/company_documents.py` writes `company_documents` (NSE): investor
   presentations, transcripts, recording notices and credit ratings classified from

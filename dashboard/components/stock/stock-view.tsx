@@ -33,7 +33,9 @@ import { Documents } from "@/components/stock/documents";
 import { Announcements } from "@/components/stock/announcements";
 import { StockTabs } from "@/components/stock/stock-tabs";
 import { EarningsCalls } from "@/components/stock/earnings-calls";
+import { Timeline } from "@/components/stock/timeline";
 import { CALLS_TAB } from "@/lib/call-highlights.mjs";
+import { TIMELINE_TAB } from "@/lib/commitments.mjs";
 import { PriceChart } from "@/components/stock/price-chart";
 import { StockChart } from "@/components/stock/stock-chart";
 import { NotRatedBadge } from "@/components/new-listing";
@@ -848,7 +850,7 @@ export function StockView({
                     {factorModel ? (
                       <TrendCard row={row} asOf={row.price_bar_as_of ?? run.price_bar_as_of} />
                     ) : null}
-                    {latestCalls ? <CallCard panels={callTabs} /> : <PanelSkeleton lines={2} />}
+                    {latestCalls ? <CallCard symbol={row.symbol} panels={callTabs} /> : <PanelSkeleton lines={2} />}
                     <ExpectationsCard data={expectations} market={market} />
                   </div>
                 </>
@@ -916,6 +918,15 @@ export function StockView({
                     content: (
                       <Panel title="Earnings calls">
                         <EarningsCalls symbol={row.symbol} />
+                      </Panel>
+                    ),
+                  },
+                  {
+                    key: TIMELINE_TAB,
+                    label: "Timeline",
+                    content: (
+                      <Panel title="Timeline">
+                        <Timeline symbol={row.symbol} financials={financials} nextResult={upcomingResult} />
                       </Panel>
                     ),
                   },

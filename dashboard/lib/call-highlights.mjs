@@ -17,21 +17,23 @@ export function dayLabel(iso) {
 }
 
 /**
- * The sheet's calls with the one it was opened from selected. A call not read yet is put in, in date
- * order, with no highlights and `unread`: the sheet's figures always belong to the call the viewer opened,
- * never to another call shown in its place.
+ * Which call the tab opens on: the one asked for, else the newest read. Links go to read calls alone
+ * (`callIsRead`), so only an old link asks for another; the picker names the call it lands on.
  * @param {CallRow[]} rows newest first
- * @param {string | null} callDate null opens on the newest call
- * @returns {{rows: (CallRow & {unread?: boolean})[], at: number}}
+ * @param {string | null} callDate
  */
 export function openCall(rows, callDate) {
-  if (!callDate) return { rows, at: 0 };
-  const day = callDate.slice(0, 10);
-  const found = rows.findIndex((row) => row.call_date === day);
-  if (found >= 0) return { rows, at: found };
-  const all = [...rows, { call_date: day, result_at: null, highlights: [], unread: true }];
-  all.sort((a, b) => b.call_date.localeCompare(a.call_date));
-  return { rows: all, at: all.findIndex((row) => row.call_date === day) };
+  return Math.max(0, rows.findIndex((row) => row.call_date === callDate?.slice(0, 10)));
+}
+
+/**
+ * Whether a call has highlights to open. False until the list of read calls is in: a link appears only
+ * once it is known to lead somewhere.
+ * @param {[string, string][] | null | undefined} read [symbol, call date] pairs
+ */
+export function callIsRead(read, symbol, callDate) {
+  const day = callDate?.slice(0, 10);
+  return Boolean(day && read?.some(([name, date]) => name === symbol && date === day));
 }
 
 /**
@@ -93,10 +95,12 @@ export function callsTabQuery(callDate) {
 
 /**
  * The call the Overview's Latest call sheet opens in the Earnings calls tab, or null when it has
- * nowhere to go (no tab outside NSE, or a call with no date).
+ * nowhere to go: a call with no date, or with no highlights in the company's `rows`.
+ * @param {CallRow[] | null | undefined} rows
  */
-export function readableCall(marketCode, callDate) {
-  return marketCode === "NSE" && callDate ? callDate.slice(0, 10) : null;
+export function readableCall(rows, callDate) {
+  const day = callDate?.slice(0, 10);
+  return rows?.some((row) => row.call_date === day && row.highlights.length) ? day : null;
 }
 
 /** The call a link asked the tab to open on (`?call=YYYY-MM-DD`), or null for the newest. */
