@@ -104,16 +104,29 @@ function comparable(before, after) {
   return Math.max(a, b) / Math.min(a, b) < 5;
 }
 
-/** 1 raised, -1 cut, 0 neither. "24%+" said again as "24%" has not moved: only the same ends are compared. */
+const ends = (check) => [check.value_low ?? check.value_high, top(check)];
+
+/**
+ * 1 raised, -1 cut, 0 neither. One range inside the other is the same figure said more or less closely: "40 GWh",
+ * then "35 to 40 GWh"; "24%+", then "24%".
+ */
 function moved(before, after) {
   if (!comparable(before, after)) return 0;
-  const open = before.value_high == null || after.value_high == null || before.value_low == null || after.value_low == null;
-  if (open && (before.value_low ?? before.value_high) === (after.value_low ?? after.value_high)) return 0;
+  const [[a, b], [c, d]] = [ends(before), ends(after)];
+  if ((a <= c && d <= b) || (c <= a && b <= d)) return 0;
   return Math.sign(middle(after) - middle(before));
 }
 
+/**
+ * Whether a promise's figure is a goal that can be raised or cut. A plant's or a project's often is not: one
+ * call gives the whole of it and the next the phase being built (Reliance's 168 MW data centre, then "44
+ * megawatt ... in the next four to six months", Nov 2026).
+ */
+const isGoal = (entry) => entry.type === "guidance" || entry.type === "target";
+
 /** The figures as they moved, oldest first and only where they moved: ["60%", "80%"]; empty when they never did. */
 export function trail(entry) {
+  if (!isGoal(entry)) return [];
   const steps = [];
   for (const check of entry.checks) {
     if (top(check) == null) continue;
@@ -164,12 +177,11 @@ export function standing(entry, calls) {
   if (end !== null && ms(latest) > end) {
     if (ms(now.call_date) <= end) return "unanswered";
     // "In Q1 we came in at 625 crore": a figure given once its period is over is the result, not a missed date.
-    const figures = entry.type === "guidance" || entry.type === "target";
-    return figures && now.stated_status === "stated" && top(now) != null ? "reported" : "late";
+    return isGoal(entry) && now.stated_status === "stated" && top(now) != null ? "reported" : "late";
   }
   if (now.call_date !== latest) return "quiet";
   if (!before) return "new";
-  const move = moved(before, now);
+  const move = isGoal(entry) ? moved(before, now) : 0;
   if (move) return move > 0 ? "raised" : "cut";
   // Management's word, else the dates as read here: a stored "delayed" may rest on a date the worker once misread.
   if (now.stated_status === "delayed") return "later";

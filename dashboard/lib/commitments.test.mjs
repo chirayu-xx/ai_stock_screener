@@ -121,7 +121,17 @@ test("a figure for another year, in another unit or wildly apart is not a revisi
   assert.equal(second("FY27", 60, 60, "bps"), "same");
   assert.equal(second("FY27", 3000), "same");
   assert.equal(second("FY27", 30, null), "same", "30% and then 30% or more");
-  assert.equal(second("FY27", 30, 40), "raised");
+  assert.equal(second("FY27", 25, 30), "same", "30%, then 25-30%: the same figure said more loosely");
+  assert.equal(second("FY27", 35, 40), "raised");
+});
+
+test("a project's figure is not raised or cut: the next call may give one phase of it", () => {
+  const plant = promise(
+    [check(CALLS[1], "new", "FY27", 168, 168, "MW"), check(CALLS[2], "on_track", "FY27", 44, 44, "MW")],
+    { type: "capacity" },
+  );
+  assert.equal(standing(plant, CALLS), "track");
+  assert.deepEqual(trail(plant), []);
 });
 
 test("raised is green for revenue and grey for capex", () => {
