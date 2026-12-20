@@ -141,7 +141,7 @@ const DIAL = 46;
  * moved it most, and whether it held to the previous call; the full breakdown, with management's
  * words, one click down.
  */
-export function CallCard({ panels }: { panels: CallPanel[] }) {
+export function CallCard({ symbol, panels }: { symbol: string; panels: CallPanel[] }) {
   const main = panels[0];
   const outlook = main ? callOutlook(main.payload) : null;
   if (!main || !outlook) return null;
@@ -200,7 +200,7 @@ export function CallCard({ panels }: { panels: CallPanel[] }) {
               <ListChevronsUpDown className="size-4" aria-hidden />
             </SheetTrigger>
           }
-          actions={<ReadCallAction callDate={outlook.callDate} />}
+          actions={<ReadCallAction symbol={symbol} callDate={outlook.callDate} />}
         >
           {panels.length > 1 ? (
             <CallTabs panels={panels.map((panel) => ({ kind: panel.kind, body: <CallOutlook {...panel} bare listsOnly /> }))} />

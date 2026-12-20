@@ -48,6 +48,8 @@ const OBJECTS = {
   "announcements-day": (market, day) => (day && market === "NSE" ? `live/NSE/announcements-day/${day}.json` : null),
   // One company's call highlights, newest call first (workers/commitments.py publish_highlights): the call sheet.
   "call-highlights": (market, symbol) => (symbol && market === "NSE" ? `live/NSE/call-highlights/${symbol}.json` : null),
+  // [symbol, call date] of every call with highlights (workers/commitments.py publish): which Concalls rows link to theirs.
+  "call-highlights-index": (market) => (market === "NSE" ? "live/NSE/call-highlights-index.json" : null),
   // One company's promises, call by call (workers/commitments.py publish_ledgers): the stock page's Timeline.
   commitments: (market, symbol) => (symbol && market === "NSE" ? `live/NSE/commitments/${symbol}.json` : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,

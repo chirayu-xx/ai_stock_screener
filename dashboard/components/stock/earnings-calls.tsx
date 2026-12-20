@@ -26,7 +26,7 @@ import { decodeSeries } from "@/lib/price-series.mjs";
 import { cn } from "@/lib/utils";
 
 type Highlight = { quote: string; caption: string; tag: string; tone?: "positive" | "negative" | "neutral" };
-type CallRow = { call_date: string; result_at: string | null; highlights: Highlight[]; unread?: boolean };
+type CallRow = { call_date: string; result_at: string | null; highlights: Highlight[] };
 type Point = { time: string; close: number };
 type SeriesRow = Parameters<typeof decodeSeries>[0];
 
@@ -68,10 +68,9 @@ export function EarningsCalls({ symbol }: { symbol: string }) {
   }, [market.code, symbol]);
 
   if (rows === undefined) return <p className="py-6 text-sm text-muted-foreground">Loading calls…</p>;
-  // A call opened from the Concalls page shows as itself even when it is not read yet.
-  const shown = openCall(rows ?? [], callDate);
-  const at = picked && picked.call === callDate ? picked.at : shown.at;
-  const call = shown.rows[at];
+  const calls = rows ?? [];
+  const at = picked && picked.call === callDate ? picked.at : openCall(calls, callDate);
+  const call = calls[at];
   if (!call) return <p className="py-6 text-sm text-muted-foreground">No call of {symbol} has been read for highlights yet.</p>;
   const pick = (next: number) => {
     setPicked({ call: callDate, at: next });
@@ -80,9 +79,9 @@ export function EarningsCalls({ symbol }: { symbol: string }) {
 
   return (
     <div className="space-y-5">
-      <CallPicker rows={shown.rows} points={points} at={at} onPick={pick} />
+      <CallPicker rows={calls} points={points} at={at} onPick={pick} />
       <CallBody
-        rows={shown.rows}
+        rows={calls}
         call={call}
         points={points}
         scope={scope}
@@ -97,11 +96,23 @@ export function EarningsCalls({ symbol }: { symbol: string }) {
   );
 }
 
-/** The Latest call sheet's action: the same call in the Earnings calls tab, or Done where there is none. */
-export function ReadCallAction({ callDate }: { callDate: string | null }) {
+/** The Latest call sheet's action: the same call in the Earnings calls tab, or Done where it has not been read. */
+export function ReadCallAction({ symbol, callDate }: { symbol: string; callDate: string | null }) {
   const market = useMarket();
   const openTab = useOpenStockTab();
-  const call = openTab ? readableCall(market.code, callDate) : null;
+  const [rows, setRows] = useState<CallRow[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (market.code === "NSE") {
+      readObject<{ rows: CallRow[] }>(market.code, "call-highlights", symbol).then((object) => {
+        if (live) setRows(object?.rows ?? null);
+      });
+    }
+    return () => {
+      live = false;
+    };
+  }, [market.code, symbol]);
+  const call = openTab ? readableCall(rows, callDate) : null;
   return (
     <SheetClose
       render={<Button className="h-11 px-5" />}
@@ -165,10 +176,6 @@ function CallBody({
   const [lead, ...rest] = call.highlights;
   const pool = scope === "call" ? rest : rows.flatMap((row) => row.highlights);
   const shown = rest.filter((item) => topic === null || item.tag === topic);
-
-  if (call.unread) {
-    return <p className="py-6 text-sm text-muted-foreground">The {dayLabel(call.call_date)} call is not read for highlights yet.</p>;
-  }
 
   return (
     <div className="space-y-6">

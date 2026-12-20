@@ -68,10 +68,10 @@ class Reader(worker.Reader):
 
 
 class NextCallTests(unittest.TestCase):
-    def test_each_company_s_oldest_unapplied_call(self):
+    def test_each_company_s_oldest_unapplied_call_and_the_latest_of_them_first(self):
         calls = [call(3, "ABC", "2026-08-01"), call(1, "ABC", "2026-05-01"), call(2, "XYZ", "2026-05-02")]
-        self.assertEqual([c["id"] for c in worker.next_calls(calls, {})], ["1", "2"])
-        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": ["1"]})], ["2", "3"])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {})], ["2", "1"])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": ["1"]})], ["3", "2"])
         self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": ["1"]}, {"ABC"})], ["3"])
 
     def test_a_call_held_before_one_already_applied_is_skipped(self):
@@ -432,3 +432,19 @@ class PublishTests(unittest.TestCase):
         repo = Ledgers()
         self.assertEqual(worker.publish_ledgers(repo, ["ABC", "NONE"]), 1)
         self.assertEqual(repo.objects, {"ABC": ([entry], ["2026-05-18", "2026-07-28"])})
+
+    def test_a_publish_ends_with_the_list_of_calls_a_link_may_open(self):
+        class Repo(Published):
+            def commitment_timelines(self, symbols):
+                return []
+
+            def calls_with_highlights(self):
+                return [["ABC", "2026-07-28"]]
+
+            def put_read_calls_object(self, rows):
+                self.objects["index"] = rows
+                return True
+
+        repo = Repo([], [])
+        worker.publish(repo, ["ABC"])
+        self.assertEqual(repo.objects, {"index": [["ABC", "2026-07-28"]]})

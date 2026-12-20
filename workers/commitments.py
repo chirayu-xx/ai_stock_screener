@@ -81,7 +81,10 @@ PUBLISH_CHUNK = 100
 
 
 def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbols=None) -> list[dict[str, Any]]:
-    """Each company's oldest filed call not yet applied to its ledger.
+    """Each company's oldest filed call not yet applied to its ledger, the latest of them first.
+
+    A company's own calls are read in order, but a call held this week goes before another company's from May:
+    it is the one a reader opens from Concalls (20 Dec 2026: no December call was read, 324 companies waiting).
 
     shortcut: a call filed after a later-held call was applied is never read (a
     ledger is applied in call order); rare, and the next call carries the ledger on.
@@ -98,7 +101,7 @@ def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbo
                   if c["id"] not in done and c["call_date"] >= last]
         if unread:
             chosen.append(unread[0])
-    return sorted(chosen, key=lambda c: (c["call_date"], c["symbol"]))
+    return sorted(sorted(chosen, key=lambda c: c["symbol"]), key=lambda c: c["call_date"], reverse=True)
 
 
 def filed_calls(repository, page: int = 1000) -> list[dict[str, Any]]:
@@ -316,9 +319,10 @@ def publish_ledgers(repository, symbols: list[str]) -> int:
 
 
 def publish(repository, symbols: list[str]) -> None:
-    """Both of a company's objects, for each of ``symbols``."""
+    """Both of a company's objects, for each of ``symbols``, then the list of every call that has highlights."""
     logger.info("Published %d companies' call highlights and %d ledgers, of %d",
                 publish_highlights(repository, symbols), publish_ledgers(repository, symbols), len(symbols))
+    repository.put_read_calls_object(repository.calls_with_highlights())
 
 
 def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = DEFAULT_WORKERS,

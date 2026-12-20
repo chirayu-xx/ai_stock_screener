@@ -850,7 +850,7 @@ export function StockView({
                     {factorModel ? (
                       <TrendCard row={row} asOf={row.price_bar_as_of ?? run.price_bar_as_of} />
                     ) : null}
-                    {latestCalls ? <CallCard panels={callTabs} /> : <PanelSkeleton lines={2} />}
+                    {latestCalls ? <CallCard symbol={row.symbol} panels={callTabs} /> : <PanelSkeleton lines={2} />}
                     <ExpectationsCard data={expectations} market={market} />
                   </div>
                 </>
