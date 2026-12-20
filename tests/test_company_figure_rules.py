@@ -298,6 +298,18 @@ class NotAnAmountTests(unittest.TestCase):
                 "negative": False, "period": "Q2 FY27", "quote": quote, **more}
         return verified_facts([said], quote, "transcript")[0]["held"]
 
+    def test_a_figure_whose_own_name_says_another_measure_is_not_charted(self):
+        """The reader put it on the chart; its name says operating, everyone's, or one route's."""
+        for metric, shown in (("operating EBITDA margin", False), ("industry EBITDA margin", False), ("peers' EBITDA margin", False),
+                              ("EBITDA margin from exports", False), ("EBITDA margin from operations", True), ("EBIDTA margins reported", True)):
+            for driver in groups().values():
+                keys = {d["key"]: d for d in driver["drivers"]}
+                if "ebitda_margin" not in keys or any("operating ebitda" in n or "from" in n.split() for n in keys["ebitda_margin"]["names"]):
+                    continue
+                with self.subTest(metric=metric, industry=driver["industries"][0]):
+                    out = fold("ABC", driver["industries"][0], [reading(fact(metric=metric, chart="ebitda_margin"))])
+                    self.assertEqual(bool(charted(out)), shown)
+
     def test_a_place_in_a_row_is_no_count(self):
         for figure, quote in (("1000th", "During the quarter we opened the 1000th Zudio store"),
                               ("1000", "During the quarter we opened our 1,000th store in the country"),

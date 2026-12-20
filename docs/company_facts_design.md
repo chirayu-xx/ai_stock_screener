@@ -421,12 +421,17 @@ Key figures written down by hand from the slides of six decks in new industries 
 | Before | 63 |
 | With the place on the slide checked | 101 |
 | With the charts named in the request | 77 |
-| Both | 166 |
+| Both | 169 |
 
 The rules were worked on with those six, so six more decks were read afresh: 244 figures charted, 242 right. The two
 wrong were a motor insurer's share shown as the whole company's and a gross bad loan bar read as the net one. Both
 kinds are now held, and with the period spellings and table headings those decks showed up, they chart 339 with none
 known to be wrong. On the 17 decks read before, 437 charted figures became 464 and none was lost.
+
+**Paid GLM 5.3 Flash on the same twelve decks** (20 Dec 2026, $0.159 for 78 requests, so about $0.012 a deck and $17 for
+1,409): 152 of the 215, against the free model's 169. Of 664 figures it charted 11 were wrong (98.3% right): parts read off a
+stacked bar by guess, operating margin as EBITDA margin, the industry's share as the company's, "100%" as a hundred hotels.
+Each kind is now held; it charts 634 with none known to be wrong, and the free model 637.
 
 Still missed: charts whose series are told only by colour, and brands whose counts differ from one slide to another.
 

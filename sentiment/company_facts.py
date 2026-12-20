@@ -247,17 +247,19 @@ _NOT_LABELS = frozenset({
 SENTENCE_WORDS = 6
 
 
-def _on_its_row(quote: str, figure: str, rows: list[str]) -> bool:
+def _on_its_row(quote: str, figure: str, rows: list[str], share: bool = True) -> bool:
     """Whether a slide row holds both the figure and most of the words its quote names it by.
 
     A chart's label stands away from its figure, and which is whose cannot be told from text: 40% under
     two of Hindustan Unilever's boxes went to one, Trent's 41 gross openings to "Net Added" (Q2 FY27).
+    A figure that is no ``share`` is not the row's "100%".
     """
+    figure_re = re.compile(rf"(?<!\S){re.escape(figure)}(?!\S){'' if share else '(?! %)'}")
     words = {word for word in quote.split() if word.isalpha()} - _NOT_LABELS
     # "Captive 2W & 3W Finance" shares its letters with the row below; "T&D" is nothing but letters.
     label = {word for word in words if len(word) > 1} or words
     return bool(label) and any(
-        f" {figure} " in f" {row} " and 2 * len(label & set(row.split())) > len(label) for row in rows
+        figure_re.search(row) and 2 * len(label & set(row.split())) > len(label) for row in rows
     )
 
 
@@ -329,9 +331,11 @@ def _of_another_period(fact: dict[str, Any], rows: list[str]) -> bool:
 
 
 def _says_its_period(fact: dict[str, Any], said: str, rows: list[str]) -> bool:
-    """Whether the figure is a sentence's that names its period and no other: no column over it says otherwise."""
+    """Whether the figure is a sentence's that names no other period: no column over it says otherwise."""
     named = {_printed_period(match) for match in _COLUMN_RE.finditer(said) if match["period"]}
-    return len(said.split()) >= SENTENCE_WORDS and named == {period_name(fact["period"])} and f" {said} " in f" {' '.join(rows)} "
+    # A table's row is no sentence: nothing but numbers after its label.
+    prose = len(said.split()) >= SENTENCE_WORDS and (bool(named) or not _TABLE_ROW_RE.fullmatch(said))
+    return prose and named <= {period_name(fact["period"])} and f" {said} " in f" {' '.join(rows)} "
 
 
 def _title_part(slide: str) -> str:
@@ -348,6 +352,7 @@ def _pages_of(said: str, needle: str, fact: dict[str, Any], pages: list[list[str
     another region's 65% (Apollo, Q2 FY27).
     """
     metric = document_words(fact["metric"])
+    share = "%" in fact["figure"] + fact["unit"] or not fact["unit"]
     part = set(document_words(part_name(fact["scope"])).split())  # "company" names none
     found_on, most = [], -1
     for number, rows in enumerate(pages, 1):
@@ -356,8 +361,8 @@ def _pages_of(said: str, needle: str, fact: dict[str, Any], pages: list[list[str
             found = quote_found(said, text, min_words=2) or _across_a_page(said, text)
         else:
             # The label by its quote, or by the metric's name: a model quotes "H1 FY27 2,903" of an occupied beds row.
-            found = (quote_found(said, text, min_words=SENTENCE_WORDS) or _on_its_row(said, needle, rows)
-                     or _on_its_row(metric, needle, rows))
+            found = (quote_found(said, text, min_words=SENTENCE_WORDS) or _on_its_row(said, needle, rows, share)
+                     or _on_its_row(metric, needle, rows, share))
         if found and (named := len(part & set(text.split()))) >= most:
             found_on = [*(found_on if named == most else []), number]
             most = named
@@ -373,6 +378,17 @@ def _clean(fact: dict[str, Any]) -> dict[str, Any]:
             **({"chart": chart} if isinstance(chart, str) else {})}
 
 
+def _names_nothing(quote: str) -> bool:
+    """Whether a quote is one number alone: ICICI AMC's "15.5" was a sentence's, of another year. A row of them has a place."""
+    said = document_words(quote)
+    return not re.search(r"[a-z]{2}", said) and len(_NUMBER_RE.findall(said)) < 2
+
+
+def _contradicted(fact: dict[str, Any], slides: list[Slide] | None, page: int) -> bool:
+    period = period_name(fact["period"])
+    return bool(slides and period and page <= len(slides)) and slides[page - 1].contradicts(fact["figure"], period)
+
+
 def _on_a_chart(fact: dict[str, Any], slides: list[Slide], page: int | None,
                 quarter: str | None) -> tuple[int | None, bool, str | None]:
     """``(page, wrong, period)``: the slide where the figure stands under its name and over its period, whether
@@ -381,7 +397,11 @@ def _on_a_chart(fact: dict[str, Any], slides: list[Slide], page: int | None,
     period, part = period_name(fact["period"]), part_name(fact["scope"])
     names = [fact["metric"], *(_chart_names(fact["chart"]) if fact.get("chart") else ())]
     if page is not None:
-        return page, page <= len(slides) and slides[page - 1].bears_out(fact["figure"], names, period, part, quarter) is False, None
+        slide = slides[page - 1] if page <= len(slides) else None
+        borne = slide.bears_out(fact["figure"], names, period, part, quarter) if slide else None
+        if slide and not borne and _names_nothing(fact["quote"]) and not slide.in_a_table(fact["figure"]):
+            return None, False, None
+        return page, borne is False or _contradicted(fact, slides, page), None
     printed = [(number, slide) for number, slide in enumerate(slides, 1) if slide.prints(fact["quote"])]
     for number, slide in printed:
         if slide.bears_out(fact["figure"], names, period, part, quarter):
@@ -407,8 +427,10 @@ def verify_fact(fact: dict[str, Any], pages: list[list[str]], source: str, besid
     needle, said = document_words(figure), document_words(fact["quote"])
     found_on = _pages_of(said, needle, fact, pages, source) if needle else []
     # Of slides that could be its, one that has it over another period is not; then the one its part's others are on.
-    page = max(found_on, key=lambda number: (source == "transcript" or not _of_another_period(fact, pages[number - 1]),
-                                             (beside or {}).get(number, 0), -number), default=None)
+    def elsewhere(number: int) -> bool:
+        return source == "presentation" and (_of_another_period(fact, pages[number - 1]) or _contradicted(fact, slides, number))
+
+    page = max(found_on, key=lambda number: (not elsewhere(number), (beside or {}).get(number, 0), -number), default=None)
     page, over_another, axis = _on_a_chart(fact, slides, page, quarter) if slides and needle else (page, False, None)
     if axis:
         fact = {**fact, "period": axis, "period_read": fact["period"]}

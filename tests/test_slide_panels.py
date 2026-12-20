@@ -103,7 +103,7 @@ Systematic Transactions
               Q2FY26             Q2FY27
 """)
         for figure, period, part, right in (("19.5", "Q2 FY26", "", True), ("21.3", "Q2 FY27", "", True), ("18.8", "Q2 FY26", "", False),
-                                            ("20.1", "Q2 FY27", "", False), ("20.1", "Q2 FY27", "own farms", True)):
+                                            ("20.1", "Q2 FY27", "", False), ("20.1", "Q2 FY27", "own farms", False)):
             with self.subTest(figure=figure, part=part):
                 self.assertIs(drawn.bears_out(figure, ["milk procurement"], period, part) is True, right)
 
@@ -181,6 +181,30 @@ Exports                     1,715       3,165       3,259
             with self.subTest(over=over):
                 self.assertIs(slide(text.format(over)).bears_out("3,259", ["sales of key segments"], "H1 FY26") is False, held)
         self.assertIs(slide(text.format(", YTD")).bears_out("3,259", ["sales of key segments"], "H1 FY27"), False)
+
+    def test_a_part_told_by_colour_alone_is_not_taken(self):
+        """Debt funds and passives over each other: which is whose is in the legend, unless the slide is one part's."""
+        text = """
+  {}
+       QAAUM Split
+       2.01          1.93
+       1.81          1.86
+       Q2FY27        Q1FY27
+"""
+        self.assertIsNot(slide(text.format("")).bears_out("1.93", ["qaaum"], "Q1 FY27", "debt"), True)
+        self.assertTrue(slide(text.format("Debt funds")).bears_out("1.93", ["qaaum"], "Q1 FY27", "debt"))
+
+    def test_a_footnotes_mark_and_a_serial_number_do_not_hide_a_row(self):
+        drawn = slide("""
+     Particulars                        H1FY27        H1FY26
+     Individual assets (domestic)2      7,412.62      6,610.32
+  1  Parkwood Tower                     0.04          0.07
+""")
+        for figure, right, wrong in (("6,610.32", "H1 FY26", "Q4 FY26"), ("0.04", "H1 FY27", "H1 FY26")):
+            with self.subTest(figure=figure):
+                self.assertTrue(drawn.in_a_table(figure))
+                self.assertTrue(drawn.contradicts(figure, wrong))
+                self.assertFalse(drawn.contradicts(figure, right))
 
     def test_two_bars_for_one_year_leave_the_year_as_read(self):
         """Gross and net bad loans side by side: 2.97 stands over FY23, but whose it is only its colour says."""

@@ -419,7 +419,9 @@ the scheduled workflows set the same flag.
   The request names the industry's charts with their meanings, and the model says which each figure belongs on (`chart`).
   `sentiment/slide_panels.py` then checks a slide's figure by where its words stand: the title over a bar, the period under
   it, a table's columns and headings. Where it cannot tell (two bars for one year, told by colour), the figure is held.
-  On six decks' 215 key figures (20 Dec 2026): 63 charted before, 77 with the charts named, 166 with the place checked too.
+  On six decks' 215 key figures (20 Dec 2026): 63 charted before, 77 with the charts named, 169 with the place checked too.
+  GLM 5.3 Flash, paid, finds 152 of them (~$0.012 a deck); it quotes bare numbers, so a part told by colour alone, a name that
+  says another measure and a lone number with no place are held.
   A name the dictionary does not hold is sorted into its charts by both free models (`sentiment/figure_names.py`, two small
   requests a company with a new name): each driver's `means` says what belongs on it, code offers only the charts whose unit
   fits, and a name is charted only where both agree, never over a listed name's figure. They also say which parts are one

@@ -121,6 +121,9 @@ class Slide:
         self.numbers = [piece for line in self.lines
                         for piece in line.pieces(_NUMBER_RE, _PERIOD_RE.sub(lambda m: " " * len(m[0]), line.text))]
         self.titles = [line.groups() for line in self.lines]
+        # Not a number among words, "(1 of 2)" or a footnote's mark on a row's label.
+        self._bare = [piece for piece in self.numbers
+                      if not any(abs(title.middle - piece.middle) < title.width / 2 for title in self.titles[piece.row])]
         # A sentence or a footnote may hold a chart's name; it is no chart's title.
         self._names = [_words(piece.text) for line in self.titles for piece in line if len(piece.text.split()) <= TITLE_WORDS]
         self._to_date = any(_TO_DATE_RE.search(line.text) for line in self.lines)
@@ -133,7 +136,9 @@ class Slide:
 
     def _is_table_row(self, number: Piece) -> bool:
         """A label, then numbers: its period is the heading's, above."""
-        numbers = [piece for piece in self.numbers if piece.row == number.row]
+        numbers = [piece for piece in self._bare if piece.row == number.row]
+        if numbers and numbers[0].text.isdigit() and len(numbers[0].text) < 3 and number != numbers[0]:
+            numbers = numbers[1:]  # the row's serial number, before its label
         return len(numbers) > 1 and any(title.middle + title.width / 2 < numbers[0].middle for title in self.titles[number.row])
 
     def _period_at(self, number: Piece) -> tuple[str, ...]:
@@ -197,12 +202,11 @@ class Slide:
     def _bars(self, number: Piece, near: bool = False) -> list[Piece]:
         """The other numbers over its place on the axis, or ``near`` it: a thin slice's is printed beside its bar.
 
-        A share is not one of amounts' bars, nor is a number among words, "(1 of 2)"."""
+        A share is not one of amounts' bars."""
         axis = self._axis_at(number)
         gap = min([abs(piece.middle - axis.middle) for piece in self.periods[axis.row] if piece != axis], default=0)
-        return [piece for piece in self.numbers if piece != number and piece.share == number.share and (its := self._axis_at(piece))
-                and (its == axis or near and its.row == axis.row and abs(piece.middle - axis.middle) < gap)
-                and not any(abs(title.middle - piece.middle) < title.width / 2 for title in self.titles[piece.row])]
+        return [piece for piece in self._bare if piece != number and piece.share == number.share and (its := self._axis_at(piece))
+                and (its == axis or near and its.row == axis.row and abs(piece.middle - axis.middle) < gap)]
 
     def _sums(self, total: Piece, part: Piece) -> bool:
         """Whether a stacked bar's total is this slice and the others printed at it, all to as many places."""
@@ -331,7 +335,7 @@ class Slide:
             section = self._section(number, part)
             named = self._is_named(number, labels) if section is None else any(
                 words and section and (words <= section or section <= words) for words in map(_words, labels))
-            if not named or (not part and self._slice(number)):
+            if not named or (not part and self._slice(number)) or self._told_by_colour(number, part):
                 continue
             periods = self._period_at(number)
             if not periods and self._is_table_row(number) and not self._of_the_part(number, part):
@@ -343,6 +347,25 @@ class Slide:
             contradicted = contradicted or bool(periods)
         # Beds that stayed 7,459 for three quarters are each quarter's, whichever of them is under the name.
         return False if contradicted and not any(self._over_period(number, period) for number in alike) else None
+
+    def _told_by_colour(self, number: Piece, part: str) -> bool:
+        """Whether only a legend says which of several numbers over one period is the part's: ICICI AMC's passives were
+        read as its debt funds (Q2 FY27)."""
+        if not part or self._is_table_row(number) or not self._axis_at(number) or not self._bars(number):
+            return False
+        top = [_words(line[0].text) for line in self.titles[:TITLE_LINES + 1] if len(line) == 1]
+        return not any(_words(part) & said for said in (*self._captions(number), *top))
+
+    def in_a_table(self, figure: str) -> bool:
+        wanted = _NUMBER_RE.search(figure)
+        return any(wanted and number.text.replace(",", "") == wanted[0].replace(",", "") and self._is_table_row(number) for number in self._bare)
+
+    def contradicts(self, figure: str, period: str) -> bool:
+        """Whether the figure stands in table rows only, and under other periods alone."""
+        wanted = _NUMBER_RE.search(figure)
+        alike = [number for number in self._bare if wanted and number.text.replace(",", "") == wanted[0].replace(",", "")]
+        return bool(alike) and all(self._is_table_row(number) and self._period_at(number) for number in alike) and not any(
+            self._over_period(number, period) for number in alike)
 
     def _over_period(self, number: Piece, period: str) -> bool:
         """Whether the number stands over the period, or over its year on a slide of the year to date ("YTD" over "FY27")."""

@@ -203,6 +203,17 @@ class ColumnTests(unittest.TestCase):
         found = verified_facts([row], other + self.TABLE, "presentation")[0]
         self.assertEqual((found["held"], found["page"]), (None, 2))
 
+    def test_a_sentence_with_no_period_is_not_judged_by_the_table(self):
+        said = "ARPOB reached its highest ever level of 65,396 on better case mix"
+        self.assertIsNone(self.held("65,396", "Q2 FY27", table=self.TABLE + said, quote=said))
+        self.assertEqual(self.held("65,396", "Q2 FY27", quote="ARPOB(Rs.) 69,450 76,327 65,396 77,009 75,731"), "another column's period")
+
+    def test_a_hundred_percent_is_no_count_of_a_hundred(self):
+        text = "Our goals\n100% operating hotels will have waste management\n"
+        row = fact("100", "hotels", "100 operating hotels", metric="operating hotels")
+        self.assertIsNotNone(verified_facts([row], text, "presentation")[0]["held"])
+        self.assertIsNone(verified_facts([row], text.replace("100%", "100"), "presentation")[0]["held"])
+
     def test_a_half_year_by_any_name_is_a_column(self):
         table = "Summary\nParticulars  Q2 FY27  6M FY27  6M FY26\nGross margin %  34.6%  34.3%  38.9%\n"
         self.assertIsNone(self.held("34.3%", "6M FY27", "gross margin", "%", table, "Gross margin % 34.3%"))

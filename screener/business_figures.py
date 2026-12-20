@@ -379,6 +379,20 @@ def _another_versions(slots: dict[tuple, dict[int, list[dict[str, Any]]]]) -> li
     return found
 
 
+#: What a name says it measures that a chart of the plain measure does not: before other income, or everyone's.
+_OTHER_MEASURE = re.compile(r"\boperating ebitda\b|\bindustry\b|\bpeers?\b|\bcompetitors?\b|\bprivate (?:sector )?(?:players|insurers|banks)\b", re.IGNORECASE)
+_FROM_A_PART = re.compile(r"\b(?:from|via|through) (?!operations\b|continuing\b|ordinary\b)", re.IGNORECASE)
+
+
+def _of_another_measure(fact: dict[str, Any], driver: dict[str, Any], part: str) -> bool:
+    """Whether a figure its reader put on a chart has a name that says otherwise: "operating EBITDA margin" under
+    EBITDA margin, the private players' market share, "ethanol sold from syrup route" as the company's."""
+    other = _OTHER_MEASURE.search(fact["metric"])
+    if other and not any(other[0].lower() in name for name in driver["names"]):
+        return True
+    return not part and bool(_FROM_A_PART.search(fact["metric"])) and not any(_FROM_A_PART.search(name) for name in driver["names"])
+
+
 def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str, Any]], held: dict[str, int]):
     """Each slot's statements by document; a slot is driver, part, basis, actual or not, period.
 
@@ -410,6 +424,9 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             planned = fact["kind"] != "actual"
             period = period_name(fact["period"])
             part, written = _scope(fact, symbol, driver)
+            if not listed and _of_another_measure(fact, driver, part):
+                held["another measure"] += 1
+                continue
             undated = period is None and not planned
             if undated and (part or not driver.get("level") or reading["source"] != "presentation"):
                 continue
@@ -459,7 +476,7 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
     readings = sorted(readings, key=lambda r: (r["filed_on"], r["source_id"]), reverse=True)
     readings.sort(key=lambda r: SOURCE_ORDER.index(r["source"]))
     held = {"two values": 0, "out of line": 0, "not possible": 0, "not as filed": 0, "another's slide": 0,
-            "another version's": 0}
+            "another version's": 0, "another measure": 0}
     filed = _filed_periods(filings)
     for reading in [r for r in readings if disagrees_with_filings(r["facts"], symbol, filed)]:
         readings.remove(reading)
