@@ -191,8 +191,16 @@ Reuse these before writing a new one.
   call highlights inline. The move since the call's result is the key figure, the call picker's
   segments carry each call's move, the call's first highlight leads with its quote open, and the
   rest are topic chips and one-line rows that open to the quote. A dot marks a highlight's tone
-  (grey when unmarked). A Concalls row's icon button links to the tab on its call (`?tab=calls&call=`).
+  (grey when unmarked). A Concalls row's icon button links to the tab on its call (`?tab=calls&call=`),
+  and is there only for a call that has been read; so is the Latest call sheet's "Read the call".
   Rules in `lib/call-highlights.mjs`.
+- **Timeline tab** (`components/stock/timeline.tsx`, stock page, NSE): what management promised, in the
+  order it must be proved. On top, a gauge for each promise the filed quarters can check: the filed figure
+  large, the promise as a band on the gauge, the gap in words. Below, one bar per promise from the call that
+  first said it to its due date: a filled dot is a call that spoke of it, a hollow one a call that did not,
+  stripes the time past its first date, a fade no date at all. This year has a column a quarter, later years
+  one each, and the axis stays under the header. Green, red and amber only where something happened; a
+  promise opens its quotes in a PanelSheet. Rules in `lib/commitments.mjs`.
 - **Icon button**: secondary actions are icon-only, round, `size-9`, with an
   `aria-label` and a `title`, e.g. the call card's "All items" and the watch
   button on phones. No text buttons for "show more".

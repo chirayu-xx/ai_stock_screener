@@ -35,6 +35,11 @@ on:
         required: false
         default: false
         type: boolean
+      publish_all:
+        description: Rewrite every company's R2 objects from what is stored, read no call
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -90,12 +95,14 @@ jobs:
       - name: Read calls into the ledger
         timeout-minutes: 80
         env:
-          TABLE_BACKEND_D1: commitment_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
+          # concall_feed (D1 alone) for the day each call was held.
+          TABLE_BACKEND_D1: commitment_readings,commitment_ledgers,concall_feed,${{ vars.TABLE_BACKEND_D1 }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           LIMIT: ${{ inputs.limit || '150' }}
           SYMBOLS: ${{ inputs.symbols }}
           MAX_COST: ${{ inputs.max_cost || '0.20' }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          PUBLISH_ALL: ${{ inputs.publish_all && '--publish-all' || '' }}
         run: |
-          python -m workers.commitments --limit "$LIMIT" --max-cost "$MAX_COST" ${DRY_RUN} \
+          python -m workers.commitments --limit "$LIMIT" --max-cost "$MAX_COST" ${DRY_RUN} ${PUBLISH_ALL} \
             ${SYMBOLS:+--symbols $SYMBOLS}

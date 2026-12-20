@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CALLS_TAB, callMoves, callsTabQuery, dayLabel, headline, linkedCall, openCall, readableCall, topicCounts, topicThread, toneCounts } from "./call-highlights.mjs";
+import { CALLS_TAB, callIsRead, callMoves, callsTabQuery, dayLabel, headline, linkedCall, openCall, readableCall, topicCounts, topicThread, toneCounts } from "./call-highlights.mjs";
 import { objectKey } from "./object-gate.mjs";
 
 const h = (tag, tone) => ({ quote: "q", caption: "c", tag, ...(tone ? { tone } : {}) });
@@ -28,8 +28,8 @@ test("a company's highlights are one R2 object an NSE viewer may read", () => {
 });
 
 test("the sheet opens on the call it was opened from", () => {
-  assert.deepEqual(openCall(rows, "2026-05-18"), { rows, at: 1 });
-  assert.deepEqual(openCall(rows, "2026-05-18T00:00:00").at, 1);
+  assert.equal(openCall(rows, "2026-05-18"), 1);
+  assert.equal(openCall(rows, "2026-05-18T00:00:00"), 1);
 });
 
 test("a Concalls row opens the stock page's Earnings calls tab on its own call", () => {
@@ -37,23 +37,30 @@ test("a Concalls row opens the stock page's Earnings calls tab on its own call",
   assert.equal(linkedCall("?tab=calls&call=2026-10-30"), "2026-10-30");
   assert.equal(linkedCall("?tab=calls"), null, "the tab alone opens on the newest call");
   assert.equal(linkedCall("?call=30-10-2026"), null);
-  assert.deepEqual(openCall(rows, null), { rows, at: 0 });
+  assert.equal(openCall(rows, null), 0);
 });
 
-test("the Latest call sheet opens the Earnings calls tab only where it exists", () => {
-  assert.equal(readableCall("NSE", "2026-10-29T00:00:00+05:30"), "2026-10-29");
-  assert.equal(readableCall("US", "2026-10-29"), null);
-  assert.equal(readableCall("NSE", null), null);
+test("the Latest call sheet offers the call only when it has highlights", () => {
+  assert.equal(readableCall(rows, "2026-07-28T00:00:00+05:30"), "2026-07-28");
+  assert.equal(readableCall(rows, "2026-12-16"), null, "held, not read yet");
+  assert.equal(readableCall([{ ...rows[0], highlights: [] }], "2026-07-28"), null);
+  assert.equal(readableCall(rows, null), null);
+  assert.equal(readableCall(null, "2026-07-28"), null, "nothing read, or still reading");
 });
 
-test("a call not read yet is shown as itself, in date order, never replaced by another call", () => {
-  // MACPOWER, 17 Dec 2026: the 30 Oct call opened on the 2 Jun call's move since its 27 May result.
-  const opened = openCall(rows, "2026-10-30");
-  assert.equal(opened.at, 0);
-  assert.deepEqual(opened.rows[0], { call_date: "2026-10-30", result_at: null, highlights: [], unread: true });
-  assert.equal(opened.rows.length, 3);
-  assert.equal(openCall(rows, "2026-06-02").at, 1, "between two read calls");
-  assert.deepEqual(openCall([], "2026-10-30").rows.map((row) => row.call_date), ["2026-10-30"]);
+test("a Concalls row links to its call only once that call has been read", () => {
+  // HNDFDS, 20 Dec 2026: the 16 Dec call's icon opened an empty tab.
+  const read = [["HNDFDS", "2026-11-12"], ["SAMHI", "2026-12-16"]];
+  assert.equal(callIsRead(read, "HNDFDS", "2026-11-12T00:00:00"), true);
+  assert.equal(callIsRead(read, "HNDFDS", "2026-12-16"), false);
+  assert.equal(callIsRead(null, "HNDFDS", "2026-11-12"), false, "the list is not in yet");
+  assert.equal(objectKey("NSE", "call-highlights-index"), "live/NSE/call-highlights-index.json");
+  assert.equal(objectKey("US", "call-highlights-index"), null);
+});
+
+test("an old link to a call not read opens the newest read call, not an empty one", () => {
+  assert.equal(openCall(rows, "2026-12-16"), 0);
+  assert.equal(openCall([], "2026-12-16"), 0);
 });
 
 test("moves are measured from the close before the result, its first session, and the call", () => {

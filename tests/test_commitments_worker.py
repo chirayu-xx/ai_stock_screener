@@ -68,10 +68,10 @@ class Reader(worker.Reader):
 
 
 class NextCallTests(unittest.TestCase):
-    def test_each_company_s_oldest_unapplied_call(self):
+    def test_each_company_s_oldest_unapplied_call_and_the_latest_of_them_first(self):
         calls = [call(3, "ABC", "2026-08-01"), call(1, "ABC", "2026-05-01"), call(2, "XYZ", "2026-05-02")]
-        self.assertEqual([c["id"] for c in worker.next_calls(calls, {})], ["1", "2"])
-        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": ["1"]})], ["2", "3"])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {})], ["2", "1"])
+        self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": ["1"]})], ["3", "2"])
         self.assertEqual([c["id"] for c in worker.next_calls(calls, {"ABC": ["1"]}, {"ABC"})], ["3"])
 
     def test_a_call_held_before_one_already_applied_is_skipped(self):
@@ -413,3 +413,63 @@ class PublishTests(unittest.TestCase):
         ])
         self.assertEqual(repo.objects["XYZ"], [{"call_date": "2026-07-15", "result_at": None, "highlights": []}])
         self.assertNotIn("NONE", repo.objects)
+
+    def test_the_timeline_object_is_the_ledger_and_its_calls_oldest_first(self):
+        entry = {"id": "ABC-1", "title": "Pune plant", "checks": []}
+
+        class Ledgers:
+            def __init__(self):
+                self.objects = {}
+
+            def commitment_timelines(self, symbols):
+                return [{"symbol": s, "ledger": [entry], "call_dates": ["2026-07-28", "2026-05-18"]}
+                        for s in symbols if s == "ABC"]
+
+            def put_commitments_object(self, symbol, ledger, call_dates):
+                self.objects[symbol] = (ledger, call_dates)
+                return True
+
+        repo = Ledgers()
+        self.assertEqual(worker.publish_ledgers(repo, ["ABC", "NONE"]), 1)
+        self.assertEqual(repo.objects, {"ABC": ([entry], ["2026-05-18", "2026-07-28"])})
+
+    def test_a_call_is_dated_the_day_it_was_held_not_filed(self):
+        # HNDFDS: held 6 Nov, transcript filed 12 Nov; an investor call held and filed on 16 Dec.
+        self.assertEqual(
+            worker.held_days(["2026-12-16", "2026-11-12"], ["2026-11-06", "2026-12-16"]),
+            {"2026-11-12": "2026-11-06", "2026-12-16": "2026-12-16"})
+        self.assertEqual(worker.held_days(["2026-11-12"], ["2026-08-11"]), {"2026-11-12": "2026-11-12"},
+                         "the feed lacks the call: another quarter's date is not its own")
+        self.assertEqual(worker.held_days(["2026-11-10", "2026-11-12"], ["2026-11-06"]),
+                         {"2026-11-10": "2026-11-06", "2026-11-12": "2026-11-12"}, "one held day is one call's")
+
+    def test_a_publish_dates_every_object_alike_and_lists_the_calls_a_link_may_open(self):
+        entry = {"id": "ABC-1", "first_call": "2026-11-12", "last_call": "2026-11-12",
+                 "checks": [{"call_date": "2026-11-12", "quote": "q"}]}
+
+        class Repo(Published):
+            def commitment_timelines(self, symbols):
+                return [{"symbol": "ABC", "ledger": [entry], "call_dates": ["2026-11-12"]}]
+
+            def put_commitments_object(self, symbol, ledger, call_dates):
+                self.objects["ledger"] = (ledger, call_dates)
+                return True
+
+            def concall_call_dates(self):
+                return {("ABC", "2026-09-30", "earnings"): "2026-11-06"}
+
+            def calls_with_highlights(self):
+                return [["ABC", "2026-11-12"]]
+
+            def put_read_calls_object(self, rows):
+                self.objects["index"] = rows
+                return True
+
+        repo = Repo([{"symbol": "ABC", "call_date": "2026-11-12", "highlights": [HIGHLIGHT]}], [])
+        worker.publish(repo, ["ABC"])
+        self.assertEqual(repo.objects["ABC"][0]["call_date"], "2026-11-06")
+        ledger, dates = repo.objects["ledger"]
+        self.assertEqual((dates, ledger[0]["first_call"], ledger[0]["checks"][0]["call_date"]),
+                         (["2026-11-06"], "2026-11-06", "2026-11-06"))
+        self.assertEqual(repo.objects["index"], [["ABC", "2026-11-06"]])
+        self.assertEqual(entry["first_call"], "2026-11-12", "the stored ledger is left as it is")

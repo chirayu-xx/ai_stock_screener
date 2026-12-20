@@ -78,10 +78,16 @@ IST = ZoneInfo("Asia/Kolkata")
 # A call explains the result filed at most this long before it; an older one is a previous quarter's.
 RESULT_WINDOW_DAYS = 45
 PUBLISH_CHUNK = 100
+PUBLISH_WORKERS = 8
+# A transcript is stored under the day it was filed, up to about a week after the call it is of.
+FILED_WITHIN_DAYS = 14
 
 
 def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbols=None) -> list[dict[str, Any]]:
-    """Each company's oldest filed call not yet applied to its ledger.
+    """Each company's oldest filed call not yet applied to its ledger, the latest of them first.
+
+    A company's own calls are read in order, but a call held this week goes before another company's from May:
+    it is the one a reader opens from Concalls (20 Dec 2026: no December call was read, 324 companies waiting).
 
     shortcut: a call filed after a later-held call was applied is never read (a
     ledger is applied in call order); rare, and the next call carries the ledger on.
@@ -98,7 +104,7 @@ def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbo
                   if c["id"] not in done and c["call_date"] >= last]
         if unread:
             chosen.append(unread[0])
-    return sorted(chosen, key=lambda c: (c["call_date"], c["symbol"]))
+    return sorted(sorted(chosen, key=lambda c: c["symbol"]), key=lambda c: c["call_date"], reverse=True)
 
 
 def filed_calls(repository, page: int = 1000) -> list[dict[str, Any]]:
@@ -293,7 +299,39 @@ def highlights_rows(readings: list[dict[str, Any]], broadcasts: list[str]) -> li
     return sorted(rows, key=lambda row: row["call_date"], reverse=True)
 
 
-def publish_highlights(repository, symbols: list[str]) -> int:
+def held_days(read: list[str], feed: list[str]) -> dict[str, str]:
+    """The day each read call was held, by the date it was read under: the Concalls feed's, where it has the call.
+
+    A reading carries its transcript's date, the day the company filed it; the feed keeps the day of the call.
+    Of 2,227 read calls 616 were apart, by 1-13 days, and a link from Concalls missed them (20 Dec 2026).
+    """
+    left, days = sorted(set(feed)), {}
+    for filed in sorted(set(read)):
+        since = (date.fromisoformat(filed) - timedelta(days=FILED_WITHIN_DAYS)).isoformat()
+        held = max((day for day in left if since <= day <= filed), default=filed)
+        days[filed] = held
+        if held in left:
+            left.remove(held)
+    return days
+
+
+def feed_days(repository) -> dict[str, list[str]]:
+    """Each company's call dates on the Concalls feed."""
+    days: dict[str, list[str]] = {}
+    for (symbol, _quarter, _kind), day in repository.concall_call_dates().items():
+        days.setdefault(symbol, []).append(day)
+    return days
+
+
+def redated(ledger: list[dict[str, Any]], days: dict[str, str]) -> list[dict[str, Any]]:
+    """The ledger with each call under the day it was held; the stored one is left as it is."""
+    return [entry | {key: days.get(entry[key], entry[key]) for key in ("first_call", "last_call") if entry.get(key)}
+            | {"checks": [check | {"call_date": days.get(check["call_date"], check["call_date"])}
+                          for check in entry.get("checks") or []]}
+            for entry in ledger]
+
+
+def publish_highlights(repository, symbols: list[str], feed: dict[str, list[str]] | None = None) -> int:
     """Rewrite each company's call-highlights object from its stored readings; how many were written."""
     written = 0
     for start in range(0, len(symbols), PUBLISH_CHUNK):
@@ -306,8 +344,36 @@ def publish_highlights(repository, symbols: list[str]) -> int:
             if row.get("broadcast_at"):
                 broadcasts.setdefault(row["symbol"], []).append(str(row["broadcast_at"]))
         for symbol, rows in readings.items():
+            days = held_days([str(row["call_date"])[:10] for row in rows], (feed or {}).get(symbol, []))
+            rows = [row | {"call_date": days[str(row["call_date"])[:10]]} for row in rows]
             written += repository.put_call_highlights_object(symbol, highlights_rows(rows, broadcasts.get(symbol, [])))
     return written
+
+
+def publish_ledgers(repository, symbols: list[str], feed: dict[str, list[str]] | None = None) -> int:
+    """Rewrite each company's commitments object (the stock page's Timeline) from its stored ledger; how many were written."""
+    written = 0
+    for start in range(0, len(symbols), PUBLISH_CHUNK):
+        for row in repository.commitment_timelines(symbols[start:start + PUBLISH_CHUNK]):
+            days = held_days(row["call_dates"], (feed or {}).get(row["symbol"], []))
+            written += repository.put_commitments_object(
+                row["symbol"], redated(row["ledger"], days), sorted(days.values()))
+    return written
+
+
+def publish(repository, symbols: list[str]) -> None:
+    """Both of a company's objects, for each of ``symbols``, then the list of every call that has highlights."""
+    feed = feed_days(repository)
+    chunks = [symbols[start:start + PUBLISH_CHUNK] for start in range(0, len(symbols), PUBLISH_CHUNK)]
+    with ThreadPoolExecutor(max_workers=PUBLISH_WORKERS) as pool:
+        highlights = sum(pool.map(lambda chunk: publish_highlights(repository, chunk, feed), chunks))
+        ledgers = sum(pool.map(lambda chunk: publish_ledgers(repository, chunk, feed), chunks))
+    logger.info("Published %d companies' call highlights and %d ledgers, of %d", highlights, ledgers, len(symbols))
+    read: dict[str, list[str]] = {}
+    for symbol, day in repository.calls_with_highlights():
+        read.setdefault(symbol, []).append(day)
+    repository.put_read_calls_object(
+        [[symbol, day] for symbol, dates in read.items() for day in sorted(held_days(dates, feed.get(symbol, [])).values())])
 
 
 def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = DEFAULT_WORKERS,
@@ -415,7 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--minutes", type=float, default=RUN_MINUTES, help="start no call after this many minutes")
     parser.add_argument("--dry-run", action="store_true", help="list the calls a run would read; read none")
     parser.add_argument("--publish-all", action="store_true",
-                        help="rewrite every company's call-highlights object from the stored readings; read no call")
+                        help="rewrite every company's call-highlights and commitments objects from what is stored; read no call")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -426,8 +492,7 @@ def main(argv: list[str] | None = None) -> int:
 
     dashboard = DashboardRepository.from_environment(args.market)
     if args.publish_all:
-        symbols = sorted(dashboard.commitment_call_ids())
-        logger.info("Published %d of %d companies' call highlights", publish_highlights(dashboard, symbols), len(symbols))
+        publish(dashboard, sorted(dashboard.commitment_call_ids()))
         return 0
 
     paid = resolve_provider(OPENROUTER)
@@ -444,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
         deadline=started + args.minutes * 60,
     )
     if read:
-        logger.info("Published %d companies' call highlights", publish_highlights(dashboard, sorted(read)))
+        publish(dashboard, sorted(read))
     logger.info("Done in %.0f s: %s", time.monotonic() - started, counts)
     write_summary(counts, reader.spent)
     return 1 if read_nothing(counts) else 0
