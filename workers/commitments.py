@@ -306,6 +306,21 @@ def publish_highlights(repository, symbols: list[str]) -> int:
     return written
 
 
+def publish_ledgers(repository, symbols: list[str]) -> int:
+    """Rewrite each company's commitments object (the stock page's Timeline) from its stored ledger; how many were written."""
+    written = 0
+    for start in range(0, len(symbols), PUBLISH_CHUNK):
+        for row in repository.commitment_timelines(symbols[start:start + PUBLISH_CHUNK]):
+            written += repository.put_commitments_object(row["symbol"], row["ledger"], sorted(row["call_dates"]))
+    return written
+
+
+def publish(repository, symbols: list[str]) -> None:
+    """Both of a company's objects, for each of ``symbols``."""
+    logger.info("Published %d companies' call highlights and %d ledgers, of %d",
+                publish_highlights(repository, symbols), publish_ledgers(repository, symbols), len(symbols))
+
+
 def run(transcripts, repository, reader: Reader, *, limit: int, workers: int = DEFAULT_WORKERS,
         symbols=None, dry_run: bool = False, free_left=lambda: None,
         deadline: float | None = None, read_symbols: set[str] | None = None) -> dict[str, int]:
@@ -411,7 +426,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--minutes", type=float, default=RUN_MINUTES, help="start no call after this many minutes")
     parser.add_argument("--dry-run", action="store_true", help="list the calls a run would read; read none")
     parser.add_argument("--publish-all", action="store_true",
-                        help="rewrite every company's call-highlights object from the stored readings; read no call")
+                        help="rewrite every company's call-highlights and commitments objects from what is stored; read no call")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -422,8 +437,7 @@ def main(argv: list[str] | None = None) -> int:
 
     dashboard = DashboardRepository.from_environment(args.market)
     if args.publish_all:
-        symbols = sorted(dashboard.commitment_call_ids())
-        logger.info("Published %d of %d companies' call highlights", publish_highlights(dashboard, symbols), len(symbols))
+        publish(dashboard, sorted(dashboard.commitment_call_ids()))
         return 0
 
     paid = resolve_provider(OPENROUTER)
@@ -440,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
         deadline=started + args.minutes * 60,
     )
     if read:
-        logger.info("Published %d companies' call highlights", publish_highlights(dashboard, sorted(read)))
+        publish(dashboard, sorted(read))
     logger.info("Done in %.0f s: %s", time.monotonic() - started, counts)
     write_summary(counts, reader.spent)
     return 1 if read_nothing(counts) else 0

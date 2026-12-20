@@ -35,6 +35,11 @@ on:
         required: false
         default: false
         type: boolean
+      publish_all:
+        description: Rewrite every company's R2 objects from what is stored, read no call
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -96,6 +101,7 @@ jobs:
           SYMBOLS: ${{ inputs.symbols }}
           MAX_COST: ${{ inputs.max_cost || '0.20' }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+          PUBLISH_ALL: ${{ inputs.publish_all && '--publish-all' || '' }}
         run: |
-          python -m workers.commitments --limit "$LIMIT" --max-cost "$MAX_COST" ${DRY_RUN} \
+          python -m workers.commitments --limit "$LIMIT" --max-cost "$MAX_COST" ${DRY_RUN} ${PUBLISH_ALL} \
             ${SYMBOLS:+--symbols $SYMBOLS}

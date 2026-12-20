@@ -253,7 +253,8 @@ function ThreadMove({ points, row }: { points: Point[]; row: CallRow }) {
   );
 }
 
-function Chip({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
+/** A filter with its count; the Timeline tab's too. */
+export function Chip({ active, onClick, label, count }: { active: boolean; onClick: () => void; label: string; count: number }) {
   return (
     <button
       type="button"

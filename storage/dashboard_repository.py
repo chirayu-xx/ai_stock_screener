@@ -1748,6 +1748,12 @@ class DashboardRepository:
             ledgers.update({row["symbol"]: _json_list(row["ledger"]) for row in rows or []})
         return ledgers
 
+    def commitment_timelines(self, symbols: Iterable[str]) -> list[dict[str, Any]]:
+        """Each of ``symbols``' ledgers with the dates of the calls applied to it."""
+        rows = self._paged_for_symbols(
+            "commitment_ledgers", {"select": "symbol,ledger,call_dates", "order": "symbol.asc"}, symbols)
+        return [row | {"ledger": _json_list(row["ledger"]), "call_dates": _json_list(row["call_dates"])} for row in rows]
+
     def commitment_highlights(self, symbols: Iterable[str]) -> list[dict[str, Any]]:
         """Each reading of ``symbols``' calls: symbol, call date and its highlights."""
         rows = self._paged_for_symbols(
@@ -1762,6 +1768,10 @@ class DashboardRepository:
     def put_call_highlights_object(self, symbol: str, rows: list[dict[str, Any]]) -> bool:
         """``live/{market}/call-highlights/{symbol}.json``: a company's call highlights, newest call first."""
         return self._cloudflare_put(f"call-highlights/{symbol}", rows)
+
+    def put_commitments_object(self, symbol: str, ledger: list[dict[str, Any]], call_dates: list[str]) -> bool:
+        """``live/{market}/commitments/{symbol}.json``: a company's ledger and the calls it was read from."""
+        return self._cloudflare_put(f"commitments/{symbol}", ledger, call_dates=call_dates)
 
     def store_commitment_reading(self, reading: dict[str, Any], ledger: dict[str, Any]) -> None:
         """One call's reading, then its company's ledger with the call applied.

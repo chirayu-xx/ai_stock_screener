@@ -413,3 +413,22 @@ class PublishTests(unittest.TestCase):
         ])
         self.assertEqual(repo.objects["XYZ"], [{"call_date": "2026-07-15", "result_at": None, "highlights": []}])
         self.assertNotIn("NONE", repo.objects)
+
+    def test_the_timeline_object_is_the_ledger_and_its_calls_oldest_first(self):
+        entry = {"id": "ABC-1", "title": "Pune plant"}
+
+        class Ledgers:
+            def __init__(self):
+                self.objects = {}
+
+            def commitment_timelines(self, symbols):
+                return [{"symbol": s, "ledger": [entry], "call_dates": ["2026-07-28", "2026-05-18"]}
+                        for s in symbols if s == "ABC"]
+
+            def put_commitments_object(self, symbol, ledger, call_dates):
+                self.objects[symbol] = (ledger, call_dates)
+                return True
+
+        repo = Ledgers()
+        self.assertEqual(worker.publish_ledgers(repo, ["ABC", "NONE"]), 1)
+        self.assertEqual(repo.objects, {"ABC": ([entry], ["2026-05-18", "2026-07-28"])})
