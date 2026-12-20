@@ -18,7 +18,7 @@ from workers.commitments import BUSY_RETRIES, Reader
 
 FREE = Provider("openrouter", "url", "key", "z-ai/glm-5.3:free")
 DECK = "Investor Presentation\fOccupancy   54.3%   50.2%\nARPOB (Rs.)   48,277   47,200"
-INDUSTRIES = {"KIMS": "Hospital", "PLY": "Plywood Boards/ Laminates"}
+INDUSTRIES = {"KIMS": "Hospital", "PLY": "Basket Weaving"}
 
 
 def fact(metric, figure, unit, quote, period="Q2 FY27"):
@@ -72,7 +72,7 @@ class DeckFileTests(unittest.TestCase):
             path = Path(folder) / "deck.pdf"
             path.write_bytes(body)
             with mock.patch("screener.nse_archive.download", return_value=path):
-                return worker.deck_text("https://example.test/deck.pdf")
+                return worker.deck("https://example.test/deck.pdf")[0]
 
     def pdf(self, *slides, **options):
         import pymupdf
@@ -125,7 +125,7 @@ class RunTests(unittest.TestCase):
         return Reader(None, FREE, FREE, 0.0, request=request)
 
     def run_worker(self, documents, reader=None, text=DECK, **options):
-        return worker.run(documents, self.repo, reader or self.reader(), lambda d: text, limit=10, workers=1, **options)
+        return worker.run(documents, self.repo, reader or self.reader(), lambda d: (text, None), limit=10, workers=1, **options)
 
     def test_a_reading_is_stored_once_with_its_held_figures_and_published(self):
         counts, read = self.run_worker([document()])
@@ -245,7 +245,7 @@ class RunTests(unittest.TestCase):
                 def text_of(document, failure=failure):
                     if document["source_id"] == "bad":
                         raise failure
-                    return DECK
+                    return DECK, None
 
                 documents = [document("KIMS", "bad"), document("MAX", f"good {failure!r}")]
                 counts, read = worker.run(documents, self.repo, self.reader(), text_of, limit=10, workers=1)

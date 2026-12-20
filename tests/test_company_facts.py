@@ -8,6 +8,7 @@ from sentiment.company_facts import (
     PART_CHARACTERS,
     UNREAD,
     amount,
+    halves,
     parts,
     read_part,
     slide_text,
@@ -129,7 +130,7 @@ class VerifyTests(unittest.TestCase):
 
     def test_a_row_is_known_by_the_metrics_name_where_the_quote_gives_only_the_column(self):
         deck = "Particulars   FY26   H1 FY27\nOccupied Beds   2,450   2,903\nCensus Beds   3,845   4,508"
-        said = [fact("2,903", "beds", "H1 FY27 2,903", metric=metric) for metric in ("occupied beds", "census beds")]
+        said = [fact("2,903", "beds", "H1 FY27 2,903", metric=metric, period="H1 FY27") for metric in ("occupied beds", "census beds")]
         self.assertEqual([f["held"] for f in verified_facts(said, deck, "presentation")],
                          [None, "label not on the figure's row"])
 
@@ -180,6 +181,119 @@ class SlideTests(unittest.TestCase):
         self.assertEqual([line.split() for line in lines], [["Kotak", "Investments", "51.0%"], ["Insurance"]])
 
 
+class ColumnTests(unittest.TestCase):
+    """A table's figure given the period of another column, and the half of a slide that was cut from its headings."""
+
+    TABLE = ("Operational Performance\nTelangana\nParticulars  FY26  H1 FY27  Q2 FY26  Q1 FY27  Q2 FY27\n"
+             "Bed Capacity#  1,882  2,669  1,882  2,669  2,669\nARPOB(Rs.)  69,450  76,327  65,396  77,009  75,731\n"
+             "EBITDA margin  30.4%  28.2%  31.0%  29.5%  27.0%\nEBIT margin  29.5%  28.0%  30.4%  29.0%  26.0%\n")
+
+    def held(self, figure, period, metric="ARPOB", unit="Rs", table=None, quote=None):
+        row = fact(figure, unit, quote or f"{metric} {figure}", metric=metric, period=period)
+        return verified_facts([row], table or self.TABLE, "presentation")[0]["held"]
+
+    def test_a_sentence_that_names_its_period_is_not_judged_by_a_table_beside_it(self):
+        said = "ARPOB for the group stood at 65,396 in Q2 FY27 against the plan"
+        self.assertIsNone(self.held("65,396", "Q2 FY27", table=self.TABLE + said, quote=said))
+        self.assertEqual(self.held("65,396", "Q1 FY27", table=self.TABLE + said, quote=said), "another column's period")
+
+    def test_of_two_slides_the_one_with_the_period_is_the_figures(self):
+        other = "Highlights of the Company\nParticulars  FY26  H1 FY27  Q2 FY26\nARPOB(Rs.)  75,731  76,327  65,396\n\f"
+        row = fact("75,731", "Rs", "ARPOB 75,731", metric="ARPOB", period="Q2 FY27")
+        found = verified_facts([row], other + self.TABLE, "presentation")[0]
+        self.assertEqual((found["held"], found["page"]), (None, 2))
+
+    def test_a_half_year_by_any_name_is_a_column(self):
+        table = "Summary\nParticulars  Q2 FY27  6M FY27  6M FY26\nGross margin %  34.6%  34.3%  38.9%\n"
+        self.assertIsNone(self.held("34.3%", "6M FY27", "gross margin", "%", table, "Gross margin % 34.3%"))
+        self.assertEqual(self.held("34.3%", "6M FY26", "gross margin", "%", table, "Gross margin % 34.3%"), "another column's period")
+
+    def test_a_figure_stands_under_its_own_period(self):
+        for figure, period in (("69,450", "FY26"), ("76,327", "H1 FY27"), ("65,396", "Q2 FY26"), ("75,731", "Q2 FY27")):
+            self.assertIsNone(self.held(figure, period), period)
+        for figure, period in (("69,450", "Q2 FY27"), ("76,327", "Q2 FY26"), ("65,396", "Q1 FY27")):
+            self.assertEqual(self.held(figure, period), "another column's period", period)
+
+    def test_a_line_is_known_by_its_quote_where_the_model_spelt_its_name_out(self):
+        self.assertEqual(self.held("69,450", "Q2 FY27", "average revenue per occupied bed", quote="ARPOB(Rs.) 69,450"),
+                         "another column's period")
+
+    def test_a_number_in_several_columns_fits_any_of_them(self):
+        for period in ("H1 FY27", "Q1 FY27", "Q2 FY27"):
+            self.assertIsNone(self.held("2,669", period, "bed capacity", "beds", quote="Bed Capacity# 2,669"))
+        self.assertIsNotNone(self.held("2,669", "FY26", "bed capacity", "beds", quote="Bed Capacity# 2,669"))
+
+    def test_another_lines_row_does_not_judge_a_figure(self):
+        self.assertIsNone(self.held("29.5%", "Q1 FY27", "EBITDA margin", "%"))
+
+    def test_what_is_not_a_plain_table_is_not_judged(self):
+        for table in ("Q2FY27  H1FY27\nARPOB rose to 48,277 in Q2FY27 from 42,016",  # a sentence
+                      "Sept 2026  Sept 2025\nARPOB  48,277  42,016",                 # headings this does not read
+                      "FY2026-27  FY2025-26\nARPOB  48,277  42,016",
+                      "Q2 FY27  Q2 FY26\nARPOB  48,277  42,016  14.9%"):              # a column with no heading
+            self.assertIsNone(self.held("48,277", "Q1 FY26", table=table), table)
+
+    def test_a_growth_stands_under_a_heading_that_names_no_period(self):
+        table = "Q2 FY27  YoY Growth  H1 FY27  YoY Growth\nProfit After Tax  550  31%  1,180  28%"
+        self.assertIsNone(self.held("31%", "Q2 FY27", "profit after tax growth yoy", "%", table, "Profit After Tax 550 31%"))
+
+    def test_a_comparison_with_a_period_is_not_that_periods_column(self):
+        table = "Particulars  Q2 FY26  Q2 FY27  Var. vs FY26  H1 FY26  H1 FY27  Var. vs FY26\nTotal Revenue  2,124  2,566  21%  4,226  4,986  18%"
+        self.assertIsNone(self.held("21%", "Q2 FY27", "total revenue growth yoy", "%", table, "Total Revenue 2,124 2,566 21%"))
+        self.assertIsNone(self.held("4,986", "H1 FY27", "total revenue", "Rs crore", table, "Total Revenue 4,986"))
+        self.assertEqual(self.held("4,986", "H1 FY26", "total revenue", "Rs crore", table, "Total Revenue 4,986"), "another column's period")
+
+    def test_the_lower_half_of_a_slide_keeps_its_headings(self):
+        slide = self.TABLE + "".join(f"Line {chr(97 + n)}  {n}01  {n}02  {n}03  {n}04  {n}05\n" for n in range(1, 25))
+        upper, lower = halves(slide + "\f", "presentation")
+        self.assertTrue(lower.startswith("Operational Performance\nTelangana\nParticulars  FY26  H1 FY27"))
+        self.assertNotIn("69,450", lower)
+        self.assertEqual({line for piece in (upper, lower) for line in piece.splitlines()}, set((slide + "\f").splitlines()))
+        self.assertLess(len(lower), len(slide))
+
+    def test_several_slides_are_halved_between_them(self):
+        one, two = halves("first  1\n" * 50 + "\f" + "second  2\n" * 60 + "\f", "presentation")
+        self.assertEqual(("second" in one, "first" in two), (False, False))
+
+    def test_a_call_is_halved_without_headings(self):
+        text = "".join(f"line {n}\n" for n in range(100))
+        self.assertEqual("".join(halves(text, "transcript")), text)
+
+
+class OwnerAndMoveTests(unittest.TestCase):
+    def check(self, deck, *said):
+        return verified_facts(list(said), deck, "presentation")
+
+    def test_a_move_is_not_the_level(self):
+        deck = "Q2 Gross margin up 10.5%, up 70 bps\nGross margin at 64.1%\nGross margin growth 10.5%"
+        moved, level, growth = self.check(
+            deck, fact("10.5%", "%", "Q2 Gross margin up 10.5%", metric="gross margin"),
+            fact("64.1%", "%", "Gross margin at 64.1%", metric="gross margin"),
+            fact("10.5%", "%", "Q2 Gross margin up 10.5%", metric="gross margin growth yoy"))
+        self.assertEqual([one["held"] for one in (moved, level, growth)], ["a move, not a level", None, None])
+
+    def test_a_made_up_name_is_no_part(self):
+        deck = "ARPOB(Rs.)  85,320  51,640"
+        for scope, held in (("hospital unit, column 7", "no scope"), ("Unit 2", None)):
+            row = fact("85,320", "Rs", "ARPOB(Rs.) 85,320", metric="ARPOB") | {"scope": scope}
+            self.assertEqual(self.check(deck, row)[0]["held"], held)
+
+    def test_of_several_slides_the_one_that_names_the_part_is_the_figures(self):
+        deck = "Hyderabad\nOccupancy 65%\fBangalore\nOccupancy 65%\fOccupancy 65%"
+        for scope, page in (("Bangalore", 2), ("Hyderabad", 1), ("company", 1)):
+            row = fact("65%", "%", "65% Occupancy", metric="occupancy") | {"scope": scope}
+            self.assertEqual(self.check(deck, row)[0]["page"], page, scope)
+
+
+class NeighbourTests(unittest.TestCase):
+    def test_of_two_slides_a_figure_is_on_the_one_its_parts_other_figures_are_on(self):
+        deck = "Hyderabad Chennai\nOccupancy 71% 65%\fHyderabad\nOccupancy 71%\nOperating Beds 944\nARPP 206,279"
+        said = [fact("71%", "%", "71% Occupancy", metric="occupancy"), fact("944", "beds", "Operating Beds 944", metric="operating beds"),
+                fact("206,279", "Rs", "ARPP 206,279", metric="ARPP")]
+        found = verified_facts([one | {"scope": "Hyderabad"} for one in said], deck, "presentation")
+        self.assertEqual([one["page"] for one in found], [2, 2, 2])
+
+
 class PartTests(unittest.TestCase):
     def test_a_slide_is_never_split_between_parts(self):
         deck = "\f".join(f"slide {n}\n" + "figure " * 300 for n in range(8))
@@ -197,9 +311,9 @@ class PartTests(unittest.TestCase):
 
     def test_a_part_too_full_for_one_reply_is_read_in_halves(self):
         # Kotak's deck, Q2 FY27: 7,000 characters of table overflowed the reply.
-        part, asked = "row of figures\n" * 400, []
+        part, asked = "".join(f"row {n} of figures\n" for n in range(400)), []
 
-        def reply(*args):
+        def reply(*args, **_):
             asked.append(args[-1])
             if len(args[-1]) > 2000:
                 raise ExtractionError("reply hit the output limit")
@@ -208,11 +322,11 @@ class PartTests(unittest.TestCase):
         with mock.patch("sentiment.company_facts.request_facts", side_effect=reply):
             facts, usages = read_part(None, None, "KOTAKBANK", "presentation", "2026-10-24", "Q2 FY27", part)
         read = [piece for piece in asked if len(piece) <= 2000]
-        self.assertEqual("".join(read), part)
+        self.assertEqual({line for piece in read for line in piece.splitlines()}, set(part.splitlines()))
         self.assertEqual((len(facts), len([use for use in usages if use])), (len(read), len(read)))
 
     def test_a_reply_that_lists_as_many_as_it_may_is_read_again_in_halves(self):
-        def reply(*args):
+        def reply(*args, **_):
             return [{}] * (MAX_FACTS if len(args[-1]) > 3000 else 80), {"cost": 1}
 
         with mock.patch("sentiment.company_facts.request_facts", side_effect=reply):
@@ -228,16 +342,16 @@ class PartTests(unittest.TestCase):
         # KIMS's deck, 19 Dec 2026: one section's reply never ended, and the whole deck was lost.
         part = "".join(f"row {n}\n" for n in range(600)) + "BAD section\n"
 
-        def reply(*args):
+        def reply(*args, **_):
             if "BAD" in args[-1]:
                 raise ExtractionError("cut", cost_usd=0.003)
-            return [fact("10%", "%", "Revenue grew 10%")], {"cost": 0.001}
+            return [fact("10%", "%", "Revenue growth 10%")], {"cost": 0.001}
 
         with mock.patch("sentiment.company_facts.request_facts", side_effect=reply):
             facts, usages = read_part(None, None, "KIMS", "presentation", "2026-11-04", "Q2 FY27", part, last=True)
-        held = [f["held"] for f in verified_facts(facts, "Revenue grew 10%", "presentation")]
+        held = [f["held"] for f in verified_facts(facts, "Revenue growth 10%", "presentation")]
         self.assertEqual(sorted(held, key=str), [None, UNREAD])
-        self.assertTrue(next(f["quote"] for f in facts if f.get("held")).startswith("row 454 "))  # where to look
+        self.assertIn("row 45", next(f["quote"] for f in facts if f.get("held")))  # where to look
         # The replies that could not be used were paid for too.
         failed = sum(use["cost"] == 0.003 for use in usages)
         self.assertGreater(failed, 1)

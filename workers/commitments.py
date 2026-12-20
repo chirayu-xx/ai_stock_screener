@@ -213,6 +213,10 @@ class Reader:
                 self.sleep(BUSY_WAIT_SECONDS)
         raise AssertionError("unreachable")
 
+    def every_free(self, *args) -> list[Any]:
+        """Each free model's own answer to one question, where two must agree; `FreePoolBusy` while one is busy."""
+        return [self._ask_free(provider, args) for provider in self.free]
+
     def read(self, call, ledger):
         provider, (extraction, usage) = self.read_with(
             f"{call['symbol']} {call['call_date']}",
