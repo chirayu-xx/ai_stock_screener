@@ -584,6 +584,9 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   `due_end` read a date the same way, held equal by the same cases in both tests. Only a company-wide
   revenue, revenue growth or EBITDA margin promise for one named year is set against the filed quarters
   (`yardstick`: any other word in its title leaves it unchecked; banks never), EBITDA without other income.
+  A reading carries the day its transcript was filed; everything published goes under the day the call was
+  held, the Concalls feed's (`held_days`), so a link finds its call. `call-highlights-index.json` lists the
+  read calls: the Concalls icon and "Read the call" show for those alone. The latest waiting calls are read first.
   "Past due" needs a call after the date that still speaks of it; a date no later call mentions is
   "Unanswered". Nothing scores it.
 - **Company documents are links to the exchange's archive, one row each.**
