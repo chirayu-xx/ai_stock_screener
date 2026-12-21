@@ -27,7 +27,8 @@ class DictionaryTests(unittest.TestCase):
         industries = [i for group in groups().values() for i in group["industries"]]
         self.assertEqual(len(industries), len(set(industries)))
         for name, group in groups().items():
-            names = [n for driver in group["drivers"] for n in driver["names"]]
+            # A name two charts share is told apart by its unit (`ListTests` in test_industry_drivers.py).
+            names = [(n, driver["unit"]) for driver in group["drivers"] for n in driver["names"]]
             self.assertEqual(len(names), len(set(names)), name)
             for driver in group["drivers"]:
                 self.assertIn(driver["better"], ("up", "down", "none"))
@@ -38,8 +39,8 @@ class DictionaryTests(unittest.TestCase):
         self.assertTrue(all(json.loads(line.rstrip(",")) for line in lines))
 
     def test_an_industry_with_no_drivers_has_no_file(self):
-        self.assertIsNone(group_of("Plywood Boards/ Laminates"))
-        self.assertIsNone(fold("X", "Plywood Boards/ Laminates", [deck(fact("occupancy", "54%", 54, "%"))]))
+        self.assertIsNone(group_of("Basket Weaving"))
+        self.assertIsNone(fold("X", "Basket Weaving", [deck(fact("occupancy", "54%", 54, "%"))]))
 
 
 class SlideTests(unittest.TestCase):
@@ -55,7 +56,9 @@ class SlideTests(unittest.TestCase):
 class ValueTests(unittest.TestCase):
     def test_periods_have_one_name(self):
         for text, name in (("Q2FY27", "Q2 FY27"), ("q2 FY2027", "Q2 FY27"), ("1H FY27", "H1 FY27"), ("FY26", "FY26"),
-                           ("9M FY26", "9M FY26"), ("FY27 E", "FY27"), ("October 2026", None), (None, None)):
+                           ("9M FY26", "9M FY26"), ("FY27 E", "FY27"), ("6M FY27", "H1 FY27"), ("HY27", "H1 FY27"),
+                           ("2HY FY26", "H2 FY26"), ("3M FY27", "Q1 FY27"), ("12M FY26", "FY26"), ("Q2 FY’27", "Q2 FY27"),
+                           ("Q2 HY27", None), ("Q22026", None), ("October 2026", None), (None, None)):
             self.assertEqual(period_name(text), name)
 
     def test_a_figure_under_a_bare_scale_takes_its_drivers_unit(self):

@@ -154,7 +154,11 @@ A deck that is pictures (Kalyan Jewellers, 53 pages) gives nothing.
 | Piece | Where |
 |---|---|
 | Reader and its checks | `sentiment/company_facts.py`: every figure also records its slide's page |
-| Industry list | `screener/industry_drivers.json`: 19 groups, 111 drivers, the must-have metrics of `docs/industry_metrics.xlsx` for the industries of the trial. Each driver lists the names companies use for it; edit it by hand, then `--publish-all` |
+| Industry list | `screener/industry_drivers.json`: 83 groups, 657 drivers, all 196 NSE industries. The first 19 groups were the trial's (19 Dec 2026); the other 64 were written on 20 Dec 2026 from `docs/industry_metrics.xlsx`, the metrics Screener tracks for 168 companies and the revenue lines of InvestorStack's models for some 125, then checked against 384 real decks. Each driver says what belongs on it (`means`) and lists the names companies use; edit it by hand, then `--publish-all` (`--names` after a changed `means`) |
+| Charts named in the request | `sentiment/company_facts.py` `_charts`: the model is told the industry's charts and what each means, and says which one a figure belongs on; code still checks the figure, its unit, period and place |
+| Where a figure stands | `sentiment/slide_panels.py`: from the PDF's word positions, the title over a bar, the period under it, stacked bars' slices, a table's column sets and section headings. It corrects a period only where one bar stands over it |
+| Names the list does not hold | `sentiment/figure_names.py`: both free models sort each into the chart its meaning fits (`means` in the list), or none; charted only where they agree. Also which parts are one. Kept on the facts, so asked once; `--names` sorts what is stored |
+| Its measure | `tools/figure_names_trial.py` against the hand-made sheet, `tests/fixtures/company_facts/figure_names.json`: 901 names of 30 companies |
 | Fold | `screener/business_figures.py`: one series per driver, part of the company and version of the accounts; plans apart |
 | Table | D1 `fact_readings` (`storage/d1/fact_readings.sql`), evidence database |
 | Worker | `workers/company_facts.py`, `.github/workflows/company-facts.yml`: dispatch-only, newest first, free model, pays nothing unless given `max_cost` |
@@ -404,9 +408,32 @@ The filed-total check is for this, and step 2 is judged by hand.
 | 4 | Drivers on the stock page | Every point opens its quote; page under 2 s |
 | 5 | Incremental ROCE, segment ROCE, incremental margin | ROCE within 1 point of the company's own, where it prints one |
 | 6 | Forward: guidance, consensus, viewer's scenario | Forward P/E and PEG blank, not zero, without a source |
-| 7 | Remaining industries from the unknown-label list; industry comparison | 80% of stored facts have a metric |
+| 7 | Remaining industries: lists written 20 Dec 2026; industry comparison not built | 80% of stored facts have a metric |
 
 Step 1 first: it needs no model, covers every filer, and supplies the totals step 2 is checked against.
+
+## Naming the charts in the request: measured 20 Dec 2026
+
+Key figures written down by hand from the slides of six decks in new industries (215), free models only:
+
+| | Charted of 215 |
+|---|---|
+| Before | 63 |
+| With the place on the slide checked | 101 |
+| With the charts named in the request | 77 |
+| Both | 169 |
+
+The rules were worked on with those six, so six more decks were read afresh: 244 figures charted, 242 right. The two
+wrong were a motor insurer's share shown as the whole company's and a gross bad loan bar read as the net one. Both
+kinds are now held, and with the period spellings and table headings those decks showed up, they chart 339 with none
+known to be wrong. On the 17 decks read before, 437 charted figures became 464 and none was lost.
+
+**Paid GLM 5.3 Flash on the same twelve decks** (20 Dec 2026, $0.159 for 78 requests, so about $0.012 a deck and $17 for
+1,409): 152 of the 215, against the free model's 169. Of 664 figures it charted 11 were wrong (98.3% right): parts read off a
+stacked bar by guess, operating margin as EBITDA margin, the industry's share as the company's, "100%" as a hundred hotels.
+Each kind is now held; it charts 634 with none known to be wrong, and the free model 637.
+
+Still missed: charts whose series are told only by colour, and brands whose counts differ from one slide to another.
 
 ## Not settled
 

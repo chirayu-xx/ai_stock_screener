@@ -412,10 +412,25 @@ the scheduled workflows set the same flag.
   into R2 `business/NSE/{SYMBOL}.json`: a series per driver, part of the company and version of the accounts, plans
   apart. Drivers are named per industry in `screener/industry_drivers.json`, with the names companies use for each:
   edit it by hand, then run `--publish-all`; no document is read again. Two values for one slot show neither, and a
-  value that lost its scale is held. A deck is sent without the slides that name no driver
-  (`charted_slides`). Accuracy by hand, 19 Dec 2026: 94 of 100, and 93 on GLM 5.3 Flash, which reads what both
+  value that lost its scale is held. A deck is sent without the slides that name no driver and
+  talk of no operations (`charted_slides`). Accuracy by hand, 19 Dec 2026: 94 of 100, and 93 on GLM 5.3 Flash, which reads what both
   free models (the commitments ledger's) fail on, only when `max_cost` is given. A section no reply can be had for is stored as a held
   fact (`UNREAD`) and the rest of its document kept; a run with no budget stops once both free pools are busy.
+  The request names the industry's charts with their meanings, and the model says which each figure belongs on (`chart`).
+  `sentiment/slide_panels.py` then checks a slide's figure by where its words stand: the title over a bar, the period under
+  it, a table's columns and headings. Where it cannot tell (two bars for one year, told by colour), the figure is held.
+  On six decks' 215 key figures (20 Dec 2026): 63 charted before, 77 with the charts named, 169 with the place checked too.
+  GLM 5.3 Flash, paid, finds 152 of them (~$0.012 a deck); it quotes bare numbers, so a part told by colour alone, a name that
+  says another measure and a lone number with no place are held.
+  A name the dictionary does not hold is sorted into its charts by both free models (`sentiment/figure_names.py`, two small
+  requests a company with a new name): each driver's `means` says what belongs on it, code offers only the charts whose unit
+  fits, and a name is charted only where both agree, never over a listed name's figure. They also say which parts are one
+  ("Warora", "Warora Power Project"); two a document gives two values stay two. The answer is kept on the facts (`driver`,
+  `part`, `named`), asked once, and again when a `means` or the prompt changes: run `--names`. Measure a change with
+  `python -m tools.figure_names_trial` against the hand-made sheet (`tests/fixtures/company_facts/figure_names.json`).
+  Every NSE industry has a list since 20 Dec 2026 (83 groups; the first 19 were the trial's alone, and 784 companies
+  with a deck had none): `tests/test_industry_drivers.py` fails when NSE names one no list has. How an industry writes
+  its measure (KL, quintals, MMSCMD, cases; "60,000 MTPA" for metric tonnes) is turned into one unit by `_MEASURES`.
   A rule is about a kind of mistake, never a company: measure it on the trial figures, and test it in
   `tests/test_company_figure_rules.py`. A document whose revenue and profit are another size than the filed ones is left out. Design: `docs/company_facts_design.md`.
 - **Each company's commitments ledger is D1 only, read by the free GLM 5.3; nothing

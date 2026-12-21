@@ -80,6 +80,130 @@ class OwnerTests(unittest.TestCase):
         self.assertIsNone(out)
 
 
+class UndatedTests(unittest.TestCase):
+    """A figure with no date: today's where it is a level on a slide, else nobody can say whose quarter it is."""
+
+    def shown(self, *facts, **more):
+        return {(row[0], row[1], row[3], row[4]) for row in charted(fold("X", "Railway Wagons", [reading(*facts, **more)]))}
+
+    def test_a_level_on_a_slide_is_the_quarters_reported(self):
+        book = fact("order book", 15369.0, "INR", period=None)
+        self.assertEqual(self.shown(book), {("order_book", "", "Q2 FY27", 15369.0)})
+        self.assertEqual(self.shown(book, filed_on="2026-05-20"), {("order_book", "", "Q4 FY26", 15369.0)})
+
+    def test_it_gives_way_to_a_dated_one(self):
+        self.assertEqual(self.shown(fact("order book", 15369.0, "INR", period=None), fact("order book", 14920.0, "INR")),
+                         {("order_book", "", "Q2 FY27", 14920.0)})
+
+    def test_a_flow_a_part_and_a_call_are_not_dated_for_it(self):
+        self.assertEqual(self.shown(fact("wagons delivered", 2100.0, "wagons", period=None)), set())
+        self.assertEqual(self.shown(fact("order book", 7000.0, "INR", "Maintenance JV", period=None)), set())
+        # "We were at 17,000 at the starting point five years ago" (M&M's call).
+        self.assertEqual(self.shown(fact("order book", 17000.0, "INR", period=None), source="transcript"), set())
+
+
+class VersionTests(unittest.TestCase):
+    """A figure said without its version, where a document gives standalone and consolidated ones."""
+
+    def shown(self, *facts):
+        return {(row[2], row[4]) for row in charted(fold("X", "Pharmaceuticals", [reading(*facts)]))}
+
+    def test_an_unlabelled_figure_that_is_the_standalone_one_is_not_the_companys(self):
+        self.assertEqual(self.shown(fact(value=22.7), fact(value=22.7, basis="standalone, pre-ESOP"),
+                                    fact(value=19.3, basis="consolidated, pre-ESOP")), {("consolidated, pre-esop", 19.3)})
+
+    def test_it_stays_where_no_version_contradicts_it(self):
+        self.assertEqual(self.shown(fact(value=22.7), fact(value=22.7, basis="standalone")), {(None, 22.7)})
+        self.assertEqual(self.shown(fact(value=19.3), fact(value=22.7, basis="standalone")), {(None, 19.3)})
+
+
+class LinesOwnNameTests(unittest.TestCase):
+    """A part that only repeats the line's name is the company, and gives way to what is surely the company's."""
+
+    def advances(self, *facts):
+        return {(row[1], row[3], row[4]) for row in charted(fold("X", "Private Sector Bank", [reading(*facts)]))}
+
+    def test_it_fills_the_companys_line(self):
+        self.assertEqual(self.advances(fact("advances", 1005.0, "INR", "advances", "Q2 FY26"),
+                                       fact("net advances", 1423.0, "INR")),
+                         {("", "Q2 FY26", 1005.0), ("", "Q2 FY27", 1423.0)})
+
+    def test_it_never_argues_with_the_companys_figure(self):
+        self.assertEqual(self.advances(fact("advances", 5828.0, "INR", "Advances"), fact("net advances", 5772.0, "INR")),
+                         {("", "Q2 FY27", 5772.0)})
+
+
+class AnothersSlideTests(unittest.TestCase):
+    """A joint venture's, subsidiary's or division's accounts in a deck, read as the company's own."""
+
+    FILED = [{"period_end": end, "is_consolidated": whole, "lines": {"revenue": revenue, "other_income": 10.0}}
+             for end, revenue in (("2025-06-30", 90.0), ("2025-09-30", 100.0), ("2025-12-31", 110.0),
+                                  ("2026-03-31", 100.0), ("2026-06-30", 120.0), ("2026-09-30", 130.0))
+             for whole in (True, False)]
+
+    def shown(self, *facts, filed=None, **more):
+        """The pages whose EBITDA margin is charted."""
+        out = fold("X", "Personal Care", [reading(*facts, **more)], self.FILED if filed is None else filed)
+        return {q["page"] for d in (out or {"drivers": []})["drivers"] for p in d["parts"] for q in p["points"]}
+
+    def slide(self, *sales, page=3, metric="Revenue from operations", **more):
+        return [fact(page=page, scope=more.get("scope", "company")),
+                *(fact(metric, value, "INR", period=period, page=page, **more) for period, value in sales)]
+
+    def test_accounts_that_are_not_the_companys_are_left_out_with_their_slide(self):
+        own = [fact(value=19.0, period="Q1 FY27", page=9)]
+        # A quarter, a half, nine months and a year; one match is chance where the other figure is off.
+        for sales in ([("Q2 FY27", 45.0)], [("H1 FY27", 290.0)], [("9M FY26", 200.0)], [("FY26", 464.0)],
+                      [("FY26", 464.0), ("H1 FY27", 250.0)]):
+            with self.subTest(sales):
+                self.assertEqual(self.shown(*self.slide(*sales), *own), {9})
+
+    def test_a_margin_is_checked_against_its_filing_by_the_quarter_alone(self):
+        filed = [{"period_end": end, "is_consolidated": True, "lines": {"revenue": 100.0, "operating_profit": 10.0}}
+                 for end in ("2026-06-30", "2026-09-30")]
+        for period, shown in (("Q2 FY27", set()), ("H1 FY27", {3})):
+            self.assertEqual(self.shown(fact(value=46.6, period=period), filed=filed), shown, period)
+
+    def test_the_first_consolidated_quarter_has_no_half_year_to_match(self):
+        filed = [{"period_end": end, "is_consolidated": whole, "lines": {"revenue": revenue}} for end, whole, revenue in (
+            ("2026-06-30", False, 82.0), ("2026-09-30", False, 81.0), ("2026-09-30", True, 96.0))]
+        sales = [("Q2 FY27", 96.0), ("H1 FY27", 179.0)]
+        self.assertEqual(self.shown(*self.slide(*sales), filed=filed), {3})
+
+    def test_the_companys_own_accounts_stay(self):
+        for sales in ([("Q2 FY27", 130.0)], [("H1 FY27", 250.0)], [("9M FY26", 300.0)], [("FY26", 400.0)],
+                      [("Q2 FY27", 134.0)], [("Q2 FY27", 130.0), ("H1 FY27", 250.0), ("FY26", 999.0)]):
+            with self.subTest(sales):
+                self.assertEqual(self.shown(*self.slide(*sales)), {3})
+        # "Total income" holds other income, and some print it as their revenue.
+        for metric in ("Total income", "Total revenue"):
+            self.assertEqual(self.shown(*self.slide(("Q2 FY27", 140.0), ("H1 FY27", 270.0), metric=metric)), {3})
+
+    def test_standalone_accounts_are_the_companys_too(self):
+        filed = [row if row["is_consolidated"] else {**row, "lines": {"revenue": 60.0}} for row in self.FILED]
+        for sales in (130.0, 60.0):
+            self.assertEqual(self.shown(*self.slide(("Q2 FY27", sales)), filed=filed), {3})
+
+    def test_what_cannot_be_checked_is_not_held_against_a_slide(self):
+        off = ("Q2 FY27", 45.0)
+        for more in ({"base_unit": "USD"}, {"kind": "target"}, {"held": "no scope"}):
+            self.assertEqual(self.shown(*self.slide(off, **more)), {3}, more)
+        self.assertEqual(self.shown(*self.slide(("FY24", 45.0), ("FY27", 45.0), (None, 45.0))), {3})  # not filed, or not whole
+        self.assertEqual(self.shown(*self.slide(off), filed=[]), {3})
+        self.assertEqual(self.shown(*self.slide(off, page=None), source="transcript"), {None})  # a call is one page
+        self.assertEqual(self.shown(fact(), fact("EBITDA", 45.0, "INR")), {3})  # each company's EBITDA is its own
+
+    def test_a_named_part_on_anothers_slide_keeps_its_name_and_stays(self):
+        self.assertEqual(self.shown(*self.slide(("Q2 FY27", 45.0)), fact(scope="Exports", value=30.0)), {3})
+        self.assertEqual(self.shown(*self.slide(("Q2 FY27", 45.0), scope="Exports")), {3})
+
+    def test_the_figures_left_out_are_counted_and_the_readings_untouched(self):
+        readings = [reading(*self.slide(("Q2 FY27", 45.0)), fact(value=19.0, period="Q1 FY27", page=9))]
+        before = json.dumps(readings)
+        self.assertEqual(fold("X", "Personal Care", readings, self.FILED)["held"]["another's slide"], 2)
+        self.assertEqual(json.dumps(readings), before)
+
+
 class SizeTests(unittest.TestCase):
     def test_one_amount_is_one_number_under_every_heading(self):
         for figure, unit in SCALES:
@@ -101,7 +225,7 @@ class SizeTests(unittest.TestCase):
 
         def company(times):
             return [reading(fact("Revenue", 1.2e9 * times, "INR"), fact("PAT", 9e7 * times, "INR"),
-                            fact("Order book", 5e9 * times, "INR"))]
+                            fact("Order book", 5e9 * times, "INR", page=9))]
 
         for times, shown in ((1, 1), (0.8, 1), (1.25, 1), (2, 1), (100, 0), (0.01, 0), (10, 0), (0.1, 0), (1e5, 0)):
             with self.subTest(times=times):
@@ -160,7 +284,7 @@ class PossibleTests(unittest.TestCase):
                     self.assertTrue(shown(50))
                     self.assertEqual(shown(-5), bool(driver.get("signed")))
                     if driver["unit"] == "%":
-                        self.assertEqual(shown(540), bool(driver.get("signed")))
+                        self.assertEqual(shown(540), bool(driver.get("signed")) or driver.get("most", 130) >= 540)
                     tried += 1
         self.assertEqual(tried, sum(len(group["drivers"]) for group in groups().values()))
 
@@ -173,6 +297,18 @@ class NotAnAmountTests(unittest.TestCase):
         said = {"scope": "company", "basis": None, "metric": "stores", "kind": "actual", "figure": figure, "unit": unit,
                 "negative": False, "period": "Q2 FY27", "quote": quote, **more}
         return verified_facts([said], quote, "transcript")[0]["held"]
+
+    def test_a_figure_whose_own_name_says_another_measure_is_not_charted(self):
+        """The reader put it on the chart; its name says operating, everyone's, or one route's."""
+        for metric, shown in (("operating EBITDA margin", False), ("industry EBITDA margin", False), ("peers' EBITDA margin", False),
+                              ("EBITDA margin from exports", False), ("EBITDA margin from operations", True), ("EBIDTA margins reported", True)):
+            for driver in groups().values():
+                keys = {d["key"]: d for d in driver["drivers"]}
+                if "ebitda_margin" not in keys or any("operating ebitda" in n or "from" in n.split() for n in keys["ebitda_margin"]["names"]):
+                    continue
+                with self.subTest(metric=metric, industry=driver["industries"][0]):
+                    out = fold("ABC", driver["industries"][0], [reading(fact(metric=metric, chart="ebitda_margin"))])
+                    self.assertEqual(bool(charted(out)), shown)
 
     def test_a_place_in_a_row_is_no_count(self):
         for figure, quote in (("1000th", "During the quarter we opened the 1000th Zudio store"),

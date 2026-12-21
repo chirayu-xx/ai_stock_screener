@@ -8,12 +8,16 @@ never shown. Display evidence: nothing scores it. Design: docs/company_facts_des
 from __future__ import annotations
 
 import re
+from collections import Counter, defaultdict
 from decimal import Decimal
+from functools import cache
 from typing import Any
 
+from screener.business_figures import groups, part_name, period_name
 from sentiment.outlook import ExtractionError, _normalise, _post, quote_found, request_body
+from sentiment.slide_panels import Slide
 
-PROMPT_VERSION = "2026-12-19"
+PROMPT_VERSION = "2026-12-20"
 #: A part is short enough for one reply to hold all its figures: a deck is little but figures. Spaces not counted.
 PART_CHARACTERS = {"transcript": 13_000, "presentation": 2_500}
 MAX_FACTS = 150
@@ -99,6 +103,28 @@ row or column, not to the one printed nearest in reading order: read down the co
 row before naming it. In a stacked bar the legend's entries stand in the order of the stack. When two \
 labels could claim a figure, leave it out."""
 
+NO_CHART = "none"
+CHARTS_PROMPT = """
+
+This company's industry is watched by the charts below, each with its unit and what it means. Finding their \
+figures is the main task. Take the charts one at a time and look through the whole part for each: tables, bars, \
+tiles, pies, footnotes and sentences. List every point there is, for every period and every part of the company \
+shown, not only the latest or the total. Then list the other figures.
+
+- chart: the key of the one chart whose meaning the figure is exactly, or "none". The test: would an analyst put \
+this very number on that chart, for this period? A number only related to it is "none".
+- A total is not what was added to it or planned for it: 606 restaurants open is a store count, 31 added is not. A \
+level is not its growth. One order, deal or project is not the total. An industry's, a market's or a rival's figure \
+is no point of the company's: leave it out.
+- scope: the whole company only for its own total. A column, bar or row for a part of it (owned, managed, \
+standalone, one brand, one plant, one product) has that part as its scope.
+- A month end is its quarter: "Sep-26" is "Q2 FY27", "Jun-26" "Q1 FY27", "Mar-26" "Q4 FY26".
+- A chart's name often stands above its bars and its periods below them: read the title, the bar's number and the \
+period under it as one fact, and quote the title with the number.
+
+Charts:
+"""
+
 _NUMBER = r"\d[\d,]*(?:\.\d+)?"
 #: "1.3-1.4 million", "10.5% to 11%", "INR 15,000 crore to INR 20,000 crore".
 _RANGE_RE = re.compile(
@@ -134,6 +160,12 @@ _DATE_RE = re.compile(
 )
 #: "Our 1000th store": which one, not how many.
 _ORDINAL_RE = re.compile(r"\d(?:st|nd|rd|th)\b", re.IGNORECASE)
+#: "Gross margin up 10.5%": how far it moved, not where it stands.
+_MOVED = ("up", "down", "by", "grew", "rose", "fell", "increased", "decreased", "improved", "declined", "higher", "lower",
+          "widened", "expanded")
+_MOVE_RE = re.compile(r"growth|grew|chang|increas|decreas|expan|improv|reduc|declin|cagr|addit|added|saving", re.IGNORECASE)
+#: What a model calls a figure whose column it could not read: "hospital unit, column 7" (KIMS, Q2 FY27).
+_PLACEHOLDER_RE = re.compile(r"\b(?:column|row)\s*\d+\b", re.IGNORECASE)
 _PERCENT_RE = re.compile(r"%|per\s?cent(?:age)?\b", re.IGNORECASE)
 _BPS_RE = re.compile(r"\bbps\b|basis points?", re.IGNORECASE)
 
@@ -215,17 +247,19 @@ _NOT_LABELS = frozenset({
 SENTENCE_WORDS = 6
 
 
-def _on_its_row(quote: str, figure: str, rows: list[str]) -> bool:
+def _on_its_row(quote: str, figure: str, rows: list[str], share: bool = True) -> bool:
     """Whether a slide row holds both the figure and most of the words its quote names it by.
 
     A chart's label stands away from its figure, and which is whose cannot be told from text: 40% under
     two of Hindustan Unilever's boxes went to one, Trent's 41 gross openings to "Net Added" (Q2 FY27).
+    A figure that is no ``share`` is not the row's "100%".
     """
+    figure_re = re.compile(rf"(?<!\S){re.escape(figure)}(?!\S){'' if share else '(?! %)'}")
     words = {word for word in quote.split() if word.isalpha()} - _NOT_LABELS
     # "Captive 2W & 3W Finance" shares its letters with the row below; "T&D" is nothing but letters.
     label = {word for word in words if len(word) > 1} or words
     return bool(label) and any(
-        f" {figure} " in f" {row} " and 2 * len(label & set(row.split())) > len(label) for row in rows
+        figure_re.search(row) and 2 * len(label & set(row.split())) > len(label) for row in rows
     )
 
 
@@ -241,40 +275,165 @@ def _across_a_page(quote: str, document: str) -> bool:
     )
 
 
-def _page_of(said: str, needle: str, metric: str, pages: list[list[str]], source: str) -> int | None:
-    """The page, from 1, that bears the quote out; None where none does. A call is one page."""
+_COLUMN_RE = re.compile(
+    # "Var. vs FY26" is a growth, not FY26's column.
+    r"(?:(?:var|variance|change|growth) )?(?:vs|over) (?:(?:q[1-4]|[12]? ?h[12]?|(?:12|[369]) ?m)\s*)?[fh]y\s*(?:20)?\d\d\b|"
+    r"(?P<period>(?:(?:q[1-4]|[12]? ?h[12]?|(?:12|[369]) ?m)\s*)?[fh]y\s*(?:20)?\d\d\b)|(?:qoq|yoy|growth|change|variance|var)(?: (?:growth|change|%))*")
+
+
+#: A table's row: its label, then nothing but numbers.
+_TABLE_ROW_RE = re.compile(r"(?P<label>[a-z].*?)(?P<numbers>(?: (?:rs |inr )?\d[\d.]*(?: (?:%|bps|x|rs|cr|crore|mn|bn))?)+)")
+
+
+def _printed_period(match: re.Match[str]) -> str | None:
+    """`_COLUMN_RE`'s period by its one name: `document_words` parts "9M FY27" into "9 m fy27"."""
+    return period_name(re.sub(r"^(\d+) (?=[hm])", r"\1", match["period"])) if match["period"] else None
+
+
+def _columns(row: str) -> list[str | None]:
+    """A table heading's columns: a period each, None for a growth; [] where the row is no such heading."""
+    if re.search(r"\d", _COLUMN_RE.sub(" ", row)):
+        return []  # "Sept 2026", "FY2026-27": columns this does not read
+    columns = [_printed_period(match) for match in _COLUMN_RE.finditer(row)]
+    return columns if sum(column is not None for column in columns) > 1 else []
+
+
+def _of_another_period(fact: dict[str, Any], rows: list[str]) -> bool:
+    """Whether the figure stands in its row under a heading of another period than it was read with.
+
+    Judged on the row most like the figure's, and only where the nearest heading above has as many columns as it has
+    numbers. KIMS's ARPOB of FY26 was
+    read as Q2 FY27's, from half a slide whose headings were in the other half (20 Dec 2026).
+    """
+    stated, number = period_name(fact["period"]), _NUMBER_RE.search(document_words(fact["figure"]))
+    if stated is None or number is None:
+        return False
+    # By its name or by its quote: "average revenue per occupied bed" is printed ARPOB.
+    metric, quoted = ({word for word in document_words(text).split() if word.isalpha() and len(word) > 1} - _NOT_LABELS
+                      for text in (fact["metric"], fact["quote"]))
+    columns, best, fits = [], 0, True
+    for row in rows:
+        if heading := _columns(row):
+            columns = heading
+            continue
+        table = _TABLE_ROW_RE.fullmatch(row)
+        numbers = re.findall(r"\d[\d.]*", table["numbers"]) if table else []
+        said = set(table["label"].split()) if table else set()
+        alike = len((metric | quoted) & said)
+        # "EBIT margin" is not the row of an EBITDA margin.
+        its_row = any(2 * len(label & said) > len(label) for label in (metric, quoted))
+        if number[0] not in numbers or len(numbers) != len(columns) or not its_row or alike < best:
+            continue
+        # Under a growth's heading it is of a period the heading does not say.
+        fit = bool({stated, None} & {column for column, printed in zip(columns, numbers) if printed == number[0]})
+        best, fits = alike, fit or (fits and alike == best)
+    return not fits
+
+
+def _says_its_period(fact: dict[str, Any], said: str, rows: list[str]) -> bool:
+    """Whether the figure is a sentence's that names no other period: no column over it says otherwise."""
+    named = {_printed_period(match) for match in _COLUMN_RE.finditer(said) if match["period"]}
+    # A table's row is no sentence: nothing but numbers after its label.
+    prose = len(said.split()) >= SENTENCE_WORDS and (bool(named) or not _TABLE_ROW_RE.fullmatch(said))
+    return prose and named <= {period_name(fact["period"])} and f" {said} " in f" {' '.join(rows)} "
+
+
+def _title_part(slide: str) -> str:
+    """The part a slide's title ends with, "Motor" of "Comprehensive Product Portfolio: Motor"; "" where none."""
+    title = next((" ".join(line.split()) for line in slide.splitlines() if line.strip()), "")
+    _, colon, tail = title.rpartition(": ")
+    return part_name(tail) if colon else ""
+
+
+def _pages_of(said: str, needle: str, fact: dict[str, Any], pages: list[list[str]], source: str) -> list[int]:
+    """The pages, from 1, that bear the quote out. A call is one page.
+
+    Of several, those that name most of the figure's part: "65% Occupancy" was Bangalore's, on the slide after
+    another region's 65% (Apollo, Q2 FY27).
+    """
+    metric = document_words(fact["metric"])
+    share = "%" in fact["figure"] + fact["unit"] or not fact["unit"]
+    part = set(document_words(part_name(fact["scope"])).split())  # "company" names none
+    found_on, most = [], -1
     for number, rows in enumerate(pages, 1):
         text = " ".join(rows)
         if source == "transcript":
             found = quote_found(said, text, min_words=2) or _across_a_page(said, text)
         else:
             # The label by its quote, or by the metric's name: a model quotes "H1 FY27 2,903" of an occupied beds row.
-            found = (quote_found(said, text, min_words=SENTENCE_WORDS) or _on_its_row(said, needle, rows)
-                     or _on_its_row(metric, needle, rows))
-        if found:
-            return number
-    return None
+            found = (quote_found(said, text, min_words=SENTENCE_WORDS) or _on_its_row(said, needle, rows, share)
+                     or _on_its_row(metric, needle, rows, share))
+        if found and (named := len(part & set(text.split()))) >= most:
+            found_on = [*(found_on if named == most else []), number]
+            most = named
+    return found_on
 
 
 def _clean(fact: dict[str, Any]) -> dict[str, Any]:
     """A reply's fact with every field there and of its type: a free model does not always keep to the schema."""
     text = {name: " ".join(str(fact[name]).split()) if isinstance(fact.get(name), (str, int, float)) else ""
             for name in _FIELDS}
-    return {**text, "negative": fact.get("negative") is True, "basis": text["basis"] or None, "period": text["period"] or None}
+    chart = fact.get("chart")
+    return {**text, "negative": fact.get("negative") is True, "basis": text["basis"] or None, "period": text["period"] or None,
+            **({"chart": chart} if isinstance(chart, str) else {})}
 
 
-def verify_fact(fact: dict[str, Any], pages: list[list[str]], source: str) -> dict[str, Any]:
+def _names_nothing(quote: str) -> bool:
+    """Whether a quote is one number alone: ICICI AMC's "15.5" was a sentence's, of another year. A row of them has a place."""
+    said = document_words(quote)
+    return not re.search(r"[a-z]{2}", said) and len(_NUMBER_RE.findall(said)) < 2
+
+
+def _contradicted(fact: dict[str, Any], slides: list[Slide] | None, page: int) -> bool:
+    period = period_name(fact["period"])
+    return bool(slides and period and page <= len(slides)) and slides[page - 1].contradicts(fact["figure"], period)
+
+
+def _on_a_chart(fact: dict[str, Any], slides: list[Slide], page: int | None,
+                quarter: str | None) -> tuple[int | None, bool, str | None]:
+    """``(page, wrong, period)``: the slide where the figure stands under its name and over its period, whether
+    ``page``, where its row bears it out, has it over another period instead, and the period the axis under its bar
+    gives it where the reader named another: Dodla's 19.5 is over "Q2FY26", read as Q4's."""
+    period, part = period_name(fact["period"]), part_name(fact["scope"])
+    names = [fact["metric"], *(_chart_names(fact["chart"]) if fact.get("chart") else ())]
+    if page is not None:
+        slide = slides[page - 1] if page <= len(slides) else None
+        borne = slide.bears_out(fact["figure"], names, period, part, quarter) if slide else None
+        if slide and not borne and _names_nothing(fact["quote"]) and not slide.in_a_table(fact["figure"]):
+            return None, False, None
+        return page, borne is False or _contradicted(fact, slides, page), None
+    printed = [(number, slide) for number, slide in enumerate(slides, 1) if slide.prints(fact["quote"])]
+    for number, slide in printed:
+        if slide.bears_out(fact["figure"], names, period, part, quarter):
+            return number, False, None
+    axes = [(number, over) for number, slide in printed if (over := slide.period_of(fact["figure"], names))]
+    if period and len(axes) == 1 and slides[axes[0][0] - 1].bears_out(fact["figure"], names, axes[0][1][0], part, quarter):
+        return axes[0][0], False, axes[0][1][0]
+    return None, False, None
+
+
+def verify_fact(fact: dict[str, Any], pages: list[list[str]], source: str, beside: Counter | None = None,
+                slides: list[Slide] | None = None, quarter: str | None = None) -> dict[str, Any]:
     """The fact with ``value_low``, ``value_high``, ``base_unit``, ``page`` (a deck's) and ``held``: why it is not
     shown, or None.
 
-    ``pages`` is the document's pages, each its lines as `document_words` gives them.
+    ``pages`` is the document's pages, each its lines as `document_words` gives them. ``beside`` counts the pages the
+    part's other figures are on: of two slides that could be a figure's, it is on theirs. ``slides`` say where each
+    word stands, for a bar whose name is over it and not in its row, and ``quarter`` ("Q2 FY27") is the one reported.
     """
     fact = _clean(fact)
     figure = fact["figure"]
     value = amount(figure, fact["unit"], fact["negative"])
     needle, said = document_words(figure), document_words(fact["quote"])
-    metric = document_words(fact["metric"])
-    page = _page_of(said, needle, metric, pages, source) if needle else None
+    found_on = _pages_of(said, needle, fact, pages, source) if needle else []
+    # Of slides that could be its, one that has it over another period is not; then the one its part's others are on.
+    def elsewhere(number: int) -> bool:
+        return source == "presentation" and (_of_another_period(fact, pages[number - 1]) or _contradicted(fact, slides, number))
+
+    page = max(found_on, key=lambda number: (not elsewhere(number), (beside or {}).get(number, 0), -number), default=None)
+    page, over_another, axis = _on_a_chart(fact, slides, page, quarter) if slides and needle else (page, False, None)
+    if axis:
+        fact = {**fact, "period": axis, "period_read": fact["period"]}
     if _DATE_RE.search(figure):
         value, held = None, "a date"
     elif _ORDINAL_RE.search(figure) or (needle and re.search(rf" {re.escape(needle)} (?:st|nd|rd|th) ", f" {said} ")):
@@ -292,6 +451,16 @@ def verify_fact(fact: dict[str, Any], pages: list[list[str]], source: str) -> di
     elif fact["scope"].lower() in ("", "scope"):
         # KEC's deck, Q2 FY27: the model wrote the field's own name for 49 figures.
         held = "no scope"
+    elif _PLACEHOLDER_RE.search(fact["scope"]):
+        held = "no scope"
+    elif not _MOVE_RE.search(fact["metric"]) and re.search(rf" (?:{'|'.join(_MOVED)}) {re.escape(needle)} ", f" {said} "):
+        held = "a move, not a level"
+    elif slides and page <= len(slides) and slides[page - 1].another_groups(
+            figure, f"{fact['scope']} {fact['metric']} {fact['quote']}", f"{fact['scope']} {fact['basis'] or ''} {fact['metric']}"):
+        held = "another column's part"
+    elif source == "presentation" and (over_another or _of_another_period(fact, pages[page - 1])) and not _says_its_period(
+            fact, said, pages[page - 1]):
+        held = "another column's period"
     else:
         held = None
     low, high, unit = value or (None, None, None)
@@ -331,7 +500,7 @@ def parts(text: str, source: str) -> list[str]:
     if source == "transcript":
         units = re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", text)).splitlines(keepends=True)
     else:
-        units = [slide + "\n" for slide in text.split("\f") if slide.strip()]
+        units = [slide + "\n\f" for slide in text.split("\f") if slide.strip()]
     pieces, piece = [], ""
     for unit in units:
         # Counted without spaces: a slide's are only its layout.
@@ -342,15 +511,53 @@ def parts(text: str, source: str) -> list[str]:
     return [*pieces, piece] if piece.strip() else pieces
 
 
-def request_facts(session, provider, symbol: str, source: str, filed_on: str, quarter: str, part: str):
-    """``(facts, usage)`` for one part of a document."""
+def _heading(lines: list[str]) -> str:
+    """The title and column headings above a table's rows: what its lower half cannot be read without."""
+    rows = [document_words(line) for line in lines]
+    last = max((number for number, row in enumerate(rows) if _columns(row)), default=min(4, len(rows) - 1))
+    return "".join(line for line, row in zip(lines[:last + 1], rows) if _columns(row) or len(re.findall(r"\d[\d.]*", row)) < 3)
+
+
+def halves(part: str, source: str) -> list[str]:
+    """A part in two: between slides where it has several, else down the middle with the headings over both."""
+    slides = [slide for slide in part.split("\f") if slide.strip()]
+    if source == "presentation" and len(slides) > 1:
+        sizes = [len(re.sub(r"\s", "", slide)) for slide in slides]
+        at = min(range(1, len(slides)), key=lambda n: abs(sum(sizes[:n]) - sum(sizes[n:])))
+        return ["".join(slide + "\f" for slide in some) for some in (slides[:at], slides[at:])]
+    cut = part.rfind("\n", 0, len(part) // 2) + 1 or len(part) // 2
+    heading = _heading(part[:cut].splitlines(keepends=True)) if source == "presentation" else ""
+    # Each half must be shorter than the whole, or a page of headings would be halved for ever.
+    return [part[:cut], (heading if len(heading) < len(part) // 3 else "") + part[cut:]]
+
+
+@cache
+def _chart_names(key: str) -> tuple[str, ...]:
+    """Every name the dictionary has for a chart, whichever industry's: what may stand over its bars."""
+    return tuple(sorted({name for group in groups().values() for d in group["drivers"] if d["key"] == key
+                         for name in (*d["names"], d["label"])}))
+
+
+def _charts(group: str) -> tuple[str, dict[str, Any]]:
+    """What the reader is told of an industry's charts, and the reply's shape with the chart of each figure."""
+    drivers = groups()[group]["drivers"]
+    told = CHARTS_PROMPT + "\n".join(f"{d['key']} | {d['label']}, {d['unit']} | {d['means']}" for d in drivers)
+    fields = {**_FIELDS, "chart": {"type": "string", "enum": [*(d["key"] for d in drivers), NO_CHART]}}
+    item = {**SCHEMA["properties"]["facts"]["items"], "required": list(fields), "properties": fields}
+    facts = {**SCHEMA["properties"]["facts"], "items": item}
+    return told, {**SCHEMA, "properties": {"facts": facts}}
+
+
+def request_facts(session, provider, symbol: str, source: str, filed_on: str, quarter: str, part: str, group: str | None = None):
+    """``(facts, usage)`` for one part of a document; told the charts of ``group``, each fact names its own."""
+    told, schema = _charts(group) if group else ("", SCHEMA)
     what = "earnings call transcript" if source == "transcript" else "investor presentation"
     messages = [
-        {"role": "system", "content": PROMPT},
+        {"role": "system", "content": PROMPT + told},
         {"role": "user", "content": f"{symbol}, {what}, filed {filed_on}. The quarter being reported is "
                                     f"{quarter}.\n\n{part}"},
     ]
-    body = request_body(provider, messages, schema=SCHEMA, name="company_facts", max_tokens=OUTPUT_TOKENS)
+    body = request_body(provider, messages, schema=schema, name="company_facts", max_tokens=OUTPUT_TOKENS)
     reply, usage = _post(session, provider, body, TIMEOUT_SECONDS)
     return [fact for fact in reply.get("facts") or [] if isinstance(fact, dict)], usage
 
@@ -363,7 +570,7 @@ def _unread(part: str) -> dict[str, Any]:
 
 
 def read_part(session, provider, symbol: str, source: str, filed_on: str, quarter: str, part: str, *,
-              last: bool = False):
+              last: bool = False, group: str | None = None):
     """``(facts, usages)`` of a part; one holding more figures than a reply can is read as two halves.
 
     ``last``: no other model will be asked, so a section too short to halve that still has no usable reply is
@@ -372,7 +579,7 @@ def read_part(session, provider, symbol: str, source: str, filed_on: str, quarte
     args = (session, provider, symbol, source, filed_on, quarter)
     facts, usage, failure = [], {}, None
     try:
-        facts, usage = request_facts(*args, part)
+        facts, usage = request_facts(*args, part, group=group)
     except ExtractionError as exc:
         failure = exc
         usage = {"cost": exc.cost_usd} if exc.cost_usd else {}
@@ -384,10 +591,9 @@ def read_part(session, provider, symbol: str, source: str, filed_on: str, quarte
             if failure:
                 return [_unread(part)], [usage]
             return facts, [usage]
-        cut = part.rfind("\n", 0, len(part) // 2) + 1 or len(part) // 2
-        halves = [read_part(*args, half, last=last) for half in (part[:cut], part[cut:])]
+        read = [read_part(*args, half, last=last, group=group) for half in halves(part, source)]
         # The overfull reply was still paid for.
-        return [fact for half, _ in halves for fact in half], [usage, *(use for _, used in halves for use in used)]
+        return [fact for half, _ in read for fact in half], [usage, *(use for _, used in read for use in used)]
     return facts, [usage]
 
 
@@ -403,7 +609,22 @@ def unique(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(seen.values())
 
 
-def verified_facts(facts: list[dict[str, Any]], text: str, source: str) -> list[dict[str, Any]]:
+def verified_facts(facts: list[dict[str, Any]], text: str, source: str, slides: list[Slide] | None = None,
+                   quarter: str | None = None) -> list[dict[str, Any]]:
     pages = [[row for line in page.splitlines() if (row := document_words(line))]
              for page in (text.split("\f") if source == "presentation" else [text])]
-    return unique([fact if fact.get("held") == UNREAD else verify_fact(fact, pages, source) for fact in facts])
+    beside: dict[str, Counter] = defaultdict(Counter)
+    if source == "presentation":
+        for fact in facts:
+            said, needle = document_words(fact.get("quote") or ""), document_words(fact.get("figure") or "")
+            if needle and len(found_on := _pages_of(said, needle, _clean(fact), pages, source)) == 1:
+                beside[str(fact.get("scope")).lower()][found_on[0]] += 1
+    checked = [fact if fact.get("held") == UNREAD
+               else verify_fact(fact, pages, source, beside[str(fact.get("scope")).lower()], slides, quarter) for fact in facts]
+    if source == "presentation":
+        # ICICI Lombard's 10.3% "market share" is motor's: so is its slide, by the part other slides give figures for.
+        parts_named = {part_name(str(fact.get("scope") or "")) for fact in facts} - {""}
+        titled = [_title_part(slide) for slide in text.split("\f")]
+        checked = [{**fact, "held": "another part's slide"} if fact["held"] is None and not part_name(fact["scope"])
+                   and titled[fact["page"] - 1] in parts_named else fact for fact in checked]
+    return unique(checked)

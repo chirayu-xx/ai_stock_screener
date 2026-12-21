@@ -26,11 +26,11 @@ on:
         required: false
         default: "0"
       mode:
-        description: read documents, list what a run would read, or rebuild every file after a dictionary edit
+        description: read documents, list what a run would read, rebuild every file after a dictionary edit, or sort stored names into charts and rebuild
         required: false
         default: read
         type: choice
-        options: [read, dry-run, publish-all]
+        options: [read, dry-run, publish-all, names]
 
 permissions:
   contents: read

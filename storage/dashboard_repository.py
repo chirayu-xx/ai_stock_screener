@@ -1820,6 +1820,12 @@ class DashboardRepository:
         self._request("POST", "fact_readings?on_conflict=market,symbol,source,source_id", json=self._stamped([reading]),
                       headers={"Prefer": "resolution=merge-duplicates,return=minimal"}, retries=2)
 
+    def store_settled_facts(self, symbol: str, reading: dict[str, Any]) -> None:
+        """A stored document's figures, with the charts and parts their names were settled as."""
+        self._request("PATCH", "fact_readings", params=self._scoped(
+            {"symbol": f"eq.{symbol}", "source": f"eq.{reading['source']}", "source_id": f"eq.{reading['source_id']}"}),
+            json={"facts": reading["facts"]}, headers={"Prefer": "return=minimal"}, retries=2)
+
     def remove_business_object(self, symbol: str) -> None:
         """Take down a company's file; no error where there is none."""
         if (store := self._cloudflare()) is not None:
