@@ -139,3 +139,21 @@ jobs:
           D1_API_TOKEN: ${{ secrets.D1_API_TOKEN }}
           D1_DATABASE_ID: ${{ vars.D1_CORE_ID }}
         run: python -m workers.concall_feed --market US
+
+  # A call's highlights and Timeline (workers/commitments.py) are a second reading, in their own
+  # workflow. Started here, a call is read minutes after Concalls shows it and not at the next hourly
+  # run, which stays for what this one leaves (HFCL's call waited a day when that trigger stopped, 21 Dec
+  # 2026). After the feed, whose call dates it publishes under; whatever the other steps did, since the
+  # transcripts may be stored. Each call is read once, so a run with none waiting ends in a minute.
+  start-highlights:
+    needs: collect-and-analyze
+    if: ${{ !cancelled() && !inputs.feed_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the Commitments ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run commitments.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f limit=75

@@ -354,7 +354,10 @@ the scheduled workflows set the same flag.
   it unchanged -- no scoring code knows the difference. When the transcript
   worker stores the filed transcript it deletes the recording's
   (`delete_speech_transcripts`): left beside it, the recording would be that
-  call's "previous quarter" in `latest_transcript_sentiment`. Half the
+  call's "previous quarter" in `latest_transcript_sentiment`. Which transcript is of
+  which call is told by date (`FILED_WITHIN_DAYS`, 14, `transcripts/periods.py`), never by
+  quarter: a company holds a second call in a quarter, and HFCL's of 14 Dec 2026 was refused
+  because October's was stored. Half the
   notices name an audio file; `transcripts/recording_sources.py` resolves
   some of the rest -- a shared-drive file, or the one recording of this
   quarter on an investor page, told by its name or, since most are named by
@@ -440,7 +443,9 @@ the scheduled workflows set the same flag.
   `tests/test_company_figure_rules.py`. A document whose revenue and profit are another size than the filed ones is left out. Design: `docs/company_facts_design.md`.
 - **Each company's commitments ledger is D1 only, read by the free GLM 5.3; nothing
   scores it.** `workers/commitments.py` (the Commitments ledger workflow, dispatch-only:
-  cron-job.org hourly, body `{"ref":"main","inputs":{"limit":"75"}}`) reads each
+  started by transcript-sentiment.yml's `start-highlights` job as soon as its transcripts are stored
+  and in the Concalls feed, and by cron-job.org hourly for what is left, body
+  `{"ref":"main","inputs":{"limit":"75"}}`) reads each
   company's oldest filed NSE call not yet in its ledger, given the ledger's open entries
   (`sentiment/commitments.py`: one request a call, an 8-step prompt, quotes checked
   against the transcript; status rules decided in code, e.g. "on track" needs

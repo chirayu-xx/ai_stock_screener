@@ -56,7 +56,7 @@ class FakeRepository:
     def delete_transcript(self, transcript_id):
         self.deleted.append(transcript_id)
 
-    def delete_speech_transcripts(self, symbol, quarter):
+    def delete_speech_transcripts(self, symbol, filed_on):
         return 0
 
     def link_filing_document(self, filing_id, document_id):

@@ -14,6 +14,10 @@ CURRENT_CYCLE = "Current cycle"
 PRIOR_CYCLE = "Prior cycle"
 EXPIRED = "Expired"
 INVALID_DATE = "Invalid date"
+# A transcript is stored under the day it was filed, up to about a week after the call it is of. Of 822
+# recordings followed by a filed transcript (Jul-Dec 2026), 815 had it within 13 days; the other 7 came 77 days
+# or more later, with another call. The nearest second call taken for the one before it came 18 days after.
+FILED_WITHIN_DAYS = 14
 
 
 @dataclass(frozen=True)

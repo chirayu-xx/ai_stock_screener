@@ -45,6 +45,7 @@ from sentiment.commitments import (
 )
 from sentiment.llm_provider import OPENROUTER, Provider, resolve_provider
 from sentiment.outlook import ExtractionError
+from transcripts.periods import FILED_WITHIN_DAYS
 
 logger = logging.getLogger(__name__)
 
@@ -79,8 +80,6 @@ IST = ZoneInfo("Asia/Kolkata")
 RESULT_WINDOW_DAYS = 45
 PUBLISH_CHUNK = 100
 PUBLISH_WORKERS = 8
-# A transcript is stored under the day it was filed, up to about a week after the call it is of.
-FILED_WITHIN_DAYS = 14
 
 
 def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbols=None) -> list[dict[str, Any]]:

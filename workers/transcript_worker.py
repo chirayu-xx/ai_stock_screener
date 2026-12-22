@@ -209,7 +209,7 @@ class TranscriptWorker:
                     })
             self.repository.link_filing_document(stored_filing["id"], document["id"])
             self.repository.update_filing(stored_filing["id"], status="document_ready", last_error=None)
-            self._supersede_recording(filing["symbol"], _results_period(filing.get("announcement_date")))
+            self._supersede_recording(filing["symbol"], _announcement_date(filing.get("announcement_date")))
             return True
         except Exception as exc:
             self.repository.update_filing(
@@ -246,7 +246,7 @@ class TranscriptWorker:
             logger.warning("Could not check %s's %s call for a stored copy: %s", symbol, call_date, exc)
         return True
 
-    def _supersede_recording(self, symbol: str, quarter: str | None) -> None:
+    def _supersede_recording(self, symbol: str, filed_on: str | None) -> None:
         """Remove the same call's transcript made from its recording, if any.
 
         `workers/call_recordings.py` stores one the evening of the call. Left
@@ -255,12 +255,12 @@ class TranscriptWorker:
         would read as none. Never raises: the filed transcript is stored either
         way, and the next filing for the company tries again.
         """
-        if not quarter:
+        if not filed_on:
             return
         try:
             if self.repository.read_only:
                 return
-            removed = self.repository.delete_speech_transcripts(symbol, quarter)
+            removed = self.repository.delete_speech_transcripts(symbol, date.fromisoformat(filed_on))
         except Exception as exc:  # noqa: BLE001 - must not fail a transcript already stored
             logger.warning("Could not remove the recording transcript of %s: %s", symbol, exc)
             return

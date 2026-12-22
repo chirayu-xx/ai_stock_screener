@@ -7,6 +7,7 @@ filled in by the database, as ``gen_random_uuid()`` does.
 
 import sqlite3
 import unittest
+from datetime import date
 from unittest import mock
 
 from storage.d1_backend import D1Session, DualSession
@@ -70,6 +71,48 @@ def store_a_call(repo):
     repo.save_outlook({"transcript_id": transcript["id"], "symbol": "TCS", "model_name": "m",
                        "analysis_version": "v1", "outlook_score": 58.0, "extraction": {"guidance": []}})
     return filing, transcript
+
+
+class SameCallTests(unittest.TestCase):
+    """Which stored transcript is of the call a notice is about: by date, as a quarter can hold two calls."""
+
+    def repository(self, *stored, method="pdf"):
+        repo, supabase_db, _ = supabase_and_d1()
+        for symbol, call_date in stored:
+            document = repo.create_document({"sha256": f"{symbol}{call_date}", "size_bytes": 1, "extraction_method": method})
+            repo.upsert_transcript({"document_id": document["id"], "symbol": symbol, "quarter": "2026-09-30",
+                                    "call_date": call_date, "cleaned_text": "t", "token_count": 1, "text_hash": "h"})
+        return repo, supabase_db
+
+    def test_the_results_calls_transcript_is_not_a_second_calls(self):
+        # HFCL: its transcript of 26 Oct refused the recording of its demerger call of 14 Dec, the same quarter.
+        repo, _ = self.repository(("HFCL", "2026-10-26"))
+        self.assertFalse(repo.has_transcript_of_call("HFCL", date(2026, 12, 14)))
+
+    def test_a_transcript_filed_around_the_notice_is_the_calls_own(self):
+        repo, _ = self.repository(("HFCL", "2026-10-26"))
+        self.assertTrue(repo.has_transcript_of_call("HFCL", date(2026, 10, 19)))
+        self.assertTrue(repo.has_transcript_of_call("HFCL", date(2026, 10, 28)))
+        self.assertFalse(repo.has_transcript_of_call("TCS", date(2026, 10, 19)))
+
+    def test_a_filed_transcript_removes_its_own_calls_recording_alone(self):
+        repo, db = self.repository(
+            ("HFCL", "2026-10-19"), ("HFCL", "2026-12-14"), ("HFCL", "2026-12-22"), ("TCS", "2026-12-14"),
+            method="speech:large-v3-turbo")
+        asked = repo._request
+
+        def without_embedding(method, path, **kwargs):
+            # The join to the document is PostgREST's; every document here is a recording's.
+            params = kwargs.get("params") or {}
+            if "transcript_documents!inner" in params.get("select", ""):
+                self.assertEqual(params.pop("transcript_documents.extraction_method"), "like.speech:*")
+                params["select"] = "id"
+            return asked(method, path, **kwargs)
+
+        with mock.patch.object(repo, "_request", without_embedding):
+            self.assertEqual(repo.delete_speech_transcripts("HFCL", date(2026, 12, 21)), 1)
+        left = db.execute("SELECT symbol, call_date FROM transcripts ORDER BY 1, 2").fetchall()
+        self.assertEqual(left, [("HFCL", "2026-10-19"), ("HFCL", "2026-12-22"), ("TCS", "2026-12-14")])
 
 
 class TranscriptDualWriteTests(unittest.TestCase):
