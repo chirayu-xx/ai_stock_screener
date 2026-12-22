@@ -53,7 +53,7 @@ export async function changeTrial(_prev: AdminState, formData: FormData): Promis
   if (!target) return fail("User not found.");
   const mode = String(formData.get("mode"));
   const days = parseDays(formData.get("days"));
-  const { data: sub } = await ctx.db.from("subscriptions").select("status, trial_ends_at").eq("user_id", target.id).maybeSingle();
+  const { data: sub } = await ctx.db.from("subscriptions").select("status, trial_ends_at, current_period_end").eq("user_id", target.id).maybeSingle();
   const plan = trialPlan(sub, mode, days ?? 0);
   if (!plan.ok) return fail(plan.message ?? "Not allowed.");
   const { error } = await ctx.db.from("subscriptions").update(plan.patch ?? {}).eq("user_id", target.id);
@@ -85,7 +85,7 @@ export async function undoTrialDenial(_prev: AdminState, formData: FormData): Pr
   if (!target) return fail("User not found.");
   const [trialDays, { data: sub }, { data: signal }] = await Promise.all([
     getTrialDays(),
-    ctx.db.from("subscriptions").select("trial_denied_at").eq("user_id", target.id).maybeSingle(),
+    ctx.db.from("subscriptions").select("status, trial_denied_at, trial_ends_at, current_period_end").eq("user_id", target.id).maybeSingle(),
     ctx.db.from("trial_signals").select("granted").eq("user_id", target.id).maybeSingle(),
   ]);
   const plan = undoDenialPlan(sub, signal, Date.now(), trialDays);
