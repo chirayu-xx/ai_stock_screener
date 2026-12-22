@@ -430,6 +430,9 @@ the scheduled workflows set the same flag.
   ("Warora", "Warora Power Project"); two a document gives two values stay two. The answer is kept on the facts (`driver`,
   `part`, `named`), asked once, and again when a `means` or the prompt changes: run `--names`. Measure a change with
   `python -m tools.figure_names_trial` against the hand-made sheet (`tests/fixtures/company_facts/figure_names.json`).
+  A company has the list of its NSE industry, of its sub-industry (`screener/sub_industries.json`, named in a list's
+  `industries` as "Basic > Sub") and of any other business its own figures show (`with_its_businesses`); a rebuild logs
+  each measure a quarter of an industry's companies print that no list of theirs charts.
   Every NSE industry has a list since 20 Dec 2026 (83 groups; the first 19 were the trial's alone, and 784 companies
   with a deck had none): `tests/test_industry_drivers.py` fails when NSE names one no list has. How an industry writes
   its measure (KL, quintals, MMSCMD, cases; "60,000 MTPA" for metric tonnes) is turned into one unit by `_MEASURES`.

@@ -361,6 +361,55 @@ class MainTests(unittest.TestCase):
         self.assertLess(datetime.now(UTC).date() - since, timedelta(days=100))
 
 
+class ListsTests(unittest.TestCase):
+    """What a run asks of a company its industry's list does not describe."""
+
+    def main(self, *argv, readings=(), deck=""):
+        dashboard = mock.MagicMock()
+        dashboard.nse_sectors_object.return_value = {"rows": [
+            {"symbol": s, "basic": "Investment Company"} for s in ("LENDS", "HOLDS", "THIRD")]}
+        today = datetime.now(UTC).date().isoformat()
+        dashboard.dated_documents.return_value = [{"symbol": "LENDS", "url": "deck", "announced_at": today}]
+        dashboard.read_fact_documents.return_value = set()
+        dashboard.fact_companies.return_value = {"LENDS", "HOLDS", "THIRD"}
+        dashboard.fact_readings.return_value = list(readings)
+        dashboard.quarterly_filings.return_value = {}
+        asked = []
+
+        def read(session, provider, *args, last, group):
+            asked.append((args[-1], group))
+            return [], []
+
+        with mock.patch("storage.dashboard_repository.DashboardRepository.from_environment", return_value=dashboard), \
+                mock.patch("storage.supabase_repository.SupabaseRepository.from_environment"), \
+                mock.patch.object(worker, "filed_calls", return_value=[]), \
+                mock.patch.object(worker, "deck", return_value=(deck, [])), \
+                mock.patch.object(worker, "read_part", side_effect=read), \
+                mock.patch.object(worker, "settle_names", return_value={}), \
+                mock.patch.object(worker, "resolve_provider", return_value=Provider("openrouter", "url", "key", "z-ai/glm-5.3-flash")), \
+                mock.patch.object(worker, "free_requests_left", return_value=900):
+            worker.main(list(argv))
+        return asked
+
+    def test_a_deck_that_shows_a_lender_is_read_as_one(self):
+        """Its slides on bad loans were left out unread, and reading them later is paid for again."""
+        slides = ("Board of directors", "Embedded value 172 and VNB 1,055", "Credit cost 0.92%, gross stage 3 1.1% and NIM 6%", "13th month persistency 83.4%")
+        asked = self.main("--max-cost", "0.5", deck="\f".join(slides))
+        sent = " ".join(part for part, _ in asked)
+        self.assertIn("Credit cost", sent)
+        self.assertIn("persistency", sent)
+        self.assertNotIn("Board", sent)
+        self.assertEqual({frozenset(group.split("+")) for _, group in asked}, {frozenset({"holding_companies", "lenders", "life_insurance"})})
+
+    def test_a_rebuild_says_what_an_industrys_list_lacks(self):
+        printed = {"scope": "company", "basis": None, "metric": "headcount", "kind": "actual", "figure": "900", "unit": "count", "period": "Q2 FY27",
+                   "quote": "headcount 900", "value_low": 900.0, "value_high": 900.0, "base_unit": "count", "held": None, "page": 1, "chart": "none"}
+        row = {"symbol": "X", "source": "presentation", "source_id": "deck", "filed_on": "2026-11-04", "facts": [printed]}
+        with self.assertLogs(worker.logger, "WARNING") as said:
+            self.main("--publish-all", readings=[row])
+        self.assertIn("No chart for what 3 holding_companies companies print: headcount [count] 3", said.output[0])
+
+
 class WorkflowTests(unittest.TestCase):
     def test_every_list_the_job_reads_comes_from_d1(self):
         # The repository variables of 22 Dec 2026: the shared "dual" list, read from Supabase, names company_documents.

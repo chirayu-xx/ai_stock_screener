@@ -13,7 +13,7 @@ from decimal import Decimal
 from functools import cache
 from typing import Any
 
-from screener.business_figures import groups, part_name, period_name
+from screener.business_figures import drivers_of, groups, part_name, period_name
 from sentiment.outlook import ExtractionError, _normalise, _post, quote_found, request_body
 from sentiment.slide_panels import Slide
 
@@ -550,7 +550,7 @@ def _chart_names(key: str) -> tuple[str, ...]:
 
 def _charts(group: str) -> tuple[str, dict[str, Any]]:
     """What the reader is told of an industry's charts, and the reply's shape with the chart of each figure."""
-    drivers = groups()[group]["drivers"]
+    drivers = drivers_of(group)
     told = CHARTS_PROMPT + "\n".join(f"{d['key']} | {d['label']}, {d['unit']} | {d['means']}" for d in drivers)
     fields = {**_FIELDS, "chart": {"type": "string", "enum": [*(d["key"] for d in drivers), NO_CHART]}}
     item = {**SCHEMA["properties"]["facts"]["items"], "required": list(fields), "properties": fields}
