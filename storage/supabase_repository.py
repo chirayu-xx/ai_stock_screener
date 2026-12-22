@@ -13,6 +13,7 @@ from screener.markets import DEFAULT_MARKET
 from screener.markets import resolve as resolve_market
 from storage.d1_backend import table_session
 from storage.object_backend import open_object_store
+from transcripts.periods import FILED_WITHIN_DAYS
 
 READ_ONLY_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # Results seasons are a quarter apart; two transcripts closer than this are
@@ -219,16 +220,36 @@ class SupabaseRepository:
         )
         return bool(rows)
 
-    def delete_speech_transcripts(self, symbol: str, quarter: str) -> int:
-        """Remove the quarter's transcripts made from a recording; returns how many."""
+    def has_transcript_of_call(self, symbol: str, noticed_on: date) -> bool:
+        """Whether the call a recording notice of ``noticed_on`` is about has a transcript stored.
+
+        Told by its date, not its quarter: a company holds a second call in a quarter, and its results
+        call's transcript refused that call's recording (HFCL, 14 Dec 2026).
+        """
+        window = timedelta(days=FILED_WITHIN_DAYS)
         rows = self._request(
             "GET",
-            "transcripts",
+            f"transcripts?call_date=gte.{noticed_on - window}",
+            params={
+                "select": "id",
+                "market": f"eq.{self.market}",
+                "symbol": f"eq.{symbol}",
+                "call_date": f"lte.{noticed_on + window}",
+                "limit": "1",
+            },
+        )
+        return bool(rows)
+
+    def delete_speech_transcripts(self, symbol: str, filed_on: date) -> int:
+        """Remove the recording's transcript of the call whose own was filed on ``filed_on``; returns how many."""
+        rows = self._request(
+            "GET",
+            f"transcripts?call_date=gte.{filed_on - timedelta(days=FILED_WITHIN_DAYS)}",
             params={
                 "select": "id,transcript_documents!inner(extraction_method)",
                 "market": f"eq.{self.market}",
                 "symbol": f"eq.{symbol}",
-                "quarter": f"eq.{quarter}",
+                "call_date": f"lte.{filed_on}",
                 "transcript_documents.extraction_method": "like.speech:*",
             },
         )

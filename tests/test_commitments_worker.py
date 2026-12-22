@@ -5,7 +5,10 @@ import os
 import tempfile
 import unittest
 from dataclasses import replace
+from pathlib import Path
 from unittest import mock
+
+import yaml
 
 from sentiment.llm_provider import Provider
 from sentiment.outlook import ExtractionError
@@ -493,3 +496,19 @@ class PublishTests(unittest.TestCase):
                          (["2026-11-06"], "2026-11-06", "2026-11-06"))
         self.assertEqual(repo.objects["index"], [["ABC", "2026-11-06"]])
         self.assertEqual(entry["first_call"], "2026-11-12", "the stored ledger is left as it is")
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_storing_transcripts_starts_the_reading_of_their_highlights(self):
+        # HFCL, 21 Dec 2026: the hourly trigger alone started it, and when that stopped no call was read.
+        folder = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+        jobs = yaml.safe_load((folder / "transcript-sentiment.yml").read_text())["jobs"]
+        job = jobs["start-highlights"]
+        self.assertEqual(job["needs"], "collect-and-analyze", "the feed's call dates are published first")
+        self.assertEqual(job["permissions"], {"actions": "write"})
+        command = job["steps"][0]["run"]
+        self.assertIn("gh workflow run commitments.yml", command)
+        # YAML reads the key `on` as true.
+        inputs = yaml.safe_load((folder / "commitments.yml").read_text())[True]["workflow_dispatch"]["inputs"]
+        sent = {part.split("=")[0] for part in command.split(" -f ")[1:]}
+        self.assertLessEqual(sent, set(inputs))

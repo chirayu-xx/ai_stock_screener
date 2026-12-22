@@ -129,8 +129,8 @@ class FakeRepository:
     def update_filing(self, filing_id, **fields):
         self.updates.append((filing_id, fields))
 
-    def has_transcript(self, symbol, quarter):
-        self.asked = (symbol, quarter)
+    def has_transcript_of_call(self, symbol, noticed_on):
+        self.asked = (symbol, noticed_on)
         return self._has_transcript
 
     def find_document_by_sha256(self, sha256):
@@ -150,8 +150,8 @@ class FakeRepository:
     def link_filing_document(self, filing_id, document_id):
         self.links.append((filing_id, document_id))
 
-    def delete_speech_transcripts(self, symbol, quarter):
-        self.deleted.append((symbol, quarter))
+    def delete_speech_transcripts(self, symbol, filed_on):
+        self.deleted.append((symbol, filed_on))
         return 1
 
 
@@ -205,7 +205,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual((call["key"], call["symbol"], call["audio"]), ("900", "ALPHA", "900.mp3"))
         self.assertEqual([piece["part"] for piece in call["pieces"]], [1, 2, 3])
         self.assertEqual((call["pieces"][0]["start"], call["pieces"][-1]["end"]), (0.0, 2400.0))
-        self.assertEqual(repository.asked, ("ALPHA", "2026-09-30"))
+        self.assertEqual(repository.asked, ("ALPHA", date(2026, 10, 12)))
         self.assertEqual(json.loads((self.directory / "plan.json").read_text()), plan)
         self.assertEqual(
             matrix(plan)["include"][0], {"key": "900", "symbol": "ALPHA", "part": 1, "parts": 3}
@@ -384,7 +384,7 @@ class AssembleTests(unittest.TestCase):
         )
         self.assertEqual(summary["rejected"], 1)
         self.assertEqual(repository.transcripts, [])
-        self.assertEqual(repository.asked, ("ALPHA", "2026-09-30"))
+        self.assertEqual(repository.asked, ("ALPHA", date(2026, 10, 12)))
         self.assertEqual(repository.updates, [("filing-1", {"status": "rejected", "last_error": ALREADY_FILED_ERROR})])
 
     def test_a_recording_that_gave_almost_no_text_is_rejected(self):
@@ -417,14 +417,14 @@ class SupersedeTests(unittest.TestCase):
             ):
                 return worker._process_filing(self.RECORD, Path(directory))
 
-    def test_storing_a_filed_transcript_removes_the_recording_transcript_of_that_quarter(self):
+    def test_storing_a_filed_transcript_removes_the_recording_transcript_of_that_call(self):
         repository = FakeRepository()
         self.assertTrue(self.process(repository))
-        self.assertEqual(repository.deleted, [("ALPHA", "2026-09-30")])
+        self.assertEqual(repository.deleted, [("ALPHA", date(2026, 10, 16))])
 
     def test_a_failure_to_remove_it_does_not_fail_the_filed_transcript(self):
         repository = FakeRepository()
-        repository.delete_speech_transcripts = lambda symbol, quarter: 1 / 0
+        repository.delete_speech_transcripts = lambda symbol, filed_on: 1 / 0
         self.assertTrue(self.process(repository))
         self.assertEqual(repository.updates[-1][1]["status"], "document_ready")
 

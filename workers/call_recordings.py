@@ -148,7 +148,8 @@ class CallRecordingWorker:
         if stored["status"] in {"document_ready", "rejected"} or attempts >= self.settings.max_attempts:
             return None
         quarter = _results_period(filing.get("announcement_date"))
-        if quarter and self.repository.has_transcript(filing["symbol"], quarter):
+        noticed_on = _notice_day(filing.get("announcement_date"))
+        if noticed_on and self.repository.has_transcript_of_call(filing["symbol"], noticed_on):
             self.repository.update_filing(stored["id"], status="rejected", last_error=ALREADY_FILED_ERROR)
             return None
         source = self._find_source(filing, stored, quarter, notices)
@@ -318,8 +319,8 @@ class CallRecordingWorker:
             return "rejected"
         # Asked again: the filed transcript may have been stored since the plan
         # was made, and its worker only removes a recording stored before it.
-        quarter = _results_period(call.get("announcement_date"))
-        if quarter and self.repository.has_transcript(call["symbol"], quarter):
+        noticed_on = _notice_day(call.get("announcement_date"))
+        if noticed_on and self.repository.has_transcript_of_call(call["symbol"], noticed_on):
             self.repository.update_filing(call["filing_id"], status="rejected", last_error=ALREADY_FILED_ERROR)
             return "rejected"
         self._store_text(

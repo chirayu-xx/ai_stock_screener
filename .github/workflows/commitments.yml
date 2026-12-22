@@ -8,7 +8,8 @@ name: Commitments ledger
 # intellect-4 (one count of 1,000 requests a UTC day for both); then by the paid
 # GLM 5.3 Flash, ~$0.002 a call, within max_cost.
 #
-# Dispatch-only: cron-job.org calls it every hour, body
+# Dispatch-only: transcript-sentiment.yml starts it once it has stored the day's
+# transcripts, and cron-job.org calls it every hour for what is left, body
 # {"ref":"main","inputs":{"limit":"75"}}; do not add a schedule:, it would
 # double every run. A run reads at most `limit` calls, starts none after 45
 # minutes, and stops when the day's free requests run low. Once the backfill is
