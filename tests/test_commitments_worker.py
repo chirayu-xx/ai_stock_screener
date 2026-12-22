@@ -9,6 +9,9 @@ from unittest import mock
 
 from sentiment.llm_provider import Provider
 from sentiment.outlook import ExtractionError
+from storage.d1_backend import DualSession
+from storage.supabase_repository import SupabaseRepository
+from tests.test_d1_transcripts import EVIDENCE, sqlite_session
 from workers import commitments as worker
 
 FREE = Provider("openrouter", "url", "key", "z-ai/glm-5.3:free")
@@ -35,8 +38,9 @@ class Transcripts:
         self.calls, self.missing = calls, {str(m) for m in missing}
 
     def _request(self, method, path, params=None):
-        offset, limit = int(params["offset"]), int(params["limit"])
-        return [dict(c) for c in self.calls[offset:offset + limit]]
+        if path == "transcript_documents":
+            return [{"id": "filed"}]
+        return [{**c, "document_id": "filed"} for c in self.calls]
 
     def restore_transcript_text(self, call):
         return None if call["id"] in self.missing else QUOTE
@@ -85,6 +89,22 @@ class FiledCallTests(unittest.TestCase):
         uuid = "000a6ddd-6501-4bb4-81ef-22cfaeb25467"
         calls = worker.filed_calls(Transcripts([call(uuid, "ABC", "2026-05-01T10:00:00")]))
         self.assertEqual(calls, [{"id": uuid, "market": "NSE", "symbol": "ABC", "call_date": "2026-05-01"}])
+
+    def test_d1_answers_the_list_without_supabase(self):
+        d1, db = sqlite_session(EVIDENCE)
+        for n, (market, method) in enumerate([("NSE", "pymupdf"), ("NSE", "speech:large-v3-turbo"), ("US", "api:x"),
+                                              ("NSE", "pymupdf"), ("NSE", "pymupdf")]):
+            db.execute("INSERT INTO transcript_documents (id, sha256, size_bytes, extraction_method) VALUES (?,?,1,?)",
+                       (f"d{n}", str(n), method))
+            db.execute("INSERT INTO transcripts (id, document_id, symbol, call_date, cleaned_text, token_count, text_hash,"
+                       " market) VALUES (?,?,'ABC','2026-05-01T10:00:00','',0,'',?)", (f"t{n}", f"d{n}", market))
+        supabase = mock.Mock()
+        repository = SupabaseRepository("https://example.test", "service-role-key")
+        repository.session = DualSession(supabase, d1, read_mirror=True)
+        for page in (1, 2, 1000):
+            with self.subTest(page=page):
+                self.assertEqual([c["id"] for c in worker.filed_calls(repository, page)], ["t0", "t3", "t4"])
+        supabase.request.assert_not_called()
 
 
 class RunTests(unittest.TestCase):

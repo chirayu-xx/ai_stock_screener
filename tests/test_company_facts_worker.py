@@ -1,15 +1,19 @@
 """The company figures worker: what is due, one row a document, the free allowance, and the file it publishes."""
 
 import json
+import re
 import tempfile
 import unittest
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 import requests
+import yaml
 
 from sentiment.company_facts import UNREAD
 from sentiment.llm_provider import Provider
+from storage.d1_backend import table_modes
 from storage.d1_layout import SCHEMA_DIR
 from tests.test_commitments_worker import Busy
 from tests.test_d1_backend import repository, sqlite_session
@@ -328,6 +332,49 @@ class RunTests(unittest.TestCase):
         plan = " ".join(row[-1] for row in self.db.execute("explain query plan " + sql, args))
         self.assertIn("SEARCH", plan)
         self.assertIn("symbol=?", plan)
+
+
+class MainTests(unittest.TestCase):
+    """What a paid run asks for: the latest quarter's documents, at the model's lowest price."""
+
+    def test_it_reads_the_latest_quarter_and_pays_the_slow_lanes_price(self):
+        dashboard = mock.MagicMock()
+        dashboard.nse_sectors_object.return_value = {"rows": [{"symbol": "KIMS", "basic": "Hospital"}]}
+        dashboard.dated_documents.return_value = []
+        dashboard.read_fact_documents.return_value = set()
+        ran = []
+        with mock.patch("storage.dashboard_repository.DashboardRepository.from_environment", return_value=dashboard), \
+                mock.patch("storage.supabase_repository.SupabaseRepository.from_environment"), \
+                mock.patch.object(worker, "filed_calls", return_value=[{"id": n, "symbol": "KIMS", "call_date": day} for n, day in
+                                  (("new", datetime.now(UTC).date().isoformat()), ("old", "2026-01-20"))]), \
+                mock.patch.object(worker, "resolve_provider", return_value=Provider("openrouter", "url", "key", "z-ai/glm-5.3-flash")), \
+                mock.patch.object(worker, "free_requests_left", return_value=900), \
+                mock.patch.object(worker, "publish", return_value=0), \
+                mock.patch.object(worker, "run", side_effect=lambda documents, repo, reader, *a, **k: ran.append((documents, reader))
+                                  or ({"read": 0, "failed": 0}, set())):
+            worker.main(["--max-cost", "0.5"])
+        documents, reader = ran[0]
+        self.assertEqual([d["source_id"] for d in documents], ["new"])
+        self.assertEqual(reader.paid.model, "z-ai/glm-5.3-flash:floor")
+        self.assertTrue(all(provider.model.endswith(":free") for provider in reader.free))
+        since = date.fromisoformat(dashboard.dated_documents.call_args.args[1])
+        self.assertLess(datetime.now(UTC).date() - since, timedelta(days=100))
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_every_list_the_job_reads_comes_from_d1(self):
+        # The repository variables of 22 Dec 2026: the shared "dual" list, read from Supabase, names company_documents.
+        shared = {"TABLE_BACKEND_DUAL": "new_listings,company_documents,screener_runs", "TABLE_BACKEND_D1": "red_flag_snapshots",
+                  "TABLE_BACKEND_DUAL_D1": "quarterly_filings,transcripts,transcript_documents"}
+        steps = yaml.safe_load(Path(".github/workflows/company-facts.yml").read_text())["jobs"].popitem()[1]["steps"]
+        own = next(step["env"] for step in steps if step.get("name") == "Read calls and decks")
+        env = {name: re.sub(r"\$\{\{ vars\.(\w+) \}\}", lambda m: shared[m[1]], own.get(name, value))
+               for name, value in shared.items()}
+        modes = table_modes(env)
+        self.assertEqual({t: modes[t] for t in ("fact_readings", "company_documents", "transcripts",
+                                                "transcript_documents", "quarterly_filings")},
+                         {"fact_readings": "d1", "company_documents": "dual_d1", "transcripts": "dual_d1",
+                          "transcript_documents": "dual_d1", "quarterly_filings": "dual_d1"})
 
 
 if __name__ == "__main__":

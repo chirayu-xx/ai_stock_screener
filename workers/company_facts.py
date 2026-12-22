@@ -7,8 +7,8 @@ parts (`sentiment.company_facts`), stores every figure with its quote and the ch
 (`screener/business_figures.py`). A document is stored only once every part of it was read.
 
 Read by OpenRouter's free GLM 5.3, whose 1,000 requests a UTC day are shared with the commitments ledger;
-a part it fails on or is too busy for is read by GLM 5.3 Flash within ``--max-cost``, which is 0 unless
-given (by hand, 19 Dec 2026: 93 figures of 100 right, the full model 94). Display evidence: nothing scores it.
+a part it fails on or is too busy for is read by GLM 5.3 Flash, at its providers' slow-lane price, within
+``--max-cost``, which is 0 unless given (by hand, 19 Dec 2026: 93 figures of 100 right, the full model 94). Display evidence: nothing scores it.
 
 Names the dictionary does not hold are then sorted into its charts by both free models (`sentiment.figure_names`):
 two small requests a company whose documents brought a new one, none where nothing is new.
@@ -56,8 +56,8 @@ from workers.commitments import (
 
 logger = logging.getLogger(__name__)
 
-#: A deck carries the last five quarters, so a year of documents holds two years of figures.
-SINCE_DAYS = 365
+#: The latest quarter's documents, which print the quarters before them too; the year's older 6,670 were $30 more (22 Dec 2026).
+SINCE_DAYS = 90
 RUN_MINUTES = 45
 #: For sorting names, after the reading: a company takes two requests of seconds each.
 NAMES_MINUTES = 20
@@ -321,6 +321,8 @@ def main(argv: list[str] | None = None) -> int:
         text, slides = deck(url)
         return charted_slides(text, group_of(industries[symbol])), slides
 
+    if args.publish_all or args.names or args.recheck:
+        symbols &= dashboard.fact_companies()  # most of the exchange has nothing stored
     if args.names:
         sort_names(symbols)
     if args.recheck:
@@ -348,6 +350,8 @@ def main(argv: list[str] | None = None) -> int:
 
     free = replace(paid, model=FREE_MODEL)
     second = replace(paid, model=SECOND_FREE_MODEL)
+    # ":floor" lets in the providers' slow lanes, 41% cheaper for the same reading, and falls back to the cheapest other.
+    paid = replace(paid, model=f"{paid.model}:floor")
     last = paid if args.max_cost > 0 else second
     reader = Reader(session, free, paid, args.max_cost, second=second, busy_pause=BUSY_PAUSE_SECONDS,
                     request=lambda session, provider, *rest: read_part(session, provider, *rest, last=provider is last,

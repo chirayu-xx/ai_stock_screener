@@ -1809,6 +1809,11 @@ class DashboardRepository:
             {"select": "symbol,source,source_id", "order": "symbol.asc,source.asc,source_id.asc"}))
         return {row["source_id"] for row in rows}
 
+    def fact_companies(self) -> set[str]:
+        """The companies with a stored reading."""
+        return {row["symbol"] for row in self._paged("fact_readings", self._scoped(
+            {"select": "symbol", "order": "symbol.asc,source.asc,source_id.asc"}))}
+
     def fact_readings(self, symbol: str) -> list[dict[str, Any]]:
         """Every reading of one company's documents."""
         rows = self._request("GET", "fact_readings", params=self._scoped(

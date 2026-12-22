@@ -107,22 +107,29 @@ def next_calls(calls: list[dict[str, Any]], applied: dict[str, list[str]], symbo
     return sorted(sorted(chosen, key=lambda c: c["symbol"]), key=lambda c: c["call_date"], reverse=True)
 
 
-def filed_calls(repository, page: int = 1000) -> list[dict[str, Any]]:
-    """Every filed (not recorded) call of the repository's market: id, symbol and date, no text."""
-    calls, offset = [], 0
+def _by_id(repository, table: str, params: dict[str, str], page: int) -> list[dict[str, Any]]:
+    """Every row of a query, each page starting after the last id: D1 counts the rows an offset skips."""
+    rows: list[dict[str, Any]] = []
     while True:
-        rows = repository._request("GET", "transcripts", params={
-            "select": "id,market,symbol,call_date,transcript_documents!inner(extraction_method)",
-            "market": f"eq.{repository.market}",
-            # A recording's transcript is replaced by the filed one: read only that.
-            "transcript_documents.extraction_method": "not.like.speech:*",
-            "order": "id.asc", "limit": str(page), "offset": str(offset),
-        }) or []
-        calls += [{"id": str(r["id"]), "market": r["market"], "symbol": r["symbol"],
-                   "call_date": str(r["call_date"])[:10]} for r in rows]
-        if len(rows) < page:
-            return calls
-        offset += page
+        after = {"id": f"gt.{rows[-1]['id']}"} if rows else {}
+        batch = repository._request("GET", table, params={**params, **after, "order": "id.asc", "limit": str(page)}) or []
+        rows += batch
+        if len(batch) < page:
+            return rows
+
+
+def filed_calls(repository, page: int = 1000) -> list[dict[str, Any]]:
+    """Every filed (not recorded) call of the repository's market: id, symbol and date, no text.
+
+    Two plain reads, not one joined: D1 has no form for a join and would send it to Supabase.
+    """
+    calls = _by_id(repository, "transcripts", {"select": "id,market,symbol,call_date,document_id",
+                                               "market": f"eq.{repository.market}"}, page)
+    # A recording's transcript is replaced by the filed one: read only that.
+    filed = {row["id"] for row in _by_id(repository, "transcript_documents", {
+        "select": "id", "extraction_method": "not.like.speech:*"}, page)}
+    return [{"id": str(r["id"]), "market": r["market"], "symbol": r["symbol"], "call_date": str(r["call_date"])[:10]}
+            for r in calls if r["document_id"] in filed]
 
 
 def free_requests_left(session, provider: Provider) -> int | None:

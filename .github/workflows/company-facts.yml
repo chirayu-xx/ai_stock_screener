@@ -87,6 +87,10 @@ jobs:
         timeout-minutes: 80
         env:
           TABLE_BACKEND_D1: fact_readings,${{ vars.TABLE_BACKEND_D1 }}
+          # The deck list too is read from D1. This job writes none of the tables the shared "dual" list names,
+          # and a table may stand in one list only.
+          TABLE_BACKEND_DUAL: ""
+          TABLE_BACKEND_DUAL_D1: company_documents,${{ vars.TABLE_BACKEND_DUAL_D1 }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           LIMIT: ${{ inputs.limit || '20' }}
           SYMBOLS: ${{ inputs.symbols }}
