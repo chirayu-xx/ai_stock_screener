@@ -242,7 +242,7 @@ drawn at random and compared with their slides, 24 have the value and period pri
 | A fall read as a loss ("declined to 34%" as -34%) | `_fall_read_as_loss`: below zero only where the words say so | 8 |
 | A count of other things (hotels as rooms, beds as seats) | `counts` in the dictionary | 2 industries |
 | "Adjusted EBITDA" escapes the size check | `_SAME_SIZE` | 98 of 100 within 3 times |
-| A part larger than its whole, levels only | `_over_the_whole`: both held | 4 pairs, all contradictions |
+| A part larger than its whole, levels only | `_over_the_whole`: both held, and every whole of that document smaller than the part | 4 pairs, all contradictions; 2 more quarters, both wrong (LTF, POWERMECH) |
 | A year and its last quarter at two heights, levels only | `_at_two_heights`: both held | 2 pairs |
 | A series that stopped years ago | `STALE_DAYS` | 41 companies |
 | One part under a longer name | `_one_part_twice`: two periods or more agree, none differs | 11 companies |
