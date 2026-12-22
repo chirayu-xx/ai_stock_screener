@@ -226,8 +226,31 @@ failed, one (HDFC Bank's) is pictures, five name no driver on any slide, 16 repo
 | "Our 1000th store" | Held: a place in a row | Three |
 | "(45)", "Rs Mln", "in Cr" | Below zero; a million; a scale with no unit | Bugs, found by the tests |
 
-Not used: stated revenue growth against the filed (19 of 25 near: dollars, mergers), and a part larger than the whole
-(JSW's combined operations, Kotak's customer assets: both true).
+Not used: stated revenue growth against the filed (19 of 25 near: dollars, mergers).
+
+**Second audit, 22 Dec 2026: 796 stored documents of 548 companies, 103,118 figures, 6,162 charted points.** Each rule was
+measured on all of them, old fold against new, before it was kept: 441 points went, 112 came, 5,833 stand. Of 24 of those
+drawn at random and compared with their slides, 24 have the value and period printed; one was beds under "Seats", since fixed.
+
+| Mistake | Rule | Measured |
+|---|---|---|
+| A competitor's bar on a slide of rivals (Park showed Manipal's 68%) | `verified_facts`: the company's figure on a slide titled peers or benchmarking is held | 14 figures of 2 companies; 12 of them CLSEL's own, read twice |
+| Two documents of one quarter disagree | `_settled`: neither is shown, unless both round to one value; a later quarter's restates | 18 of 1,143 |
+| A period not over ("FY27E" as actual) | `_over_by`: a flow's period has ended by the filing; a level may be the running quarter's | 62 |
+| A level's half year beside its quarter | `_ENDS_WITH`: H1 is Q2's; dropped where Q2 has its own | 110, mostly renamed |
+| A change read as a level ("market share gain", "+1.40") | `_CHANGED` | 17 |
+| A fall read as a loss ("declined to 34%" as -34%) | `_fall_read_as_loss`: below zero only where the words say so | 8 |
+| A count of other things (hotels as rooms, beds as seats) | `counts` in the dictionary | 2 industries |
+| "Adjusted EBITDA" escapes the size check | `_SAME_SIZE` | 98 of 100 within 3 times |
+| A part larger than its whole, levels only | `_over_the_whole`: both held | 4 pairs, all contradictions |
+| A year and its last quarter at two heights, levels only | `_at_two_heights`: both held | 2 pairs |
+| A series that stopped years ago | `STALE_DAYS` | 41 companies |
+| One part under a longer name | `_one_part_twice`: two periods or more agree, none differs | 11 companies |
+| "INR mm" | Millions after a currency, millimetres elsewhere | EPL |
+
+A part may truly be larger than the whole (JSW Steel's combined operations, Kotak's customer assets): both are then left out.
+A half or full year's margin is not checked against the filings, whose profit has the year's one-off gains in it: Themis's
+-26.5% and SAMHI's 37.3% are what their slides print.
 
 `tests/test_company_figure_rules.py` holds a class for each kind, a fold of made-up companies of every group that must
 not depend on order, repeats, the company's name or held figures, replies of any shape, and 291 figures checked by hand.

@@ -39,6 +39,13 @@ class AmountTests(unittest.TestCase):
     def test_crs_is_crores(self):
         self.assertEqual(amount("₹666 crs", "Rs crs"), (6.66e9, 6.66e9, "INR"))
 
+    def test_mm_is_millions_after_a_currency_and_millimetres_elsewhere(self):
+        for figure, unit, value, base in (("47,631", "INR mm", 4.7631e10, "INR"), ("₹ 1,234 mm", "", 1.234e9, "INR"),
+                                          ("$12 mm", "", 1.2e7, "USD"), ("12", "mm", 12, "mm"), ("300", "mm per year", 300, "mm/annum")):
+            with self.subTest(figure=figure, unit=unit):
+                low, _, unit_ = amount(figure, unit)
+                self.assertEqual((low, unit_.split("/")[0]), (value, base.split("/")[0]))
+
     def test_an_exchange_rate_is_in_the_currency_it_is_quoted_in(self):
         self.assertEqual(amount("95.8", "INR/USD"), (95.8, 95.8, "INR/usd"))
 
@@ -145,6 +152,15 @@ class VerifyTests(unittest.TestCase):
         deck = "Cover\fARPOB (Rs.)   48,277   47,950\fNet debt   5,614"
         facts = verified_facts([fact("5,614", "Rs crore", "Net debt 5,614")], deck, "presentation")
         self.assertEqual((facts[0]["held"], facts[0]["page"]), (None, 3))
+
+    def test_the_companys_figure_is_not_taken_from_a_slide_of_rivals(self):
+        # Park Hospital, Q2 FY27: Manipal's 68% on "Peer Benchmarking: Operational" was read as Park's.
+        for title, held in (("Peer Benchmarking: Operational", "a slide of rivals"), ("PEER COMPARISON", "a slide of rivals"),
+                            ("Occupancy", None), ("Our benchmark project", None)):
+            with self.subTest(title):
+                deck = f"Cover\f\n  {title}\nOccupancy   68%\nnote: ahead of peers"
+                found = verified_facts([fact("68%", "%", "Occupancy 68%"), fact("68%", "%", "Occupancy 68%", scope="Delhi")], deck, "presentation")
+                self.assertEqual([f["held"] for f in found], [held, None])  # a part of its own is named
 
     def test_a_slides_sentence_is_found_over_its_line_breaks(self):
         deck = "Star revenues grew by over 20% during\nthe quarter. The sales mix"

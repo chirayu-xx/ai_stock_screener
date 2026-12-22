@@ -153,6 +153,8 @@ _TONNES = (
     (r"mn?tpa", "million tonnes per annum"), (r"kt", "thousand tonnes"), (r"mnt|mmt", "million tonnes"), (r"tpa", "tonnes per annum"),
     (r"(?:metric )?ton(?:ne)?s?", "tonnes"),
 )
+#: "INR mm" is millions; "12 mm" of steel is a thickness.
+_MILLIONS_RE = re.compile(r"((?<![a-z])(?:inr|rs\.?|₹|us\$|usd|\$)\s*[\d.,]*\s*)mm(?![a-z])", re.IGNORECASE)
 #: "First half of FY28", "by September 2027": when, not how much.
 _DATE_RE = re.compile(
     r"\bFY\s*'?\d|\b(?:calendar|fiscal|financial) year|"
@@ -163,6 +165,8 @@ _ORDINAL_RE = re.compile(r"\d(?:st|nd|rd|th)\b", re.IGNORECASE)
 #: "Gross margin up 10.5%": how far it moved, not where it stands.
 _MOVED = ("up", "down", "by", "grew", "rose", "fell", "increased", "decreased", "improved", "declined", "higher", "lower",
           "widened", "expanded")
+#: Park's "Peer Benchmarking: Operational" has eleven hospitals' bars; Manipal's 68% was read as Park's (Q2 FY27).
+_PEERS_RE = re.compile(r"\bpeers?\b|\bbenchmarking\b", re.IGNORECASE)
 _MOVE_RE = re.compile(r"growth|grew|chang|increas|decreas|expan|improv|reduc|declin|cagr|addit|added|saving", re.IGNORECASE)
 #: What a model calls a figure whose column it could not read: "hospital unit, column 7" (KIMS, Q2 FY27).
 _PLACEHOLDER_RE = re.compile(r"\b(?:column|row)\s*\d+\b", re.IGNORECASE)
@@ -203,6 +207,7 @@ def amount(figure: str, unit: str, negative: bool = False) -> tuple[float, float
     A scale beside the number wins over the heading's. What the number is per ("Rs/tonne",
     "Rs crore per MW") stays in the unit, whatever its own scale.
     """
+    figure, unit = _MILLIONS_RE.sub(r"\1mn", figure), _MILLIONS_RE.sub(r"\1mn", unit)
     for pattern, name in _TONNE_RES:
         figure, unit = pattern.sub(name, figure), pattern.sub(name, unit)
     numbers = _numbers(figure)
@@ -338,10 +343,13 @@ def _says_its_period(fact: dict[str, Any], said: str, rows: list[str]) -> bool:
     return prose and named <= {period_name(fact["period"])} and f" {said} " in f" {' '.join(rows)} "
 
 
+def _title(slide: str) -> str:
+    return next((" ".join(line.split()) for line in slide.splitlines() if line.strip()), "")
+
+
 def _title_part(slide: str) -> str:
     """The part a slide's title ends with, "Motor" of "Comprehensive Product Portfolio: Motor"; "" where none."""
-    title = next((" ".join(line.split()) for line in slide.splitlines() if line.strip()), "")
-    _, colon, tail = title.rpartition(": ")
+    _, colon, tail = _title(slide).rpartition(": ")
     return part_name(tail) if colon else ""
 
 
@@ -374,7 +382,9 @@ def _clean(fact: dict[str, Any]) -> dict[str, Any]:
     text = {name: " ".join(str(fact[name]).split()) if isinstance(fact.get(name), (str, int, float)) else ""
             for name in _FIELDS}
     chart = fact.get("chart")
-    return {**text, "negative": fact.get("negative") is True, "basis": text["basis"] or None, "period": text["period"] or None,
+    # A stored figure checked again keeps the chart and part its name was settled as.
+    kept = {name: fact.get(name) for name in ("named", "driver", "part")} if fact.get("named") else {}
+    return {**text, **kept, "negative": fact.get("negative") is True, "basis": text["basis"] or None, "period": text["period"] or None,
             **({"chart": chart} if isinstance(chart, str) else {})}
 
 
@@ -627,4 +637,7 @@ def verified_facts(facts: list[dict[str, Any]], text: str, source: str, slides: 
         titled = [_title_part(slide) for slide in text.split("\f")]
         checked = [{**fact, "held": "another part's slide"} if fact["held"] is None and not part_name(fact["scope"])
                    and titled[fact["page"] - 1] in parts_named else fact for fact in checked]
+        rivals = [bool(_PEERS_RE.search(_title(slide))) for slide in text.split("\f")]
+        checked = [{**fact, "held": "a slide of rivals"} if fact["held"] is None and not part_name(fact["scope"])
+                   and rivals[fact["page"] - 1] else fact for fact in checked]
     return unique(checked)

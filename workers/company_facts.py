@@ -20,6 +20,7 @@ Usage::
     python -m workers.company_facts --symbols KIMS --limit 2   # a trial
     python -m workers.company_facts --dry-run                  # what a run would read
     python -m workers.company_facts --publish-all              # re-fold after a dictionary edit; reads nothing
+    python -m workers.company_facts --recheck                  # stored figures through today's checks; asks no model
     python -m workers.company_facts --names                    # sort the stored names, then re-fold; reads no document
 """
 
@@ -27,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -69,14 +71,22 @@ def reported_quarter(filed_on: str) -> str:
     return f"{name} ({months[ended.month]} {ended.year})"
 
 
+def _file(source_id: str) -> str:
+    """A document whichever of the exchange's hosts its link names: 58 decks were read, and paid for, once from
+    nsearchives.nseindia.com and again from .in (22 Dec 2026)."""
+    return re.sub(r"^https?://[^/]+/", "", source_id)
+
+
 def due_documents(decks, calls, industries: dict[str, str], read: set[str], symbols=None) -> list[dict[str, Any]]:
     """The documents no run has read, of companies an industry's drivers are written for, newest first."""
     found = [{"symbol": d["symbol"], "source": "presentation", "source_id": d["url"], "filed_on": d["announced_at"][:10]}
              for d in decks]
     found += [{"symbol": c["symbol"], "source": "transcript", "source_id": c["id"], "filed_on": c["call_date"]}
               for c in calls]
-    due = [d for d in found if d["source_id"] not in read and group_of(industries.get(d["symbol"]))
-           and (not symbols or d["symbol"] in symbols)]
+    known = {_file(source_id) for source_id in read}
+    due = {_file(d["source_id"]): d for d in found if _file(d["source_id"]) not in known
+           and group_of(industries.get(d["symbol"])) and (not symbols or d["symbol"] in symbols)}
+    due = list(due.values())
     due.sort(key=lambda d: (d["symbol"], d["source_id"]))
     return sorted(due, key=lambda d: d["filed_on"], reverse=True)
 
@@ -111,6 +121,10 @@ def charted_slides(text: str, group: str) -> str:
     later needs those decks read again.
     """
     return "\f".join(slide if names_a_driver(slide, group) else "" for slide in text.split("\f"))
+
+
+def _out_of_money(exc: Exception) -> bool:
+    return getattr(getattr(exc, "response", None), "status_code", None) == 402
 
 
 def read_document(reader: Reader, pool: ThreadPoolExecutor, document: dict[str, Any], text: str,
@@ -151,6 +165,37 @@ def publish(repository, symbols, industries: dict[str, str]) -> int:
         else:
             written += repository.put_business_object(symbol, body)
     return written
+
+
+def recheck(repository, symbols, slides_of, *, workers: int = DEFAULT_WORKERS) -> dict[str, int]:
+    """Put each stored deck's figures through today's checks of the slide itself; the models are asked nothing.
+
+    A deck that cannot be fetched, or has no text today, keeps the checks it has.
+    """
+    counts = {"checked": 0, "changed": 0, "failed": 0}
+
+    def check(asked: tuple[str, dict[str, Any]]) -> list[dict[str, Any]]:
+        symbol, reading = asked
+        text, slides = slides_of(symbol, reading["source_id"])
+        if not text.strip():
+            raise ValueError("no text")
+        read = [{**fact, "period": fact["period_read"]} if fact.get("period_read") else fact for fact in reading["facts"]]
+        return verified_facts(read, text, "presentation", slides, quarter_reported(reading["filed_on"])[0])
+
+    decks = [(symbol, reading) for symbol in sorted(symbols) for reading in repository.fact_readings(symbol)
+             if reading["source"] == "presentation" and reading["facts"]]
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        for (symbol, reading), checking in [(asked, pool.submit(check, asked)) for asked in decks]:
+            try:
+                facts = checking.result()
+                if facts != reading["facts"]:
+                    repository.store_settled_facts(symbol, {**reading, "facts": facts})
+                    counts["changed"] += 1
+                counts["checked"] += 1
+            except Exception as exc:  # one deck's failure leaves it as it was
+                counts["failed"] += 1
+                logger.error("%s %s not checked again: %s", symbol, reading["source_id"], str(exc)[:300])
+    return counts
 
 
 def settle_names(repository, reader: Reader, symbols, industries: dict[str, str], *, free_left: int | None = None,
@@ -223,6 +268,10 @@ def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: 
                 counts["failed"] += 1
                 logger.error("%s %s %s not read: %s", document["symbol"], document["source"], document["source_id"],
                              str(exc)[:300])
+                if _out_of_money(exc):  # 493 decks were fetched to be refused, one by one (22 Dec 2026)
+                    counts["deferred"] = len(documents) - number - 1
+                    logger.error("Stopped: OpenRouter's balance is spent; %d documents left", counts["deferred"])
+                    break
                 continue
             counts["read"] += 1
             counts["figures"] += len(row["facts"])
@@ -244,6 +293,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--minutes", type=float, default=RUN_MINUTES, help="start no document after this many minutes")
     parser.add_argument("--dry-run", action="store_true", help="list what a run would read; read nothing")
     parser.add_argument("--publish-all", action="store_true", help="rebuild every company's file; read nothing")
+    parser.add_argument("--recheck", action="store_true", help="check stored decks' figures again, then rebuild; asks no model")
     parser.add_argument("--names", action="store_true", help="sort stored names into charts, then rebuild; read no document")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -258,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
     transcripts = SupabaseRepository.from_environment(args.market)
     industries = {row["symbol"]: row.get("basic") for row in (dashboard.nse_sectors_object() or {}).get("rows") or []}
     session = requests.Session()
-    paid = None if args.publish_all or args.dry_run else resolve_provider(OPENROUTER)
+    paid = None if args.publish_all or args.dry_run or args.recheck else resolve_provider(OPENROUTER)
     symbols = {s for s in (args.symbols or industries) if group_of(industries.get(s))}
 
     def sort_names(companies) -> None:
@@ -267,9 +317,15 @@ def main(argv: list[str] | None = None) -> int:
         logger.info("Names: %s", settle_names(dashboard, names, companies, industries,
                                               free_left=free_requests_left(session, free), deadline=time.monotonic() + NAMES_MINUTES * 60))
 
+    def slides_of(symbol: str, url: str) -> tuple[str, list[Slide]]:
+        text, slides = deck(url)
+        return charted_slides(text, group_of(industries[symbol])), slides
+
     if args.names:
         sort_names(symbols)
-    if args.publish_all or args.names:
+    if args.recheck:
+        logger.info("Checked again: %s", recheck(dashboard, symbols, slides_of, workers=args.workers))
+    if args.publish_all or args.names or args.recheck:
         logger.info("Published %d companies' files", publish(dashboard, symbols, industries))
         return 0
     since = (datetime.now(UTC).date() - timedelta(days=SINCE_DAYS)).isoformat()
@@ -284,8 +340,7 @@ def main(argv: list[str] | None = None) -> int:
 
     def text_of(document) -> tuple[str, list[Slide] | None]:
         if document["source"] == "presentation":
-            text, slides = deck(document["source_id"])
-            return charted_slides(text, group_of(industries[document["symbol"]])), slides
+            return slides_of(document["symbol"], document["source_id"])
         text = transcripts.restore_transcript_text(calls[document["source_id"]])
         if not text:
             raise ValueError("transcript text is not in storage")

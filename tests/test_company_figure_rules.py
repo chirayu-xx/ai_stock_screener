@@ -40,7 +40,7 @@ def charted(out):
 
 def scopes(*written, symbol="ABC"):
     """The parts shown for one margin said once under each scope, each in its own quarter."""
-    periods = [f"Q{q} FY{y}" for y in (25, 26, 27) for q in (1, 2, 3, 4)]
+    periods = [f"Q{q} FY{y}" for y in (26, 27) for q in (1, 2, 3, 4)]
     out = fold(symbol, "Personal Care", [reading(*(
         fact(scope=scope, value=10 + n, period=periods[n]) for n, scope in enumerate(written)))])
     return [part["scope"] for part in out["drivers"][0]["parts"]]
@@ -159,10 +159,15 @@ class AnothersSlideTests(unittest.TestCase):
                 self.assertEqual(self.shown(*self.slide(*sales), *own), {9})
 
     def test_a_margin_is_checked_against_its_filing_by_the_quarter_alone(self):
-        filed = [{"period_end": end, "is_consolidated": True, "lines": {"revenue": 100.0, "operating_profit": 10.0}}
+        filed = [{"period_end": end, "is_consolidated": True, "lines": {"revenue": 100.0, "operating_profit": 40.0, "other_income": 14.0}}
                  for end in ("2026-06-30", "2026-09-30")]
-        for period, shown in (("Q2 FY27", set()), ("H1 FY27", {3})):
-            self.assertEqual(self.shown(fact(value=46.6, period=period), filed=filed), shown, period)
+        for period in ("Q2 FY27", "H1 FY27"):
+            # 40% with other income, 26% without: a company may count some of it.
+            for value, shown in ((46.6, set()), (-40.0, set()), (44.0, {3}), (33.0, {3}), (22.0, {3}), (20.0, set())):
+                with self.subTest(period=period, value=value):
+                    # Over a half year the filed profit has one-off gains in it: Themis's own -26.5% is right.
+                    shown = shown if period.startswith("Q") else {3}
+                    self.assertEqual(self.shown(fact(value=value, period=period, figure=str(value)), filed=filed), shown)
 
     def test_the_first_consolidated_quarter_has_no_half_year_to_match(self):
         filed = [{"period_end": end, "is_consolidated": whole, "lines": {"revenue": revenue}} for end, whole, revenue in (
@@ -204,6 +209,121 @@ class AnothersSlideTests(unittest.TestCase):
         self.assertEqual(json.dumps(readings), before)
 
 
+class LevelTests(unittest.TestCase):
+    """A level (beds, a loan book, a debt) stands at one height on one day, and none is as large as its parts."""
+
+    def beds(self, *facts, **more):
+        out = fold("ABC", "Hospital", [reading(*facts, **more)])
+        self.held = out["held"] if out else {}
+        return {(scope, period): low for key, scope, _, period, low, _ in charted(out) if key == "operational_beds"}
+
+    def bed(self, value, period="Q2 FY27", metric="operational beds", **more):
+        return fact(metric, value, "beds", period=period, **more)
+
+    def test_a_half_years_level_is_its_last_quarters(self):
+        for said, shown in (("H1 FY27", "Q2 FY27"), ("9M FY26", "Q3 FY26"), ("H2 FY26", "Q4 FY26"), ("FY26", "FY26")):
+            self.assertEqual(self.beds(self.bed(400, said)), {("", shown): 400}, said)
+
+    def test_it_gives_way_to_the_quarters_own(self):
+        # "56 centres in H1" are those opened in it, beside the 303 there are.
+        self.assertEqual(self.beds(self.bed(303), self.bed(56, "H1 FY27")), {("", "Q2 FY27"): 303})
+
+    def test_a_flows_half_year_stays_a_half_year(self):
+        out = fold("ABC", "Hospital", [reading(fact("occupancy", 61.0, period="H1 FY27"))])
+        self.assertEqual({row[3] for row in charted(out)}, {"H1 FY27"})
+
+    def test_a_part_larger_than_its_whole_shows_neither(self):
+        self.assertEqual(self.beds(self.bed(400), self.bed(900, scope="Delhi"), self.bed(120, scope="Agra")),
+                         {("Agra", "Q2 FY27"): 120})
+        self.assertEqual(self.held["part over whole"], 2)
+        self.assertEqual(len(self.beds(self.bed(400), self.bed(400, scope="Delhi"))), 2)
+
+    def test_a_year_that_ends_at_two_heights_shows_neither(self):
+        self.assertEqual(self.beds(self.bed(400, "Q4 FY26"), self.bed(520, "FY26"), self.bed(530)), {("", "Q2 FY27"): 530})
+        self.assertEqual(len(self.beds(self.bed(400, "Q4 FY26"), self.bed(400, "FY26"))), 2)
+
+    def test_how_far_it_moved_is_not_where_it_stands(self):
+        for name in ("beds added", "addition to operational beds", "increase in beds", "beds opened", "incremental beds"):
+            with self.subTest(name):
+                self.assertEqual(self.beds(self.bed(400), self.bed(60, "Q1 FY27", name, chart="operational_beds")),
+                                 {("", "Q2 FY27"): 400})
+        self.assertEqual(self.beds(self.bed(400), self.bed(60, "Q1 FY27", figure="+60")), {("", "Q2 FY27"): 400})
+        self.assertEqual(self.held["another measure"], 1)
+
+    def test_a_series_that_stopped_years_ago_is_not_shown(self):
+        self.assertEqual(self.beds(self.bed(100, "FY19"), self.bed(120, "FY20")), {})
+        self.assertEqual(self.beds(self.bed(100, "FY19"), self.bed(400)), {("", "FY19"): 100, ("", "Q2 FY27"): 400})
+
+
+class NotOverTests(unittest.TestCase):
+    """An actual figure of a period that had not ended when its document was filed is not that period's."""
+
+    def shown(self, driver_fact, filed_on):
+        return {row[3] for row in charted(fold("ABC", "Hospital", [reading(driver_fact, filed_on=filed_on)]))}
+
+    def test_a_flow_waits_for_its_period_to_end(self):
+        for period, filed_on, shown in (("Q3 FY27", "2026-11-04", False), ("Q3 FY27", "2026-12-31", True),
+                                        ("FY27", "2027-03-30", False), ("FY27", "2027-03-31", True),
+                                        ("H1 FY27", "2026-09-29", False), ("9M FY27", "2027-01-20", True),
+                                        ("H2 FY27", "2027-02-01", False), ("Q4 FY26", "2026-05-20", True)):
+            with self.subTest(period=period, filed_on=filed_on):
+                self.assertEqual(self.shown(fact("occupancy", 61.0, period=period), filed_on), {period} if shown else set())
+
+    def test_a_level_may_be_the_running_quarters_and_no_later_ones(self):
+        for period, shown in (("Q3 FY27", True), ("Q4 FY27", False), ("FY27", False)):
+            with self.subTest(period):
+                self.assertEqual(self.shown(fact("operational beds", 400, "beds", period=period), "2026-11-04"),
+                                 {period} if shown else set())
+
+    def test_a_plan_needs_no_period_to_be_over(self):
+        out = fold("ABC", "Hospital", [reading(fact("operational beds", 900, "beds", period="FY28", kind="target"))])
+        self.assertEqual([plan["period"] for plan in out["planned"]], ["FY28"])
+
+
+class ContradictionTests(unittest.TestCase):
+    """Two documents of one quarter that say two things show neither; a later quarter's restates."""
+
+    def occupancy(self, *said):
+        readings = [reading(fact("occupancy", value, figure=figure, period=period), source=source, source_id=str(n), filed_on=filed_on)
+                    for n, (value, figure, period, source, filed_on) in enumerate(said)]
+        return {row[3]: row[4] for row in charted(fold("ABC", "Hospital", readings))}
+
+    def test_neither_is_shown(self):
+        deck, call = (68.0, "68%", "H1 FY27", "presentation", "2026-11-12"), (56.0, "56%", "H1 FY27", "transcript", "2026-11-18")
+        self.assertEqual(self.occupancy(deck, call), {})
+        self.assertEqual(self.occupancy(call, deck), {})
+
+    def test_two_roundings_are_one_value(self):
+        for exact, round_, words in ((36.2, 37.0, "about 37%"), (55.7, 56.0, "56%"), (2.4, 3.0, "3%"), (36.2, 37.5, "37.5%")):
+            with self.subTest(words):
+                self.assertEqual(self.occupancy((exact, f"{exact}%", "Q2 FY27", "presentation", "2026-11-12"),
+                                                (round_, words, "Q2 FY27", "transcript", "2026-11-18")), {"Q2 FY27": exact})
+
+    def test_a_later_quarters_document_restates(self):
+        self.assertEqual(self.occupancy((61.0, "61%", "Q1 FY27", "presentation", "2026-08-04"),
+                                        (54.0, "54%", "Q1 FY27", "presentation", "2026-11-04")), {"Q1 FY27": 54.0})
+
+
+class OnePartTwiceTests(unittest.TestCase):
+    def parts(self, first, second, *values):
+        said = [fact(scope=scope, value=value, period=period) for scope, column in ((first, 0), (second, 1))
+                for period, *both in values for value in [both[column]] if value is not None]
+        return {(row[1], row[3]): row[4] for row in charted(fold("ABC", "Personal Care", [reading(*said)]))}
+
+    def test_a_longer_name_with_the_same_figures_is_the_same_part(self):
+        self.assertEqual(self.parts("Warora", "Warora Power Project", ("Q1 FY27", 11.0, 11.0), ("Q2 FY27", 12.0, 12.0), ("FY26", None, 9.0)),
+                         {("Warora Power Project", "FY26"): 9.0, ("Warora Power Project", "Q1 FY27"): 11.0, ("Warora Power Project", "Q2 FY27"): 12.0})
+
+    def test_one_period_alike_is_chance_and_one_apart_is_another_part(self):
+        for values in ([("Q2 FY27", 12.0, 12.0)], [("Q1 FY27", 11.0, 11.0), ("Q2 FY27", 12.0, 12.0), ("FY26", 9.0, 7.0)]):
+            shown = self.parts("civil power", "civil non power", *values)
+            self.assertEqual(len({scope for scope, _ in shown}), 2, values)
+
+    def test_names_that_share_no_words_stay_apart(self):
+        shown = self.parts("Europe", "Asia", ("Q1 FY27", 11.0, 11.0), ("Q2 FY27", 12.0, 12.0))
+        self.assertEqual(len({scope for scope, _ in shown}), 2)
+
+
 class SizeTests(unittest.TestCase):
     def test_one_amount_is_one_number_under_every_heading(self):
         for figure, unit in SCALES:
@@ -235,6 +355,14 @@ class SizeTests(unittest.TestCase):
         self.assertEqual(len(charted(fold("SMALLCO", "Civil Construction", company(100)))), 1)
         other = [{**filed[0], "period_end": "2026-06-30"}]
         self.assertEqual(len(charted(fold("SMALLCO", "Civil Construction", company(100), other))), 1)
+
+    def test_a_word_before_the_lines_name_does_not_hide_its_size(self):
+        filed = [{"period_end": end, "lines": {"revenue": 1e11, "operating_profit": 1e10}} for end in ("2026-06-30", "2026-09-30")]
+        for name, off in (("Adjusted EBITDA", True), ("Normalised EBITDA", True), ("Net sales", True), ("Total income", True),
+                          ("EBITDA per tonne", False), ("Adjusted working capital", False)):
+            with self.subTest(name):
+                said = [fact(name, 5e8, "INR", period=period) for period in ("Q1 FY27", "Q2 FY27")]
+                self.assertEqual(charted(fold("ABC", "Personal Care", [reading(*said, fact(value=10.0))], filed)) == set(), off)
 
     def test_one_stray_profit_does_not_condemn_a_document(self):
         # Bajaj Finance, Q2 FY27: a subsidiary's profit beside the company's own.
@@ -270,7 +398,7 @@ class SizeTests(unittest.TestCase):
 class PossibleTests(unittest.TestCase):
     def test_every_driver_of_every_industry_refuses_what_it_cannot_be(self):
         units = {"%": "%", "INR": "INR", "any money": "INR", "sq ft": "sq ft", "tonnes": "tonnes", "watts": "gw",
-                 "tonnes/annum": "tonnes/annum", "x": "x", "count": "stores"}
+                 "tonnes/annum": "tonnes/annum", "x": "x", "count": "count"}
         tried = 0
         for group in groups().values():
             for driver in group["drivers"]:
@@ -292,7 +420,35 @@ class PossibleTests(unittest.TestCase):
         self.assertTrue(charted(fold("X", "Iron & Steel", [reading(fact("capacity utilisation", 104))])))
 
 
+    def test_a_fall_is_not_a_loss(self):
+        for figure, quote, shown in (("34%", "gross margin has declined from 40% to 34%", False), ("12.66", "Margin 8.6%; YoY ▼12.66 pts", False),
+                                     ("(34%)", "Gross margin (34%)", True), ("-34%", "Gross margin -34%", True),
+                                     ("34%", "a loss at the gross margin of 34%", True), ("34%", "gross margin was negative at 34%", True)):
+            with self.subTest(quote):
+                out = fold("ABC", "Personal Care", [reading(fact("gross margin", -34.0, figure=figure, quote=quote))])
+                self.assertEqual(bool(charted(out)), shown)
+
+    def test_a_growth_rate_that_declined_is_below_zero(self):
+        out = fold("ABC", "Personal Care", [reading(fact("volume growth yoy", -3.0, figure="3%", quote="volumes declined by 3%"))])
+        self.assertEqual([row[4] for row in charted(out)], [-3.0])
+
+    def test_a_count_of_other_things_is_not_charted(self):
+        for industry, chart, unit, shown in (
+                ("Hotels & Resorts", "rooms", "rooms", True), ("Hotels & Resorts", "rooms", "keys", True),
+                ("Hotels & Resorts", "rooms", "hotels", False), ("Hotels & Resorts", "rooms", "properties", False),
+                ("Wellness", "seats", "desks", True), ("Wellness", "seats", "beds", False)):
+            with self.subTest(chart=chart, unit=unit):
+                out = fold("ABC", industry, [reading(fact(chart, 48, unit, chart=chart))])
+                self.assertEqual(bool(charted(out)), shown)
+
+
 class NotAnAmountTests(unittest.TestCase):
+    def test_debt_over_equity_is_not_debt_over_ebitda(self):
+        for name, shown in (("net debt to equity", False), ("borrowing to net worth", False), ("total debt to EBITDA", True)):
+            with self.subTest(name):
+                out = fold("ABC", "Aluminium", [reading(fact(name, 0.4, "x", chart="net_debt_ebitda"))])
+                self.assertEqual(bool(charted(out)), shown)
+
     def held(self, figure, unit, quote, **more):
         said = {"scope": "company", "basis": None, "metric": "stores", "kind": "actual", "figure": figure, "unit": unit,
                 "negative": False, "period": "Q2 FY27", "quote": quote, **more}
