@@ -267,6 +267,21 @@ test("no trial over paid time that is left: buying again would overwrite it", ()
   assert.equal(trialPlan({ ...paid, current_period_end: null, trial_ends_at: at(2) }, "extend", 7, NOW).ok, true);
 });
 
+test("a new trial for a refunded user gives access, for the trial's days only", () => {
+  // A late webhook can leave the refunded period's end on the row: it is not paid time, and must not come back.
+  const refunded = { status: "cancelled", plan_id: "pro", current_period_end: at(300), trial_ends_at: null, razorpay_subscription_id: "sub_1", refunded_subscription_id: "sub_1" };
+  for (const mode of ["extend", "restart"]) {
+    const row = { ...refunded, ...trialPlan(refunded, mode, 7, NOW).patch };
+    assert.deepEqual([statusOn(row, NOW), planClaim(null, row, NOW), nextCharge(row)], ["trialing", "trial", null], mode);
+    assert.equal(planClaim(null, row, NOW + 8 * 86_400_000), "none", "ends with the trial, not the refunded period");
+    assert.equal(checkoutAction(row, null, "plan_X", NOW), "create");
+    // An event of the refunded subscription arriving after this puts its id back: refused again.
+    assert.equal(planClaim(null, { ...row, status: "cancelled", razorpay_subscription_id: "sub_1", current_period_end: at(300) }, NOW), "none");
+  }
+  // Refunded once, then bought again and cancelled: that is paid time.
+  assert.equal(trialPlan({ ...refunded, razorpay_subscription_id: "sub_2" }, "restart", 7, NOW).ok, false);
+});
+
 test("complimentary access never touches an admin", () => {
   assert.equal(complimentaryPlan(null, true).op, "insert");
   assert.equal(complimentaryPlan({ role: "viewer" }, false).op, "delete");
