@@ -108,4 +108,45 @@ do $$ begin
   end if;
 end $$;
 SQL
+# A trial restarted after "Refund & end access" gives access for the trial's days only, and an
+# event of the refunded subscription, before or after the restart, never brings its period back.
+psql_ <<'SQL'
+insert into auth.users (id, email, email_confirmed_at) values ('55555555-5555-5555-5555-555555555555', 'refunded@example.com', now());
+create function pg_temp.claims() returns jsonb language sql as $$
+  select custom_access_token_hook('{"user_id":"55555555-5555-5555-5555-555555555555","claims":{"email":"refunded@example.com"}}'::jsonb) -> 'claims'
+$$;
+create function pg_temp.expect_plan(p_plan text, p_when text) returns void language plpgsql as $$
+begin
+  if pg_temp.claims() ->> 'plan' is distinct from p_plan then
+    raise exception '%: plan claim is %, expected %', p_when, pg_temp.claims() ->> 'plan', p_plan;
+  end if;
+end $$;
+create function pg_temp.event(p_status text, p_id text, p_at timestamptz) returns void language plpgsql as $$
+begin
+  if not billing_apply_event('sub_r', '55555555-5555-5555-5555-555555555555', 'pro', p_status, now() + interval '1 year', p_id, p_at) then
+    raise exception 'event % was not applied', p_id;
+  end if;
+end $$;
+select pg_temp.event('active', 'evt_1', now() - interval '3 hours');
+select pg_temp.expect_plan('pro', 'paid');
+do $$ begin
+  if not billing_refund_end_access('55555555-5555-5555-5555-555555555555', 'sub_r') then
+    raise exception 'the refund did not end access';
+  end if;
+end $$;
+select pg_temp.event('cancelled', 'evt_2', now() - interval '2 hours');
+select pg_temp.expect_plan('none', 'refunded, then the cancelled event');
+-- What trialPlan() (dashboard/lib/admin.mjs) writes for a refunded row.
+update subscriptions set status = 'trialing', trial_ends_at = now() + interval '7 days', trial_denied_at = null,
+    plan_id = null, razorpay_subscription_id = null, current_period_end = null
+where user_id = '55555555-5555-5555-5555-555555555555';
+select pg_temp.expect_plan('trial', 'trial restarted');
+do $$ begin
+  if to_timestamp((pg_temp.claims() ->> 'access_until')::bigint) > now() + interval '7 days' then
+    raise exception 'the restarted trial runs past its own end';
+  end if;
+end $$;
+select pg_temp.event('cancelled', 'evt_3', now() - interval '1 hour');
+select pg_temp.expect_plan('none', 'a late event of the refunded subscription');
+SQL
 echo "billing schema check passed"

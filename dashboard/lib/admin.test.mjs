@@ -7,6 +7,7 @@ import {
   nextCharge, parseDays, planClaim, razorpayLinkLabel, razorpayUrl, relDays, rowState, selectedRow, STATE_LABEL, statusOn, stepSelection,
   trialPlan, undoDenialPlan,
 } from "./admin.mjs";
+import { checkoutAction } from "./billing.mjs";
 
 const NOW = Date.parse("2026-11-06T00:00:00Z");
 const DAY = 86_400_000;
@@ -42,7 +43,8 @@ test("plan claim mirrors the token hook", () => {
 test("next charge", () => {
   assert.equal(nextCharge({ status: "active", current_period_end: at(5) }), at(5));
   assert.equal(nextCharge({ status: "trialing", trial_ends_at: at(3) }), null);
-  assert.equal(nextCharge({ status: "trialing", trial_ends_at: at(3), razorpay_subscription_id: "sub_1" }), at(3));
+  assert.equal(nextCharge({ status: "trialing", trial_ends_at: at(3), razorpay_subscription_id: "sub_1", plan_id: "pro" }), at(3));
+  assert.equal(nextCharge({ status: "trialing", trial_ends_at: at(3), razorpay_subscription_id: "sub_1", plan_id: null }), null, "checkout opened, never paid");
   assert.equal(nextCharge({ status: "cancelled", current_period_end: at(5) }), null);
   assert.equal(nextCharge(null), null);
 });
@@ -82,13 +84,28 @@ test("a trial with no mandate reads as expired once its end has passed", () => {
   assert.equal(statusOn({ status: "trialing", trial_ends_at: at(-1) }, NOW), "expired");
   assert.equal(statusOn({ status: "trialing", trial_ends_at: null }, NOW), "expired");
   // A mandate's first charge falls at the trial end: until the webhook moves it, it stays trialing.
-  assert.equal(statusOn({ status: "trialing", trial_ends_at: at(-1), razorpay_subscription_id: "sub_1" }, NOW), "trialing");
+  assert.equal(statusOn({ status: "trialing", trial_ends_at: at(-1), razorpay_subscription_id: "sub_1", plan_id: "pro" }, NOW), "trialing");
   assert.equal(statusOn({ status: "cancelled", current_period_end: at(-1) }, NOW), "cancelled");
   assert.equal(statusOn(null, NOW), null);
   // 10 Dec 2026: an allowlisted viewer whose trial ended 20 Nov showed "allowlist / trialing".
   const lapsed = buildRow(user("6", "kim@x.com"), { status: "trialing", trial_ends_at: at(-3) }, null, { role: "viewer" }, NOW);
   assert.deepEqual([lapsed.plan_claim, lapsed.status, lapsed.trial_ends_at], ["allowlist", "expired", at(-3)]);
   assert.equal(buildRow(user("7", "lu@x.com"), { status: "cancelled", trial_ends_at: at(9) }, null, null, NOW).trial_ends_at, null);
+});
+
+test("opening checkout without paying is not a mandate: the trial still runs out", () => {
+  // 22 Dec 2026: checkout stores the Razorpay id before anything is authorised, so a lapsed user
+  // who only opened it showed "Trialing" with a next charge two days in the past.
+  const opened = { status: "trialing", plan_id: null, trial_ends_at: at(-2), razorpay_subscription_id: "sub_1" };
+  const row = buildRow(user("9", "chai@x.com"), opened, { granted: true, reason: "ok" }, null, NOW);
+  assert.deepEqual([row.plan_claim, row.status, row.next_charge, row.trial_ends_at], ["none", "expired", null, at(-2)]);
+  assert.equal(row.razorpay_subscription_id, "sub_1");
+  assert.deepEqual(filterRows([row], { status: "trialing" }), []);
+  assert.equal(filterRows([row], { status: "expired" }).length, 1);
+  assert.deepEqual(dateAxis(row, NOW).marks.map((m) => m.label), ["Signed up", "Trial ended"]);
+  // Opened while the trial still runs: trialing, with no charge due.
+  const during = buildRow(user("10", "dee@x.com"), { ...opened, trial_ends_at: at(2) }, null, null, NOW);
+  assert.deepEqual([during.plan_claim, during.status, during.next_charge], ["trial", "trialing", null]);
 });
 
 test("an address never confirmed is kept out of every list but its own", () => {
@@ -221,6 +238,48 @@ test("trial extend adds to the later of now and the current end; restart sets fr
   assert.equal(trialPlan(sub, "bogus", 5, NOW).ok, false);
   assert.equal(trialPlan(null, "extend", 5, NOW).ok, false);
   assert.equal(trialPlan({ status: "active" }, "extend", 5, NOW).ok, false);
+});
+
+test("a new trial after a cancelled plan lets go of that plan, so checkout opens again", () => {
+  // 22 Dec 2026: the old plan_id stayed on the row, which reads as a mandate: a next charge that
+  // would never come, and checkout refused as "already subscribed".
+  const ended = { status: "cancelled", plan_id: "pro", current_period_end: at(-3), razorpay_subscription_id: "sub_1" };
+  for (const mode of ["extend", "restart"]) {
+    const row = { ...ended, ...trialPlan(ended, mode, 7, NOW).patch };
+    assert.deepEqual([statusOn(row, NOW), row.plan_id, nextCharge(row)], ["trialing", null, null], mode);
+    assert.equal(checkoutAction(row, { status: "cancelled", plan_id: "plan_X" }, "plan_X", NOW), "create", mode);
+  }
+  assert.equal(trialPlan({ ...ended, status: "expired" }, "restart", 7, NOW).patch.plan_id, null);
+  // A mandate that can still charge keeps its plan: checkout must go on refusing a second one.
+  for (const status of ["trialing", "past_due"]) {
+    assert.equal("plan_id" in trialPlan({ ...ended, status }, "extend", 7, NOW).patch, false, status);
+  }
+});
+
+test("no trial over paid time that is left: buying again would overwrite it", () => {
+  const paid = { status: "cancelled", plan_id: "pro", current_period_end: at(300), razorpay_subscription_id: "sub_1", trial_denied_at: at(-9) };
+  assert.equal(trialPlan(paid, "extend", 7, NOW).ok, false);
+  assert.equal(trialPlan(paid, "restart", 7, NOW).ok, false);
+  assert.equal(undoDenialPlan(paid, { granted: false }, NOW).ok, false);
+  assert.equal(undoDenialPlan({ ...paid, status: "active" }, { granted: false }, NOW).ok, false, "a payer's status is never overwritten");
+  assert.equal(undoDenialPlan({ ...paid, current_period_end: at(-1) }, { granted: false }, NOW).subscription.plan_id, null);
+  // Cancelled during the trial: nothing was paid, so the trial can be changed.
+  assert.equal(trialPlan({ ...paid, current_period_end: null, trial_ends_at: at(2) }, "extend", 7, NOW).ok, true);
+});
+
+test("a new trial for a refunded user gives access, for the trial's days only", () => {
+  // A late webhook can leave the refunded period's end on the row: it is not paid time, and must not come back.
+  const refunded = { status: "cancelled", plan_id: "pro", current_period_end: at(300), trial_ends_at: null, razorpay_subscription_id: "sub_1", refunded_subscription_id: "sub_1" };
+  for (const mode of ["extend", "restart"]) {
+    const row = { ...refunded, ...trialPlan(refunded, mode, 7, NOW).patch };
+    assert.deepEqual([statusOn(row, NOW), planClaim(null, row, NOW), nextCharge(row)], ["trialing", "trial", null], mode);
+    assert.equal(planClaim(null, row, NOW + 8 * 86_400_000), "none", "ends with the trial, not the refunded period");
+    assert.equal(checkoutAction(row, null, "plan_X", NOW), "create");
+    // An event of the refunded subscription arriving after this puts its id back: refused again.
+    assert.equal(planClaim(null, { ...row, status: "cancelled", razorpay_subscription_id: "sub_1", current_period_end: at(300) }, NOW), "none");
+  }
+  // Refunded once, then bought again and cancelled: that is paid time.
+  assert.equal(trialPlan({ ...refunded, razorpay_subscription_id: "sub_2" }, "restart", 7, NOW).ok, false);
 });
 
 test("complimentary access never touches an admin", () => {

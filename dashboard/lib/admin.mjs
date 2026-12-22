@@ -3,7 +3,7 @@
  * together, and what each action changes. No I/O, so `node --test` covers it;
  * lib/admin.ts runs the plans it returns with the service role.
  */
-import { DEFAULT_TRIAL_DAYS, isUnknownSubscription } from "./billing.mjs";
+import { DEFAULT_TRIAL_DAYS, isSetUp, isUnknownSubscription } from "./billing.mjs";
 import { cleanDisplayName } from "./display-name.mjs";
 
 const DAY_MS = 86_400_000;
@@ -59,7 +59,7 @@ export function planClaim(member, sub, now = Date.now()) {
 export function nextCharge(sub) {
   if (!sub) return null;
   if (sub.status === "active" || sub.status === "past_due") return sub.current_period_end ?? null;
-  if (sub.status === "trialing" && sub.razorpay_subscription_id) return sub.trial_ends_at ?? null;
+  if (sub.status === "trialing" && isSetUp(sub)) return sub.trial_ends_at ?? null;
   return null;
 }
 
@@ -87,11 +87,13 @@ export function guardResult(signal, sub) {
  * The status as of `now`. The stored row stays "trialing" after the trial ends (nothing
  * rewrites it), so a trial with no mandate whose end has passed reads as expired, as the
  * token hook already treats it. One with a mandate keeps its status: its charge is due.
+ * The mandate is isSetUp()'s plan_id, never the Razorpay id: opening checkout stores that id
+ * before anything is authorised.
  */
 export function statusOn(sub, now = Date.now()) {
   if (!sub) return null;
   if (isRefunded(sub)) return "refunded";
-  const lapsed = sub.status === "trialing" && !sub.razorpay_subscription_id && !(Date.parse(sub.trial_ends_at) > now);
+  const lapsed = sub.status === "trialing" && !isSetUp(sub) && !(Date.parse(sub.trial_ends_at) > now);
   return lapsed ? "expired" : sub.status;
 }
 
@@ -234,18 +236,27 @@ export function razorpayLinkLabel(keyId = "") {
 /**
  * Extend adds days to the later of now and the current trial end; restart sets
  * the end to now + days and lifts a denial. A paid (active) subscription is not
- * touched: its trial is over, and a trial row would hide the paid status.
- * @returns {{ok: boolean, message?: string, patch?: {status: string, trial_ends_at: string, updated_at: string, trial_denied_at?: null}}}
+ * touched: its trial is over, and a trial row would hide the paid status. Nor is a
+ * cancelled one with paid time left: it has access, and buying again from a trial
+ * would overwrite that period end (checkoutAction refuses it only while cancelled).
+ * A plan that has ended is let go of: plan_id on a trial means a mandate (isSetUp).
+ * A refunded subscription is let go of whole: the token hook refuses access while it is
+ * the row's, and a late webhook may have put back the end of the period refunded. The
+ * refunded_subscription_id stays, so a later event of it that takes the row is refused again.
+ * @returns {{ok: boolean, message?: string, patch?: {status: string, trial_ends_at: string, updated_at: string, trial_denied_at?: null, plan_id?: null, razorpay_subscription_id?: null, current_period_end?: null}}}
  */
 export function trialPlan(sub, mode, days, now = Date.now()) {
   if (!["extend", "restart"].includes(mode)) return { ok: false, message: "Choose extend or restart." };
   if (!Number.isInteger(days) || days < 1 || days > MAX_TRIAL_DAYS) return { ok: false, message: `Use 1 to ${MAX_TRIAL_DAYS} days.` };
   if (!sub) return { ok: false, message: "This user has no subscription row." };
   if (sub.status === "active") return { ok: false, message: "This user pays already; there is no trial to change." };
+  if (sub.status === "cancelled" && !isRefunded(sub) && Date.parse(sub.current_period_end) > now) return { ok: false, message: "This user still has paid access; there is no trial to change until it ends." };
   const current = sub.trial_ends_at ? Date.parse(sub.trial_ends_at) : NaN;
   const from = mode === "extend" && Number.isFinite(current) ? Math.max(current, now) : now;
   const patch = { status: "trialing", trial_ends_at: iso(from + days * DAY_MS), updated_at: iso(now) };
   if (mode === "restart") patch.trial_denied_at = null;
+  if (["cancelled", "expired"].includes(sub.status)) patch.plan_id = null;
+  if (isRefunded(sub)) Object.assign(patch, { razorpay_subscription_id: null, current_period_end: null });
   return { ok: true, patch };
 }
 
@@ -259,12 +270,14 @@ export function complimentaryPlan(member, grant) {
   return member ? { ok: true, op: "delete" } : { ok: false, message: "No complimentary access to remove." };
 }
 
-/** The two statements at the bottom of storage/trial_guard_schema.sql, as patches; the trial is the configured length (trial_days()). */
+/** The two statements at the bottom of storage/trial_guard_schema.sql, as patches; the trial is the configured length (trial_days()), restarted under trialPlan()'s rules. */
 export function undoDenialPlan(sub, signal, now = Date.now(), trialDays = DEFAULT_TRIAL_DAYS) {
   if (!sub?.trial_denied_at && !(signal && !signal.granted)) return { ok: false, message: "No trial denial to undo." };
+  const trial = trialPlan(sub, "restart", trialDays, now);
+  if (!trial.ok) return { ok: false, message: trial.message };
   return {
     ok: true,
-    subscription: { status: "trialing", trial_ends_at: iso(now + trialDays * DAY_MS), trial_denied_at: null, updated_at: iso(now) },
+    subscription: trial.patch,
     signal: { granted: false, reason: "overridden" },
   };
 }
