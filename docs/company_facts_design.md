@@ -471,3 +471,18 @@ Still missed: charts whose series are told only by colour, and brands whose coun
 - **A segment table can be right and still not add up to revenue.** Reliance's includes GST, United Spirits' leaves
   out excise duty, Aditya Birla Capital's includes joint ventures. Step 1 measured 232 of 244 tables (95.1%) within 1%;
   the others keep the company's own note, and a page must show that beside them.
+
+## Price of a reading, 22 Dec 2026
+
+796 documents had cost $3.52: $0.0054 a deck, $0.0029 a call. What was left of the past year was 8,731 documents, $39;
+since October, 2,063 documents, $8.89. So only the last 90 days are read (`SINCE_DAYS`): a deck prints the quarters before.
+
+| Way | Result |
+|---|---|
+| Batch service, Together ($0.023 / $0.068 a million tokens) | refuses every GLM 5.3 Flash batch (16 and 22 Dec) |
+| Batch service, next provider | costs what a request does |
+| The two free models alone | about 11,500 requests at 1,000 a day, from pools nearly always busy: 46 of 796 documents cost nothing |
+| `z-ai/glm-5.3-flash:floor` | 41% cheaper for the same tokens; median 28 s a request on Fireworks' slow lane, longest reply 205 s |
+
+`:floor` against the replies bought on 20 Dec, both through today's checks, on the four answer-sheet decks read whole:
+100 of 113 key figures against 93, none contradicting the sheet in either (TITAGARH 4 of 11 against 6). A third of the test's cost was three replies cut off at the output limit and read again in halves.
