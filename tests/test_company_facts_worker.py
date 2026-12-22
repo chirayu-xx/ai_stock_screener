@@ -52,6 +52,14 @@ class DueTests(unittest.TestCase):
         self.assertEqual([d["source_id"] for d in due], ["call", "new", "old"])
         self.assertEqual(worker.due_documents(decks, calls, INDUSTRIES, set(), {"PLY"}), [])
 
+    def test_one_file_on_two_of_the_exchanges_hosts_is_read_once(self):
+        links = [f"https://{host}/corporate/KIMS_deck.pdf" for host in ("nsearchives.nseindia.com", "nsearchives.nseindia.in")]
+        decks = [{"symbol": "KIMS", "url": url, "announced_at": "2026-11-04T20:02:00+05:30"} for url in links]
+        self.assertEqual(len(worker.due_documents(decks, [], INDUSTRIES, set())), 1)
+        self.assertEqual(worker.due_documents(decks[:1], [], INDUSTRIES, {links[1]}), [])
+        other = [decks[0] | {"url": links[0].replace("KIMS_deck", "KIMS_revised")}]
+        self.assertEqual(len(worker.due_documents(other, [], INDUSTRIES, {links[1]})), 1)
+
     def test_the_quarter_a_document_reports(self):
         for day, name in (("2026-11-04", "Q2 FY27"), ("2026-10-01", "Q2 FY27"), ("2026-05-20", "Q4 FY26"),
                           ("2027-01-15", "Q3 FY27"), ("2026-07-25", "Q1 FY27")):
@@ -251,6 +259,47 @@ class RunTests(unittest.TestCase):
                 counts, read = worker.run(documents, self.repo, self.reader(), text_of, limit=10, workers=1)
                 self.assertEqual((counts["failed"], counts["read"], read), (1, 1, {"MAX"}))
                 self.assertNotIn("bad", self.repo.read_fact_documents())
+
+    def test_a_spent_balance_stops_the_run(self):
+        def request(*args):
+            self.asked.append(1)
+            raise requests.HTTPError("402 Payment Required", response=mock.Mock(status_code=402))
+
+        fetched = []
+        with self.assertLogs("workers.company_facts", "ERROR"):
+            counts, _ = worker.run([document("KIMS", str(n)) for n in range(5)], self.repo, Reader(None, FREE, FREE, 0.0, request=request),
+                                   lambda d: (fetched.append(d) or DECK, None), limit=10, workers=1)
+        self.assertEqual((counts["read"], counts["failed"], counts["deferred"], len(fetched)), (0, 1, 4, 1))
+
+    def recheck(self, text, slides=None):
+        return worker.recheck(self.repo, {"KIMS"}, lambda symbol, url: (text, slides), workers=1)
+
+    def stored(self):
+        return self.repo.fact_readings("KIMS")[0]["facts"]
+
+    def test_stored_figures_are_checked_again_and_no_model_asked(self):
+        self.run_worker([document()])
+        before, self.asked = self.stored(), []
+        self.assertEqual(self.recheck(DECK), {"checked": 1, "changed": 0, "failed": 0})
+        self.assertEqual((self.stored(), self.asked), (before, []))
+        self.assertEqual(self.recheck(DECK.replace("\f", "\fPeer Benchmarking: Operational\n"))["changed"], 1)
+        self.assertEqual({f["held"] for f in self.stored()}, {"a slide of rivals", "label not on the figure's row"})
+
+    def test_a_deck_that_cannot_be_fetched_keeps_its_figures(self):
+        self.run_worker([document()])
+        before = self.stored()
+        for text in ("", None):  # a file with no text today, and a refusal
+            with self.assertLogs("workers.company_facts", "ERROR"):
+                self.assertEqual(self.recheck(text)["failed"], 1)
+            self.assertEqual(self.stored(), before)
+
+    def test_a_check_again_keeps_the_names_settled_and_the_period_first_read(self):
+        self.run_worker([document()])
+        reading = self.repo.fact_readings("KIMS")[0]
+        named = [f | {"named": "v1", "driver": "arpob", "part": None, "period_read": "Q2 FY27", "period": "Q1 FY27"} for f in reading["facts"]]
+        self.repo.store_settled_facts("KIMS", {**reading, "facts": named})
+        self.recheck(DECK)
+        self.assertEqual({(f["named"], f["driver"], f["period"]) for f in self.stored()}, {("v1", "arpob", "Q2 FY27")})
 
     def test_a_document_nothing_was_found_in_is_counted(self):
         counts, _ = self.run_worker([document()], text="Board of Directors\fSafe harbour")

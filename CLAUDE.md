@@ -411,7 +411,8 @@ the scheduled workflows set the same flag.
   document, every figure kept with the check it failed (`held`). `screener/business_figures.py` folds a company's rows
   into R2 `business/NSE/{SYMBOL}.json`: a series per driver, part of the company and version of the accounts, plans
   apart. Drivers are named per industry in `screener/industry_drivers.json`, with the names companies use for each:
-  edit it by hand, then run `--publish-all`; no document is read again. Two values for one slot show neither, and a
+  edit it by hand, then run `--publish-all`; no document is read again. After a change to the checks of a slide itself
+  (`verified_facts`, `slide_panels`) run `--recheck`: it fetches the stored decks and checks their stored figures again, asking no model. Two values for one slot show neither, and a
   value that lost its scale is held. A deck is sent without the slides that name no driver and
   talk of no operations (`charted_slides`). Accuracy by hand, 19 Dec 2026: 94 of 100, and 93 on GLM 5.3 Flash, which reads what both
   free models (the commitments ledger's) fail on, only when `max_cost` is given. A section no reply can be had for is stored as a held

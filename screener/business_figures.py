@@ -83,9 +83,15 @@ _FILED_LINES = {
     "ebitda": "operating_profit", "operating ebitda": "operating_profit",
     "pat": "net_profit", "net profit": "net_profit", "profit after tax": "net_profit",
 }
+#: Said of a filed line, these leave its size: 98 of 100 adjusted, normalised and reported EBITDAs were within `SCALE_OFF`
+#: of the filed one, and an acquired company's "Adjusted EBITDA" was a fifth of it (Ajax, 22 Dec 2026).
+_SAME_SIZE = {"adjusted", "adj", "normalised", "normalized", "reported", "operational"}
 #: A company's own revenue was within 3% of its filing's in 48 of 48 cases (20 Dec 2026), other income in it or not.
 REVENUE_WITHIN = 0.05
 _SALES = {name for name, line in _FILED_LINES.items() if line == "revenue"} | {"total income"}
+#: More names of revenue, each within 3 times the filed one in 97 cases of 100 and more.
+_FILED_LINES |= dict.fromkeys(("total income", "sales", "net sales", "net revenue", "net revenue from operations",
+                               "operating revenue", "income from operations", "total income from operations"), "revenue")
 _SUMMED = ("revenue", "other_income", "operating_profit", "net_profit")
 _PLAIN_BASIS = {"", "consolidated", "reported", "consolidated, reported"}
 _FILLER = re.compile(r"\(.*?\)|\b(?:number of|total number of|as of date|end of period|for the (?:quarter|period|year))\b")
@@ -93,6 +99,15 @@ _PERIOD = re.compile(r"^\s*(?:(Q[1-4]|HY?[12]|[12]HY?|3M|6M|9M|12M)\s*)?(F|H)Y\s
 #: What else a period's length is called: "6M FY27" and "HY27" are the half year.
 _LENGTHS = {"1H": "H1", "2H": "H2", "1HY": "H1", "2HY": "H2", "HY1": "H1", "HY2": "H2", "3M": "Q1", "6M": "H1", "12M": ""}
 _COUNTS = re.compile(r"^[a-z0-9 ./&+-]*$")
+#: Each period's first and last month of the fiscal year.
+_MONTHS_OF = {"Q1": (1, 3), "Q2": (4, 6), "H1": (1, 6), "Q3": (7, 9), "9M": (1, 9), "Q4": (10, 12), "H2": (7, 12), "": (1, 12)}
+#: A level's half year is the quarter it ends with: 427 stores "at the end of H1" are Q2's (V2 Retail).
+_ENDS_WITH = {"H1": "Q2", "9M": "Q3", "H2": "Q4"}
+#: A series whose newest point ended this long before the newest document has lost its later ones: Satin's AUM stopped at
+#: FY20 with FY26's held back (22 Dec 2026).
+STALE_DAYS = 550
+#: Two documents of one quarter that differ by no more than this say one thing in rounder and finer words.
+NEAR = 0.05
 
 
 @cache
@@ -160,6 +175,25 @@ def period_key(period: str) -> tuple[int, int]:
     """Sorts periods by when they end, a longer one after a shorter one ending with it."""
     part, _, year = period.rpartition("FY")
     return int(year), {"Q1": 10, "Q2": 20, "H1": 21, "Q3": 30, "9M": 31, "Q4": 40, "H2": 41, "": 42}[part.strip()]
+
+
+def _span(period: str) -> tuple[date, date]:
+    """A period's first and last day: "Q2 FY27" is 1 July to 30 September 2026."""
+    part, _, year = period.rpartition("FY")
+    first, last = _MONTHS_OF[part.strip()]
+    starts = [date(1999 + int(year) + (month + 2) // 12, (month + 2) % 12 + 1, 1) for month in (first, last + 1)]
+    return starts[0], starts[1] - timedelta(days=1)
+
+
+def _over_by(period: str, filed_on: str, level: bool) -> bool:
+    """Whether a document filed on a day can hold the period's actual figure.
+
+    October's orders are not the quarter's, nor "FY27E" the year's. A level stands on the day it is given: an order
+    book "as of 31 October" is Q3's so far.
+    """
+    start, end = _span(period)
+    day = date.fromisoformat(filed_on[:10])
+    return end <= day or (level and period.startswith("Q") and start <= day)
 
 
 def _measured(base: str, unit: str) -> float | None:
@@ -312,7 +346,7 @@ def disagrees_with_filings(facts: list[dict[str, Any]], symbol: str, filed: dict
     """
     off = []
     for fact in facts:
-        line = _FILED_LINES.get(metric_name(fact["metric"]))
+        line = _FILED_LINES.get(" ".join(word for word in metric_name(fact["metric"]).split() if word not in _SAME_SIZE))
         if not line or fact["held"] or fact["kind"] != "actual" or fact["base_unit"] != "INR" or part_name(_owner(fact), symbol):
             continue
         known = [abs(lines[line]) for lines in filed.get(period_name(fact["period"]), []) if lines.get(line)]
@@ -323,13 +357,17 @@ def disagrees_with_filings(facts: list[dict[str, Any]], symbol: str, filed: dict
 
 
 def _as_filed(point: dict[str, Any], period: str, filed: dict[str, list[dict[str, float]]]) -> bool:
-    """Whether the company's EBITDA margin is near the filed one, with or without other income; True where none is filed."""
+    """Whether the company's EBITDA margin is near the filed ones, with or without other income; True where none is filed.
+
+    Between two of them is near: a company may count some of its other income. Quarters alone: over a half or a full
+    year the filed profit has the year's one-off gains in it (Themis prints -26.5%, SAMHI 37.3%, both right).
+    """
     if not period.startswith("Q"):
-        return True  # measured on quarters alone: Zen's half year, other operating income in it, is right and 5 points off
+        return True
     margins = [100 * (lines["operating_profit"] - other) / lines["revenue"]
                for lines in filed.get(period, []) if lines.get("revenue") and lines.get("operating_profit") is not None
                for other in (0, lines.get("other_income") or 0)]
-    return not margins or any(abs(point["low"] - margin) <= MARGIN_POINTS for margin in margins)
+    return not margins or min(margins) - MARGIN_POINTS <= point["low"] <= max(margins) + MARGIN_POINTS
 
 
 def _basis(fact: dict[str, Any]) -> str:
@@ -339,6 +377,34 @@ def _basis(fact: dict[str, Any]) -> str:
 
 def agree(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return all(abs(a[k] - b[k]) <= SAME_WITHIN * max(abs(a[k]), abs(b[k])) for k in ("low", "high"))
+
+
+def _step(point: dict[str, Any]) -> float:
+    """What the last digit of a figure as printed is worth: 1 point of "56%", 100 crore of "₹7.9 thousand crore"."""
+    printed = re.search(r"\d[\d,]*(?:\.(\d+))?", point["figure"])
+    number = float(printed[0].replace(",", "")) if printed else 0
+    return 10 ** -len(printed[1] or "") * abs(point["low"]) / number if number else 0.0
+
+
+def _near(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Whether two documents say one thing, each to its own rounding: 36.2% and "about 37%"."""
+    apart = abs(a["low"] - b["low"])
+    return agree(a, b) or apart <= NEAR * max(abs(a["low"]), abs(b["low"])) or apart <= 1.01 * max(_step(a), _step(b))
+
+
+def _settled(by_document: dict[int, list[dict[str, Any]]], readings: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The first document's one value, or None where another of the same quarter contradicts it.
+
+    A later quarter's document restates; one of the same quarter does not. Park's deck gave 68% occupancy, a
+    competitor's, and its call 56% (Q2 FY27). Of 1,110 figures two documents of a quarter both gave, 18 differed so.
+    """
+    values = [(number, point) for number in sorted(by_document) if (point := _one_value(by_document[number]))]
+    if not values:
+        return None
+    (first, shown), *others = values
+    quarter = quarter_reported(readings[first]["filed_on"])
+    return None if any(quarter_reported(readings[number]["filed_on"]) == quarter and not _near(shown, point)
+                       for number, point in others) else shown
 
 
 def _one_value(stated: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -379,9 +445,21 @@ def _another_versions(slots: dict[tuple, dict[int, list[dict[str, Any]]]]) -> li
     return found
 
 
-#: What a name says it measures that a chart of the plain measure does not: before other income, or everyone's.
-_OTHER_MEASURE = re.compile(r"\boperating ebitda\b|\bindustry\b|\bpeers?\b|\bcompetitors?\b|\bprivate (?:sector )?(?:players|insurers|banks)\b", re.IGNORECASE)
+#: What a name says it measures that a chart of the plain measure does not: before other income, everyone's, or over
+#: equity where the chart is over EBITDA.
+_OTHER_MEASURE = re.compile(r"\boperating ebitda\b|\bindustry\b|\bpeers?\b|\bcompetitors?\b|\bprivate (?:sector )?(?:players|insurers|banks)\b|\bto (?:equity|net ?worth)\b", re.IGNORECASE)
+#: How far a level or a share moved, not where it stands: "market share gain over LY" (LT Foods), "capacity added" (Balu Forge).
+_CHANGED = re.compile(r"\b(?:gain|change|added|additions?|reduction|increase|decrease|opened|openings?|incremental|growth)\b", re.IGNORECASE)
 _FROM_A_PART = re.compile(r"\b(?:from|via|through) (?!operations\b|continuing\b|ordinary\b)", re.IGNORECASE)
+
+
+#: A figure below zero is printed so, or its sentence says so.
+_BELOW_ZERO = re.compile(r"[-−–(]\s*(?:₹|rs\.?|inr)?\s*\d|\bloss(?:es)?\b|\bnegative\b|\bminus\b|\bnet cash\b|\boutflows?\b|\bbelow zero\b", re.IGNORECASE)
+
+
+def _fall_read_as_loss(fact: dict[str, Any]) -> bool:
+    """"Margin has declined from 40% to 34%" is a fall to 34% and no margin of -34% (GSP Crop, Q2 FY27)."""
+    return fact["value_high"] < 0 and not _BELOW_ZERO.search(f"{fact['figure']} {fact['quote']}")
 
 
 def _of_another_measure(fact: dict[str, Any], driver: dict[str, Any], part: str) -> bool:
@@ -389,6 +467,9 @@ def _of_another_measure(fact: dict[str, Any], driver: dict[str, Any], part: str)
     EBITDA margin, the private players' market share, "ethanol sold from syrup route" as the company's."""
     other = _OTHER_MEASURE.search(fact["metric"])
     if other and not any(other[0].lower() in name for name in driver["names"]):
+        return True
+    if ((driver.get("level") or driver["unit"] in ("%", "days")) and _CHANGED.search(fact["metric"])
+            and not any(_CHANGED.search(name) for name in driver["names"])):
         return True
     return not part and bool(_FROM_A_PART.search(fact["metric"])) and not any(_FROM_A_PART.search(name) for name in driver["names"])
 
@@ -418,7 +499,10 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             value = in_unit(fact, driver["unit"])
             if value is None:
                 continue
-            if not _possible(value, driver):
+            if fact["base_unit"] not in driver.get("counts", (fact["base_unit"],)):  # 48 hotels are not 48 rooms (Suba, Q2 FY27)
+                held["another measure"] += 1
+                continue
+            if not _possible(value, driver) or (not _CHANGED.search(driver["label"]) and _fall_read_as_loss(fact)):
                 held["not possible"] += 1
                 continue
             planned = fact["kind"] != "actual"
@@ -432,6 +516,13 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
                 continue
             if undated:
                 period, _ = quarter_reported(reading["filed_on"])
+            if not planned:
+                if not driver.get("signed") and str(fact["figure"]).lstrip().startswith("+"):
+                    held["another measure"] += 1  # "+1.40" is a gain
+                    continue
+                if not _over_by(period, reading["filed_on"], bool(driver.get("level"))):
+                    held["not over"] += 1
+                    continue
             slot = (driver["key"], part, _basis(fact), planned, period)
             # A name a model sorted, a part that only repeats the line's name or a figure with no date fills a gap; it
             # never argues with one that is sure ("386 added" beside a headcount, Kotak's two kinds of advances).
@@ -442,6 +533,17 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
                 # A driver stated in either currency says which.
                 **({"currency": fact["base_unit"]} if driver["unit"] == "any money" else {}),
             }))
+    # A half year's level fills its last quarter; one that differs is what was added in it: "56 centres in H1" (PWL).
+    quarters = {slot for _, _, slot, *_ in stated}
+    ending = []
+    for certain, written, slot, *rest in stated:
+        half, _, year = str(slot[4]).partition(" FY")
+        if by_key[slot[0]].get("level") and not slot[3] and half in _ENDS_WITH:
+            slot = (*slot[:4], f"{_ENDS_WITH[half]} FY{year}")
+            if slot in quarters:
+                continue
+        ending.append((certain, written, slot, *rest))
+    stated = ending
     settled = {slot for certain, _, slot, *_ in stated if certain}
     stated = [(slot, written, *rest) for certain, written, slot, *rest in stated if certain or slot not in settled]
     for slot, written, number, _, point in stated:
@@ -461,6 +563,52 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
     return {(slot[0], shown[slot[1]], *slot[2:]): read for slot, read in slots.items() if slot[:3] in own}
 
 
+def _over_the_whole(series: dict[tuple, list[dict[str, Any]]], levels: set[str]) -> set[int]:
+    """The points, by id, of a part larger than its whole, and of the whole: one of the two is something else.
+
+    L&T Finance's "AUM crossed 30,000 cr" was one business's, its book 1,36,635 (Q2 FY27).
+    """
+    wrong = set()
+    for (key, scope, basis), points in series.items():
+        whole = {point["period"]: point for point in series.get((key, "", basis), ())} if scope and key in levels else {}
+        for point in points:
+            if (total := whole.get(point["period"])) and point["low"] > total["high"] * (1 + SAME_WITHIN):
+                wrong |= {id(point), id(total)}
+    return wrong
+
+
+def _at_two_heights(series: dict[tuple, list[dict[str, Any]]], levels: set[str]) -> set[int]:
+    """The points, by id, of a level that a year ends at one height and its last quarter at another."""
+    wrong = set()
+    for (key, *_), points in series.items():
+        by_period = {point["period"]: point for point in points} if key in levels else {}
+        for period, point in by_period.items():
+            if (last := by_period.get(f"Q4 {period}")) and not _near(point, last):
+                wrong |= {id(point), id(last)}
+    return wrong
+
+
+def _one_part_twice(parts: list[dict[str, Any]], symbol: str) -> list[dict[str, Any]]:
+    """The parts with one that goes by a longer name joined to the same one: "Warora" and "Warora Power Project".
+
+    One name holds the other's words, and every period both have, two or more, agrees. One period alike is chance: Power
+    Mech's civil power and civil non-power order books were both 4,100 crore (Q2 FY27).
+    """
+    kept: list[dict[str, Any]] = []
+    for part in sorted(parts, key=lambda p: (-len(p["points"]), len(p["scope"]), p["scope"])):
+        words, points = set(part_name(part["scope"], symbol).split()), {p["period"]: p for p in part["points"]}
+        for other in kept:
+            theirs, known = set(part_name(other["scope"], symbol).split()), {p["period"]: p for p in other["points"]}
+            shared = points.keys() & known.keys()
+            if (words and theirs and (words <= theirs or theirs <= words) and part["basis"] == other["basis"]
+                    and len(shared) > 1 and all(agree(points[period], known[period]) for period in shared)):
+                other["points"] = sorted((points | known).values(), key=lambda p: period_key(p["period"]))
+                break
+        else:
+            kept.append(part)
+    return kept
+
+
 def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
          filings: list[dict[str, Any]] = ()) -> dict[str, Any] | None:
     """The company's file, or None where its industry has no drivers or none was found.
@@ -476,7 +624,7 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
     readings = sorted(readings, key=lambda r: (r["filed_on"], r["source_id"]), reverse=True)
     readings.sort(key=lambda r: SOURCE_ORDER.index(r["source"]))
     held = {"two values": 0, "out of line": 0, "not possible": 0, "not as filed": 0, "another's slide": 0,
-            "another version's": 0, "another measure": 0}
+            "another version's": 0, "another measure": 0, "not over": 0, "part over whole": 0, "stale": 0}
     filed = _filed_periods(filings)
     for reading in [r for r in readings if disagrees_with_filings(r["facts"], symbol, filed)]:
         readings.remove(reading)
@@ -493,7 +641,7 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
     units = {driver["key"]: driver["unit"] for driver in drivers}
     labels = {driver["key"]: driver["label"] for driver in drivers}
     for (key, scope, basis, planned, period), by_document in _points(readings, symbol, drivers, held).items():
-        point = next((p for i in sorted(by_document) if (p := _one_value(by_document[i]))), None)
+        point = _settled(by_document, readings)
         if point is None:
             held["two values"] += 1
         elif key == "ebitda_margin" and not scope and not planned and not _as_filed(point, period, filed):
@@ -513,6 +661,17 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
         for points in lists:
             points[:] = [p for p in points if id(p) in kept]
         plans = [p for p in plans if p not in planned or id(p) in kept]
+    levels = {driver["key"] for driver in drivers if driver.get("level") and not driver.get("signed")}
+    for reason, wrong in (("part over whole", _over_the_whole(series, levels)),
+                          ("two values", _at_two_heights(series, {driver["key"] for driver in drivers if driver.get("level")}))):
+        held[reason] += len(wrong)
+        for points in series.values():
+            points[:] = [point for point in points if id(point) not in wrong]
+    newest = max((date.fromisoformat(reading["filed_on"][:10]) for reading in readings), default=None)
+    for points in series.values():
+        if points and (newest - max(_span(point["period"])[1] for point in points)).days > STALE_DAYS:
+            held["stale"] += len(points)
+            points.clear()
     out = []
     for driver in drivers:
         parts = []
@@ -524,6 +683,7 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
                 points = sorted(series[driver["key"], scope, basis], key=lambda p: period_key(p["period"]))
                 parts.append({"scope": scope, "basis": basis or None, "points": points})
         if parts:
+            parts = _one_part_twice(parts, symbol)
             parts.sort(key=lambda p: (p["scope"] != "", -len(p["points"])))
             out.append({k: driver[k] for k in ("key", "label", "unit", "better")} | {"parts": parts})
     if not out and not plans:
