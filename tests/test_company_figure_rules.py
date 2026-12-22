@@ -238,6 +238,13 @@ class LevelTests(unittest.TestCase):
         self.assertEqual(self.held["part over whole"], 2)
         self.assertEqual(len(self.beds(self.bed(400), self.bed(400, scope="Delhi"))), 2)
 
+    def test_no_whole_from_that_document_is_believed_while_it_is_smaller_than_the_part(self):
+        # The year before from another slide of it goes too; a whole the part fits in stays, and so does another document's.
+        facts = (self.bed(400), self.bed(900, scope="Delhi"), self.bed(350, "Q2 FY26", page=7), self.bed(1500, "Q4 FY26"))
+        self.assertEqual(self.beds(*facts), {("", "Q4 FY26"): 1500})
+        out = fold("ABC", "Hospital", [reading(*facts), reading(self.bed(380, "Q1 FY26"), source_id="older", filed_on="2025-08-04")])
+        self.assertEqual({row[3] for row in charted(out) if not row[1]}, {"Q1 FY26", "Q4 FY26"})
+
     def test_a_year_that_ends_at_two_heights_shows_neither(self):
         self.assertEqual(self.beds(self.bed(400, "Q4 FY26"), self.bed(520, "FY26"), self.bed(530)), {("", "Q2 FY27"): 530})
         self.assertEqual(len(self.beds(self.bed(400, "Q4 FY26"), self.bed(400, "FY26"))), 2)

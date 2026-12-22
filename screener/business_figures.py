@@ -566,7 +566,8 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
 def _over_the_whole(series: dict[tuple, list[dict[str, Any]]], levels: set[str]) -> set[int]:
     """The points, by id, of a part larger than its whole, and of the whole: one of the two is something else.
 
-    L&T Finance's "AUM crossed 30,000 cr" was one business's, its book 1,36,635 (Q2 FY27).
+    L&T Finance's "AUM crossed 30,000 cr" was one business's, its book 1,36,635 (Q2 FY27). So was the year-ago 26,617
+    on its next slide: no whole the same document gives is believed while it too is smaller than that part.
     """
     wrong = set()
     for (key, scope, basis), points in series.items():
@@ -574,6 +575,7 @@ def _over_the_whole(series: dict[tuple, list[dict[str, Any]]], levels: set[str])
         for point in points:
             if (total := whole.get(point["period"])) and point["low"] > total["high"] * (1 + SAME_WITHIN):
                 wrong |= {id(point), id(total)}
+                wrong |= {id(p) for p in whole.values() if p["source"] == total["source"] and p["high"] < point["low"]}
     return wrong
 
 
