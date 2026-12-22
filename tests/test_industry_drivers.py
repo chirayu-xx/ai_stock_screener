@@ -14,7 +14,11 @@ from pathlib import Path
 from screener.business_figures import (
     _MEASURES,
     _NOT_COUNTED,
+    DRIVERS_FILE,
+    SUB_INDUSTRIES_FILE,
     _group_by_industry,
+    business_name,
+    drivers_of,
     fold,
     group_of,
     groups,
@@ -55,6 +59,46 @@ class CoverageTests(unittest.TestCase):
     def test_no_industry_is_in_two_lists(self):
         self.assertEqual(len(_group_by_industry()), sum(len({"".join(filter(str.isalnum, name.lower())) for name in group["industries"]})
                                                         for group in groups().values()))
+
+
+class SubIndustryTests(unittest.TestCase):
+    """NSE's industry can be another business's: L&T Finance is an "Investment Company", so no page showed its credit
+    cost (22 Dec 2026). Cupel's sub-industry (screener/sub_industries.json) says what it does."""
+
+    SUBS = json.loads(SUB_INDUSTRIES_FILE.read_text())["industries"]
+
+    def test_a_lender_filed_as_an_investment_company_has_the_lenders_charts(self):
+        for symbol in ("LTF", "JIOFIN", "ABCAPITAL"):
+            group = group_of(business_name(symbol, "Investment Company"))
+            self.assertEqual(group, "holding_companies+lenders")
+            self.assertLessEqual({"credit_cost", "roa", "stage3", "aum", "investments_value"}, {d["key"] for d in drivers_of(group)})
+        self.assertEqual(group_of(business_name("MAHSCOOTER", "Investment Company")), "holding_companies")
+
+    def test_a_company_nse_has_moved_to_another_industry_loses_the_old_ones_sub_industry(self):
+        self.assertEqual(business_name("LTF", "Hospital"), "Hospital")
+        self.assertIsNone(business_name("LTF", None))
+
+    def test_every_sub_industry_a_list_names_exists(self):
+        """A renamed sub-industry would take its companies' charts away and say nothing."""
+        named = [name for group in groups().values() for name in group["industries"] if " > " in name]
+        self.assertTrue(named)
+        for name in named:
+            basic, _, sub = name.partition(" > ")
+            self.assertIn(sub, self.SUBS.get(basic, {}), name)
+
+    def test_every_company_with_a_sub_industry_has_a_whole_list(self):
+        for basic, subs in self.SUBS.items():
+            for sub, members in subs.items():
+                drivers = drivers_of(group_of(business_name(members[0], basic)))
+                keys, names = [d["key"] for d in drivers], Counter()
+                for driver in drivers:
+                    names.update({(metric_name(name), driver["unit"]) for name in driver["names"]})
+                self.assertEqual(len(keys), len(set(keys)), sub)
+                self.assertEqual([name for name, n in names.items() if n > 1], [], sub)
+
+    def test_what_any_company_prints_is_a_chart(self):
+        listed = {driver["key"] for _, driver in each_driver()}
+        self.assertEqual([key for key in json.loads(DRIVERS_FILE.read_text())["common"] if key not in listed], [])
 
 
 class ListTests(unittest.TestCase):

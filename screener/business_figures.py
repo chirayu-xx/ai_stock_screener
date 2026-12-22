@@ -14,6 +14,7 @@ import re
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 from functools import cache
+from itertools import combinations, permutations
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -23,6 +24,7 @@ from screener.numeric import round_half_up
 logger = logging.getLogger(__name__)
 
 DRIVERS_FILE = Path(__file__).with_name("industry_drivers.json")
+SUB_INDUSTRIES_FILE = Path(__file__).with_name("sub_industries.json")
 #: Two statements of one figure this close are one figure, rounded differently: 54.3% and 54%.
 SAME_WITHIN = 0.02
 #: A value this many times its series' median is a lost scale, not a quarter's growth, where most are in line.
@@ -111,6 +113,11 @@ NEAR = 0.05
 
 
 @cache
+def _sub_industries() -> dict[str, dict[str, list[str]]]:
+    return json.loads(SUB_INDUSTRIES_FILE.read_text())["industries"]
+
+
+@cache
 def groups() -> dict[str, dict[str, Any]]:
     return json.loads(DRIVERS_FILE.read_text())["groups"]
 
@@ -125,9 +132,20 @@ def _group_by_industry() -> dict[str, str]:
     return {_industry(industry): name for name, group in groups().items() for industry in group["industries"]}
 
 
+def business_name(symbol: str, basic: str | None) -> str | None:
+    """A company's NSE basic industry, with its sub-industry where the list has one: "Investment Company > NBFC Lending"."""
+    sub = next((name for name, members in _sub_industries().get(basic, {}).items() if symbol in members), None)
+    return f"{basic} > {sub}" if sub else basic
+
+
 def group_of(industry: str | None) -> str | None:
-    """The group whose drivers an NSE basic industry is shown with; None where none is written yet."""
-    return _group_by_industry().get(_industry(industry))
+    """The group whose drivers an industry is shown with; None where none is written yet.
+
+    ``industry`` is NSE's basic industry, or it and Cupel's sub-industry ("Investment Company > NBFC Lending & Retail
+    Finance"). A sub-industry that is another business has that list too, joined: "holding_companies+lenders".
+    """
+    names = (str(industry or "").partition(" > ")[0], industry)
+    return "+".join(dict.fromkeys(filter(None, (_group_by_industry().get(_industry(name)) for name in names)))) or None
 
 
 def metric_name(text: str) -> str:
@@ -136,11 +154,98 @@ def metric_name(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9&/ ]+", " ", text).split())
 
 
+#: "EBITDA Margins", and "Net Debt to EBITDA2" with its footnote.
+_WHOLE_NAME = r"(?<![a-z0-9])({})s?\d?(?![a-z0-9])"
+
+
+@cache
+def drivers_of(group: str) -> list[dict[str, Any]]:
+    """The drivers of a group, or of several joined by "+". What two lists share is the first one's chart alone."""
+    drivers: list[dict[str, Any]] = []
+    keys, taken = set(), set()
+    for one in group.split("+"):
+        for driver in groups()[one]["drivers"]:
+            names = {(metric_name(name), driver["unit"]) for name in driver["names"]}
+            if driver["key"] not in keys and not names & taken:
+                drivers.append(driver)
+                keys.add(driver["key"])
+                taken |= names
+    return drivers
+
+
+@cache
+def _telling() -> dict[str, dict[str, set[tuple[str, str]]]]:
+    """Each group's measures that tell its business (a hospital's ARPOB), by key: the names and unit of each. The rest
+    are ``common``: figures companies of any industry print, counted over 548 companies (22 Dec 2026)."""
+    common = set(json.loads(DRIVERS_FILE.read_text())["common"])
+    return {group: {d["key"]: {(metric_name(name), d["unit"]) for name in d["names"]} for d in entry["drivers"] if d["key"] not in common}
+            for group, entry in groups().items()}
+
+
+@cache
+def _telling_names() -> tuple[re.Pattern[str], dict[str, set[str]]]:
+    units: dict[str, set[str]] = defaultdict(set)
+    for measures in _telling().values():
+        for name, unit in set().union(*measures.values()):
+            units[name].add(unit)
+    return re.compile(_WHOLE_NAME.format("|".join(sorted(map(re.escape, units), key=len, reverse=True)))), units
+
+
+def said_in(text: str) -> set[tuple[str, str]]:
+    """The telling measures a document's pages name beside a number."""
+    pattern, units = _telling_names()
+    found = {name for page in text.split("\f") if re.search(r"\d", page) for name in pattern.findall(metric_name(page))}
+    return {(name, unit) for name in found for unit in units[name]}
+
+
+def said_by(readings: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """The telling measures a company's stored figures are named by, in a unit that fits."""
+    _, units = _telling_names()
+    return {(name, unit) for reading in readings for fact in reading["facts"] if fact["held"] in (None, "no unit")
+            for name in [metric_name(fact["metric"])] for unit in units.get(name, ()) if in_unit(fact, unit) is not None}
+
+
+def with_its_businesses(group: str, said: set[tuple[str, str]], least: int = 2) -> str:
+    """The group, joined by the list of every other business the company's own documents show it is in.
+
+    NSE files L&T Finance under "Investment Company" and JSLL's hospitals under "Wellness", so neither was asked for
+    what it is judged by. A company that prints ``least`` telling measures of a list, none on its own, has that list too.
+    """
+    while True:
+        own = drivers_of(group)
+        keys = {driver["key"] for driver in own}
+        taken = {(metric_name(name), driver["unit"]) for driver in own for name in driver["names"]}
+        shown = {one: sum(key not in keys and not names & taken and bool(names & said) for key, names in measures.items())
+                 for one, measures in _telling().items() if one not in group.split("+")}
+        best = max(shown, key=shown.get)  # the first written, of equals
+        if shown[best] < least:
+            return group
+        group = f"{group}+{best}"
+
+
+def uncharted(group: str, readings: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """The measures a company's figures are named by that some list charts and none of its own does."""
+    own = {metric_name(name) for driver in drivers_of(group) for name in driver["names"]}
+    units = _units_named()
+    return {(name, unit) for reading in readings for fact in reading["facts"] if not fact["held"] and fact["kind"] == "actual"
+            for name in [metric_name(fact["metric"])] if name not in own
+            for unit in units.get(name, ()) if in_unit(fact, unit) is not None}
+
+
+@cache
+def _units_named() -> dict[str, set[str]]:
+    units: dict[str, set[str]] = defaultdict(set)
+    for group in groups().values():
+        for driver in group["drivers"]:
+            for name in driver["names"]:
+                units[metric_name(name)].add(driver["unit"])
+    return units
+
+
 @cache
 def _named_in(group: str) -> re.Pattern[str]:
-    names = {metric_name(name) for driver in groups()[group]["drivers"] for name in driver["names"]}
-    # "EBITDA Margins", and "Net Debt to EBITDA2" with its footnote.
-    return re.compile(r"(?<![a-z0-9])(?:" + "|".join(sorted(map(re.escape, names), key=len, reverse=True)) + r")s?\d?(?![a-z0-9])")
+    names = {metric_name(name) for driver in drivers_of(group) for name in driver["names"]}
+    return re.compile(_WHOLE_NAME.format("|".join(sorted(map(re.escape, names), key=len, reverse=True))))
 
 
 #: What an operating slide talks of, in any industry. The names written so far cannot pick the slides alone: of 384
@@ -462,6 +567,74 @@ def _fall_read_as_loss(fact: dict[str, Any]) -> bool:
     return fact["value_high"] < 0 and not _BELOW_ZERO.search(f"{fact['figure']} {fact['quote']}")
 
 
+#: A year to date that is a whole year whatever quarter the slide reports: "₹1,896 Cr (rolling 12M – Oct'25 to Sep'26)".
+_TWELVE_MONTHS = re.compile(r"\b(?:ttm|ltm|(?:rolling|trailing|last|past) (?:12|twelve)[ -]?m(?:onths?)?)\b", re.IGNORECASE)
+
+
+def _over_twelve_months(fact: dict[str, Any], driver: dict[str, Any], period: str | None) -> bool:
+    """Whether an amount given a quarter's or a half year's name was earned in the twelve months to its end."""
+    return (not driver.get("level") and driver["unit"] not in ("%", "bps", "x", "days") and not str(period).startswith("FY")
+            and bool(_TWELVE_MONTHS.search(f"{fact['metric']} {fact['quote']}")))
+
+
+def _misspoken(fact: dict[str, Any]) -> bool:
+    """Whether the transcript corrects the figure right after it: "10.39 lakh tons (error: actual number is 11.07 lakh tons)"."""
+    number = re.search(r"\d[\d,.]*\d|\d", str(fact["figure"]))
+    return bool(number and re.search(rf"(?<![\d.,]){re.escape(number[0])}(?![\d]|[.,]\d)[^()\[\]\d]{{0,25}}[(\[]\s*(?:errata|error|(?:to be )?read as|sic)\b",
+                                     fact["quote"], re.IGNORECASE))
+
+
+def _given_to_two_parts(stated: list[tuple]) -> set[int]:
+    """The points of one page whose one number is two parts' for one period: bars told apart by colour alone, read as
+    "Solar Cell 10,308" and "Solar Module 10,308" (Emmvee, Q2 FY27).
+
+    Two names with one value everywhere are one part ("franchise centres", "franchise network"): only parts that differ
+    in some other figure are two. A round or short number may be both's.
+    """
+    values: dict[tuple, dict[str, set[tuple[float, float]]]] = defaultdict(lambda: defaultdict(set))
+    places: dict[tuple, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
+    for _, _, slot, number, _, point in stated:
+        value = (point["low"], point["high"])
+        if slot[1]:
+            values[slot[0], slot[-1]][slot[1]].add(value)
+            if point["page"] and len(re.sub(r"\D", "", point["figure"]).strip("0")) >= 3:
+                places[number, point["page"], slot[0], slot[-1], value][slot[1]].append(id(point))
+    two = {pair for parts in values.values() for pair in permutations(parts, 2) if not parts[pair[0]] & parts[pair[1]]}
+
+    def within(part: str, fuller: str) -> bool:  # "solar modules" is "solar pv modules" elsewhere in the deck
+        return len(part.split()) > 1 and set(part.split()) <= set(fuller.split())
+
+    return {point for parts in places.values() for pair in combinations(parts, 2)
+            if not within(*pair) and not within(*pair[::-1]) and any(within(pair[0], a) and within(pair[1], b) for a, b in two)
+            for part in pair for point in parts[part]}
+
+
+def _of_a_parts_slide(stated: list[tuple], drivers: dict[str, dict[str, Any]]) -> set[int]:
+    """The unlabelled points of slides about one business that do not say so beside the figure: L&T Finance's rural
+    slide has "AUM 31,326 cr." and "branch 1,950" where its first slides have 1,34,600 for the company (Q2 FY27).
+
+    Such a slide is told by a total less than half of what two other slides of the deck, or one by a listed name, give
+    for that very period.
+    """
+    totals: dict[tuple, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    listed: set[tuple] = set()
+    for certain, _, slot, number, _, point in stated:
+        if not slot[1] and not slot[3] and point["page"] and drivers[slot[0]]["unit"] not in ("%", "bps", "x", "days"):
+            half, _, year = slot[-1].partition(" FY")
+            level = drivers[slot[0]].get("level") and half in _ENDS_WITH  # where the half year ended is where its quarter did
+            place = (number, slot[0], f"{_ENDS_WITH[half]} FY{year}" if level else slot[-1])
+            totals[place][point["page"]].append(point)
+            if certain:
+                listed.add((*place, point["high"]))
+    known: dict[tuple, float] = {}
+    for place, pages in totals.items():
+        on = Counter(value for points in pages.values() for value in {point["high"] for point in points})
+        known[place] = max((value for value, slides in on.items() if slides > 1 or (*place, value) in listed), default=0.0)
+    parts = {(place[0], page) for place, pages in totals.items() for page, points in pages.items()
+             if 0 < 2 * max(point["high"] for point in points) < known[place]}
+    return {id(point) for _, _, slot, number, _, point in stated if not slot[1] and (number, point["page"]) in parts}
+
+
 def _of_another_measure(fact: dict[str, Any], driver: dict[str, Any], part: str) -> bool:
     """Whether a figure its reader put on a chart has a name that says otherwise: "operating EBITDA margin" under
     EBITDA margin, the private players' market share, "ethanol sold from syrup route" as the company's."""
@@ -511,6 +684,9 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             if not listed and _of_another_measure(fact, driver, part):
                 held["another measure"] += 1
                 continue
+            if not planned and (_misspoken(fact) or _over_twelve_months(fact, driver, period)):
+                held["another measure"] += 1
+                continue
             undated = period is None and not planned
             if undated and (part or not driver.get("level") or reading["source"] != "presentation"):
                 continue
@@ -533,6 +709,9 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
                 # A driver stated in either currency says which.
                 **({"currency": fact["base_unit"]} if driver["unit"] == "any money" else {}),
             }))
+    wrong = _given_to_two_parts(stated) | _of_a_parts_slide(stated, by_key)
+    held["two values"] += len(wrong)
+    stated = [row for row in stated if id(row[-1]) not in wrong]
     # A half year's level fills its last quarter; one that differs is what was added in it: "56 centres in H1" (PWL).
     quarters = {slot for _, _, slot, *_ in stated}
     ending = []
@@ -622,7 +801,8 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
     name = group_of(industry)
     if name is None:
         return None
-    drivers = groups()[name]["drivers"]
+    name = with_its_businesses(name, said_by(readings))
+    drivers = drivers_of(name)
     readings = sorted(readings, key=lambda r: (r["filed_on"], r["source_id"]), reverse=True)
     readings.sort(key=lambda r: SOURCE_ORDER.index(r["source"]))
     held = {"two values": 0, "out of line": 0, "not possible": 0, "not as filed": 0, "another's slide": 0,

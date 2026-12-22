@@ -171,6 +171,24 @@ Two checks were added after the owner accepted 94:
   is no majority and the values differ a hundredfold, none is shown. A genuine tenfold jump in one quarter looks the
   same and is held too.
 
+**Which lists a company has (22 Dec 2026).** NSE's industry alone chose the list, so L&T Finance ("Investment
+Company") was never charted by its credit cost, nor JSLL ("Wellness") by its beds. A company now has, joined:
+
+1. the list of NSE's basic industry;
+2. the list its sub-industry (`screener/sub_industries.json`) is named in, as "Investment Company > NBFC Lending & Retail
+   Finance" under `lenders`; 12 sub-industries are;
+3. the list of any other business its own documents show: two telling measures among its figures, three among a deck's
+   words, since the words choose the slides that are sent. `common` in the dictionary names what any company prints.
+
+Of 548 companies read, 18 have a second list. Over 402 decks the text sent grew 0.2%. Each list was also given what a
+quarter or more of its companies print and it lacked (EBITDA margin of steel makers, branches of lenders). With nothing
+read again, 5,833 charted figures became 6,315. A rebuild logs which companies are read as something else, and every
+measure a quarter of an industry's companies print with no chart (`uncharted`): read that log, not the pages.
+
+Four more kinds of mistake showed on the way and are held: a figure the transcript corrects right after it, twelve
+months given a quarter's name, one number of one slide given to two parts that differ elsewhere, and the unlabelled
+figures of a slide about one business, told by a total under half of the company's.
+
 Not built: adding up to the filed total (needs `filing_details`), `business/NSE/latest.json` and the industry
 columns, which come with the pages that read them.
 

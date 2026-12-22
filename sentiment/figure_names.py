@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from itertools import combinations
 from typing import Any
 
-from screener.business_figures import agree, groups, in_unit, metric_name, part_name
+from screener.business_figures import agree, drivers_of, in_unit, metric_name, part_name
 from sentiment.outlook import ExtractionError, _post, request_body
 
 NONE = "none"
@@ -54,7 +54,7 @@ the whole company: only the company's own name goes with it. Give no group where
 
 def version(group: str) -> str:
     """What an answer depends on: the question and what each chart means. A changed meaning is asked again."""
-    asked = [[d["key"], d["label"], d["unit"], d["means"]] for d in groups()[group]["drivers"]]
+    asked = [[d["key"], d["label"], d["unit"], d["means"]] for d in drivers_of(group)]
     return hashlib.sha256(json.dumps([PROMPT, asked]).encode()).hexdigest()[:10]
 
 
@@ -66,7 +66,7 @@ def _key(fact: dict[str, Any]) -> tuple[str, str]:
 def _sortable(readings: list[dict[str, Any]], group: str):
     """``(facts, known, charts)``: the figures that could be charted, the names the list holds, and for every other
     name the charts whose unit fits it."""
-    drivers = groups()[group]["drivers"]
+    drivers = drivers_of(group)
     known = {metric_name(name) for driver in drivers for name in driver["names"]}
     facts, charts = [], {}
     for number, reading in enumerate(readings):
@@ -114,7 +114,7 @@ def question(readings: list[dict[str, Any]], symbol: str, group: str) -> dict[st
 def _messages(asked: dict[str, Any], names: list[tuple[int, dict[str, Any]]], parts: list[str]) -> list[dict[str, str]]:
     offered = {chart for _, name in names for chart in name["charts"]}
     charts = [f"{d['key']} | {d['label']}, {d['unit']} | {d['means']}"
-              for d in groups()[asked["group"]]["drivers"] if d["key"] in offered]
+              for d in drivers_of(asked["group"]) if d["key"] in offered]
     lines = []
     for number, name in names:
         examples = "; ".join(
@@ -127,7 +127,7 @@ def _messages(asked: dict[str, Any], names: list[tuple[int, dict[str, Any]]], pa
 
 
 def _schema(group: str) -> dict[str, Any]:
-    charts = [d["key"] for d in groups()[group]["drivers"]]
+    charts = [d["key"] for d in drivers_of(group)]
     name = {"type": "object", "additionalProperties": False, "required": ["id", "chart"],
             "properties": {"id": {"type": "integer"}, "chart": {"type": "string", "enum": [*charts, NONE]}}}
     return {"type": "object", "additionalProperties": False, "required": ["names", "same_parts"], "properties": {

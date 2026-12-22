@@ -30,6 +30,7 @@ import argparse
 import logging
 import re
 import time
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -37,7 +38,17 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from screener.business_figures import fold, group_of, names_a_driver, quarter_reported
+from screener.business_figures import (
+    business_name,
+    fold,
+    group_of,
+    names_a_driver,
+    quarter_reported,
+    said_by,
+    said_in,
+    uncharted,
+    with_its_businesses,
+)
 from sentiment.company_facts import PROMPT_VERSION, UNREAD, parts, read_part, slide_text, verified_facts
 from sentiment.figure_names import question, request_names, settle
 from sentiment.llm_provider import OPENROUTER, resolve_provider
@@ -62,6 +73,12 @@ RUN_MINUTES = 45
 #: For sorting names, after the reading: a company takes two requests of seconds each.
 NAMES_MINUTES = 20
 MAX_DECK_PAGES = 150
+#: Measures a document must name before it is read with another business's list too: words alone are weaker than figures.
+TELLING_WORDS = 3
+#: The share of an industry's companies that print a measure before a rebuild says its list lacks it.
+OFTEN = 0.25
+#: Not worth saying: the stock page has both from the filings.
+FILED_ANYWAY = {"revenue growth yoy", "roce"}
 
 
 def reported_quarter(filed_on: str) -> str:
@@ -158,12 +175,27 @@ def read_document(reader: Reader, pool: ThreadPoolExecutor, document: dict[str, 
 def publish(repository, symbols, industries: dict[str, str]) -> int:
     """Rebuild each company's file from its stored readings; how many were written."""
     written, filings = 0, repository.quarterly_filings(sorted(symbols)) if symbols else {}
+    companies: Counter = Counter()
+    printed: dict[str, Counter] = defaultdict(Counter)
     for symbol in sorted(symbols):
-        body = fold(symbol, industries.get(symbol), repository.fact_readings(symbol), filings.get(symbol, []))
+        readings = repository.fact_readings(symbol)
+        body = fold(symbol, industries.get(symbol), readings, filings.get(symbol, []))
+        if group := group_of(industries.get(symbol)):
+            lists = with_its_businesses(group, said_by(readings))
+            if lists != group:
+                logger.info("%s (%s) is read as %s", symbol, industries[symbol], lists)
+            companies[group] += 1
+            printed[group].update(uncharted(lists, readings))
         if body is None:  # what an earlier rule or reading let through must not stay up
             repository.remove_business_object(symbol)
         else:
             written += repository.put_business_object(symbol, body)
+    # What an industry's list lacks shows here, not when someone opens a page.
+    for group, names in sorted(printed.items()):
+        often = [f"{name} [{unit}] {n}" for (name, unit), n in names.most_common()
+                 if name not in FILED_ANYWAY and n >= max(3, companies[group] * OFTEN)]
+        if often:
+            logger.warning("No chart for what %d %s companies print: %s", companies[group], group, ", ".join(often))
     return written
 
 
@@ -210,6 +242,7 @@ def settle_names(repository, reader: Reader, symbols, industries: dict[str, str]
         if group is None:
             continue
         readings = repository.fact_readings(symbol)
+        group = with_its_businesses(group, said_by(readings))
         asked = question(readings, symbol, group)
         if asked and ((free_left is not None and 2 * (counts["asked"] + 1) > free_left - FREE_RESERVE)
                       or (deadline is not None and time.monotonic() > deadline)):
@@ -306,7 +339,7 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     dashboard = DashboardRepository.from_environment(args.market)
     transcripts = SupabaseRepository.from_environment(args.market)
-    industries = {row["symbol"]: row.get("basic") for row in (dashboard.nse_sectors_object() or {}).get("rows") or []}
+    industries = {row["symbol"]: business_name(row["symbol"], row.get("basic")) for row in (dashboard.nse_sectors_object() or {}).get("rows") or []}
     session = requests.Session()
     paid = None if args.publish_all or args.dry_run or args.recheck else resolve_provider(OPENROUTER)
     symbols = {s for s in (args.symbols or industries) if group_of(industries.get(s))}
@@ -317,9 +350,16 @@ def main(argv: list[str] | None = None) -> int:
         logger.info("Names: %s", settle_names(dashboard, names, companies, industries,
                                               free_left=free_requests_left(session, free), deadline=time.monotonic() + NAMES_MINUTES * 60))
 
+    #: Each company's lists, once a document of it has been opened: what it shows it is, beside its industry.
+    lists: dict[str, str] = {}
+
+    def lists_of(symbol: str, text: str) -> str:
+        lists[symbol] = with_its_businesses(lists.get(symbol) or group_of(industries[symbol]), said_in(text), TELLING_WORDS)
+        return lists[symbol]
+
     def slides_of(symbol: str, url: str) -> tuple[str, list[Slide]]:
         text, slides = deck(url)
-        return charted_slides(text, group_of(industries[symbol])), slides
+        return charted_slides(text, lists_of(symbol, text)), slides
 
     if args.publish_all or args.names or args.recheck:
         symbols &= dashboard.fact_companies()  # most of the exchange has nothing stored
@@ -346,6 +386,7 @@ def main(argv: list[str] | None = None) -> int:
         text = transcripts.restore_transcript_text(calls[document["source_id"]])
         if not text:
             raise ValueError("transcript text is not in storage")
+        lists_of(document["symbol"], text)
         return text, None
 
     free = replace(paid, model=FREE_MODEL)
@@ -355,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
     last = paid if args.max_cost > 0 else second
     reader = Reader(session, free, paid, args.max_cost, second=second, busy_pause=BUSY_PAUSE_SECONDS,
                     request=lambda session, provider, *rest: read_part(session, provider, *rest, last=provider is last,
-                                                                                group=group_of(industries.get(rest[0]))),
+                                                                                group=lists[rest[0]]),
                     cost=lambda result: sum(float((usage or {}).get("cost") or 0.0) for usage in result[1]),
                     pay_when_busy=args.max_cost > 0)
     counts, read = run(documents, dashboard, reader, text_of, limit=args.limit, workers=args.workers,

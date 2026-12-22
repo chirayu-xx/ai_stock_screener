@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "common": ["ad_spend", "adjusted_ebitda", "aov", "arr", "attrition", "availability", "average_price", "borrowers", "branches", "capacity", "capacity_use", "capex", "cargo", "centres", "clients", "collections", "contribution_margin", "cost_of_production", "customers", "dealers", "deliveries", "digital_revenue", "distribution", "dividend_income", "ebit_margin", "ebitda_margin", "ebitda_per_kg", "ebitda_per_tonne", "export_share", "fee", "fleet", "fuel_sales", "gross_margin", "headcount", "inventory_days", "investments", "investors", "issuers", "launches", "leverage", "lines", "loan_yield", "losses", "market_share", "merchants", "net_debt", "net_debt_ebitda", "net_flows", "new_products", "occupancy", "offtake", "order_book", "order_inflow", "orders", "outlets", "output", "patients", "pieces", "pipeline", "planned_capacity", "premium", "production", "realisation", "receivable_days", "rent", "rental_income", "reserves", "retention", "revenue_per_tonne", "rnd", "roce", "sales_growth", "scientists", "seats", "spend", "stock", "storage", "stores", "students", "take_rate", "tests", "tonnage", "transactions", "turnover", "units", "users", "utilisation", "value_added_share", "value_growth", "visitors", "volume", "volume_growth", "warehouses", "waste_handled", "working_capital_days", "yield"],
   "groups": {
     "hospitals": {
       "industries": ["Hospital", "HOSPITAL"],
@@ -9,11 +10,13 @@
         {"key": "occupancy", "label": "Occupancy", "unit": "%", "better": "up", "means": "share of operational beds that were occupied in the period; not a target or the level that starts an expansion", "names": ["occupancy", "average occupancy", "bed occupancy", "bed occupancy rate"]},
         {"key": "arpob", "label": "ARPOB", "unit": "INR", "better": "up", "means": "revenue per occupied bed per day; not per patient, not per operating bed, not its growth", "names": ["arpob", "average revenue per occupied bed"]},
         {"key": "alos", "label": "Average stay", "unit": "days", "better": "none", "means": "days a patient stays on average", "names": ["alos", "average length of stay"]},
-        {"key": "planned_beds", "label": "Planned beds", "unit": "beds", "better": "up", "means": "beds being built or to be added in future; not beds that exist", "names": ["beds to be commissioned", "planned additional bed capacity", "planned bed additions", "beds to be added", "beds being added", "beds planned"]}
+        {"key": "planned_beds", "label": "Planned beds", "unit": "beds", "better": "up", "means": "beds being built or to be added in future; not beds that exist", "names": ["beds to be commissioned", "planned additional bed capacity", "planned bed additions", "beds to be added", "beds being added", "beds planned"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
+        {"key": "net_debt", "level": true, "signed": true, "label": "Net debt", "unit": "any money", "better": "down", "means": "borrowings less cash at the end of the period; not its change", "names": ["net debt", "consolidated net debt"]}
       ]
     },
     "telecom": {
-      "industries": ["Telecom - Cellular & Fixed line services", "Other Telecom Services"],
+      "industries": ["Telecom - Cellular & Fixed line services", "Other Telecom Services", "TV Broadcasting & Software Production > Cable, DTH & Broadband Distribution"],
       "drivers": [
         {"key": "customers", "level": true, "label": "Customers", "unit": "count", "better": "up", "means": "all customers or subscribers at the end of the period; not those added, not one kind of customer, not users of an app", "names": ["subscriber base", "total subscribers", "customer base", "total customer base", "mobile customers"]},
         {"key": "data_customers", "level": true, "label": "4G and 5G customers", "unit": "count", "better": "up", "means": "customers on 4G, 5G or smartphone data at the end of the period; not those added", "names": ["4g/5g subscribers", "4g 5g subscribers", "smartphone data customers"]},
@@ -32,7 +35,8 @@
         {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "means": "share of capacity used in the period; not a target", "names": ["capacity utilisation", "utilisation", "utilization", "capacity utilization"]},
         {"key": "realisation", "label": "Realisation", "unit": "INR/tonnes", "better": "up", "means": "average selling price per tonne; not its change", "names": ["realisation", "sales realisation", "net sales realisation", "realisation per tonne"]},
         {"key": "ebitda_per_tonne", "signed": true, "label": "EBITDA a tonne", "unit": "INR/tonnes", "better": "up", "means": "EBITDA per tonne sold; not another cost or subsidy per tonne", "names": ["ebitda per tonne", "operating ebitda per tonne", "ebitda per ton", "ebitda/t"]},
-        {"key": "planned_capacity", "label": "Planned capacity", "unit": "tonnes/annum", "better": "up", "means": "capacity being built or to be added in future; not capacity that runs today", "names": ["cement capacity planned", "planned cement capacity", "cement capacity addition"]}
+        {"key": "planned_capacity", "label": "Planned capacity", "unit": "tonnes/annum", "better": "up", "means": "capacity being built or to be added in future; not capacity that runs today", "names": ["cement capacity planned", "planned cement capacity", "cement capacity addition"]},
+        {"key": "volume_growth", "signed": true, "label": "Volume growth", "unit": "%", "better": "up", "means": "growth in quantity sold over a year; not growth in value, revenue or profit, not over more than one year", "names": ["volume growth", "volume growth yoy", "underlying volume growth", "sales volume growth yoy", "sales volume growth"]}
       ]
     },
     "steel": {
@@ -44,7 +48,9 @@
         {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "means": "share of capacity used in the period; not a target", "names": ["capacity utilisation", "utilisation", "utilization", "capacity utilization"]},
         {"key": "realisation", "label": "Realisation", "unit": "INR/tonnes", "better": "up", "means": "average selling price per tonne; not its change", "names": ["realisation", "sales realisation", "net sales realisation", "realisation per tonne"]},
         {"key": "ebitda_per_tonne", "signed": true, "label": "EBITDA a tonne", "unit": "INR/tonnes", "better": "up", "means": "EBITDA per tonne sold; not another cost or subsidy per tonne", "names": ["ebitda per tonne", "operating ebitda per tonne", "ebitda per ton", "ebitda/t"]},
-        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "means": "net debt divided by EBITDA; not net debt to equity", "names": ["net debt to ebitda", "net debt to ebitdaal"]}
+        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "means": "net debt divided by EBITDA; not net debt to equity", "names": ["net debt to ebitda", "net debt to ebitdaal"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
+        {"key": "order_book", "level": true, "label": "Order book", "unit": "INR", "better": "up", "means": "orders won and not yet executed at the end of the period, all of them; not one order, not a part such as maintenance contracts, not with L1 positions added, not its growth", "names": ["order book", "order book position", "unexecuted order book", "orders in hand", "total order book", "outstanding order book", "pending order book", "open order book", "executable order book", "order backlog", "closing order book", "order book size", "orderbook", "net order book", "current order book", "consolidated order book"]}
       ]
     },
     "vehicles": {
@@ -55,7 +61,9 @@
         {"key": "market_share", "label": "Market share", "unit": "%", "better": "up", "means": "the company's share of its market or category; not a product's share of the company's own sales", "names": ["market share", "volume market share", "revenue market share"]},
         {"key": "ev_share", "label": "EV share of sales", "unit": "%", "better": "up", "means": "electric vehicles as a share of the company's own sales", "names": ["ev penetration", "ev share"]},
         {"key": "capacity", "level": true, "label": "Capacity", "unit": "count", "better": "up", "means": "what its plants that run today can make in a year; not capacity being added, a share or a multiple, a mine's or an input's capacity", "names": ["capacity", "production capacity", "monthly capacity", "suv capacity"]},
-        {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "means": "share of capacity used in the period; not a target", "names": ["capacity utilisation", "utilisation", "utilization", "capacity utilization"]}
+        {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "means": "share of capacity used in the period; not a target", "names": ["capacity utilisation", "utilisation", "utilization", "capacity utilization"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
+        {"key": "volume_growth", "signed": true, "label": "Volume growth", "unit": "%", "better": "up", "means": "growth in quantity sold over a year; not growth in value, revenue or profit, not over more than one year", "names": ["volume growth", "volume growth yoy", "underlying volume growth", "sales volume growth yoy", "sales volume growth"]}
       ]
     },
     "electronics": {
@@ -65,7 +73,8 @@
         {"key": "capacity", "level": true, "label": "Capacity", "unit": "count", "better": "up", "means": "what its plants that run today can make in a year; not capacity being added, a share or a multiple, a mine's or an input's capacity", "names": ["capacity", "annual capacity", "production capacity"]},
         {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin"]},
         {"key": "order_book", "level": true, "label": "Order book", "unit": "INR", "better": "up", "means": "orders won and not yet executed at the end of the period, all of them; not one order, not a part such as maintenance contracts, not with L1 positions added, not its growth", "names": ["order book", "order book position", "unexecuted order book", "orders in hand"]},
-        {"key": "working_capital_days", "signed": true, "label": "Working capital days", "unit": "days", "better": "down", "means": "net working capital in days of sales; not debtor, creditor or inventory days alone", "names": ["net working capital", "working capital days", "net working capital days"]}
+        {"key": "working_capital_days", "signed": true, "label": "Working capital days", "unit": "days", "better": "down", "means": "net working capital in days of sales; not debtor, creditor or inventory days alone", "names": ["net working capital", "working capital days", "net working capital days"]},
+        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin", "gross margins", "gross profit margin"]}
       ]
     },
     "banks": {
@@ -80,11 +89,13 @@
         {"key": "slippages", "label": "Slippages", "unit": "INR", "better": "down", "means": "loans that turned bad in the period, in rupees; not the stock of bad loans, not recoveries", "names": ["slippages", "gross npa additions"]},
         {"key": "credit_cost", "signed": true, "label": "Credit cost", "unit": "%", "better": "down", "means": "loan losses and provisions of the period as a share of loans; not the stock of provisions", "names": ["credit cost", "annualised loan loss to average assets under finance", "loan losses to average auf"]},
         {"key": "roa", "signed": true, "label": "Return on assets", "unit": "%", "better": "up", "means": "profit as a share of assets; not return on equity or capital", "names": ["return on assets", "roa", "annualised roa", "return on average assets"]},
-        {"key": "capital_adequacy", "label": "Capital adequacy", "unit": "%", "better": "up", "means": "total capital as a share of risk-weighted assets; not CET1 or tier 1 alone, not a shareholder's stake", "names": ["capital adequacy ratio", "capital adequacy", "car", "crar", "total capital adequacy ratio"]}
+        {"key": "capital_adequacy", "label": "Capital adequacy", "unit": "%", "better": "up", "means": "total capital as a share of risk-weighted assets; not CET1 or tier 1 alone, not a shareholder's stake", "names": ["capital adequacy ratio", "capital adequacy", "car", "crar", "total capital adequacy ratio"]},
+        {"key": "cost_of_funds", "label": "Cost of funds", "unit": "%", "better": "down", "means": "interest paid on borrowings as a share of them; not a loan's yield", "names": ["cost of funds", "cost of borrowing", "cost of borrowings"]},
+        {"key": "branches", "level": true, "label": "Branches", "unit": "count", "better": "up", "means": "branches open at the end of the period; not those opened", "names": ["branches", "branch network", "branch count"]}
       ]
     },
     "lenders": {
-      "industries": ["Non Banking Financial Company (NBFC)", "Financial Institution", "Housing Finance Company"],
+      "industries": ["Non Banking Financial Company (NBFC)", "Financial Institution", "Housing Finance Company", "Investment Company > NBFC Lending & Retail Finance"],
       "drivers": [
         {"key": "aum", "level": true, "label": "Assets managed", "unit": "INR", "better": "up", "means": "loans and assets managed at the end of the period; not one stage or kind of loan, not provisions", "names": ["assets under management", "aum", "business aum", "asset under management"]},
         {"key": "disbursements", "label": "Disbursements", "unit": "INR", "better": "up", "means": "loans given out in the period; not an average loan's size, not their growth", "names": ["disbursements", "disbursement"]},
@@ -94,7 +105,11 @@
         {"key": "net_stage3", "label": "Net stage 3", "unit": "%", "better": "down", "means": "stage 3 loans after provisions as a share of loans; not gross", "names": ["net stage 3", "net npa ratio", "nnpa ratio", "net npa", "nnpa"]},
         {"key": "credit_cost", "signed": true, "label": "Credit cost", "unit": "%", "better": "down", "means": "loan losses and provisions of the period as a share of loans; not the stock of provisions", "names": ["credit cost", "annualised loan loss to average assets under finance", "loan losses to average auf"]},
         {"key": "roa", "signed": true, "label": "Return on assets", "unit": "%", "better": "up", "means": "profit as a share of assets; not return on equity or capital", "names": ["return on assets", "roa", "annualised roa", "return on average assets", "return on assets pbt", "roa pbt"]},
-        {"key": "capital_adequacy", "label": "Capital adequacy", "unit": "%", "better": "up", "means": "total capital as a share of risk-weighted assets; not CET1 or tier 1 alone, not a shareholder's stake", "names": ["capital adequacy ratio", "capital adequacy", "car", "crar", "total capital adequacy ratio"]}
+        {"key": "capital_adequacy", "label": "Capital adequacy", "unit": "%", "better": "up", "means": "total capital as a share of risk-weighted assets; not CET1 or tier 1 alone, not a shareholder's stake", "names": ["capital adequacy ratio", "capital adequacy", "car", "crar", "total capital adequacy ratio"]},
+        {"key": "branches", "level": true, "label": "Branches", "unit": "count", "better": "up", "means": "branches open at the end of the period; not those opened", "names": ["branches", "branch network", "branch count"]},
+        {"key": "collection_efficiency", "label": "Collection efficiency", "unit": "%", "better": "up", "means": "share of the dues of the period that was collected; not of one state or bucket", "names": ["collection efficiency", "overall collection efficiency", "collection efficiency excluding arrears", "x bucket collection efficiency"]},
+        {"key": "customers", "level": true, "label": "Customers", "unit": "count", "better": "up", "means": "all customers at the end of the period; not those added", "names": ["active borrowers", "borrowers", "active clients", "customers", "active customers", "customer base", "clients"]},
+        {"key": "loan_yield", "label": "Yield on loans", "unit": "%", "better": "up", "means": "interest earned on loans as a share of them; not the cost of funds, not a spread or a margin", "names": ["yield", "yields", "yield on advances", "yield on loans", "portfolio yield", "yield on portfolio", "average yield"]}
       ]
     },
     "construction": {
@@ -115,7 +130,9 @@
         {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "means": "share of capacity used in the period; not a target", "names": ["capacity utilisation", "utilisation", "utilization", "capacity utilization"]},
         {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin"]},
         {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin"]},
-        {"key": "working_capital_days", "signed": true, "label": "Working capital days", "unit": "days", "better": "down", "means": "net working capital in days of sales; not debtor, creditor or inventory days alone", "names": ["net working capital", "working capital days", "net working capital days"]}
+        {"key": "working_capital_days", "signed": true, "label": "Working capital days", "unit": "days", "better": "down", "means": "net working capital in days of sales; not debtor, creditor or inventory days alone", "names": ["net working capital", "working capital days", "net working capital days"]},
+        {"key": "capacity", "level": true, "label": "Manufacturing capacity", "unit": "watts", "better": "up", "means": "solar modules, cells, turbines or transformers its plants that run today can make in a year; not capacity being added or planned, not power plants it runs", "names": ["module capacity", "module manufacturing capacity", "solar module capacity", "cell capacity", "cell manufacturing capacity", "manufacturing capacity", "installed capacity", "capacity", "production capacity"]},
+        {"key": "deliveries", "label": "Deliveries", "unit": "watts", "better": "up", "means": "modules or turbines sold or supplied in the period; not orders, not capacity", "names": ["deliveries", "modules sold", "module sales", "sales volume", "turbine deliveries", "wtg deliveries", "execution", "supplies"]}
       ]
     },
     "defence": {
@@ -134,7 +151,8 @@
         {"key": "same_store_growth", "signed": true, "label": "Same-store growth", "unit": "%", "better": "up", "means": "growth in sales of stores open a year or more; not total, online or volume growth, not a share of sales", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth"]},
         {"key": "studded_share", "label": "Studded share", "unit": "%", "better": "up", "means": "studded jewellery as a share of jewellery sales", "names": ["studded share", "studded ratio"]},
         {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin"]},
-        {"key": "ebit_margin", "signed": true, "label": "EBIT margin", "unit": "%", "better": "up", "means": "EBIT as a share of revenue, as reported; not EBITDA or profit margins, not a change in margin", "names": ["ebit margin"]}
+        {"key": "ebit_margin", "signed": true, "label": "EBIT margin", "unit": "%", "better": "up", "means": "EBIT as a share of revenue, as reported; not EBITDA or profit margins, not a change in margin", "names": ["ebit margin"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]}
       ]
     },
     "retail": {
@@ -144,7 +162,8 @@
         {"key": "retail_area", "level": true, "label": "Retail area", "unit": "sq ft", "better": "up", "means": "floor space of all stores at the end of the period; not a store's average size", "names": ["retail area", "retail footprint", "retail business area"]},
         {"key": "same_store_growth", "signed": true, "label": "Same-store growth", "unit": "%", "better": "up", "means": "growth in sales of stores open a year or more; not total, online or volume growth, not a share of sales", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth"]},
         {"key": "sales_per_sqft", "label": "Sales a sq ft", "unit": "INR", "better": "up", "means": "sales per square foot of retail space; not a bill's or an item's average value", "names": ["sales per sq ft", "revenue per sq ft"]},
-        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin"]}
+        {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]}
       ]
     },
     "restaurants": {
@@ -165,7 +184,8 @@
         {"key": "ebit_margin", "signed": true, "label": "EBIT margin", "unit": "%", "better": "up", "means": "EBIT as a share of revenue, as reported; not EBITDA or profit margins, not a change in margin", "names": ["ebit margin"]},
         {"key": "headcount", "level": true, "label": "Headcount", "unit": "count", "better": "up", "means": "employees at the end of the period; not those added", "names": ["headcount", "total headcount", "grand total headcount"]},
         {"key": "attrition", "label": "Attrition", "unit": "%", "better": "down", "means": "share of employees who left over the last 12 months; not of an earlier quarter", "names": ["attrition", "attrition rate", "trailing 12 months attrition", "ltm attrition"]},
-        {"key": "utilisation", "label": "Utilisation", "unit": "%", "better": "up", "means": "share of staff time billed to clients", "names": ["utilisation", "utilization", "utilization including trainees", "utilization incl trainees"]}
+        {"key": "utilisation", "label": "Utilisation", "unit": "%", "better": "up", "means": "share of staff time billed to clients", "names": ["utilisation", "utilization", "utilization including trainees", "utilization incl trainees"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]}
       ]
     },
     "pharma": {
@@ -185,7 +205,9 @@
         {"key": "sales_growth", "signed": true, "label": "Sales growth", "unit": "%", "better": "up", "means": "growth in sales or revenue over a year; not in volume, profit, costs or prices, not over more than one year or a CAGR", "names": ["underlying sales growth", "underlying sales growth yoy", "revenue growth yoy", "value growth yoy"]},
         {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin"]},
         {"key": "ad_spend", "label": "Advertising spend", "unit": "%", "better": "none", "means": "advertising and promotion spending as a share of revenue; not its growth or rise", "names": ["advertising spend share of revenue", "a&p share of sales", "asp share of revenue"]},
-        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin"]}
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin"]},
+        {"key": "volume", "label": "Sales volume", "unit": "tonnes", "better": "up", "means": "quantity sold in the period, the total of the named business or product; not production, not its growth", "names": ["sales volume", "sales volumes", "volume", "volumes", "total volume", "total sales volume", "volume sold", "sales quantity"]},
+        {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "means": "share of capacity used in the period; not a target", "names": ["capacity utilisation", "capacity utilization", "utilisation", "utilization", "utilization rate", "utilisation rate", "overall capacity utilisation", "blended capacity utilisation", "plant utilisation", "average capacity utilisation", "plant capacity utilisation"]}
       ]
     },
     "power": {
@@ -194,7 +216,9 @@
         {"key": "capacity", "level": true, "label": "Installed capacity", "unit": "watts", "better": "up", "means": "generating capacity running today; not capacity being built or planned, not data centres or storage", "names": ["installed capacity", "capacity", "operational capacity"]},
         {"key": "pipeline", "level": true, "label": "Being built", "unit": "watts", "better": "up", "means": "generating capacity being built or planned; not capacity running today", "names": ["capacity under construction", "capacity addition", "under construction capacity"]},
         {"key": "plf", "label": "Plant load factor", "unit": "%", "better": "up", "means": "plant load factor: power made as a share of what the plant could make; not a margin or a share of profit", "names": ["plant load factor", "plf"]},
-        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "means": "net debt divided by EBITDA; not net debt to equity", "names": ["net debt to ebitda", "net debt to ebitdaal"]}
+        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "means": "net debt divided by EBITDA; not net debt to equity", "names": ["net debt to ebitda", "net debt to ebitdaal"]},
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
+        {"key": "net_debt", "level": true, "signed": true, "label": "Net debt", "unit": "any money", "better": "down", "means": "borrowings less cash at the end of the period; not its change", "names": ["net debt", "consolidated net debt"]}
       ]
     },
     "real_estate": {
@@ -204,7 +228,9 @@
         {"key": "collections", "label": "Collections", "unit": "INR", "better": "up", "means": "cash received from home buyers in the period; not cash still to come", "names": ["collections", "total collections"]},
         {"key": "pre_sales_area", "label": "Pre-sales area", "unit": "sq ft", "better": "up", "means": "area booked by buyers in the period; not area launched, unsold, in total or sold since the project began", "names": ["pre sales area", "area sold"]},
         {"key": "net_debt", "level": true, "signed": true, "label": "Net debt", "unit": "INR", "better": "down", "means": "borrowings less cash at the end of the period; not its change, not with acceptances added", "names": ["net debt"]},
-        {"key": "launches", "label": "Launches", "unit": "INR", "better": "up", "means": "sales value of projects launched in the period; not of unsold homes, land, planned or added projects", "names": ["launches", "launch gdv"]}
+        {"key": "launches", "label": "Launches", "unit": "INR", "better": "up", "means": "sales value of projects launched in the period; not of unsold homes, land, planned or added projects", "names": ["launches", "launch gdv"]},
+        {"key": "rental_income", "label": "Rental income", "unit": "INR", "better": "up", "means": "rent earned in the period from offices, malls and other property let out; not sales of homes, not a yearly rent expected later", "names": ["rental income", "rental revenue", "lease rental income", "leasing revenue", "lease rentals", "annuity income"]},
+        {"key": "occupancy", "label": "Occupancy", "unit": "%", "better": "up", "means": "share of the property it lets out that is let; not a change in it, not a hotel's", "names": ["occupancy", "leased occupancy", "committed occupancy", "portfolio occupancy", "office occupancy", "trading occupancy", "leasing occupancy"]}
       ]
     },
     "diagnostics": {
@@ -220,7 +246,7 @@
       ]
     },
     "cdmo": {
-      "industries": ["Healthcare Research Analytics & Technology"],
+      "industries": ["Healthcare Research Analytics & Technology", "Pharmaceuticals > Contract Development & Manufacturing"],
       "drivers": [
         {"key": "order_book", "level": true, "label": "Order book", "unit": "INR", "better": "up", "means": "orders won and not yet executed at the end of the period, all of them; not one order, not a part such as maintenance contracts, not with L1 positions added, not its growth", "names": ["order book", "order book position", "unexecuted order book", "orders in hand", "total order book", "outstanding order book", "pending order book", "open order book", "executable order book", "order backlog", "closing order book", "order book size", "orderbook", "net order book", "current order book", "consolidated order book", "development order book"]},
         {"key": "clients", "level": true, "label": "Active clients", "unit": "count", "better": "up", "means": "clients served at the end of the period; not those added, not the largest ones alone", "names": ["active clients", "clients", "customers", "active customers", "number of clients"]},
@@ -297,7 +323,7 @@
       ]
     },
     "brokers": {
-      "industries": ["Stockbroking & Allied", "Other Capital Market related Services"],
+      "industries": ["Stockbroking & Allied", "Other Capital Market related Services", "Investment Company > Financial Services & Broking"],
       "drivers": [
         {"key": "clients", "level": true, "label": "Clients", "unit": "count", "better": "up", "means": "active or total clients at the end of the period; not those added", "names": ["active clients", "clients", "client base", "nse active clients", "total clients", "customer base", "active client base", "client families", "active client families"]},
         {"key": "orders", "label": "Orders", "unit": "count", "better": "up", "means": "orders in the period; not a market share, not revenue from them", "names": ["orders", "number of orders", "total orders", "orders per day", "average daily orders"]},
@@ -322,7 +348,7 @@
       ]
     },
     "fintech": {
-      "industries": ["Financial Products Distributor", "Insurance Distributors", "Financial Technology (Fintech)"],
+      "industries": ["Financial Products Distributor", "Insurance Distributors", "Financial Technology (Fintech)", "IT Enabled Services > E-Governance & Financial Inclusion"],
       "drivers": [
         {"key": "payment_volume", "label": "Payment volume", "unit": "INR", "better": "up", "means": "value of payments processed in the period; not revenue, not their number", "names": ["gross transaction value", "gtv", "tpv", "total payment volume", "payment volume", "payments processed", "gmv", "gross merchandise value", "platform gtv", "total processed value"]},
         {"key": "transactions", "label": "Transactions", "unit": "count", "better": "up", "means": "payments or orders processed in the period; not their value", "names": ["transactions", "number of transactions", "transaction volume"]},
@@ -350,7 +376,7 @@
       ]
     },
     "software_products": {
-      "industries": ["Software Products"],
+      "industries": ["Software Products", "Computers - Software & Consulting > Software Products & Platforms", "IT Enabled Services > Digital Platforms & Products"],
       "drivers": [
         {"key": "arr", "level": true, "label": "Recurring revenue (ARR)", "unit": "any money", "better": "up", "means": "yearly recurring revenue at the end of the period; not revenue of the quarter, not new contracts", "names": ["arr", "annual recurring revenue", "annualised recurring revenue"]},
         {"key": "recurring_share", "label": "Recurring share", "unit": "%", "better": "up", "means": "recurring or subscription revenue as a share of revenue", "names": ["recurring revenue share", "recurring revenue", "share of recurring revenue", "annuity revenue", "subscription revenue share", "saas revenue share"]},
@@ -526,7 +552,7 @@
       ]
     },
     "cables": {
-      "industries": ["Cables - Electricals"],
+      "industries": ["Cables - Electricals", "Other Electrical Equipment > Cables & Conductors"],
       "drivers": [
         {"key": "order_book", "level": true, "label": "Order book", "unit": "INR", "better": "up", "means": "orders won and not yet executed at the end of the period, all of them; not one order, not a part such as maintenance contracts, not with L1 positions added, not its growth", "names": ["order book", "order book position", "unexecuted order book", "orders in hand", "total order book", "outstanding order book", "pending order book", "open order book", "executable order book", "order backlog", "closing order book", "order book size", "orderbook", "net order book", "current order book", "consolidated order book"]},
         {"key": "volume_growth", "signed": true, "label": "Volume growth", "unit": "%", "better": "up", "means": "growth in quantity sold over a year; not growth in value, revenue or profit, not over more than one year", "names": ["volume growth", "volume growth yoy", "underlying volume growth", "sales volume growth yoy", "sales volume growth", "cable volume growth", "wires & cables volume growth"]},
@@ -584,7 +610,8 @@
         {"key": "export_share", "label": "Export share", "unit": "%", "better": "up", "means": "sales outside India as a share of revenue; not one country's share, not the growth of exports", "names": ["export share", "exports share", "share of exports", "export contribution", "exports contribution", "export revenue share", "international revenue share", "overseas revenue share", "exports as of revenue", "exports as of sales", "export mix", "exports share of revenue", "export share of revenue", "exports share of sales", "international share of revenue", "overseas share of revenue", "share of revenue from exports", "revenue from exports", "exports", "export", "international business share", "international business contribution"]},
         {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin", "gross margins", "gross profit margin"]},
         {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
-        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "means": "net debt divided by EBITDA; not net debt to equity", "names": ["net debt to ebitda", "net debt to ebitdaal", "net debt/ebitda", "net debt / ebitda", "net debt ebitda", "net leverage", "net debt to ebidta", "net debt / ebidta", "net debt ebidta"]}
+        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "means": "net debt divided by EBITDA; not net debt to equity", "names": ["net debt to ebitda", "net debt to ebitdaal", "net debt/ebitda", "net debt / ebitda", "net debt ebitda", "net leverage", "net debt to ebidta", "net debt / ebidta", "net debt ebidta"]},
+        {"key": "market_share", "label": "Market share", "unit": "%", "better": "up", "means": "the company's share of its market or category; not a product's share of the company's own sales", "names": ["market share", "domestic market share", "value market share", "volume market share"]}
       ]
     },
     "agrochemicals": {
@@ -611,7 +638,8 @@
         {"key": "ebitda_per_tonne", "signed": true, "label": "EBITDA a tonne", "unit": "INR/tonnes", "better": "up", "means": "EBITDA per tonne sold; not another cost or subsidy per tonne", "names": ["ebitda per tonne", "ebitda per ton", "ebitda/t", "ebitda/tonne", "ebitda/ton", "ebitda per mt", "ebitda/mt"]},
         {"key": "subsidy_receivable", "level": true, "label": "Subsidy due", "unit": "INR", "better": "down", "means": "subsidy owed by the government at the end of the period; not subsidy received or its rate", "names": ["subsidy receivable", "subsidy outstanding", "subsidy receivables", "outstanding subsidy"]},
         {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
-        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "means": "net debt divided by EBITDA; not net debt to equity", "names": ["net debt to ebitda", "net debt to ebitdaal", "net debt/ebitda", "net debt / ebitda", "net debt ebitda", "net leverage", "net debt to ebidta", "net debt / ebidta", "net debt ebidta"]}
+        {"key": "net_debt_ebitda", "signed": true, "label": "Net debt / EBITDA", "unit": "x", "better": "down", "means": "net debt divided by EBITDA; not net debt to equity", "names": ["net debt to ebitda", "net debt to ebitdaal", "net debt/ebitda", "net debt / ebitda", "net debt ebitda", "net leverage", "net debt to ebidta", "net debt / ebidta", "net debt ebidta"]},
+        {"key": "market_share", "label": "Market share", "unit": "%", "better": "up", "means": "the company's share of its market or category; not a product's share of the company's own sales", "names": ["market share", "domestic market share", "value market share", "volume market share"]}
       ]
     },
     "paints": {
@@ -704,7 +732,7 @@
       ]
     },
     "power_networks": {
-      "industries": ["Power - Transmission", "Power Distribution", "Power Trading"],
+      "industries": ["Power - Transmission", "Power Distribution", "Power Trading", "Other Electrical Equipment > Meters & Power Electronics"],
       "drivers": [
         {"key": "lines", "level": true, "label": "Transmission lines", "unit": "km", "better": "up", "means": "length of lines at the end of the period; not those being built", "names": ["transmission lines", "transmission network", "transmission network length", "line length", "circuit km", "ckm", "transmission line length"]},
         {"key": "availability", "label": "Network availability", "unit": "%", "better": "up", "means": "share of the period the network was available", "names": ["system availability", "availability", "transmission system availability", "average availability", "average system availability"]},
@@ -747,7 +775,7 @@
       ]
     },
     "alcoholic_drinks": {
-      "industries": ["Breweries & Distilleries"],
+      "industries": ["Breweries & Distilleries", "Sugar > Sugar With Potable Liquor"],
       "drivers": [
         {"key": "volume", "label": "Cases sold", "unit": "cases", "better": "up", "means": "cases sold in the period, all kinds; not premium alone, not their growth", "names": ["total volume", "volume", "volumes", "imfl volume", "total imfl volume", "sales volume", "total sales volume", "overall volume", "volumes sold"]},
         {"key": "volume_growth", "signed": true, "label": "Volume growth", "unit": "%", "better": "up", "means": "growth in quantity sold over a year; not growth in value, revenue or profit, not over more than one year", "names": ["volume growth", "volume growth yoy", "underlying volume growth", "sales volume growth yoy", "sales volume growth", "total volume growth", "imfl volume growth"]},
@@ -772,11 +800,12 @@
         {"key": "outlets", "level": true, "label": "Outlets", "unit": "count", "better": "up", "means": "own parlours and outlets at the end of the period; not those added, not shops reached", "names": ["parlours", "retail parlours", "outlets", "retail outlets", "hap daily outlets"]},
         {"key": "volume_growth", "signed": true, "label": "Volume growth", "unit": "%", "better": "up", "means": "growth in quantity sold over a year; not growth in value, revenue or profit, not over more than one year", "names": ["volume growth", "volume growth yoy", "underlying volume growth", "sales volume growth yoy", "sales volume growth"]},
         {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin", "gross margins", "gross profit margin"]},
-        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]}
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
+        {"key": "utilisation", "label": "Capacity utilisation", "unit": "%", "better": "up", "means": "share of capacity used in the period; not a target", "names": ["capacity utilisation", "capacity utilization", "utilisation", "utilization", "utilization rate", "utilisation rate", "overall capacity utilisation", "blended capacity utilisation", "plant utilisation", "average capacity utilisation", "plant capacity utilisation"]}
       ]
     },
     "sugar": {
-      "industries": ["Sugar"],
+      "industries": ["Sugar", "Other Agricultural Products > Ethanol & Alcohol"],
       "drivers": [
         {"key": "cane_crushed", "label": "Cane crushed", "unit": "tonnes", "better": "up", "means": "sugarcane crushed in the period or season; not capacity", "names": ["cane crushed", "sugarcane crushed", "cane crush", "sugarcane crushing", "cane crushing", "sugar cane crushed"]},
         {"key": "recovery", "label": "Sugar recovery", "unit": "%", "better": "up", "means": "sugar got from cane crushed, net or gross as named; not its change", "names": ["recovery", "sugar recovery", "net recovery", "gross recovery", "net sugar recovery", "gross sugar recovery", "recovery rate"]},
@@ -831,7 +860,8 @@
         {"key": "arr", "label": "Average room rate", "unit": "INR", "better": "up", "means": "average price of a room sold for a night; not revenue for each room available", "names": ["arr", "adr", "average room rate", "average daily rate"]},
         {"key": "revpar", "label": "RevPAR", "unit": "INR", "better": "up", "means": "room revenue for each available room a night; not the average room rate, not total revenue", "names": ["revpar", "revenue per available room"]},
         {"key": "pipeline", "label": "Rooms planned", "unit": "count", "counts": ["rooms", "keys", "room", "key", "count", "units", ""], "better": "up", "means": "rooms being built or signed, not open yet; not rooms open", "names": ["pipeline keys", "pipeline", "rooms in pipeline", "keys in pipeline", "pipeline rooms", "total pipeline keys", "keys under development"]},
-        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]}
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
+        {"key": "net_debt", "level": true, "signed": true, "label": "Net debt", "unit": "any money", "better": "down", "means": "borrowings less cash at the end of the period; not its change", "names": ["net debt", "consolidated net debt"]}
       ]
     },
     "leisure_parks": {
@@ -931,7 +961,7 @@
       ]
     },
     "toll_roads": {
-      "industries": ["Road Assets - Toll Annuity Hybrid-Annuity"],
+      "industries": ["Road Assets - Toll Annuity Hybrid-Annuity", "Civil Construction > Roads & Highways"],
       "drivers": [
         {"key": "toll_collection", "label": "Toll collected", "unit": "INR", "better": "up", "means": "toll collected in the period; not annuities, not its growth", "names": ["toll collection", "toll collections", "toll revenue", "gross toll collection", "toll income", "gross toll revenue"]},
         {"key": "traffic_growth", "signed": true, "label": "Traffic growth", "unit": "%", "better": "up", "means": "growth in traffic over a year; not in toll income", "names": ["traffic growth", "traffic growth yoy"]},
@@ -998,7 +1028,8 @@
         {"key": "same_store_growth", "signed": true, "label": "Same-store growth", "unit": "%", "better": "up", "means": "growth in sales of stores open a year or more; not total, online or volume growth, not a share of sales", "names": ["same store sales growth", "like for like growth", "like for like sales growth", "lfl growth", "same store growth", "sssg", "ssg"]},
         {"key": "export_share", "label": "Export share", "unit": "%", "better": "up", "means": "sales outside India as a share of revenue; not one country's share, not the growth of exports", "names": ["export share", "exports share", "share of exports", "export contribution", "exports contribution", "export revenue share", "international revenue share", "overseas revenue share", "exports as of revenue", "exports as of sales", "export mix", "exports share of revenue", "export share of revenue", "exports share of sales", "international share of revenue", "overseas share of revenue", "share of revenue from exports", "revenue from exports", "exports", "export", "international business share", "international business contribution"]},
         {"key": "gross_margin", "signed": true, "label": "Gross margin", "unit": "%", "better": "up", "means": "gross profit as a share of revenue; not another margin, not its growth or change, not a share of sales", "names": ["gross margin", "gross margins", "gross profit margin"]},
-        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]}
+        {"key": "ebitda_margin", "signed": true, "label": "EBITDA margin", "unit": "%", "better": "up", "means": "EBITDA as a share of revenue, as reported; not operating, EBIT, profit or segment margins of another definition, not a change in margin", "names": ["ebitda margin", "ebitda margins", "ebidta margin"]},
+        {"key": "net_debt", "level": true, "signed": true, "label": "Net debt", "unit": "any money", "better": "down", "means": "borrowings less cash at the end of the period; not its change", "names": ["net debt", "consolidated net debt"]}
       ]
     },
     "paper": {

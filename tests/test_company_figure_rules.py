@@ -11,7 +11,16 @@ import random
 import unittest
 from pathlib import Path
 
-from screener.business_figures import disagrees_with_filings, fold, groups, period_key
+from screener.business_figures import (
+    disagrees_with_filings,
+    fold,
+    groups,
+    period_key,
+    said_by,
+    said_in,
+    uncharted,
+    with_its_businesses,
+)
 from sentiment.company_facts import amount, verified_facts
 
 CHECKED = json.loads((Path(__file__).parent / "fixtures/company_facts/checked_figures.json").read_text())
@@ -600,6 +609,84 @@ class InvariantTests(unittest.TestCase):
                         self.assertTrue(any(
                             f["figure"] == point["figure"] and not f["held"] and f["kind"] == "actual"
                             and f["metric"] in drivers[driver["key"]]["names"] for f in facts))
+
+
+class AnotherBusinessTests(unittest.TestCase):
+    """A company has the list of every business its own figures show, whatever NSE files it under (22 Dec 2026)."""
+
+    BEDS = fact("operational beds", 2424.0, "beds")
+    ARPOB = fact("ARPOB", 7500.0, "INR")
+
+    def test_a_hospital_filed_under_wellness_is_charted_as_one(self):
+        out = fold("JSLL", "Wellness", [reading(self.BEDS, self.ARPOB, fact())])
+        self.assertEqual({row[0] for row in charted(out)}, {"operational_beds", "arpob", "ebitda_margin"})
+        self.assertEqual(out["group"], "business_services+hospitals")
+
+    def test_one_such_figure_is_not_a_business(self):
+        self.assertEqual(charted(fold("X", "Wellness", [reading(self.BEDS)])), set())
+
+    def test_what_every_company_prints_says_nothing(self):
+        common = [fact("ROCE", 21.0), fact("customers", 40.0, "count"), fact("working capital days", 60.0, "days")]
+        self.assertEqual(with_its_businesses("steel", said_by([reading(*common)])), "steel")
+
+    def test_a_figure_that_failed_its_check_says_nothing(self):
+        held = [{**f, "held": "figure not in its quote"} for f in (self.BEDS, self.ARPOB)]
+        self.assertEqual(said_by([reading(*held)]), set())
+
+    def test_a_company_of_several_businesses_has_all_their_lists(self):
+        found = [fact("VNB", 1e9, "INR"), fact("embedded value", 1e11, "INR"), fact("credit cost", 0.9), fact("gross stage 3", 1.1)]
+        lists = with_its_businesses("holding_companies", said_by([reading(*found)])).split("+")
+        self.assertEqual(set(lists), {"holding_companies", "life_insurance", "lenders"})
+
+    def test_a_documents_words_count_only_beside_a_number(self):
+        self.assertEqual({name for name, _ in said_in("Credit cost and ARPOB\fEmbedded value 172")}, {"embedded value"})
+
+    def test_what_no_list_of_its_own_charts_is_reported(self):
+        self.assertEqual(uncharted("cables", [reading(fact("receivable days", 80.0, "days"), fact(), fact("a thing of its own", 3.0))]),
+                         {("receivable days", "days")})
+
+
+class SlipTests(unittest.TestCase):
+    """Three ways a right-looking figure is wrong, met while the lists were checked (22 Dec 2026)."""
+
+    def volumes(self, *quotes, metric="sales volume"):
+        return charted(fold("PATANJALI", "Edible Oil", [reading(*(
+            fact(metric, value, "tonnes", period=period, figure=figure, quote=quote) for value, figure, period, quote in quotes))]))
+
+    def test_a_figure_the_transcript_corrects_is_not_shown(self):
+        out = self.volumes(
+            (1039000.0, "10.39 lakh tons", "H1 FY27", "we have done 10.39 lakh tons (error: actual number is 11.07 lakh tons)"),
+            (939000.0, "9.39", "H1 FY26", "last year 9.39 lakh tons [Errata: to be read as 9.99 lakh tons]"),
+            (49874.0, "49,874", "Q1 FY27", "from 49,000 (to be read as 49,874) tons"),
+            (56122.0, "56,122", "Q2 FY27", "from 49,000 (to be read as 49,874) tons to 56,122 tons"))
+        self.assertEqual({row[4] for row in out}, {49874.0, 56122.0})
+
+    def test_twelve_months_are_not_a_half_year(self):
+        out = self.volumes((1896.0, "1,896", "H1 FY27", "1,896 (rolling 12M - Oct'25 to Sep'26)"), (900.0, "900", "Q2 FY27", "TTM volume 900"),
+                           (1627.0, "1,627", "FY26", "1,627 in the last twelve months"), (450.0, "450", "Q1 FY27", "sold 450"))
+        self.assertEqual({row[4] for row in out}, {1627.0, 450.0})
+
+    def cells(self, *read):
+        return {(row[1], row[3], row[4] / 1e6) for row in charted(fold("EMMVEE", "Other Electrical Equipment", [reading(*(
+            fact("installed capacity", value, "mw", scope=scope, period=period) for scope, period, value in read))]))}
+
+    def test_one_number_two_parts_were_given_is_neither_ones(self):
+        out = self.cells(("Solar modules", "Q2 FY27", 10308.0), ("Solar cells", "Q2 FY27", 10308.0), ("Solar PV modules", "Q1 FY27", 10308.0),
+                         ("Solar cells", "Q1 FY27", 2943.0))
+        self.assertEqual({row[1:] for row in out}, {("Q1 FY27", 10308.0), ("Q1 FY27", 2943.0)})
+
+    def test_a_slide_of_one_business_is_not_the_companys(self):
+        """L&T Finance's rural slide has its own loans and branches, unlabelled; its first slides have the company's."""
+        def slide(page, *facts):
+            return [{**f, "page": page} for f in facts]
+        loans = [slide(page, fact("AUM", 134600.0, "INR", period=period)) for page, period in ((10, "H1 FY27"), (12, "Q2 FY27"))]
+        rural = slide(109, fact("AUM", 31326.0, "INR"), fact("branches", 1950.0, "count", period="Q2 FY26"))
+        out = charted(fold("LTF", "Housing Finance Company", [reading(*loans[0], *loans[1], *rural, *slide(38, fact("branches", 1800.0, "count")))]))
+        self.assertEqual({(row[0], row[4]) for row in out}, {("aum", 134600.0), ("branches", 1800.0)})
+
+    def test_two_names_that_always_agree_are_one_part(self):
+        out = self.cells(("Pune modules", "Q2 FY27", 1188.0), ("Pune plant", "Q2 FY27", 1188.0))
+        self.assertIn(1188.0, {row[2] for row in out})
 
 
 if __name__ == "__main__":
