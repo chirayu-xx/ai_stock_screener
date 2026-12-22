@@ -689,5 +689,44 @@ class SlipTests(unittest.TestCase):
         self.assertIn(1188.0, {row[2] for row in out})
 
 
+class SecondChartTests(unittest.TestCase):
+    """One printed number on two charts: 11 cases in 548 companies, each opened on its slide (22 Dec 2026)."""
+
+    def shown(self, industry, *facts):
+        return {(row[0], row[3], row[4]) for row in charted(fold("X", industry, [reading(*facts)]))}
+
+    def test_a_row_of_one_margin_is_not_another_ones(self):
+        """Ddev's gross margins are 20%, 18% and 18%; it was given its EBITDA margins, one of which had no twin."""
+        years = (("FY25", 12.0), ("FY26", 11.0), ("H1 FY27", 13.0))
+        gross = [fact("gross margin", value, period=year, quote="12% 11% 13%") for year, value in years]
+        ebitda = [fact("EBITDA margin", value, period=year, quote=f"EBITDA Margin % {value}") for year, value in years[:2]]
+        self.assertEqual(self.shown("Specialty Chemicals", *gross, *ebitda), {("ebitda_margin", "FY25", 12.0), ("ebitda_margin", "FY26", 11.0)})
+
+    def test_beds_are_not_seats(self):
+        beds = [fact("operational beds", 2424.0, unit, chart="seats", quote=quote) for unit, quote in
+                (("beds", "2,424 Q2 FY27"), ("count", "with 2,424 operational beds"))]
+        self.assertEqual(self.shown("Wellness", *beds, fact("ARPOB", 7500.0, "INR")),
+                         {("operational_beds", "Q2 FY27", 2424.0), ("arpob", "Q2 FY27", 7500.0)})
+
+    def test_a_shorter_name_for_the_same_number_is_the_longer_ones(self):
+        deck = reading(fact("adjusted EBITDA margin", 5.8))
+        call = reading(fact("EBITDA margin", 5.8, page=None, quote="you see 5.8% EBITDA margin"), source="transcript", source_id="call")
+        self.assertEqual({row[0] for row in charted(fold("X", "E-Retail/ E-Commerce", [deck, call]))}, {"adjusted_ebitda"})
+
+    def test_two_measures_that_are_equal_and_both_named_stay(self):
+        """Marico's sales and volumes both grew 10%."""
+        facts = (fact("revenue growth yoy", 10.0, quote="revenue up 10% YoY, driven by 10% underlying volume growth"),
+                 fact("underlying volume growth yoy", 10.0, quote="10% underlying volume growth"))
+        self.assertEqual({row[0] for row in self.shown("Personal Care", *facts)}, {"sales_growth", "volume_growth"})
+
+    def test_equal_numbers_of_two_slides_stay(self):
+        facts = (fact("gross margin", 53.8, page=30, quote="Gross profit 53.8%"), fact("ROCE", 53.8, page=31))
+        self.assertEqual({row[0] for row in self.shown("Trading & Distributors", *facts)}, {"gross_margin", "roce"})
+
+    def test_a_single_digit_says_nothing(self):
+        facts = (fact("AUM", 6.0, "INR", figure="6", quote="6 Jun-26"), fact("disbursements", 6.0, "INR", figure="6"))
+        self.assertEqual({row[0] for row in self.shown("Housing Finance Company", *facts)}, {"aum", "disbursements"})
+
+
 if __name__ == "__main__":
     unittest.main()

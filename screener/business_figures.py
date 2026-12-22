@@ -635,6 +635,42 @@ def _of_a_parts_slide(stated: list[tuple], drivers: dict[str, dict[str, Any]]) -
     return {id(point) for _, _, slot, number, _, point in stated if not slot[1] and (number, point["page"]) in parts}
 
 
+#: Words of a measure's name a sentence says in its own way: "revenue up 10%" is a growth.
+_SAID_OTHERWISE = frozenset({"growth", "yoy", "qoq", "ratio", "total", "overall", "of", "on", "the"})
+
+
+def _on_a_second_chart(stated: list[tuple], metrics: dict[int, str]) -> set[int]:
+    """The points whose number is another chart's too, for the same part and period, and is not their own.
+
+    Of two readings of one slide or call the one its own words name stays: Ddev's row of EBITDA margins, "12% 11% 11%",
+    was also its gross margins. One name on two charts is the chart's that lists it: JSLL's "2,424 operational beds" was
+    also its seats. A call's "5.8% EBITDA" is the deck's "adjusted EBITDA 5.8%" by a shorter name (FirstCry). Two
+    measures that are equal and both named are both right (Marico's sales and volumes grew 10%).
+    """
+    places: dict[tuple, list[tuple]] = defaultdict(list)
+    rows: dict[tuple, set[int]] = defaultdict(set)
+    for certain, _, slot, number, _, point in stated:
+        words = set(metrics[id(point)].split()) - _SAID_OTHERWISE
+        named = words <= set(metric_name(point["quote"]).split())
+        row = (slot[0], slot[1], number, point["page"], point["quote"])
+        rows[row].add(id(point))
+        if len(re.sub(r"\D", "", point["figure"])) < 2:  # six crore lent and six crore of loans are two sixes
+            continue
+        places[slot[1], slot[3], slot[4], point["low"], point["high"]].append((row, words, named, certain))
+
+    def another_owns(row: tuple, words: set[str], named: bool, certain: bool, other: tuple) -> bool:
+        theirs, said, they_name, listed = other
+        if row[0] == theirs[0]:
+            return False
+        if row[2:4] == theirs[2:4] and (listed and not certain if words == said else they_name and not named):
+            return True
+        return bool(words) and words < said and certain and listed
+
+    # One figure of a row that is another measure's is the whole row's mistake.
+    return {point for read in places.values() for mine in read if any(another_owns(*mine, other) for other in read)
+            for point in rows[mine[0]]}
+
+
 def _of_another_measure(fact: dict[str, Any], driver: dict[str, Any], part: str) -> bool:
     """Whether a figure its reader put on a chart has a name that says otherwise: "operating EBITDA margin" under
     EBITDA margin, the private players' market share, "ethanol sold from syrup route" as the company's."""
@@ -661,7 +697,7 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
     by_key = {driver["key"]: driver for driver in drivers}
     spelt: dict[str, Counter] = defaultdict(Counter)
     slots: dict[tuple, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
-    stated = []
+    stated, metrics = [], []
     for number, reading in enumerate(readings):
         for fact in reading["facts"]:
             listed = next((d for d in named.get(metric_name(fact["metric"]), ()) if in_unit(fact, d["unit"]) is not None), None)
@@ -703,6 +739,7 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             # A name a model sorted, a part that only repeats the line's name or a figure with no date fills a gap; it
             # never argues with one that is sure ("386 added" beside a headcount, Kotak's two kinds of advances).
             certain = bool(listed) and not undated and not _names_the_line(part_name(_owner(fact), symbol), driver)
+            metrics.append(metric_name(fact["metric"]))
             stated.append((certain, written, slot, number, not part or bool(set(part.split()) & set(part_name(fact["quote"]).split())), {
                 "low": value[0], "high": value[1], "figure": str(fact["figure"]), "source": number,
                 "page": fact.get("page"), "quote": " ".join(str(fact["quote"]).split())[:MAX_QUOTE],
@@ -711,6 +748,9 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             }))
     wrong = _given_to_two_parts(stated) | _of_a_parts_slide(stated, by_key)
     held["two values"] += len(wrong)
+    twice = _on_a_second_chart(stated, {id(row[-1]): metric for row, metric in zip(stated, metrics, strict=True)})
+    held["another measure"] += len(twice - wrong)
+    wrong |= twice
     stated = [row for row in stated if id(row[-1]) not in wrong]
     # A half year's level fills its last quarter; one that differs is what was added in it: "56 centres in H1" (PWL).
     quarters = {slot for _, _, slot, *_ in stated}

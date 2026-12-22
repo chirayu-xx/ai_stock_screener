@@ -187,7 +187,9 @@ measure a quarter of an industry's companies print with no chart (`uncharted`): 
 
 Four more kinds of mistake showed on the way and are held: a figure the transcript corrects right after it, twelve
 months given a quarter's name, one number of one slide given to two parts that differ elsewhere, and the unlabelled
-figures of a slide about one business, told by a total under half of the company's.
+figures of a slide about one business, told by a total under half of the company's. A fifth, one printed number on two
+charts: 11 cases in 548 companies, opened one by one, were six wrong, one doubtful and four true coincidences
+(`_on_a_second_chart`): the reading whose own words name the measure stays.
 
 Not built: adding up to the filed total (needs `filing_details`), `business/NSE/latest.json` and the industry
 columns, which come with the pages that read them.
