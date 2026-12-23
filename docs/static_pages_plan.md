@@ -53,7 +53,10 @@ Order, each measured on a preview before the next:
      edge (three loads): Concalls 0.5-0.9 s, Results 0.5-0.6 s, Analysis 0.7-0.8 s, IPOs 0.4-0.6 s. After
      six quiet minutes: Concalls 2.1 s (it woke the Worker: first byte 0.9 s), Results 1.2 s, Analysis
      1.6 s, IPOs 1.1 s. First load of a new build: 2.0, 2.2, 3.1 and 1.1 s. A return visit: 0.3-0.5 s.
-     What is left is the edge copy expiring (2-5 minutes) and the Worker's cold start.
+   - Then an expired copy was served at once and refreshed behind (`STALE_OBJECTS`). After six quiet
+     minutes, one run: Concalls 2.2 s (first page opened: first byte 1.2 s), Results 1.1 s, Analysis 1.5 s,
+     IPOs 0.8 s. What is left is the first byte of the first page opened: 0.8-1.0 s on a new connection on
+     cupel.in too (0.3-0.4 s of it the connection), whichever page it is.
    - Left: the Screener run as an object (the read plan's fix 8), Home's season card, one IPO's page.
 6. The remaining server-rendered pages in `SERVER_RENDERED_PAGES`.
 
