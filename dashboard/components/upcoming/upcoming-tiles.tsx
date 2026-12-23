@@ -1,7 +1,7 @@
 import { CompanyLogo } from "@/components/company-logo";
 import { UpcomingTrigger } from "@/components/upcoming/upcoming-sheet";
 import { formatInteger } from "@/lib/format";
-import type { UpcomingEvent } from "@/lib/upcoming";
+import type { UpcomingEvent } from "@/lib/upcoming-reads";
 import { callTime } from "@/lib/upcoming.mjs";
 
 /** A figure above a list; it opens that list. Spans only: it is a button. */

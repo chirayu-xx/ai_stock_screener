@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { STANCE_FILTERS, callKindLabel, callPanelSource, callPanels, previousCallLabels, groupByCallDate, highlightList, latestOutlooks, outlookSince, outlookTone, runHasCall, searchTerm, sourceLabel, stanceLabel } from "./concalls.mjs";
+import { STANCE_FILTERS, callKindLabel, callPanelSource, callPanels, callsShown, previousCallLabels, groupByCallDate, highlightList, latestOutlooks, outlookSince, outlookTone, runHasCall, searchTerm, sourceLabel, stanceLabel } from "./concalls.mjs";
 
 test("management's stance is the outlook score's band, with its sentence", () => {
   assert.deepEqual(stanceLabel("optimistic", " We expect a strong second half. "), {
@@ -227,4 +227,18 @@ test("an investor call's panel is compared with its earnings call; an earnings c
   assert.equal(previousCallLabels("investor").against, "earnings call");
   assert.equal(previousCallLabels("earnings").since, "Since the previous call");
   assert.deepEqual(previousCallLabels(undefined), previousCallLabels("earnings"));
+});
+
+test("a filter keeps the calls' order, and none keeps them all up to the limit", () => {
+  const calls = [
+    { symbol: "TCS", company: "Tata Consultancy", management_stance: "bullish" },
+    { symbol: "INFY", company: "Infosys", management_stance: null },
+    { symbol: "TATASTEEL", company: "Tata Steel", management_stance: "cautious" },
+  ];
+  const shown = (filters, limit = 150) => callsShown(calls, filters, limit).map((call) => call.symbol);
+  assert.deepEqual(shown({}), ["TCS", "INFY", "TATASTEEL"]);
+  assert.deepEqual(shown({}, 2), ["TCS", "INFY"]);
+  assert.deepEqual(shown({ search: "tata", stances: ["cautious", "bearish"] }), ["TATASTEEL"]);
+  assert.deepEqual(shown({ symbols: ["INFY"] }), ["INFY"]);
+  assert.deepEqual(shown({ symbols: [] }), []);
 });

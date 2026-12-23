@@ -31,7 +31,7 @@ const worker = {
     const setting = typeof env.TABLE_BACKEND === "string" ? env.TABLE_BACKEND.trim() : "";
     if (pathname === OBJECTS_PATH || pathname === D1_PATH) {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-      return pathname === D1_PATH ? serveD1(request, env, verify, setting) : serveObject(request, env.MARKET_DATA, verify, globalThis.caches?.default, ctx);
+      return pathname === D1_PATH ? serveD1(request, env, verify, setting, globalThis.caches?.default, ctx) : serveObject(request, env.MARKET_DATA, verify, globalThis.caches?.default, ctx);
     }
     if (pathname === CANDLES_PATH) {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);

@@ -1,8 +1,7 @@
 /**
  * Rows as the reader hands them on (the table's columns it reads, plus the
  * `company` it adds from the latest run), one per stock, for developing the UI
- * before the table exists. Read only when UPCOMING_FIXTURES=1 (see
- * lib/upcoming.ts); the volumes follow the exchange's notices: results peak
+ * at a peak week's size (app/auth/preview); the volumes follow the exchange's notices: results peak
  * near 200 a day, and about one call in four names no time.
  */
 const RESULTS_PER_DAY = [53, 0, 0, 133, 179, 205, 213, 140, 60, 0, 0, 22, 9];

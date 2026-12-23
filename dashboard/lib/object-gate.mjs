@@ -74,6 +74,16 @@ const OBJECTS = {
   "snapshot-payload": (market, runSymbol) => (runSymbol ? `snapshot-payload/${market}/${runSymbol}.json.gz` : null),
   // The newest run's company facts, no rating (workers/dashboard_publisher.py put_company_facts): Results.
   facts: (market) => `facts/${market}/latest.json`,
+  // Who reported the quarter ending on a date, and every filing's figures for it (workers/result_objects.py): Results.
+  results: (market, end) => (end ? `live/${market}/results/${end}.json` : null),
+  "results-lines": (market, end) => (end ? `live/${market}/results-lines/${end}.json` : null),
+  // Each stock's next result and call date (put_upcoming_object): Results and Concalls.
+  upcoming: (market) => `live/${market}/upcoming.json`,
+  // The newest calls, and every call of the window, which a filter or a search reads (_put_concalls_objects): Concalls.
+  concalls: (market) => `live/${market}/concalls.json`,
+  "concalls-all": (market) => `live/${market}/concalls-all.json`,
+  // The constituents of the market's own indices (workers/live_quotes.py): Results analysis.
+  "index-members": (market) => `live/${market}/index-members.json`,
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
   "price-calendar": (market) => `price-series/${market}/calendar.json.gz`,
   "price-series": (market, symbol) => (symbol ? `price-series/${market}/symbols/${symbol}.json.gz` : null),
@@ -89,7 +99,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // A run date and a symbol.
 const RUN_SYMBOL = new RegExp(`^\\d{4}-\\d{2}-\\d{2}/${SYMBOL.source.slice(1, -1)}$`);
-const ARGUMENT = { "index-bars": SLUG, sector: SLUG, industry: SLUG, "announcements-day": DAY, "snapshot-payload": RUN_SYMBOL };
+const ARGUMENT = { "index-bars": SLUG, sector: SLUG, industry: SLUG, "announcements-day": DAY, results: DAY, "results-lines": DAY, "snapshot-payload": RUN_SYMBOL };
 // Files in sectors/{MARKET}/ that are not a sector page.
 const SECTOR_FILES = new Set(["directory", "weights", "symbols"]);
 
@@ -142,8 +152,20 @@ async function viewerOf(request, verify) {
  * are not, or the Indices page shows the last quote for an hour after Home has the official
  * close (Nifty 500, 23 Dec 2026: 23,876.05 against 23,878.25). Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
  */
-export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, announcements: 120, "announcements-day": 120 };
+export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, announcements: 120, "announcements-day": 120, results: 120, "results-lines": 120 };
 const DEFAULT_TTL = 300;
+
+/**
+ * Objects whose edge copy is still served for up to an hour past its TTL, while a new one is read
+ * behind it (owner, 23 Dec 2026): on a quiet site the copy had nearly always expired, and the first
+ * viewer waited 0.6-1 s for the bucket. The Tools pages' own, which nothing live is drawn from:
+ * never quotes, today's lines or index closes (see OBJECT_TTL).
+ */
+export const STALE_OBJECTS = new Set(["results", "results-lines", "upcoming", "concalls", "concalls-all", "call-highlights-index", "facts",
+  "ipos", "index-members", "index-bar-directory", "index-symbols"]);
+const STALE_SECONDS = 3600;
+/** When a kept copy's TTL runs out, in ms; the edge itself keeps a stale one longer. */
+const FRESH_UNTIL = "x-fresh-until";
 
 /**
  * @param {Request} request
@@ -163,7 +185,19 @@ export async function serveObject(request, bucket, verify, cache, ctx) {
   const ttl = OBJECT_TTL[name] ?? DEFAULT_TTL;
   const type = key.endsWith(".gz") ? "application/gzip" : "application/json";
   const cacheKey = new Request(new URL(`/__objects/${key}`, request.url));
-  let body = cache ? (await cache.match(cacheKey).catch(() => undefined))?.body : undefined;
+  const keep = (body) =>
+    cache.put(cacheKey, new Response(body, { headers: {
+      "content-type": type,
+      "cache-control": `public, max-age=${ttl + (STALE_OBJECTS.has(name) ? STALE_SECONDS : 0)}`,
+      [FRESH_UNTIL]: String(Date.now() + ttl * 1000),
+    } }));
+  const hit = cache ? await cache.match(cacheKey).catch(() => undefined) : undefined;
+  let body = hit?.body;
+  const stale = Boolean(body) && Date.now() > Number(hit.headers.get(FRESH_UNTIL));
+  if (stale && bucket) {
+    // A failed read leaves the copy as it is; the next viewer's request tries again.
+    ctx?.waitUntil(bucket.get(key).then((object) => object && keep(object.body)).catch(() => undefined));
+  }
   if (!body) {
     if (!bucket) return refuse(503, "no bucket");
     const object = await bucket.get(key);
@@ -171,18 +205,17 @@ export async function serveObject(request, bucket, verify, cache, ctx) {
     if (cache) {
       const [served, kept] = object.body.tee();
       body = served;
-      const stored = cache
-        .put(cacheKey, new Response(kept, { headers: { "content-type": type, "cache-control": `public, max-age=${ttl}` } }))
-        .catch(() => undefined);
-      ctx?.waitUntil(stored);
+      ctx?.waitUntil(keep(kept).catch(() => undefined));
     } else body = object.body;
   }
+  // The browser never keeps a stale copy: its next read gets the one fetched behind this.
+  const browserTtl = stale ? 0 : ttl;
   // private: the browser's copy is the viewer's alone.
   const transform = TRANSFORM[name];
   if (transform) {
     const text = await transform(body, viewer.role === "admin").catch(() => null);
     if (text === null) return refuse(502, "unreadable object");
-    return new Response(text, { headers: { "content-type": "application/json", "cache-control": `private, max-age=${ttl}` } });
+    return new Response(text, { headers: { "content-type": "application/json", "cache-control": `private, max-age=${browserTtl}` } });
   }
-  return new Response(body, { headers: { "content-type": type, "cache-control": `private, max-age=${ttl}` } });
+  return new Response(body, { headers: { "content-type": type, "cache-control": `private, max-age=${browserTtl}` } });
 }

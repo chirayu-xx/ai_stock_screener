@@ -56,6 +56,24 @@ class LiveObjectTests(unittest.TestCase):
         repo(store).replace_index_members([{"index_name": "NIFTY 50", "position": 0, "symbol": "A", "company": "a"}])
         self.assertEqual([m["symbol"] for m in rows_of(store, "live/NSE/index-members.json")], ["A"])
 
+    def test_the_concalls_page_reads_its_newest_calls_apart_from_the_rest(self):
+        store = MemoryStore()
+        calls = [{"symbol": f"S{n:03}", "quarter": "2026-09-30", "kind": "earnings", "call_date": "2026-10-30",
+                  "stored_at": None, "outlook_detail": {"big": 1}} for n in range(150)]
+        calls += [{**calls[0], "symbol": "NEW", "call_date": "2026-11-02"},
+                  {**calls[0], "symbol": "LATE", "stored_at": "2026-11-03T00:00:00+00:00"}]
+        repo(store).replace_concall_feed(calls, "2026-06-01")
+        latest = rows_of(store, "live/NSE/concalls.json")
+        self.assertEqual([row["symbol"] for row in latest[:3]], ["NEW", "LATE", "S000"])
+        self.assertEqual((len(latest), len(rows_of(store, "live/NSE/concalls-all.json"))), (150, 152))
+        self.assertNotIn("outlook_detail", latest[0])
+
+    def test_the_upcoming_object_keeps_only_stocks_with_a_date(self):
+        store = MemoryStore()
+        repo(store).put_upcoming_object([{"symbol": "A", "next_result_date": "2027-01-09", "company": "a"}, {"symbol": "B"}])
+        self.assertEqual(rows_of(store, "live/NSE/upcoming.json"),
+                         [{"symbol": "A", "next_result_date": "2027-01-09", "next_call_at": None, "next_call_date": None}])
+
     def test_live_movers_object_carries_no_rating(self):
         store = MemoryStore()
         mover = {"symbol": "A", "price": 1, "change_pct": 2.5, "rated": True, "rating": "BUY"}

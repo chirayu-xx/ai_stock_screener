@@ -269,6 +269,10 @@ class FakeRepo:
         self.written.append(rows)
         return len(rows)
 
+    def put_upcoming_object(self, rows):
+        self.published = {row["symbol"]: row for row in rows}
+        return True
+
 
 CALL_PDF = b"%PDF-"
 
@@ -331,6 +335,7 @@ class RunTests(unittest.TestCase):
         repo = FakeRepo()
         self.assertEqual(self.run_with(repo, FakeFeeds([meeting("AAA", "03-Nov-2026")]))["written"], 1)
         self.assertEqual(repo.written[0][0]["next_result_date"], "2026-11-03")
+        self.assertEqual(repo.published["AAA"]["next_result_date"], "2026-11-03")
 
     def test_progress_is_written_in_batches_so_a_run_cut_short_keeps_it(self):
         repo = FakeRepo()

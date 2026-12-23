@@ -2,7 +2,7 @@ import "server-only";
 
 import { unstable_cache } from "next/cache";
 
-import type { Reader } from "@/lib/results";
+import type { Reader } from "@/lib/result-reads";
 import { cacheWindow, sharedMemo } from "@/lib/shared-memo.mjs";
 import { createAdminClient } from "@/lib/supabase/admin";
 

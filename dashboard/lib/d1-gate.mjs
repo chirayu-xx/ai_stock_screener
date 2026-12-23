@@ -28,6 +28,19 @@ export const MAX_ROWS = 2000;
 const reply = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
+/**
+ * Seconds a read's rows are kept at the edge. The workers write these tables every five minutes at
+ * the most, every viewer asking for the same plan gets the same rows, and D1 bills each scan.
+ */
+export const READ_TTL = 60;
+
+/** Where a read's rows are kept: by relation, plan and whether ratings are in them, never by viewer. */
+async function cacheKey(request, read, plan, admin) {
+  const bytes = new TextEncoder().encode(JSON.stringify([read.relation, plan, admin]));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return new Request(new URL(`/__d1/${[...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`, request.url));
+}
+
 /** The read's plan with its row count bounded, or null when it is not a plan. */
 export function boundedPlan(plan) {
   if (!plan || typeof plan !== "object" || typeof plan.columns !== "string" || !Array.isArray(plan.filters) || !Array.isArray(plan.orders)) {
@@ -42,8 +55,10 @@ export function boundedPlan(plan) {
  * @param {Record<string, any>} env the Worker's bindings (D1_CORE, D1_EVIDENCE, D1_HISTORY, MARKET_DATA)
  * @param {(token: string) => Promise<Record<string, unknown> | null>} verify
  * @param {string} setting the trimmed TABLE_BACKEND
+ * @param {{ match(key: Request): Promise<Response | undefined>, put(key: Request, value: Response): Promise<void> }} [cache] the edge cache (caches.default)
+ * @param {{ waitUntil(promise: Promise<unknown>): void }} [ctx]
  */
-export async function serveD1(request, env, verify, setting) {
+export async function serveD1(request, env, verify, setting, cache, ctx) {
   if (request.method !== "POST") return reply(405, { error: "method" });
   const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
   const access = shellAccess(token ? await verify(token).catch(() => null) : null, "/");
@@ -62,15 +77,29 @@ export async function serveD1(request, env, verify, setting) {
     return file ? (JSON.parse(await file.text()).rows ?? []) : null;
   };
   const admin = access.viewer.role === "admin";
-  const results = await Promise.all(
+  const asked = await Promise.all(
     reads.map(async (read) => {
       const source = Object.hasOwn(SOURCES, read?.relation ?? "") ? SOURCES[read.relation] : null;
       if (!source || !readsOffSupabase(setting, source.table)) return { error: "supabase" };
       const plan = boundedPlan(read.plan);
       if (!plan) return { error: "bad plan" };
+      const key = cache && (await cacheKey(request, read, plan, admin));
+      const kept = key && (await cache.match(key).catch(() => undefined));
+      return kept ? kept.json() : { source, plan, key };
+    }),
+  );
+  // Every lookup is in before the first query, so the reads that missed still go to D1 as one batch.
+  const results = await Promise.all(
+    asked.map(async (read) => {
+      if (!read.source) return read;
       try {
-        const { rows, count } = await runPlan(source, plan, admin, { query, objectRows });
-        return { rows: rows.map(withoutVerdict), count };
+        const { rows, count } = await runPlan(read.source, read.plan, admin, { query, objectRows });
+        const answer = { rows: rows.map(withoutVerdict), count };
+        if (read.key) {
+          const kept = new Response(JSON.stringify(answer), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${READ_TTL}` } });
+          ctx?.waitUntil(cache.put(read.key, kept).catch(() => undefined));
+        }
+        return answer;
       } catch (error) {
         return { error: error instanceof Error ? error.message : String(error) };
       }

@@ -247,3 +247,27 @@ export function sectorIndices(market, sector, published) {
     return found ? [{ name: found, slug: indexSlug(found) }] : [];
   });
 }
+
+/**
+ * The indices a list can be narrowed to, in the directory's order, and a tracked one's
+ * constituents: the market's own lists (`index_members` rows, any order) with NSE's others
+ * after them. An untracked index's constituents are in `index-members/NSE/symbols.json`.
+ *
+ * @param {{ index_name: string, position: number, symbol: string }[]} members
+ * @param {NseEntry[] | null | undefined} nse
+ */
+export function memberIndices(members, nse) {
+  /** @type {Map<string, { position: number, symbols: string[] }>} */
+  const tracked = new Map();
+  for (const { index_name, position, symbol } of members) {
+    const held = tracked.get(index_name);
+    if (held) held.symbols.push(symbol);
+    else tracked.set(index_name, { position, symbols: [symbol] });
+  }
+  const own = [...tracked]
+    .sort((a, b) => a[1].position - b[1].position)
+    .map(([name, { symbols }]) => ({ slug: indexSlug(name), name, members: symbols.length, chart: false, symbols }));
+  return withNseIndices(own, nse)
+    .filter((index) => index.members)
+    .map((index) => ({ slug: index.slug, name: index.name, symbols: /** @type {{ symbols?: string[] }} */ (index).symbols ?? null }));
+}

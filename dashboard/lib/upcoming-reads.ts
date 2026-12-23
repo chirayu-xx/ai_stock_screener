@@ -3,8 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MarketCode } from "@/lib/markets";
 
 /**
- * The `upcoming_events` read itself, on any Supabase client: the server's (lib/upcoming.ts
- * shares it across viewers) or the browser's on a static page. Throws on a failed read;
+ * The `upcoming_events` read itself, on any Supabase client: the browser's on a static page (Home, the stock page). Throws on a failed read;
  * `UpcomingTableMissing` when the table has not been applied, a stable answer.
  */
 

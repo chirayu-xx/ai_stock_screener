@@ -284,6 +284,11 @@ jobs:
       - name: Store BSE-only filings
         if: ${{ !cancelled() }}
         env:
+          # The Results pages' objects (workers/result_objects.py).
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           TABLE_BACKEND_D1: filing_details,${{ vars.TABLE_BACKEND_D1 }}
           FULL: ${{ inputs.full && '--full' || '' }}
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}

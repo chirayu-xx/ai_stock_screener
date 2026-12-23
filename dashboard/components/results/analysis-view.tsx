@@ -1,33 +1,24 @@
-import type { Metadata } from "next";
+"use client";
+
+import { useSearchParams } from "next/navigation";
 
 import { PageTitle } from "@/components/page-title";
 import { EventFilterBar } from "@/components/filters/event-filter-bar";
+import { useMarket } from "@/components/market-provider";
 import { AnalysisChart } from "@/components/results/analysis-chart";
+import { ResultsSkeleton } from "@/components/results/results-skeleton";
 import { ClearFiltersLink } from "@/components/screener/clear-filters-link";
 import { QuarterPicker } from "@/components/results/quarter-picker";
 import { SpanControl } from "@/components/results/span-control";
-import { eventFilterParams, intersectSymbols } from "@/lib/event-filters.mjs";
-import { loadFeedFilters } from "@/lib/feed-filters";
-import { monthsBefore } from "@/lib/financials.mjs";
+import { loadAnalysis, type AnalysisData } from "@/lib/analysis-data";
+import { eventFilterParams } from "@/lib/event-filters.mjs";
 import { formatInteger } from "@/lib/format";
+import { marketToday } from "@/lib/home.mjs";
+import { queryRecord } from "@/lib/results-page.mjs";
+import { ANALYSIS_LINES, ANALYSIS_SPANS, formatChange, quarterLabel, quarterWindow } from "@/lib/results.mjs";
+import { createClient } from "@/lib/supabase/client";
+import { useQueryPage } from "@/lib/use-query-page";
 import { cn } from "@/lib/utils";
-import { marketFromSlug } from "@/lib/markets";
-import { getIndexDirectory, getIndexMembers } from "@/lib/queries";
-import { getQuarterLines } from "@/lib/results";
-import {
-  ANALYSIS_LINES,
-  ANALYSIS_SPANS,
-  chosenSpan,
-  formatChange,
-  quarterEnds,
-  quarterLabel,
-  quarterMedians,
-  quarterWindow,
-} from "@/lib/results.mjs";
-
-export const metadata: Metadata = { title: "Results analysis" };
-export const dynamic = "force-dynamic";
-
 
 /**
  * How the quarters compare: for each of the latest 4, 6 or 8, the median
@@ -37,39 +28,30 @@ export const dynamic = "force-dynamic";
  * Every rate is the one the company's Results card prints, from its stored
  * filings (`quarterMedians`), over the same shared filter bar as the card list
  * -- industry, watchlist and the rules, including the default market-cap
- * floor -- plus an index. Only the filings of the quarters shown and the
- * year-ago ones are read, and only their three lines.
+ * floor -- plus an index.
  *
  * NSE finds a company's quarter by its exact quarter end; the US by the calendar
  * quarter's window, as its companies keep their own fiscal calendars.
  */
-export default async function ResultsAnalysisPage({
-  params,
-  searchParams,
-}: PageProps<"/[market]/results/analysis">) {
-  const market = marketFromSlug((await params).market)!;
-  const query = await searchParams;
-
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: market.timezone }).format(new Date());
-  const span = chosenSpan(query.n);
-  const quarters = quarterEnds(today, span);
-  const periods = [...new Set(quarters.flatMap((end) => [end, monthsBefore(end, 12)]))];
-
-  const [feed, indices] = await Promise.all([
-    loadFeedFilters(market.code, query, { defaultScope: "all" }),
-    getIndexDirectory(market.code),
-  ]);
-  const indexParam = Array.isArray(query.index) ? query.index[0] : query.index;
-  const index = indices.find((item) => item.slug === indexParam && item.members);
-  const members = index ? await getIndexMembers(market.code, index) : null;
-  const scope = intersectSymbols(
-    feed.symbols ? new Set(feed.symbols) : null,
-    members ? members.map((member) => member.symbol) : null,
+export function AnalysisView() {
+  const market = useMarket();
+  const { data, failed } = useQueryPage<AnalysisData>("results-analysis", useSearchParams().toString(), (search, part) =>
+    loadAnalysis(createClient(), market, queryRecord(new URLSearchParams(search)), marketToday(market), part),
   );
+  if (!data && failed) {
+    return (
+      <div className="px-4 py-5 sm:px-6">
+        <div className="panel px-5 py-10 text-center">
+          <p className="text-sm font-medium">Results analysis could not be read. Reload the page to try again.</p>
+        </div>
+      </div>
+    );
+  }
+  if (!data) return <ResultsSkeleton />;
 
-  const lines = scope && scope.size === 0 ? [] : await getQuarterLines(market.code, periods, scope ? [...scope] : null);
   const us = market.code === "US";
-  const rows = quarterMedians(lines, quarters, scope, us);
+  const { rows, span, bar } = data;
+  const today = marketToday(market);
   const reported = rows.reduce((sum, row) => sum + row.results, 0);
 
   const newest = rows[rows.length - 1];
@@ -103,10 +85,10 @@ export default async function ResultsAnalysisPage({
           <QuarterPicker
             param="index"
             name="Index"
-            value={index?.slug ?? ""}
+            value={data.index}
             options={[
               { value: "", label: "All companies" },
-              ...indices.filter((item) => item.members).map((item) => ({ value: item.slug, label: item.name })),
+              ...data.indices,
             ]}
           />
           <SpanControl
@@ -119,7 +101,7 @@ export default async function ResultsAnalysisPage({
         </div>
       </div>
 
-      <EventFilterBar {...feed.bar} />
+      <EventFilterBar market={market.code} defaultScope="all" {...bar} />
 
       {reported && newest ? (
         <div className="space-y-3">

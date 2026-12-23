@@ -6,14 +6,12 @@
  */
 
 import { callOutlook } from "./call-outlook.mjs";
+import { inScope } from "./results-page.mjs";
 import { quarterLabel } from "./results.mjs";
 
-/** The concall_feed columns every reader asks for. */
-export const CONCALL_BASE_COLUMNS =
-  "symbol, company, quarter, call_date, source, tone_score, tone_percentile, guidance_direction, outlook_score, highlights, updated_at";
-// Added after the table first shipped: a deployment that has not re-applied
-// storage/concalls_schema.sql is read with CONCALL_BASE_COLUMNS (lib/concalls.ts).
-export const CONCALL_COLUMNS = `${CONCALL_BASE_COLUMNS}, management_stance, management_stance_quote`;
+/** The concall_feed columns the stock page asks for. */
+export const CONCALL_COLUMNS =
+  "symbol, company, quarter, call_date, source, tone_score, tone_percentile, guidance_direction, outlook_score, highlights, updated_at, management_stance, management_stance_quote";
 
 function number(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
@@ -119,6 +117,22 @@ export function callKindLabel(kind, quarter, { fiscal = false } = {}) {
   // Nearly every call is an earnings call, so only the exception is named; an earnings call shows its quarter.
   const end = isoDate(quarter);
   return { label: null, period: end ? quarterLabel(end, { fiscal }) : null };
+}
+
+/**
+ * The calls a filtered or searched page lists, at most `limit`, in the order given: those of `symbols`
+ * (null for any), with one of `stances` (empty for any), whose symbol or company holds `search`.
+ *
+ * @template {{ symbol: string, company?: string | null, management_stance?: string | null }} T
+ * @param {T[]} calls
+ * @param {{ symbols?: string[] | null, search?: string, stances?: string[] }} filters
+ * @param {number} limit
+ * @returns {T[]}
+ */
+export function callsShown(calls, { symbols = null, search = "", stances = [] }, limit) {
+  return inScope(calls, { symbols, search })
+    .filter((call) => !stances.length || stances.includes(call.management_stance ?? ""))
+    .slice(0, limit);
 }
 
 /** Calls grouped by the day they were held, in the order given. */

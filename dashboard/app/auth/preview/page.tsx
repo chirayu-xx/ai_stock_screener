@@ -63,8 +63,8 @@ export const dynamic = "force-static";
 function UpcomingPreview() {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const rows = fixtureRows(today);
-  const results = eventsFromRows(rows, "results", today) as import("@/lib/upcoming").UpcomingEvent[];
-  const calls = eventsFromRows(rows, "call", today) as import("@/lib/upcoming").UpcomingEvent[];
+  const results = eventsFromRows(rows, "results", today) as import("@/lib/upcoming-reads").UpcomingEvent[];
+  const calls = eventsFromRows(rows, "call", today) as import("@/lib/upcoming-reads").UpcomingEvent[];
   const next = upcomingSummary(calls, today).next;
   const lists = [{ id: "a", name: "Core", symbols: results.slice(0, 20).map((row) => row.symbol) }];
   return (

@@ -1,7 +1,7 @@
 """The US Results page's data: each stock's last quarters, as filings rows.
 
-The Results page reads ``quarterly_filings`` through ``quarterly_result_feed``
-(see ``dashboard/lib/results.ts``). The US has no filing index, so this fills
+The Results page reads ``quarterly_filings`` as the objects
+``workers/result_objects.py`` publishes from it. The US has no filing index, so this fills
 the same table for ``market = 'US'`` from the quarterly income the Financial
 statements workflow has already stored in ``financial_statements`` -- nothing
 is fetched, and the page, the feed view and the YoY arithmetic need no US
@@ -35,6 +35,8 @@ import math
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+from workers import result_objects
 
 logger = logging.getLogger(__name__)
 
@@ -156,6 +158,11 @@ def run(repo, *, dry_run: bool = False, now: datetime | None = None) -> dict[str
     return counts
 
 
+def publish(repo, *, dry_run: bool = False) -> int:
+    """The US Results page's objects, every quarter's: a run is a few a day and redraws stocks across all of them."""
+    return 0 if dry_run or repo.market != "US" else result_objects.publish(repo)
+
+
 def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--market", default="US", help="US (the only market with no filing index)")
@@ -165,7 +172,9 @@ def main(argv: Iterable[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from storage.dashboard_repository import DashboardRepository
 
-    run(DashboardRepository.from_environment(args.market), dry_run=args.dry_run)
+    repo = DashboardRepository.from_environment(args.market)
+    run(repo, dry_run=args.dry_run)
+    publish(repo, dry_run=args.dry_run)
     return 0
 
 

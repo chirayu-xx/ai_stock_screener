@@ -109,6 +109,17 @@ class FakeRepository:
         self.upserted += rows
         return len(rows)
 
+    # What `workers.result_objects` reads and writes: this run's filings as the table now holds them.
+    def writes_objects(self):
+        return True
+
+    def result_filings_after(self, period_end):
+        return [row for row in self.upserted if row["period_end"] > period_end]
+
+    def put_result_quarter(self, end, feed_fields, feed, line_fields, lines):
+        self.result_quarters = {**getattr(self, "result_quarters", {}), end: (feed, lines)}
+        return True
+
     # What `recompose_quarters` reads and writes; the valuation basis reads
     # the same filings after it.
     def quarterly_filings(self, symbols):
@@ -470,6 +481,21 @@ class IncrementalTests(FilingsRun):
         _, _, _, windows = self.run_worker([], {}, repo=repo, full=True)
         self.assertEqual(windows, [FULL_LOOKBACK_DAYS])
         self.assertEqual(repo.state_reads, [None])  # every stored key
+
+    def test_the_results_pages_quarter_is_rewritten_with_the_filings_stored(self):
+        repo = FakeRepository(stored={("AAA", "2026-09-30", True): stored_row(1)})
+        self.run_worker([filing("AAA", "30-SEP-2026", 2)], {"2": document(2732, 419)}, repo=repo)
+        self.assertEqual(list(repo.result_quarters), ["2026-09-30"])
+        feed, lines = repo.result_quarters["2026-09-30"]
+        self.assertEqual((feed[0][0], lines[0][0]), ("AAA", "AAA"))
+
+    def test_the_daily_run_rewrites_every_quarters_results_and_a_dry_run_none(self):
+        repo = FakeRepository()
+        self.run_worker([], {}, repo=repo, full=True)
+        self.assertEqual(len(repo.result_quarters), 13)
+        dry = FakeRepository()
+        self.run_worker([], {}, repo=dry, full=True, dry_run=True)
+        self.assertFalse(hasattr(dry, "result_quarters"))
 
     def test_an_incremental_run_reads_the_stored_keys_of_the_indexed_companies_only(self):
         # A revision of AAA's stored quarter still replaces its row, AAA's

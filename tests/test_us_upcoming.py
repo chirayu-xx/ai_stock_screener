@@ -36,6 +36,10 @@ class FakeRepo:
         self.written += rows
         return len(rows)
 
+    def put_upcoming_object(self, rows):
+        self.published = {row["symbol"]: row for row in rows}
+        return True
+
 
 class ParseTests(unittest.TestCase):
     def test_earliest_future_date_of_a_universe_stock_with_its_timing(self):
