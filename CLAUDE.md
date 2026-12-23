@@ -574,7 +574,8 @@ the scheduled workflows set the same flag.
   the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
   reads nothing once the table reaches retention. A positive or negative row with a filing is given one
   line of what it says (`detail`, and `value_cr`), and so is a live neutral rating, dividend or buyback
-  (`read_when_neutral`): a rating's grades before and after decide an upgrade or downgrade (`rating_move`, grade
+  (`read_when_neutral`; NSE's fund-raising form too, whose kind (`qip`, `preferential_issue`, `rights_issue`) and size are its
+  own fields, no model): a rating's grades before and after decide an upgrade or downgrade (`rating_move`, grade
   then outlook, on one scale), a payout's price a share is shown against the last close ("12.3% above CMP",
   "1.25% of CMP"), both only as the filing prints them,
   by `workers/announcement_details.py`, a step of every Quarterly filings run, 15 rows a run, newest first: Cloudflare
@@ -591,8 +592,12 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   stored with `detail` "" so the partial index `company_announcements_undescribed_idx` holds only rows
   waiting; a scan or a filing that says nothing more is stored "" too. Every reader shows the line in place
   of NSE's heading. The Market page's "All"
-  opens on 1D and reads only the dates its window covers (`windowDates`), each once a visit. A filing linked to NSE's XBRL file (a third)
-  opens NSE's announcements page for the company instead (`filingLink`). A row shows
+  opens on 1D and reads only the dates its window covers (`windowDates`), each once a visit. NSE receives most events twice, a PDF and
+  then a structured form (XBRL, a third of rows): `once_each` / `onceEach` show one, link the form's row to its PDF, and are
+  the bell's rule too (`first_filed`, since an event is written once); a form whose figure (`form_figure`) equals its PDF's
+  takes the PDF's line and is not read by the model (`twin_line`). A form with no PDF
+  opens NSE's announcements page for the company (`filingLink`). "Capacity addition" is a proposal (`capacity_expansion`);
+  `capacity_added` is for what has started. A row shows
   its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words
   "Positive"/"Negative"; the filters are named by the events they cover. Five readers: the
   stock page's Announcements tab (D1 through `/api/d1`, bounded by the symbol index; five

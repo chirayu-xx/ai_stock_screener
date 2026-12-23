@@ -514,6 +514,13 @@ class RetryTests(unittest.TestCase):
             repository.upsert_history_rows([{"symbol": "A"}])
         self.assertEqual(session.calls, 4)
 
+    def test_a_companys_figures_are_read_again_after_a_timeout(self):
+        """One read timed out after 45 minutes of reading, and the run died before it published (23 Dec 2026)."""
+        session = _FlakySession(requests.ReadTimeout("read timed out"))
+        with mock.patch("storage.dashboard_repository.time.sleep"):
+            self.repository(session).fact_readings("TITAN")
+        self.assertEqual(session.calls, 2)
+
     def test_breadth_upsert_asks_for_retries(self):
         session = _FlakySession(requests.ConnectionError("The write operation timed out"))
         repository = self.repository(session)

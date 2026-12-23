@@ -671,12 +671,64 @@ def _on_a_second_chart(stated: list[tuple], metrics: dict[int, str]) -> set[int]
             for point in rows[mine[0]]}
 
 
+#: What a name adds to a chart's that makes it another thing: part of a period, more than one, a moment that is not the
+#: period's end, or a total with something left out or put in. Read in 1,453 documents' names (23 Dec 2026).
+_NOT_THAT = re.compile(
+    r"\b(?:excl(?:uding)?|incl(?:uding)?|without|before(?! exceptional)|prior year|a year ago|previous|at acquisition|acquired|commissioned|commenced|"
+    r"launched|exited|signed|planned|under fit out|closures?|reserved|negotiated|pipeline|potential|peak|life ?time|ltv|cumulative|since|"
+    r"till date|to date|milestone|crossed|impact|premium over|correction|accretion|surplus|provision coverage|ttm|trailing|ltm|"
+    r"adjusted|normali[sz]ed|pre ind ?as|\d+ years?|five years?|years? average|full year average|headroom|still to be)\b", re.IGNORECASE)
+#: A month's or a pace is no period's sum.
+_OF_A_MONTH = re.compile(r"\b(?:monthly|per month|a month|run rate|annuali[sz]ed|annual)\b", re.IGNORECASE)
+_SAID_OF_A_MONTH = re.compile(r"\b(?:last month|this month|per month|a month|every month|each month)\b", re.IGNORECASE)
+_OVER_A_QUARTER = re.compile(r"\bqoq\b|\bquarter[ -]on[ -]quarter\b|\bsequential", re.IGNORECASE)
+#: "We also secured orders aggregating INR14 crores from a domestic customer" is some orders, not the quarter's (Inox India).
+_ONE_ORDER = re.compile(r"\b(?:an|one|single|repeat|maiden|first) order (?!book|intake|inflow)|\borders? [^.;]{0,80}\bfrom (?:a|an|one)\b", re.IGNORECASE)
+#: Words that name no measure alone: "beds" is the bed count, "beds occupied" is not.
+_TOO_FEW = ({"order"}, {"bed"})
+
+
+def _name_words(text: str) -> set[str]:
+    """The words of a name, one form for one and many: "Net NPAs" and "net npa"."""
+    return {word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
+            for word in metric_name(text).replace("/", " ").replace("ebidta", "ebitda").split()}
+
+
+def _goes_by_its_name(fact: dict[str, Any], driver: dict[str, Any]) -> bool:
+    """Whether the figure's own name holds one of its chart's: "domestic order inflow", or "revenue" of the part "India".
+
+    Told the charts, the reader named "gross debt" and "return on equity" as printed and put them on the nearest one,
+    net debt and return on assets. A name as short as "margin" is made whole by its quote.
+    """
+    said = _name_words(fact["metric"])
+    printed = _name_words(fact["quote"])
+    return any((name <= said | _name_words(fact["scope"]) and name not in _TOO_FEW) or (said < name and name <= printed)
+               for name in map(_name_words, (*driver["names"], driver["label"])))
+
+
+def _of_another_span(fact: dict[str, Any], driver: dict[str, Any]) -> bool:
+    """Whether a figure is for a month, a pace or one order where its chart sums the period, or over a quarter where it
+    is over a year. However good its name: "disbursements" that were "last month, INR5.5 crores" (Moneyboxx)."""
+    name, quote = fact["metric"], fact["quote"]
+    if "over a year" in driver["means"].split(";")[0]:
+        return bool(_OVER_A_QUARTER.search(name)) or (not re.search(r"\byoy\b", name) and bool(_OVER_A_QUARTER.search(quote)))
+    if driver["key"] == "order_inflow" and _ONE_ORDER.search(re.split(r"\bincluding\b", quote)[0]):
+        return True
+    a_sum = "in the period" in driver["means"] and driver["unit"] not in ("%", "bps", "x", "days") and "/" not in driver["unit"]
+    named = any(_OF_A_MONTH.search(said) for said in driver["names"])
+    return a_sum and not named and bool(_OF_A_MONTH.search(name) or _SAID_OF_A_MONTH.search(quote))
+
+
 def _of_another_measure(fact: dict[str, Any], driver: dict[str, Any], part: str) -> bool:
     """Whether a figure its reader put on a chart has a name that says otherwise: "operating EBITDA margin" under
     EBITDA margin, the private players' market share, "ethanol sold from syrup route" as the company's."""
-    other = _OTHER_MEASURE.search(fact["metric"])
-    if other and not any(other[0].lower() in name for name in driver["names"]):
+    # A name two models sorted since (`driver`) was asked about by itself; the reader's own chart was not.
+    if fact.get("driver") != driver["key"] and not _goes_by_its_name(fact, driver):
         return True
+    for pattern in (_OTHER_MEASURE, _NOT_THAT):
+        other = pattern.search(fact["metric"])
+        if other and not any(other[0].lower() in name for name in driver["names"]):
+            return True
     if ((driver.get("level") or driver["unit"] in ("%", "days")) and _CHANGED.search(fact["metric"])
             and not any(_CHANGED.search(name) for name in driver["names"])):
         return True
@@ -720,7 +772,7 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             if not listed and _of_another_measure(fact, driver, part):
                 held["another measure"] += 1
                 continue
-            if not planned and (_misspoken(fact) or _over_twelve_months(fact, driver, period)):
+            if not planned and (_misspoken(fact) or _over_twelve_months(fact, driver, period) or _of_another_span(fact, driver)):
                 held["another measure"] += 1
                 continue
             undated = period is None and not planned
@@ -795,6 +847,23 @@ def _over_the_whole(series: dict[tuple, list[dict[str, Any]]], levels: set[str])
             if (total := whole.get(point["period"])) and point["low"] > total["high"] * (1 + SAME_WITHIN):
                 wrong |= {id(point), id(total)}
                 wrong |= {id(p) for p in whole.values() if p["source"] == total["source"] and p["high"] < point["low"]}
+    return wrong
+
+
+def _there_and_back(series: dict[tuple, list[dict[str, Any]]], levels: set[str]) -> set[int]:
+    """The points, by id, of a level less than half, or more than twice, both the one before and the one after it.
+
+    Power Mech's order book, 53,994, then 15,900, then 55,151: the middle one leaves the mining orders out and says so
+    sentences away. An order book or a loan book does not fall by two thirds and come back.
+    """
+    wrong = set()
+    for (key, _, _), points in series.items():
+        if key in levels:
+            ordered = sorted(points, key=lambda point: _span(point["period"])[1])
+            for before, point, after in zip(ordered, ordered[1:], ordered[2:]):
+                sides = (before["high"], after["high"])
+                if min(sides) > 0 and (2 * point["high"] < min(sides) or point["low"] > 2 * max(sides)):
+                    wrong.add(id(point))
     return wrong
 
 
@@ -884,8 +953,11 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
             points[:] = [p for p in points if id(p) in kept]
         plans = [p for p in plans if p not in planned or id(p) in kept]
     levels = {driver["key"] for driver in drivers if driver.get("level") and not driver.get("signed")}
-    for reason, wrong in (("part over whole", _over_the_whole(series, levels)),
-                          ("two values", _at_two_heights(series, {driver["key"] for driver in drivers if driver.get("level")}))):
+    ending = {driver["key"] for driver in drivers if driver.get("level")}
+    # One after the other: what a check removes is no neighbour to the next.
+    for reason, found, of in (("part over whole", _over_the_whole, levels), ("two values", _at_two_heights, ending),
+                              ("out of line", _there_and_back, levels)):
+        wrong = found(series, of)
         held[reason] += len(wrong)
         for points in series.values():
             points[:] = [point for point in points if id(point) not in wrong]

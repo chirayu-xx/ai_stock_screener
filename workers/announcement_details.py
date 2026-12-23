@@ -32,7 +32,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from screener.announcement_detail import detail_line, payout_text, per_share_rupees, quoted_amount
+from screener.announcement_detail import (
+    detail_line,
+    form_figure,
+    form_text,
+    fund_raise,
+    payout_text,
+    per_share_rupees,
+    quoted_amount,
+)
 from screener.announcements import MODEL_EVENTS, payout_kind, rating_grade, rating_move
 from screener.numeric import round_half_up
 
@@ -67,7 +75,8 @@ project, shares or plant concerned and where. Use the space: a bare "Won order" 
 Examples: "Won 3 civil packages of the 1,125 MW Dorjilung hydro project in Bhutan"; \
 "Indian Navy ordered an IP/MPLS network". These examples show the form only: never mention them. \
 Never write the total rupee value (it is shown separately), though a price per share, a face value, dates, MW and tonnes are fine; \
-never name the filing company; no opinion. NONE if the filing says nothing beyond its heading.
+never name the filing company; no opinion. A plan, proposal or board approval has not happened yet: write "To add" or "Approved", never "Added". \
+NONE if the filing says nothing beyond its heading.
 amount: the ONE figure that is the size of what is disclosed (an order's or contract's value, a deal's consideration, a penalty or tax demand, \
 a buyback's size, an investment, a loss or damage), copied exactly as the filing writes it with its currency and unit, e.g. "INR 2,58,06,235" or "Rs. 1,861 Crore". \
 Never a price per share, a face value, share capital, turnover, or an amount received or paid so far. Empty when there is no such figure.
@@ -181,6 +190,8 @@ def filing_text(url: str, folder: Path) -> str:
         if "404" in str(exc):
             return ""
         raise
+    if path.suffix.lower() == ".xml":
+        return form_text(path.read_text(encoding="utf-8", errors="replace"))
     return first_pages_text(path)
 
 
@@ -225,6 +236,11 @@ def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | N
     # A rating's figure is the debt rated, not the event's size.
     sized = row.get("event") not in NO_SIZE_EVENTS and row["category"] != "rating"
     amount = quoted_amount(reading.get("amount"), reading.get("parts"), text) if sized else None
+    stated = form_figure(row["category"], text) if sized else None
+    # An order's form can be wrong where its text is right (Blue Cloud's ₹1,425 crore order is ₹95 crore in the
+    # field, 22 Dec 2026), so it only fills a gap; the model misread the other forms' bare rupees tenfold.
+    if stated and (amount is None or row["category"] != "orders"):
+        amount = (stated, stated)
     words = clean_words(reading.get("line"))
     if words and any(name.lower() in words.lower() and name.lower() not in text.lower() for name in EXAMPLE_NAMES):
         words = None
@@ -236,6 +252,30 @@ def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | N
         fact = payout_text(kind, rupees, price) if rupees else None
     return {**row, "detail": detail_line(amount, words, market_cap_crore=market_cap_crore, fact=fact),
             "value_cr": round_half_up(amount[1], 4) if amount else None}
+
+
+def share_issue(row: dict[str, Any], text: str, market_cap_crore: float | None) -> dict[str, Any]:
+    """A fund-raising form's row with the kind of issue and its size, from the form alone: no model is asked."""
+    event, crore = fund_raise(text) or (None, None)
+    line = detail_line((crore, crore), None, market_cap_crore=market_cap_crore) if crore else ""
+    return {**row, "event": event or row.get("event"), "detail": f"Up to {line}" if line else "",
+            "value_cr": round_half_up(crore, 4) if crore else None}
+
+
+def twin_line(row: dict[str, Any], text: str, described: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """A form's row with the line its PDF was given, when both state one figure for one event that India date:
+    the model is not asked to read a filing twice, nor given the chance to read it differently."""
+    from workers.announcements import day_of, same_figure
+
+    stated = form_figure(row["category"], text)
+    if stated is None:
+        return None
+    for other in described:
+        if (other.get("detail") and other.get("value_cr") is not None and other["symbol"] == row["symbol"]
+                and other.get("event") == row.get("event") and day_of(other) == day_of(row)
+                and same_figure(float(other["value_cr"]), stated)):
+            return {**row, "detail": other["detail"], "value_cr": other["value_cr"]}
+    return None
 
 
 def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.environ, dry_run: bool = False) -> int:
@@ -256,6 +296,10 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
 
         session = requests.Session()
     sizes = repo.market_caps_and_prices(sorted({row["symbol"] for row in pending}))
+    # The forms last: each may take the line of a PDF read before it.
+    pending.sort(key=announcements.is_form)
+    forms = [row for row in pending if announcements.is_form(row) and row.get("direction")]
+    earlier = repo.recent_announcements(min(announcements.day_of(row) for row in forms)) if forms else []
     described = []
     with TemporaryDirectory(prefix="announcement_details_") as folder:
         asked = 0
@@ -268,11 +312,20 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
                         continue
                     category, direction = MODEL_EVENTS[event]
                     row = {**row, "category": category, "direction": direction, "event": event}
+                cap, price = sizes.get(row["symbol"], (None, None))
+                text = None
+                if announcements.is_form(row):
+                    text = filing_text(row["url"], Path(folder))
+                    if row["category"] == "fund_raise":
+                        described.append(share_issue(row, text, cap))
+                        continue
+                    if twin := twin_line(row, text, [*described, *earlier]):
+                        described.append(twin)
+                        continue
                 if asked >= budget:
                     continue  # waits for the next run; an "other" row read now is read again then
                 asked += 1
-                text = filing_text(row["url"], Path(folder))
-                cap, price = sizes.get(row["symbol"], (None, None))
+                text = filing_text(row["url"], Path(folder)) if text is None else text
                 described.append(describe(row, text, lambda event, body: model_reading(session, *keys, event, body),
                                           market_cap_crore=cap, price=price))
             except AIRefused as exc:

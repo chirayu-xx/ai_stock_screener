@@ -402,7 +402,10 @@ def main(argv: list[str] | None = None) -> int:
     counts, read = run(documents, dashboard, reader, text_of, limit=args.limit, workers=args.workers,
                        free_left=free_requests_left(session, free), deadline=started + args.minutes * 60)
     if read:
-        sort_names(read)
+        try:
+            sort_names(read)
+        except Exception as exc:  # the figures are stored and paid for: they are shown without it (TITAN, 23 Dec 2026)
+            logger.error("Names not sorted: %s", str(exc)[:300])
     logger.info("Published %d companies' files", publish(dashboard, read, industries))
     logger.info("Done in %.0f s: %s", time.monotonic() - started, counts)
     # Red in the workflow log only when the run read documents and every one failed.

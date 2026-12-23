@@ -227,6 +227,25 @@ test("a filing NSE received twice is one row, the one with a figure; the same ca
   assert.equal(items.length, 1, "the stock tab shows it once");
 });
 
+test("a form opens the one PDF filed with it, or keeps its own link; the same cases as Python's", () => {
+  const at = "2026-12-12T17:06:00+05:30";
+  const r = (url, extra = {}) => ({ symbol: "UNIDT", seq_id: url, url, announced_at: at, event: "order_win", category: "orders", ...extra });
+  const [form, pdf] = ["https://x/xbrl/f.xml", "https://x/f.pdf"];
+  const [kept, ...rest] = onceEach([r(pdf), r(form, { value_cr: 2.58 })]);
+  assert.deepEqual([kept.url, kept.seq_id, rest.length], [pdf, form, 0]);
+  const meet = { event: null, category: "calls" };
+  assert.deepEqual(onceEach([r(pdf, meet), r(form, meet)]).map((row) => row.url), [pdf, pdf]);
+  for (const others of [
+    [r("https://x/a.pdf", { value_cr: 207 })],
+    [r("https://x/a.pdf", { value_cr: 5 }), r("https://x/b.pdf", { value_cr: 9 })],
+    [r("https://x/a.pdf", { announced_at: "2026-12-11T17:06:00+05:30" })],
+  ]) {
+    assert.ok(onceEach([r(form, { value_cr: 23 }), ...others]).some((row) => row.url === form));
+  }
+  const other = { event: null, category: "other" };
+  assert.ok(onceEach([r("https://x/a.pdf", other), r(form, other)]).some((row) => row.url === form));
+});
+
 test("a debt-segment copy of an equity filing is shown once, as Python's once_each", () => {
   const r = (url, at) => ({ symbol: "CANBK", seq_id: url, url, announced_at: at, event: null });
   const debt = r("https://nsearchives.nseindia.in/content/debt/WDM/CANBK_16122026125323_crisilratings.pdf", "2026-12-16T12:53:31+05:30");

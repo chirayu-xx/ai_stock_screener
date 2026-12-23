@@ -399,6 +399,16 @@ def _contradicted(fact: dict[str, Any], slides: list[Slide] | None, page: int) -
     return bool(slides and period and page <= len(slides)) and slides[page - 1].contradicts(fact["figure"], period)
 
 
+def _measured_from(period: str) -> tuple[str, ...]:
+    """The periods a growth in ``period`` is measured from: the same one a year before and, for a quarter, the last one."""
+    part, _, year = period.rpartition("FY")
+    earlier = [f"{part}FY{int(year) - 1:02d}"]
+    if part.startswith("Q"):
+        quarter = int(part[1])
+        earlier.append(f"Q{quarter - 1} FY{year}" if quarter > 1 else f"Q4 FY{int(year) - 1:02d}")
+    return tuple(earlier)
+
+
 def _on_a_chart(fact: dict[str, Any], slides: list[Slide], page: int | None,
                 quarter: str | None) -> tuple[int | None, bool, str | None]:
     """``(page, wrong, period)``: the slide where the figure stands under its name and over its period, whether
@@ -417,6 +427,11 @@ def _on_a_chart(fact: dict[str, Any], slides: list[Slide], page: int | None,
         if slide.bears_out(fact["figure"], names, period, part, quarter):
             return number, False, None
     axes = [(number, over) for number, slide in printed if (over := slide.period_of(fact["figure"], names))]
+    if _MOVE_RE.search(fact["metric"]) or "growth" in fact["metric"].lower():
+        # A growth's arrow starts over the older bar: "+4.6% YoY" over JSW Cement's H1 FY26 is H1 FY27's. 109 were moved
+        # to the period they are measured from (23 Dec 2026).
+        since = _measured_from(period) if period else ()
+        return next((number for number, over in axes if over[0] in since), None), False, None
     if period and len(axes) == 1 and slides[axes[0][0] - 1].bears_out(fact["figure"], names, axes[0][1][0], part, quarter):
         return axes[0][0], False, axes[0][1][0]
     return None, False, None
