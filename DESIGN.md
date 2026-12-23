@@ -210,6 +210,12 @@ Reuse these before writing a new one.
   range's return; click a session, then another, to measure the return between
   them (chip top-left, a tinted band; Escape or × clears). Rules in
   `lib/price-series.mjs` (`measureReturn`, `rangeReturns`).
+- **Index ranking** (`components/indices/index-ranking.tsx`, Indices page): one range, 1D to Max,
+  drives every chart and the order; a column's heading picks it too. A change's tint is as strong as it
+  is beside the range's strongest move. Names in a list drop the "Nifty" they share.
+- **Above-and-below line** (`components/indices/index-spark.tsx`): a small chart whose line is green
+  above the level its change starts from and red below, over a ruled line at that level. Under the
+  pointer a chip, or the card's own figures, reads the day, level and change. Use it for any new small line.
 - **Factor rose** (`components/stock/key-fundamentals.tsx`): the factor profile
   with Cupel's Blend in the centre; a chip picks a factor and lists its real
   scored inputs.

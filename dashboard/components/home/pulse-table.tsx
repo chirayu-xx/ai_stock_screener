@@ -9,7 +9,7 @@ import { useMarket, useMarketDay } from "@/components/market-provider";
 import { formatPercent } from "@/lib/format";
 import { pctChange } from "@/lib/home-market.mjs";
 import { indexSlug } from "@/lib/indices.mjs";
-import { dayBase, intradayFor, marketDate, withLivePoint } from "@/lib/intraday.mjs";
+import { dayBase, intradayFor, marketDate, withLivePoint, type IntradayObject } from "@/lib/intraday.mjs";
 import { inSession, liveOverlay } from "@/lib/live-quotes.mjs";
 import { marketPath } from "@/lib/markets";
 import type { PulseIndex } from "@/lib/home-data";
@@ -40,7 +40,7 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
   const now = useNow();
   const lookup = useLiveQuotes(market.code, indices.map((index) => index.name), "index");
   const open = inSession(now, market, marketDay);
-  const intraday = useIntraday(market.code);
+  const intraday = useIntraday<IntradayObject>(market.code);
   const today = marketDate(now, market.timezone);
 
   return (

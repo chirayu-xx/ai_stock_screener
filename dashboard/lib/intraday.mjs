@@ -16,7 +16,7 @@ export function marketDate(now, timeZone) {
 }
 
 /** Minutes between two "HH:MM" clock times. */
-function minutes(open, close) {
+export function minutes(open, close) {
   const [oh, om] = open.split(":").map(Number);
   const [ch, cm] = close.split(":").map(Number);
   return ch * 60 + cm - (oh * 60 + om);

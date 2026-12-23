@@ -60,6 +60,12 @@ const OBJECTS = {
   "index-symbols": (market) => (market === "NSE" ? "index-members/NSE/symbols.json" : null),
   // NSE's indices with candles, by group (workers/index_bars.py): the stock page's index links.
   "index-bar-directory": (market) => (market === "NSE" ? "index-bars/NSE/directory.json" : null),
+  // Every index's closes in one object (workers/index_bars.py put_lines): the Indices page's charts;
+  // `-long` is each week's last close since the first one, for its ranges past a year.
+  "index-lines": (market) => `index-bars/${market}/lines.json.gz`,
+  "index-lines-long": (market) => `index-bars/${market}/lines-long.json.gz`,
+  // Today's line of every NSE index, one level a quote run (workers/live_quotes.py publish_index_days).
+  "index-days": (market) => (market === "NSE" ? "live/NSE/index-days.json" : null),
   // One company's full record on one run, "{run date}/{symbol}" (lib/market-data.ts snapshotPayloadPath).
   // It holds the ratings, so it is redacted for the viewer here (TRANSFORM), never passed through.
   "snapshot-payload": (market, runSymbol) => (runSymbol ? `snapshot-payload/${market}/${runSymbol}.json.gz` : null),
@@ -129,9 +135,10 @@ async function viewerOf(request, verify) {
  * from R2. The bucket is in APAC and India's requests land in Europe, so a miss is a second
  * long trip; every viewer gets the same bytes, so after one miss per location they are hits.
  * Each is at most its writer's cadence: a five-minute quote run, a 15-minute filings run, the
- * evening close. Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
+ * evening close. The index lines change once a day and a live quote already ends them, so an
+ * hour costs nothing on screen and spares nearly every visit the trip. Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
  */
-export const OBJECT_TTL = { intraday: 60, "live-market": 60, announcements: 120, "announcements-day": 120 };
+export const OBJECT_TTL = { "index-lines": 3600, "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, announcements: 120, "announcements-day": 120 };
 const DEFAULT_TTL = 300;
 
 /**

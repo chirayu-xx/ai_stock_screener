@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { HEADLINE, byNseGroup, groupIndices, indexSlug, indexTicker, isIndexTicker, rankIndices, sectorIndices, sortIndices, stockIndices, withNseIndices } from "./indices.mjs";
+import { byNseGroup, indexSlug, indexTicker, isIndexTicker, rankIndices, sectorIndices, stockIndices, withNseIndices } from "./indices.mjs";
 import { MAX_RESULTS } from "./search.mjs";
 
 const NSE = [
@@ -95,18 +95,6 @@ test("an NSE index carries its close and changes; a directory without them gives
   assert.equal(withNseIndices([], [{ name: "Nifty Auto", slug: "nifty-auto", group: "Sectoral" }])[0].level, null);
 });
 
-test("a change sort puts the highest first and an index with no figure last", () => {
-  const list = [
-    { name: "B", level: { d1: 1 } },
-    { name: "a", level: null },
-    { name: "C", level: { d1: -2 } },
-    { name: "D", level: { d1: 3 } },
-  ];
-  assert.deepEqual(sortIndices(list, "d1").map((index) => index.name), ["D", "B", "C", "a"]);
-  assert.deepEqual(sortIndices(list, "name").map((index) => index.name), ["a", "B", "C", "D"]);
-  assert.deepEqual(list.map((index) => index.name), ["B", "a", "C", "D"], "the list itself is left as it was");
-});
-
 test("a stock's indices are the directory's own, in its order", () => {
   const directory = [{ slug: "nifty-50" }, { slug: "nifty-capital-markets" }, { slug: "nifty-500" }];
   const symbols = { BSE: ["nifty-500", "nifty-capital-markets"] };
@@ -119,23 +107,6 @@ test("a page filter can ask for every match, not the search box's few", () => {
   const many = Array.from({ length: MAX_RESULTS + 4 }, (_, i) => ({ name: `Nifty Thing ${i}` }));
   assert.equal(rankIndices(many, "thing").length, MAX_RESULTS);
   assert.equal(rankIndices(many, "thing", many.length).length, many.length);
-});
-
-test("the Indices page lists tracked indices first, as its Headline tab, then NSE's by group, constituents or not", () => {
-  const sections = groupIndices([
-    { name: "Nifty Capital Markets", group: "Thematic", members: 20, chart: false, tracked: false },
-    { name: "Nifty 50", group: "Derivatives", members: 50, chart: true, tracked: true },
-    { name: "Nifty IT", group: "Sectoral", members: 10, chart: false, tracked: false },
-    { name: "Nifty Auto", group: "Sectoral", members: null, chart: false, tracked: false },
-  ]);
-  assert.deepEqual(
-    sections.map((section) => [section.group, section.indices.map((index) => index.name)]),
-    [
-      [HEADLINE, ["Nifty 50"]],
-      ["Sectoral", ["Nifty IT", "Nifty Auto"]],
-      ["Thematic", ["Nifty Capital Markets"]],
-    ],
-  );
 });
 
 test("a sector page links the NSE indices of its sector that are published", () => {

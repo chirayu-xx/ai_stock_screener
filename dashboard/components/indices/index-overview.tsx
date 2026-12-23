@@ -83,7 +83,7 @@ export function IndexOverview({
   const chart = overlays.length ? (
     <CompareLines name={name} index={points} members={overlays} from={from} />
   ) : (
-    <IndexChart name={name} points={shown} quote={quote} market={market} now={now} from={from} to={to} linked={false} />
+    <IndexChart name={name} points={shown} quote={quote} market={market} now={now} from={from} to={to} />
   );
 
   return (
@@ -117,31 +117,21 @@ export function IndexOverview({
 
 /**
  * Today's level and change: in the heading of an index with no chart to
- * carry them, and `compact` on the Indices page's cards. Nothing until a
- * quote has loaded, and nothing for an index the vendor serves no level for.
+ * carry them. Nothing until a quote has loaded, and nothing for an index the vendor serves no level for.
  */
 export function IndexLevel({
   market,
   name,
-  batch,
-  compact = false,
   close = null,
 }: {
   market: Market;
   name: string;
-  /**
-   * Every index on the page. Each card asks for all of them, so the first
-   * request carries the lot and the store folds the rest into it, rather
-   * than a request per card.
-   */
-  batch?: readonly string[];
-  compact?: boolean;
   /** NSE's last close (`IndexInfo.level`), shown while no quote is to be had: most of NSE's indices. */
   close?: IndexInfo["level"];
 }) {
-  const quote = useLiveQuotes(market.code, batch ?? [name], "index")(name);
+  const quote = useLiveQuotes(market.code, [name], "index")(name);
   const now = useNow();
-  if (!quote && close) return <Level market={market} price={close.close} change={close.d1} label={close.session ? `NSE close · ${formatDate(close.session)}` : "NSE close"} compact={compact} />;
+  if (!quote && close) return <Level market={market} price={close.close} change={close.d1} label={close.session ? `NSE close · ${formatDate(close.session)}` : "NSE close"} />;
   if (!quote) return null;
   const live = isLive(quote.fetched_at, now);
   return (
@@ -151,7 +141,6 @@ export function IndexLevel({
       change={quote.change_pct}
       tick={quote.tick}
       label={`${live ? "Live" : "As of"} ${quoteTime(quote.traded_at, market.timezone, market.locale, now)} ${market.timezoneLabel}`}
-      compact={compact}
     />
   );
 }
@@ -163,24 +152,17 @@ function Level({
   change,
   label,
   tick,
-  compact,
 }: {
   market: Market;
   price: number;
   change: number | null;
   label: string;
   tick?: ComponentProps<typeof TickFlash>["tick"];
-  compact: boolean;
 }) {
   const level = price.toLocaleString(market.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span
-        className={cn(
-          "numeral font-semibold leading-tight tracking-[-0.02em]",
-          compact ? "text-lg" : "text-[1.625rem]",
-        )}
-      >
+      <span className="numeral text-[1.625rem] font-semibold leading-tight tracking-[-0.02em]">
         <TickFlash tick={tick}>{level}</TickFlash>
       </span>
       <span

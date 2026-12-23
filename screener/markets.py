@@ -125,6 +125,12 @@ class MarketProfile:
     # no such file, and its position-size rule passes every stock (Dec 2026).
     turnover_grade_floors: tuple[float, float] | None = None
 
+    @property
+    def charted_indices(self) -> dict[str, str]:
+        """``{vendor ticker: label}`` of every index the vendor serves a level for, the headline ones first."""
+        quoted = ((index.quote_symbol, index.label) for index in self.live_indices if index.quote_symbol)
+        return dict(self.headline_indices) | dict(quoted)
+
 
 _NSE_PROFILE = MarketProfile(
     code=NSE,

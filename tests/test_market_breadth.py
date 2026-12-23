@@ -1,10 +1,13 @@
 """Market breadth: definitions, denominators and the published row contract."""
 
+import gzip
 import json
 import re
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -17,6 +20,7 @@ from tools.publish_market_breadth import (
     completed_session_cap,
     fetch_fresh_indices,
     fetch_index_points,
+    publish_index_lines,
     stale_indices,
     symbol_observations,
 )
@@ -499,6 +503,29 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual((method, path), ("DELETE", "market_breadth_levels"))
         self.assertEqual(kwargs["params"]["published_at"], f"lt.{stamps.pop()}")
         self.assertEqual(kwargs["params"]["market"], "eq.NSE")
+
+
+class IndexLinesTests(unittest.TestCase):
+    """The US Indices page's charts (publish_index_lines), from the vendor's closes."""
+
+    def publish(self, closes, env=None):
+        written = {}
+        store = SimpleNamespace(put=lambda key, body, kind: written.__setitem__(key, json.loads(gzip.decompress(body))))
+        with patch.dict("os.environ", {"R2_BUCKET": "b"} if env is None else env), patch(
+            "storage.object_backend.r2_from_env", return_value=store
+        ):
+            publish_index_lines(resolve("US"), closes)
+        return written
+
+    def test_every_index_with_closes_is_written_in_the_markets_order(self):
+        written = self.publish({"^NDX": {date(2026, 12, 22): 200.0}, "^GSPC": {date(2026, 12, 22): 100.0}, "^DJI": {}})
+        body = written["index-bars/US/lines.json.gz"]
+        self.assertEqual([row["name"] for row in body["indices"]], ["S&P 500", "Nasdaq-100"])
+        self.assertEqual(body["c"], {"sp-500": [10000], "nasdaq-100": [20000]})
+        self.assertIn("index-bars/US/lines-long.json.gz", written)
+
+    def test_without_r2_nothing_is_written(self):
+        self.assertEqual(self.publish({"^GSPC": {date(2026, 12, 22): 1.0}}, env={"R2_BUCKET": ""}), {})
 
 
 if __name__ == "__main__":

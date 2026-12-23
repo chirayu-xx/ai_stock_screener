@@ -331,6 +331,10 @@ def main(argv=None):
                 logger.warning("No R2 secrets: sector pages not published")
         except Exception as exc:  # noqa: BLE001
             logger.error("Sector objects failed: %s", exc)
+    if profile.code != NSE:
+        extra = [ticker for ticker in profile.charted_indices if ticker not in indices]
+        closes = {**indices, **fetch_index_points(extra, start=args.start, end=args.end, not_after=cap)}
+        publish_index_lines(profile, closes)
     written = repository.replace_market_breadth(rows)
     logger.info("Published %d market breadth rows", written)
     # After the rows, so a list never names a session the charts do not show yet.
@@ -351,6 +355,33 @@ def main(argv=None):
         logger.info("Published live-breadth levels for %d stocks", written_levels)
         publish_period_movers(repository, observations, sessions, market_row["last_session"], classification)
     return 1 if stale else 0
+
+
+def publish_index_lines(profile, closes):
+    """The Indices page's charts for a market with no index archive of its own (the US), from
+    the vendor's closes; NSE's are workers/index_bars.py's. R2 only, never costs the breadth publish."""
+    from storage.object_backend import r2_from_env
+    from workers.index_bars import index_slug, put_lines
+
+    if not os.getenv("R2_BUCKET"):
+        logger.warning("No R2 secrets: index lines not published")
+        return
+    try:
+        entries = [
+            {"name": label, "slug": index_slug(label), "group": None, "headline": place}
+            for place, (ticker, label) in enumerate(profile.charted_indices.items())
+            if closes.get(ticker)
+        ]
+        named = {
+            label: {day.isoformat(): close for day, close in closes[ticker].items()}
+            for ticker, label in profile.charted_indices.items()
+            if closes.get(ticker)
+        }
+        if entries:
+            put_lines(r2_from_env(timeout_seconds=60), profile.code, entries, named)
+            logger.info("Published lines of %d indices", len(entries))
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Index lines failed: %s", exc)
 
 
 def publish_period_movers(repository, observations, sessions, last_session, classification):

@@ -10,7 +10,8 @@ every index NSE computes: open, high, low, close and volume (170 indices on 4 De
 first, so a run cut short still leaves the latest years -- and writes, for
 each index on NSE's live indices page, ``index-bars/NSE/{slug}.json.gz``, which the
 dashboard's candle chart reads (dashboard/components/stock/candle-chart.tsx), then
-``index-bars/NSE/directory.json`` naming them with NSE's group and, where known, how many
+``lines.json.gz`` and ``lines-long.json.gz``, every index's closes in one object for the
+Indices page's charts, then ``index-bars/NSE/directory.json`` naming them with NSE's group and, where known, how many
 constituents ``index-members/NSE/{slug}.json`` lists for the index page's table. The lists
 are niftyindices.com's (``screener.index_members.nifty_constituents``; NSE's archive lacks
 many); ``index_members`` keeps only the Movers indices, so nothing else changes for them.
@@ -36,6 +37,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from screener.markets import NSE, resolve
 from screener.numeric import round_half_up
 
 logger = logging.getLogger(__name__)
@@ -54,6 +56,12 @@ NSE_HEADERS = {
 PREFIX = "index-bars/NSE"
 HISTORY_KEY = f"{PREFIX}/history.csv.gz"
 DIRECTORY_KEY = f"{PREFIX}/directory.json"
+# The Indices page's charts: a year of daily closes, which it opens on, and every week's last
+# close for its longer ranges, read only when one is picked (75 KB and 65 KB gzipped, 23 Dec 2026).
+LINES_KEY = "index-bars/{market}/lines.json.gz"
+LONG_LINES_KEY = "index-bars/{market}/lines-long.json.gz"
+LINE_SESSIONS = 260
+DAYS_KEY = "live/NSE/index-days.json"
 MEMBERS_PREFIX = "index-members/NSE"
 SYMBOLS_KEY = f"{MEMBERS_PREFIX}/symbols.json"
 # 1D, 1M and 1Y as the screener's movers count them (workers/period_movers.py): sessions back.
@@ -273,6 +281,47 @@ def changes(name: str, history: Bars) -> dict[str, float | None]:
     return out
 
 
+Closes = dict[str, dict[str, float]]
+
+
+def lines_object(entries: list[dict[str, Any]], closes: Closes, days: list[str]) -> bytes:
+    """Every index's closes on ``days`` in one gzipped object (dashboard/lib/index-lines.mjs reads it).
+
+    ``closes`` is ``{index name: {date: close}}``. ``c`` holds, by slug, each day's close in
+    hundredths as the difference from the index's last one, null where it has no close that day.
+    An entry's ``headline`` is its place among the market's own indices, null for the rest.
+    """
+    columns: dict[str, list[int | None]] = {}
+    for entry in entries:
+        row: list[int | None] = []
+        last = 0
+        for day in days:
+            close = closes[entry["name"]].get(day)
+            if close is None:
+                row.append(None)
+                continue
+            level = int(round_half_up(close * 100, 0))
+            row.append(level - last)
+            last = level
+        columns[entry["slug"]] = row
+    indices = [{key: entry.get(key) for key in ("name", "slug", "group", "headline")} for entry in entries]
+    body = json.dumps({"indices": indices, "d": days, "c": columns}, separators=(",", ":")).encode()
+    return gzip.compress(body, mtime=0)
+
+
+def week_ends(days: list[str]) -> list[str]:
+    """The last session of each week in ``days`` (ascending)."""
+    weeks = {date.fromisoformat(day).isocalendar()[:2]: day for day in days}
+    return sorted(weeks.values())
+
+
+def put_lines(store, market: str, entries: list[dict[str, Any]], closes: Closes) -> None:
+    """Write a market's two line objects from its indices' closes."""
+    days = sorted({day for entry in entries for day in closes[entry["name"]]})
+    store.put(LINES_KEY.format(market=market), lines_object(entries, closes, days[-LINE_SESSIONS:]), "application/gzip")
+    store.put(LONG_LINES_KEY.format(market=market), lines_object(entries, closes, week_ends(days)), "application/gzip")
+
+
 def symbol_indices(entries: list[dict[str, Any]], lists: dict[str, list[dict[str, Any]]]) -> dict[str, list[str]]:
     """``{symbol: [slug, ...]}``: the indices each stock is listed in, in the directory's order,
     for the stock page's links."""
@@ -343,6 +392,13 @@ def run(
     if lists:
         store.put(SYMBOLS_KEY, json.dumps(symbol_indices(entries, lists), separators=(",", ":")).encode(), "application/json")
     logger.info("Constituents: %d of %d indices listed afresh", len(members), len(entries))
+    headline = {name_key(index.label): place for place, index in enumerate(resolve(NSE).live_indices)}
+    put_lines(
+        store,
+        NSE,
+        [{**entry, "headline": headline.get(name_key(entry["name"]))} for entry in entries],
+        {entry["name"]: {day: rows[entry["name"]][3] for day, rows in history.items() if entry["name"] in rows} for entry in entries},
+    )
     # Last, so it never names an index whose object is not there yet.
     directory = {
         "market": "NSE",
@@ -381,15 +437,36 @@ def main(argv: Iterable[str] | None = None) -> int:
         logger.warning("NSE allIndices refused: %s", error)
         payload = None
     today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    store = r2_from_env(timeout_seconds=60)
     run(
-        r2_from_env(timeout_seconds=60),
+        store,
         get,
         today,
         limit=args.max_fetches,
         groups_payload=payload,
         fetch_members=lambda sizes: nifty_constituents(sizes, get),
     )
+    publish_day(store, payload)
     return 0
+
+
+def publish_day(store, payload: Any) -> None:
+    """The session's whole line of every index, once the day is over (workers/index_days.py), so the
+    Indices page's 1D charts do not depend on every quote run having landed. Never fails the run."""
+    from workers.index_days import day_object, nse_chart, whole_day
+
+    try:
+        stamp = payload["timestamp"] if payload else None
+        body = store.get(LINES_KEY.format(market=NSE))
+        if not stamp or not body:
+            return
+        session = datetime.strptime(stamp.split()[0], "%d-%b-%Y").date().isoformat()
+        names = [entry["name"] for entry in json.loads(gzip.decompress(body))["indices"]]
+        day = whole_day(names, payload, session, nse_chart)
+        if day:
+            store.put(DAYS_KEY, json.dumps(day_object(day, session), separators=(",", ":")).encode(), "application/json")
+    except Exception as error:  # noqa: BLE001 -- the quote runs' lines stand
+        logger.warning("Index day lines not written: %s", error)
 
 
 if __name__ == "__main__":

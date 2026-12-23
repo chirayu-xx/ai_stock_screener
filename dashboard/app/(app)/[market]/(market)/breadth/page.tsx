@@ -56,7 +56,7 @@ export default async function BreadthPage({ params, searchParams }: PageProps<"/
   const metric = listed && LIST_METRICS.includes(listed) ? listed : null;
 
   const nse = market.code === "NSE";
-  const [{ groups, group, indices, failed }, list, flows, fpi] = await Promise.all([
+  const [{ groups, group, failed }, list, flows, fpi] = await Promise.all([
     getMarketBreadth(market.code, selected),
     metric ? breadthList(market, metric, selected, query) : Promise.resolve(null),
     // Display evidence: a failed read drops the panel, never the page.
@@ -84,7 +84,6 @@ export default async function BreadthPage({ params, searchParams }: PageProps<"/
         market={market}
         groups={groups}
         group={group}
-        indices={indices}
         selected={selected}
         list={list}
         failed={failed}
