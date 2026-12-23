@@ -5,9 +5,10 @@ import { readRecentAnnouncements, type RecentAnnouncement } from "@/lib/announce
 import { readObject } from "@/lib/browser-objects";
 import type { Ipo } from "@/lib/ipos";
 import { issueStatus } from "@/lib/ipos.mjs";
+import type { LinePoint } from "@/lib/index-lines.mjs";
 import { monthsBefore } from "@/lib/financials.mjs";
 import { addDays } from "@/lib/home.mjs";
-import { monthlyMovers, profitMovers, pulseBases } from "@/lib/home-market.mjs";
+import { monthlyMovers, profitMovers } from "@/lib/home-market.mjs";
 import { LIVE_MOVERS_LIMIT, type LiveMarket } from "@/lib/live-market";
 import { readLiveMovers } from "@/lib/live-movers-reads";
 import { decodeRow, indexPoints, metricPoints } from "@/lib/market-breadth.mjs";
@@ -39,7 +40,7 @@ type Db = SupabaseClient;
 const WINDOW = 1000;
 /** Headline indices on the pulse card: the Market page's first ones. */
 const PULSE_INDICES = 4;
-/** Closes drawn in the index tile's sparkline. */
+/** Closes kept for an index tile: its sparkline, and the month its changes reach back. */
 const PULSE_TREND = 40;
 const MONTHLY_LIMIT = 5;
 const SEASON_LIMIT = 3;
@@ -54,7 +55,8 @@ const SYMBOL_CHUNK = 400;
 /** Watched stocks whose price series is read for the signals' volume (one object each). */
 export const SIGNAL_SERIES = 20;
 
-export type PulseIndex = NonNullable<ReturnType<typeof pulseBases>> & { name: string; trend: number[] };
+/** A headline index and its last closes, which its tile's figures and month line come from (lib/index-lines.mjs tileChanges). */
+export type PulseIndex = { name: string; points: LinePoint[] };
 /** Only rated stocks are read, so each has a page; the rank itself is never read. */
 export type MonthlyMover = { symbol: string; company: string | null; pct_change_1m: number };
 export type MonthlyMovers = Record<string, { gainers: MonthlyMover[]; losers: MonthlyMover[] }>;
@@ -127,7 +129,7 @@ async function readAll<T>(read: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
-/** The headline indices' closes, reduced to the bases the pulse card's changes are measured from. */
+/** The headline indices' last closes, for the pulse card's tiles. */
 export async function readPulseIndices(db: Db, market: MarketCode): Promise<PulseIndex[]> {
   const { data, error } = await db
     .from("market_breadth")
@@ -138,9 +140,10 @@ export async function readPulseIndices(db: Db, market: MarketCode): Promise<Puls
     .limit(PULSE_INDICES);
   if (error) throw new Error(error.message);
   return (data ?? []).flatMap((row) => {
-    const points = indexPoints(decodeRow(row));
-    const bases = pulseBases(points);
-    return bases ? [{ name: row.name as string, ...bases, trend: points.slice(-PULSE_TREND).map((point: { value: number }) => point.value) }] : [];
+    const points = indexPoints(decodeRow(row))
+      .slice(-PULSE_TREND)
+      .map((point: { time: string; value: number }) => ({ t: Date.parse(point.time), v: point.value }));
+    return points.length ? [{ name: row.name as string, points }] : [];
   });
 }
 

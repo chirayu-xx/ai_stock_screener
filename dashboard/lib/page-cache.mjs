@@ -6,7 +6,7 @@
  */
 
 /** Bumped when a kept value's shape changes, so an old one is never drawn. */
-export const CACHE_VERSION = 2;
+export const CACHE_VERSION = 3;
 const DB_NAME = "cupel-pages";
 const STORE = "pages";
 
