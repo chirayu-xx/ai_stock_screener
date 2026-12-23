@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { objectKey } from "./object-gate.mjs";
+import { OBJECT_TTL, objectKey } from "./object-gate.mjs";
 import {
   LINE_RANGES,
   byChange,
@@ -15,6 +15,7 @@ import {
   sessionDomain,
   shortName,
   thinned,
+  tileChanges,
   withLongPoints,
   withQuotePoint,
 } from "./index-lines.mjs";
@@ -83,6 +84,20 @@ test("a chart with no line today draws the month, and nothing while today is bei
   assert.equal(drawnLine(points, "1Y", null).drawn, "1Y");
 });
 
+test("Home's week and month run to the live session, as the Indices page's do", () => {
+  // 23 Dec 2026: counted from the last close instead, Home's week began on the 15th, a day too early.
+  const closes = line(["2026-11-23", 200], ["2026-12-15", 100], ["2026-12-16", 125], ["2026-12-22", 140]);
+  const quote = { price: 150, session: "2026-12-23", change_pct: 7 };
+  const tile = tileChanges(closes, quote);
+  const live = withQuotePoint(closes, quote);
+  assert.deepEqual(tile, { level: 150, day: 7, week: rangeLine(live, "1W").change, month: rangeLine(live, "1M").change });
+  assert.ok(Math.abs(tile.week - 20) < 1e-9);
+  assert.equal(tile.month, -25);
+  // With no quote, the last close and its own week.
+  assert.equal(tileChanges(closes, null).level, 140);
+  assert.ok(Math.abs(tileChanges(closes, null).week - 40) < 1e-9);
+});
+
 test("weekly closes come before the daily ones, never beside them", () => {
   const daily = line(["2026-01-05", 3], ["2026-01-06", 4]);
   assert.deepEqual(withLongPoints(daily, line(["2025-12-26", 2], ["2026-01-06", 9])).map((p) => p.v), [2, 3, 4]);
@@ -132,4 +147,6 @@ test("the page's objects are on the gate's list, and 1D leads the ranges", () =>
   assert.equal(objectKey("NSE", "index-days"), "live/NSE/index-days.json");
   assert.equal(objectKey("US", "index-days"), null);
   assert.equal(LINE_RANGES[0], "1D");
+  // Held longer, the page would keep the last quote after Home has the official close.
+  assert.equal(OBJECT_TTL["index-lines"], undefined);
 });
