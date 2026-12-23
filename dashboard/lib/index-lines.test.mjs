@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { objectKey } from "./object-gate.mjs";
+import { OBJECT_TTL, objectKey } from "./object-gate.mjs";
 import {
   LINE_RANGES,
   byChange,
@@ -147,4 +147,6 @@ test("the page's objects are on the gate's list, and 1D leads the ranges", () =>
   assert.equal(objectKey("NSE", "index-days"), "live/NSE/index-days.json");
   assert.equal(objectKey("US", "index-days"), null);
   assert.equal(LINE_RANGES[0], "1D");
+  // Held longer, the page would keep the last quote after Home has the official close.
+  assert.equal(OBJECT_TTL["index-lines"], undefined);
 });
