@@ -55,6 +55,21 @@ export function withQuotePoint(points, quote) {
 }
 
 /**
+ * What a chart draws: the range picked, or the past month where today has no line, as Home's
+ * tiles do (`drawn` says which, so the chart is labelled). Nothing while today's is still being read.
+ *
+ * @param {LinePoint[]} points closes, then any live level
+ * @param {string} range one of LINE_RANGES
+ * @param {LinePoint[] | null | undefined} today undefined while it is being read
+ * @returns {{ points: LinePoint[], drawn: string }}
+ */
+export function drawnLine(points, range, today) {
+  if (range !== "1D") return { points: rangeLine(points, range).points, drawn: range };
+  if (today || today === undefined) return { points: today ?? [], drawn: range };
+  return { points: rangeLine(points, "1M").points, drawn: "1M" };
+}
+
+/**
  * One index's line over a range of days and its change across it. The change runs from the
  * first close on or after the range's start, as the index page's own chart counts it, and is
  * null when the index is younger than the range: a missing change is not a zero.

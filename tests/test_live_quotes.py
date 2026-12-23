@@ -620,6 +620,27 @@ class IndexDayTests(unittest.TestCase):
     def test_the_same_trade_time_replaces_the_last_level(self):
         self.assertEqual(add_levels({"t": [1, 2], "c": {"a": [5.0, 6.0]}}, {"a": (2, 6.5)}), ([1, 2], {"a": [5.0, 6.5]}))
 
+    def test_a_day_with_a_hole_is_filled_whole_and_a_sound_one_asks_nothing(self):
+        asked = []
+        start = int(datetime(2026, 10, 16, 3, 45, tzinfo=UTC).timestamp())
+
+        def fill(names):
+            asked.append(names)
+            return [start, start + 300], {"nifty-auto": [97.0, 98.0]}
+
+        repo = FakeRepo()
+        publish_index_days(repo, [self.row("Nifty Auto", 100.0)], "2026-10-16", fill)
+        self.assertEqual(repo.index_days["c"], {"nifty-auto": [97.0, 98.0, 100.0]})
+        self.assertEqual(asked, [["Nifty Auto"]])
+        early = FakeRepo()
+        publish_index_days(early, [self.row("Nifty Auto", 100.0, "2026-10-16T03:50:00+00:00")], "2026-10-16", fill)
+        self.assertEqual(len(asked), 1)
+
+    def test_a_refused_fill_keeps_this_runs_level(self):
+        repo = FakeRepo()
+        publish_index_days(repo, [self.row("Nifty Auto", 100.0)], "2026-10-16", lambda names: None)
+        self.assertEqual(repo.index_days["c"], {"nifty-auto": [100.0]})
+
     def test_a_new_session_starts_afresh(self):
         repo = FakeRepo()
         repo.index_days = {"session": "2026-10-15", "t": [1], "c": {"nifty-auto": [90.0]}}

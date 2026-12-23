@@ -8,6 +8,7 @@ import {
   dayChange,
   dayLines,
   decodeLines,
+  drawnLine,
   lineGeometry,
   nearestPoint,
   rangeLine,
@@ -71,6 +72,15 @@ test("today's line is the vendor's where there is one, a level a run otherwise",
   // The close has moved on: yesterday's line is not today's.
   assert.equal(read({ name: "Nifty Auto", slug: "nifty-auto", points: line(["2026-12-24", 1]) }), null);
   assert.equal(dayLines(null, null)({ name: "x", slug: "x", points }), null);
+});
+
+test("a chart with no line today draws the month, and nothing while today is being read", () => {
+  const points = line(["2026-11-23", 1], ["2026-12-22", 2]);
+  const today = [{ t: 1, v: 5 }, { t: 2, v: 6 }];
+  assert.deepEqual(drawnLine(points, "1D", today), { points: today, drawn: "1D" });
+  assert.deepEqual(drawnLine(points, "1D", null), { points, drawn: "1M" });
+  assert.deepEqual(drawnLine(points, "1D", undefined), { points: [], drawn: "1D" });
+  assert.equal(drawnLine(points, "1Y", null).drawn, "1Y");
 });
 
 test("weekly closes come before the daily ones, never beside them", () => {

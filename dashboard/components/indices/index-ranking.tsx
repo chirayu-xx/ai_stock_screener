@@ -148,7 +148,7 @@ function HeadlineCard({ row, range, market, live }: { row: BoardIndex; range: st
   const [point, setPoint] = useState<LinePoint | null>(null);
   return (
     <Link prefetch={false} href={row.href} className="panel flex h-full flex-col overflow-hidden pt-3 transition-colors duration-(--duration-fast) hover:bg-(--control) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <span className="truncate px-3 text-xs font-medium text-muted-foreground">{point ? pointTime(point, range, market) : row.name}</span>
+      <span className="truncate px-3 text-xs font-medium text-muted-foreground">{point ? pointTime(point, row.drawn, market) : row.name}</span>
       <IndexChange value={point && row.base ? (point.v / row.base - 1) * 100 : row.change} className="px-3 text-lg font-semibold" />
       <span className="tabular px-3 text-xs text-muted-foreground">
         <TickFlash tick={row.tick}>{levelText(point?.v ?? row.level, market)}</TickFlash>

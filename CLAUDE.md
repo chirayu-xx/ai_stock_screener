@@ -306,8 +306,10 @@ the scheduled workflows set the same flag.
   for the US. Its 1D lines are `live/{MARKET}/intraday.json` for the indices Yahoo serves
   (`MarketProfile.charted_indices`) and `live/NSE/index-days.json` for the rest: the quote run already reads
   every NSE index's level (`allIndices`), and adds that one level a run to the day's object
-  (`publish_index_days`), so a missed run is a longer step, not a gap. The Breadth page has no index
-  charts. Rules in `dashboard/lib/index-lines.mjs`; an index younger than a range has no change over it.
+  (`publish_index_days`). A day that starts late or skips runs is read whole from NSE's own index charts
+  (`workers/index_days.py`: one request an index, so never on every run), and `workers/index_bars.py`
+  writes the whole day once more each evening. An index with no line today draws the past month,
+  labelled 1M, as Home does: never a blank. The Breadth page has no index charts. Rules in `dashboard/lib/index-lines.mjs`; an index younger than a range has no change over it.
 - **NSE prices are Yahoo's, with one bar from the bhavcopy when Yahoo lacks it.**
   `PRICE_BAR_FALLBACK_ENABLED` (set in the NSE workflow) lets
   `screener/session_bars.py` fill a symbol's missing expected-session bar from

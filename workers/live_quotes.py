@@ -50,10 +50,11 @@ from zoneinfo import ZoneInfo
 
 from screener import index_members
 from screener.market_calendar import calendar_rows, entry_for, fetch_nse_holidays, parse_nse_holidays
-from screener.markets import MarketProfile, ticker_for
+from screener.markets import NSE, MarketProfile, ticker_for
 from screener.markets import resolve as resolve_market
 from screener.numeric import round_half_up, safe_float
 from workers.index_bars import NSE_GROUPS_URL, NSE_HEADERS, index_slug, name_key
+from workers.index_days import ChartFetcher, Day, has_hole, nse_chart, whole_day
 
 logger = logging.getLogger(__name__)
 
@@ -385,6 +386,7 @@ def run(
     fetch_holidays: Callable[[], dict[str, Any] | None] = fetch_nse_holidays,
     fetch_intraday: IntradayFetcher | None = None,
     fetch_index_levels: IndexLevelFetcher | None = None,
+    fetch_index_chart: ChartFetcher = nse_chart,
 ) -> dict[str, Any]:
     """Refresh one market's quotes. Returns a summary for the log and tests.
 
@@ -423,7 +425,8 @@ def run(
     if fetch_index_levels is not None:
         # Labels last: a tracked index's page asks by its label, not the archive's spelling.
         names = [*repo.index_bar_names(), *(index.label for index in profile.live_indices), *index_tickers.values()]
-        rows = nse_index_rows(fetch_index_levels(), names, profile, fetched_at)
+        index_levels = fetch_index_levels()
+        rows = nse_index_rows(index_levels, names, profile, fetched_at)
         covered = {row["symbol"] for row in rows}
         index_tickers = {ticker: label for ticker, label in index_tickers.items() if label not in covered}
     nse_indices = len(rows)
@@ -469,7 +472,8 @@ def run(
         if fetch_intraday is not None:
             publish_intraday(repo, profile, fetch_intraday, today)
         if nse_indices:
-            publish_index_days(repo, [row for row in rows if row["kind"] == KIND_INDEX], today)
+            index_rows = [row for row in rows if row["kind"] == KIND_INDEX]
+            publish_index_days(repo, index_rows, today, lambda names: whole_day(names, index_levels, today, fetch_index_chart, profile))
     logger.info("Live quotes for %s: %s", profile.code, summary)
     if stock_tickers and len(stocks) < MIN_COVERAGE * len(stock_tickers):
         summary["status"] = "low_coverage"
@@ -516,11 +520,13 @@ def publish_intraday(repo, profile: MarketProfile, fetch: IntradayFetcher, sessi
         logger.warning("Intraday lines not written: %s", exc)
 
 
-def publish_index_days(repo, rows: list[dict[str, Any]], session: str) -> None:
+def publish_index_days(
+    repo, rows: list[dict[str, Any]], session: str, fill: Callable[[list[str]], Day | None] = lambda names: None
+) -> None:
     """``live/{MARKET}/index-days.json``: today's line of every index, one level a run, for the
-    Indices page. The exchange serves no history of the day, so this run's levels are added to
-    the object's; the vendor's fuller line (``publish_intraday``) stands where there is one.
-    Never fails the run."""
+    Indices page. This run's levels are added to the object's; a day that starts late or skips
+    runs is first read whole from the exchange (``fill``, workers/index_days.py). The vendor's
+    line (``publish_intraday``) stands where there is one. Never fails the run."""
     try:
         last = repo.live_index_days_object() or {}
         levels = {
@@ -530,7 +536,12 @@ def publish_index_days(repo, rows: list[dict[str, Any]], session: str) -> None:
         }
         if not levels:
             return
-        times, lines = add_levels(last if last.get("session") == session else {}, levels)
+        day = last if last.get("session") == session else {}
+        times, lines = add_levels(day, levels)
+        if has_hole(times, session, resolve_market(NSE)):
+            whole = fill([row["symbol"] for row in rows])
+            if whole:
+                times, lines = add_levels({"t": whole[0], "c": whole[1]}, levels)
         repo.put_live_index_days_object(times, lines, session)
     except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
         logger.warning("Index day lines not written: %s", exc)

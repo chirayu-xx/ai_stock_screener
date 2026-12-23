@@ -35,9 +35,9 @@ export function IndexSpark({
 }) {
   const id = `spark-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [point, setPoint] = useState<LinePoint | null>(null);
-  const { points, base, domain } = index;
+  const { points, base, domain, drawn } = index;
   const geometry = useMemo(() => lineGeometry(thinned(points, most), { base, domain }), [points, base, domain, most]);
-  if (!geometry || !base) return <div className={cn("grid place-items-center text-xs text-muted-foreground", className)}>—</div>;
+  if (!geometry || !base) return <div className={className} />;
 
   const baseY = geometry.baseY!;
   const shown = point ?? points.at(-1)!;
@@ -84,7 +84,8 @@ export function IndexSpark({
         />
         {point ? <line x1={x} x2={x} y1={0} y2={100} vectorEffect="non-scaling-stroke" className="stroke-foreground/40" /> : null}
       </svg>
-      {point || live ? (
+      {drawn === range || point ? null : <span className="absolute top-0 left-1 text-[11px] leading-none text-muted-foreground">{drawn}</span>}
+      {point || (live && drawn === range) ? (
         <span aria-hidden className="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current" style={{ left: `${x}%`, top: `${y}%` }}>
           {live && !point ? <span className="absolute inset-0 animate-heartbeat rounded-full bg-current" /> : null}
         </span>
@@ -94,7 +95,7 @@ export function IndexSpark({
           className="tabular pointer-events-none absolute bottom-full z-20 mb-1 flex gap-2 rounded-row border border-border bg-popover px-2 py-1 text-xs whitespace-nowrap text-foreground shadow-sm"
           style={x > 50 ? { right: `${100 - x}%` } : { left: `${x}%` }}
         >
-          <span className="text-muted-foreground">{pointTime(point, range, market)}</span>
+          <span className="text-muted-foreground">{pointTime(point, drawn, market)}</span>
           {levelText(point.v, market)}
           <IndexChange value={(point.v / base - 1) * 100} />
         </span>

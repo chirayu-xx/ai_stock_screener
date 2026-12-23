@@ -10,6 +10,7 @@ import {
   LONG_RANGES,
   dayChange,
   dayLines,
+  drawnLine,
   decodeLines,
   rangeLine,
   sessionDomain,
@@ -40,6 +41,8 @@ export type BoardIndex = {
   session: string;
   tick: Tick | null;
   points: LinePoint[];
+  /** The range `points` cover: the one picked, or "1M" where today has no line. */
+  drawn: string;
   /** The time the box spans, when it is not the line's own: the whole session, for 1D. */
   domain?: [number, number];
   /** The level the change is measured from: the previous close for 1D, else the range's first close. */
@@ -52,7 +55,7 @@ export type BoardIndex = {
 /**
  * The Indices page's data: every index's closes (`index-lines`, one object a market), its live
  * level, and today's lines, over one range picked for the whole page. The weekly closes behind
- * the ranges past a year are read once the page has its year to draw.
+ * the ranges past a year are read beside it, not after: in turn they landed past two seconds.
  */
 export function useIndexBoard() {
   const market = useMarket();
@@ -67,11 +70,12 @@ export function useIndexBoard() {
     setFailed(!body);
     return body;
   });
-  const weekly = usePageData<LinesObject>(viewer && lines ? pageKey(viewer.id, market.code, "index-lines-long") : null, () =>
+  const weekly = usePageData<LinesObject>(viewer ? pageKey(viewer.id, market.code, "index-lines-long") : null, () =>
     readObject<LinesObject>(market.code, "index-lines-long"),
   );
   const intraday = useIntraday<IntradayObject>(market.code);
-  const days = useIntraday<IndexDays>(market.code, market.code === "NSE" ? "index-days" : null);
+  const nseDays = useIntraday<IndexDays>(market.code, market.code === "NSE" ? "index-days" : null);
+  const days = market.code === "NSE" ? nseDays : null;
 
   const indices = useMemo(() => {
     const older = new Map(decodeLines(weekly).map((index) => [index.slug, index.points]));
@@ -83,7 +87,7 @@ export function useIndexBoard() {
   const quoteOf = useLiveQuotes(market.code, names, "index");
 
   const rows: BoardIndex[] = useMemo(() => {
-    const today = dayLines(intraday, days);
+    const today = dayLines(intraday ?? null, days ?? null);
     return indices.map((index) => {
       const quote = quoteOf(index.name);
       const lastDay = new Date(index.points.at(-1)!.t).toISOString().slice(0, 10);
@@ -94,8 +98,11 @@ export function useIndexBoard() {
       // Before the weekly closes are in, a longer range would be a year under another name.
       const span = (asked: string) => (LONG_RANGES.includes(asked) && !weekly ? rangeLine([], asked) : rangeLine(points, asked));
       const over = (asked: string) => (asked === "1D" ? day : span(asked).change);
-      const spanned = range === "1D" ? null : span(range);
-      const drawn = spanned ? spanned.points : (today({ ...index, points }) ?? []);
+      // The vendor's line alone is no answer yet: the rest of the market's comes in the other object.
+      const own = today({ ...index, points });
+      const reading = intraday === undefined || days === undefined;
+      const line = LONG_RANGES.includes(range) && !weekly ? { points: [], drawn: range } : drawnLine(points, range, own ?? (reading ? undefined : null));
+      const intradayLine = line.drawn === "1D";
       return {
         name: index.name,
         slug: index.slug,
@@ -105,10 +112,11 @@ export function useIndexBoard() {
         level: last.v,
         session: new Date(last.t).toISOString().slice(0, 10),
         tick: live?.tick ?? null,
-        points: drawn,
-        domain: spanned || !drawn.length ? undefined : sessionDomain(drawn, market.sessionOpen, market.sessionClose),
-        base: spanned ? (drawn[0]?.v ?? null) : dayBase(last.v, day),
-        change: spanned ? spanned.change : day,
+        points: line.points,
+        drawn: line.drawn,
+        domain: intradayLine && line.points.length ? sessionDomain(line.points, market.sessionOpen, market.sessionClose) : undefined,
+        base: intradayLine ? dayBase(last.v, day) : (line.points[0]?.v ?? null),
+        change: over(range),
         over,
       };
     });

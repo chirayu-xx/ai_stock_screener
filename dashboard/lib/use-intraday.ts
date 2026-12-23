@@ -13,10 +13,10 @@ const REVISIT_MS = 60_000;
  * Today's index lines (`intraday`, lib/intraday.mjs; `index-days`, lib/index-lines.mjs), read in the browser from R2 through
  * /api/objects, which the Worker answers before Next loads (about 1 ms of CPU).
  * Asked again when the worker's next run should have landed, as the live quotes
- * are, and not at all while the tab is hidden.
+ * are, and not at all while the tab is hidden. Undefined until the first read answers, null when there is none.
  */
-export function useIntraday<T extends { written_at?: string }>(market: MarketCode, name: "intraday" | "index-days" | null = "intraday"): T | null {
-  const [data, setData] = useState<T | null>(null);
+export function useIntraday<T extends { written_at?: string }>(market: MarketCode, name: "intraday" | "index-days" | null = "intraday"): T | null | undefined {
+  const [data, setData] = useState<T | null | undefined>(undefined);
 
   useEffect(() => {
     if (!name) return;
@@ -34,7 +34,7 @@ export function useIntraday<T extends { written_at?: string }>(market: MarketCod
       if (next) {
         writtenAt = next.written_at ?? null;
         setData(next);
-      }
+      } else setData((kept) => kept ?? null);
       timer = setTimeout(load, nextPollDelay(writtenAt, Date.now()));
     };
     const onVisibility = () => {
