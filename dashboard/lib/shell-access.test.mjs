@@ -189,6 +189,41 @@ test("an object is read from R2 once and then from the edge cache, after the tok
   assert.equal(store.get("https://x.test/__objects/live/NSE/fpi-flows.json").headers.get("cache-control"), "public, max-age=300");
 });
 
+test("an expired Tools object is served at once while a new copy is read behind it; a live one never is", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const store = new Map();
+  // As the edge does, a copy past its max-age is gone.
+  const cache = {
+    match: async (key) => (store.get(key.url)?.until > Date.now() ? store.get(key.url).value.clone() : undefined),
+    put: async (key, value) => void store.set(key.url, { value, until: Date.now() + 1000 * Number(/max-age=(\d+)/.exec(value.headers.get("cache-control"))[1]) }),
+  };
+  let version = 1;
+  const r2 = { get: async () => (version ? { body: new Response(`v${version}`).body } : Promise.reject(new Error("R2 down"))) };
+  const pending = [];
+  const read = async (name) => {
+    const response = await serveObject(request(`market=NSE&name=${name}`, "good"), r2, verify, cache, { waitUntil: (promise) => pending.push(promise) });
+    const text = await response.text();
+    await Promise.all(pending);
+    return `${text} ${response.headers.get("cache-control")}`;
+  };
+  assert.equal(await read("concalls"), "v1 private, max-age=300");
+  await read("live-market");
+
+  version = 2;
+  t.mock.timers.setTime(1_000_000 + 1_800_000);
+  assert.equal(await read("live-market"), "v2 private, max-age=60");
+  assert.equal(await read("concalls"), "v1 private, max-age=0");
+  assert.equal(await read("concalls"), "v2 private, max-age=300");
+
+  // The bucket failing behind it leaves the copy; past the hour nothing is left to serve.
+  version = 0;
+  t.mock.timers.setTime(1_000_000 + 3_600_000);
+  assert.equal(await read("concalls"), "v2 private, max-age=0");
+  t.mock.timers.setTime(1_000_000 + 9_000_000);
+  version = 3;
+  assert.equal(await read("concalls"), "v3 private, max-age=300");
+});
+
 test("a company's payload is redacted for the viewer, never passed through", async () => {
   const stored = { Rating: "BUY", Final_Score: 71, Sector: "Energy" };
   const gz = async () => ({ body: new Response(JSON.stringify(stored)).body.pipeThrough(new CompressionStream("gzip")) });

@@ -413,7 +413,8 @@ the scheduled workflows set the same flag.
   table, `live/{MARKET}/concalls.json` (the newest 150, all the plain page shows, ~35 KB sent) and
   `concalls-all.json` (every call of the window, read once a filter or a search is on). Upcoming
   dates for Results and Concalls are `live/{MARKET}/upcoming.json`, written by both upcoming workers.
-  `/api/d1` keeps an answer at the edge for a minute (`READ_TTL`), keyed by the query and whether
+  An expired edge copy of a Tools object (`STALE_OBJECTS`, `lib/object-gate.mjs`) is served at once for
+  up to an hour while a new one is read behind it; never a live one. `/api/d1` keeps an answer at the edge for a minute (`READ_TTL`), keyed by the query and whether
   the viewer is an admin.
 - **Management's sentiment on the Concalls page is the outlook score in a
   word.** `workers/concall_feed.management_stance` reads the call's outlook

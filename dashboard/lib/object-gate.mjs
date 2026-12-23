@@ -153,6 +153,18 @@ export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days"
 const DEFAULT_TTL = 300;
 
 /**
+ * Objects whose edge copy is still served for up to an hour past its TTL, while a new one is read
+ * behind it (owner, 23 Dec 2026): on a quiet site the copy had nearly always expired, and the first
+ * viewer waited 0.6-1 s for the bucket. The Tools pages' own, which nothing live is drawn from:
+ * never quotes, today's lines or index closes (see OBJECT_TTL).
+ */
+export const STALE_OBJECTS = new Set(["results", "results-lines", "upcoming", "concalls", "concalls-all", "call-highlights-index", "facts",
+  "ipos", "index-members", "index-bar-directory", "index-symbols"]);
+const STALE_SECONDS = 3600;
+/** When a kept copy's TTL runs out, in ms; the edge itself keeps a stale one longer. */
+const FRESH_UNTIL = "x-fresh-until";
+
+/**
  * @param {Request} request
  * @param {{ get(key: string): Promise<{ body: ReadableStream } | null> } | undefined} bucket the MARKET_DATA binding
  * @param {(token: string) => Promise<Record<string, unknown> | null>} verify the token's claims, or null when it does not verify
@@ -170,7 +182,19 @@ export async function serveObject(request, bucket, verify, cache, ctx) {
   const ttl = OBJECT_TTL[name] ?? DEFAULT_TTL;
   const type = key.endsWith(".gz") ? "application/gzip" : "application/json";
   const cacheKey = new Request(new URL(`/__objects/${key}`, request.url));
-  let body = cache ? (await cache.match(cacheKey).catch(() => undefined))?.body : undefined;
+  const keep = (body) =>
+    cache.put(cacheKey, new Response(body, { headers: {
+      "content-type": type,
+      "cache-control": `public, max-age=${ttl + (STALE_OBJECTS.has(name) ? STALE_SECONDS : 0)}`,
+      [FRESH_UNTIL]: String(Date.now() + ttl * 1000),
+    } }));
+  const hit = cache ? await cache.match(cacheKey).catch(() => undefined) : undefined;
+  let body = hit?.body;
+  const stale = Boolean(body) && Date.now() > Number(hit.headers.get(FRESH_UNTIL));
+  if (stale && bucket) {
+    // A failed read leaves the copy as it is; the next viewer's request tries again.
+    ctx?.waitUntil(bucket.get(key).then((object) => object && keep(object.body)).catch(() => undefined));
+  }
   if (!body) {
     if (!bucket) return refuse(503, "no bucket");
     const object = await bucket.get(key);
@@ -178,18 +202,17 @@ export async function serveObject(request, bucket, verify, cache, ctx) {
     if (cache) {
       const [served, kept] = object.body.tee();
       body = served;
-      const stored = cache
-        .put(cacheKey, new Response(kept, { headers: { "content-type": type, "cache-control": `public, max-age=${ttl}` } }))
-        .catch(() => undefined);
-      ctx?.waitUntil(stored);
+      ctx?.waitUntil(keep(kept).catch(() => undefined));
     } else body = object.body;
   }
+  // The browser never keeps a stale copy: its next read gets the one fetched behind this.
+  const browserTtl = stale ? 0 : ttl;
   // private: the browser's copy is the viewer's alone.
   const transform = TRANSFORM[name];
   if (transform) {
     const text = await transform(body, viewer.role === "admin").catch(() => null);
     if (text === null) return refuse(502, "unreadable object");
-    return new Response(text, { headers: { "content-type": "application/json", "cache-control": `private, max-age=${ttl}` } });
+    return new Response(text, { headers: { "content-type": "application/json", "cache-control": `private, max-age=${browserTtl}` } });
   }
-  return new Response(body, { headers: { "content-type": type, "cache-control": `private, max-age=${ttl}` } });
+  return new Response(body, { headers: { "content-type": type, "cache-control": `private, max-age=${browserTtl}` } });
 }
