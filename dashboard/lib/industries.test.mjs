@@ -8,6 +8,7 @@ import {
   quadrantLabel,
   requestedIndustry,
   rotationDomain,
+  industryFromDirectory,
   sortIndustries,
   stageMix,
   stockIndustry,
@@ -66,6 +67,26 @@ test("sorting puts the largest first and a missing figure last", () => {
   assert.deepEqual(sortIndustries(ROWS, "rs", "asc").map((row) => row.slug), ["cement-cement-products", "shipping", "pharmaceuticals", "dairy-products"]);
   assert.equal(sortIndustries(ROWS, "name", "desc")[0].name, "Shipping");
   assert.equal(ROWS[0].slug, "pharmaceuticals", "the input is not reordered");
+});
+
+test("an industry is drawn from the table's row until its own object lands", () => {
+  const directory = {
+    run_date: "2026-12-22",
+    last_session: "2026-12-22",
+    industries: [
+      { slug: "pharma", name: "Pharma", parent: null, m: ["SUN", "COHANCE"] },
+      { slug: "pharma--cdmo", name: "CDMO", parent: "pharma", m: ["COHANCE"] },
+      { slug: "old", name: "Old", parent: null },
+    ],
+  };
+  const pharma = industryFromDirectory(directory, "pharma");
+  assert.deepEqual(pharma.members.map((member) => member.s), ["SUN", "COHANCE"]);
+  assert.deepEqual(pharma.subs.map((sub) => sub.slug), ["pharma--cdmo"]);
+  assert.equal(pharma.level, undefined, "the charts are the object's alone");
+  assert.equal(industryFromDirectory(directory, "pharma--cdmo").parent_name, "Pharma");
+  assert.equal(industryFromDirectory(directory, "old"), null, "published before rows named their stocks");
+  assert.equal(industryFromDirectory(directory, "nope"), null);
+  assert.equal(industryFromDirectory(null, "pharma"), null);
 });
 
 test("a breadth share is tinted only outside 40-60%, twice as strong from 75% or under 25%", () => {

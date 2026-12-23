@@ -180,7 +180,9 @@ class BuildTests(unittest.TestCase):
         self.assertIsNone(rising["ytd"])  # every session is in 2025: no prior-year close
 
         detail = objects["rising"]
-        self.assertEqual({key: detail[key] for key in rising}, rising)
+        self.assertEqual({key: detail[key] for key in rising if key != "m"}, {k: v for k, v in rising.items() if k != "m"})
+        self.assertEqual(rising["m"], [member["s"] for member in detail["members"]])
+        self.assertNotIn("m", detail)
         self.assertEqual(detail["stages"], {"Stage 2": 2})
         self.assertEqual(detail["level"]["series"][:11], '{"c":[10000')
         self.assertEqual(detail["trail"][-1]["d"], run_date)
