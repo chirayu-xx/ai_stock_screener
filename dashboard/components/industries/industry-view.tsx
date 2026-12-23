@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 import { useShellViewer } from "@/components/browser-shell";
 import { DataTable } from "@/components/data-table";
 import { IndexOverview } from "@/components/indices/index-overview";
-import { subColumns, type IndustryRow, type SubIndustryRow } from "@/components/industries/industry-columns";
+import { subColumns, type IndustryDirectory, type IndustryRow, type SubIndustryRow } from "@/components/industries/industry-columns";
 import { IndustryMembers } from "@/components/industries/industry-members";
 import { RotationChart } from "@/components/industries/rotation-chart";
 import { useMarket } from "@/components/market-provider";
@@ -17,7 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { readObject } from "@/lib/browser-objects";
 import { formatDate, formatPercent } from "@/lib/format";
 import { indexSlug } from "@/lib/indices.mjs";
-import { industryPath, quadrantLabel, stageMix } from "@/lib/industries.mjs";
+import { latestRun } from "@/lib/latest-run";
+import { industryFromDirectory, industryPath, quadrantLabel, stageMix } from "@/lib/industries.mjs";
 import { marketPath, type Market } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { usePageData } from "@/lib/use-page-data";
@@ -28,9 +29,10 @@ type Member = { s: string; c: string | null; d1: number | null };
 type Industry = IndustryRow & {
   run_date: string | null;
   last_session: string | null;
-  stages: Record<string, number>;
-  level: { sessions: string; series: string } | null;
-  trail: { d: string; quadrant: string; rs_ratio: number; rs_momentum: number }[];
+  /** These three come with the industry's own object: undefined while it is on its way (industryFromDirectory). */
+  stages?: Record<string, number>;
+  level?: { sessions: string; series: string } | null;
+  trail?: { d: string; quadrant: string; rs_ratio: number; rs_momentum: number }[];
   members: Member[];
   /** A sub-industry's basic industry, by name (its slug is `parent`). */
   parent_name?: string | null;
@@ -63,11 +65,21 @@ export function IndustryView({ slug }: { slug: string }) {
   // A read that finds nothing is kept as a "missing" marker, so a bad slug is a message, not a spinner.
   const data = usePageData<Industry | { missing: true }>(
     viewer ? pageKey(viewer.id, market.code, `industry:${slug}`) : null,
-    async () => (await readObject<Industry>(market.code, "industry", slug)) ?? { missing: true },
+    async () => {
+      // Its stocks' rows need the latest run (IndustryMembers): asked for now, it is there when the members are.
+      void latestRun(market.code).catch(() => undefined);
+      return (await readObject<Industry>(market.code, "industry", slug)) ?? { missing: true };
+    },
   );
 
-  if (!data) return <Skeletons />;
-  if ("missing" in data) {
+  // The table's own read, usually already in this browser: enough for the header and the stocks.
+  const directory = usePageData<IndustryDirectory>(viewer ? pageKey(viewer.id, market.code, "industries") : null, () =>
+    readObject<IndustryDirectory>(market.code, "industry-directory"),
+  );
+  const shown = data ?? industryFromDirectory(directory, slug);
+
+  if (!shown) return <Skeletons />;
+  if ("missing" in shown) {
     return (
       <div className="space-y-6 px-4 py-5 sm:px-6">
         <BackLink market={market} />
@@ -80,7 +92,7 @@ export function IndustryView({ slug }: { slug: string }) {
       </div>
     );
   }
-  return <Body market={market} industry={data} />;
+  return <Body market={market} industry={shown} />;
 }
 
 function BackLink({ market }: { market: Market }) {
@@ -204,9 +216,11 @@ function Body({ market, industry }: { market: Market; industry: Industry }) {
             members={industry.members.map((member) => ({ symbol: member.s, company: member.c, d1: member.d1 }))}
           />
         </section>
+      ) : industry.level === undefined ? (
+        <Skeleton className="h-[480px] w-full rounded-lg" />
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      {industry.trail ? <div className="grid gap-4 lg:grid-cols-2">
         <section aria-labelledby="rotation-title" className="panel space-y-3 p-5 sm:p-6">
           <div className="flex items-baseline justify-between gap-3">
             <h2 id="rotation-title" className="text-heading font-semibold">
@@ -250,7 +264,7 @@ function Body({ market, industry }: { market: Market; industry: Industry }) {
             <p className="py-10 text-center text-sm text-muted-foreground">No member has a stage yet.</p>
           )}
         </section>
-      </div>
+      </div> : <Skeleton className="h-[360px] w-full rounded-lg" />}
 
       <IndustryMembers
         key={industry.slug}

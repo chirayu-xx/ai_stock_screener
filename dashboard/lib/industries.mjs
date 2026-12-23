@@ -83,6 +83,28 @@ export function levelRows(rows, level) {
 }
 
 /**
+ * What the table's directory already knows of one industry, in the shape of its own object:
+ * drawn while that object is on its way. Its charts and stage mix are the object's alone.
+ *
+ * @template {{ slug: string, name: string, parent?: string | null, m?: string[] }} R
+ * @param {{ run_date: string | null, last_session: string | null, industries: R[] } | null | undefined} directory
+ * @param {string} slug
+ */
+export function industryFromDirectory(directory, slug) {
+  const row = directory?.industries.find((entry) => entry.slug === slug);
+  if (!row?.m) return null;
+  const parent = directory.industries.find((entry) => entry.slug === row.parent);
+  return {
+    ...row,
+    run_date: directory.run_date,
+    last_session: directory.last_session,
+    parent_name: parent?.name ?? null,
+    subs: directory.industries.filter((entry) => entry.parent === slug),
+    members: row.m.map((symbol) => ({ s: symbol, c: null, d1: null })),
+  };
+}
+
+/**
  * The rows the table shows: groups of at least `MIN_STOCKS` unless `all`, in one quadrant
  * when `signal` names one, and matching `query` in the industry's, its sector's or its parent's name.
  *

@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useShellViewer } from "@/components/browser-shell";
 import { DataTable } from "@/components/data-table";
 import { SearchInput } from "@/components/filters/live-search";
-import { nameColumn, viewColumns, type IndustryRow } from "@/components/industries/industry-columns";
+import { nameColumn, viewColumns, type IndustryDirectory, type IndustryRow } from "@/components/industries/industry-columns";
 import { IndustryView } from "@/components/industries/industry-view";
 import { useMarket } from "@/components/market-provider";
 import { ScrollFade } from "@/components/scroll-fade";
@@ -29,12 +29,6 @@ import {
 import { pageKey } from "@/lib/page-cache.mjs";
 import { usePageData } from "@/lib/use-page-data";
 import { cn } from "@/lib/utils";
-
-type Directory = {
-  run_date: string | null;
-  last_session: string | null;
-  industries: IndustryRow[];
-};
 
 type View = keyof typeof VIEWS;
 type Level = "detailed" | "nse";
@@ -69,8 +63,8 @@ export function IndustriesSkeleton() {
 function IndustriesTable() {
   const market = useMarket();
   const viewer = useShellViewer();
-  const data = usePageData<Directory>(viewer ? pageKey(viewer.id, market.code, "industries") : null, () =>
-    readObject<Directory>(market.code, "industry-directory"),
+  const data = usePageData<IndustryDirectory>(viewer ? pageKey(viewer.id, market.code, "industries") : null, () =>
+    readObject<IndustryDirectory>(market.code, "industry-directory"),
   );
   const [view, setView] = useState<View>("overview");
   const [level, setLevel] = useState<Level>("detailed");

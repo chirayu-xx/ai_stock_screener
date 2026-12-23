@@ -301,7 +301,12 @@ def build_industries(
             details[parent].setdefault("subs", []).append({key: entry[key] for key in SUB_FIELDS})
             details[entry["slug"]]["parent_name"] = groups[parent]["name"]
     last_session = upto[-1].isoformat() if upto else None
-    directory = {"run_date": run_date, "last_session": last_session, "industries": table}
+    # Each row names its stocks, so an industry's page draws its header and its stocks from the table
+    # the browser already holds, and only the charts wait for the industry's own object.
+    directory = {
+        "run_date": run_date, "last_session": last_session,
+        "industries": [{**entry, "m": [row["symbol"] for row in groups[entry["slug"]]["members"]]} for entry in table],
+    }
     objects = {
         slug: {"run_date": run_date, "last_session": last_session, **detail.pop("entry"), **detail}
         for slug, detail in details.items()

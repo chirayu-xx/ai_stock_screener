@@ -20,8 +20,12 @@ export type IndustryRow = {
   dominant_stage: string | null;
   rs: number | null;
   rotation: Rotation | null;
+  /** Its stocks' symbols, largest first; absent from a directory published before 23 Dec 2026. */
+  m?: string[];
 } & Record<"d1" | "w1" | "m1" | "m3" | "m6" | "y1" | "ytd", number | null> &
   Record<"e4w" | "e4w_w" | "e20w" | "e20w_w" | "e40w" | "e40w_w" | "s2" | "s2_w", number | null>;
+/** `industries/{MARKET}/directory.json`, the table. */
+export type IndustryDirectory = { run_date: string | null; last_session: string | null; industries: IndustryRow[] };
 /** What a sub-industry carries on its parent's page (workers/industries.SUB_FIELDS). */
 export type SubIndustryRow = Pick<IndustryRow, "slug" | "name" | "count" | "d1" | "m1" | "y1" | "rs" | "rotation">;
 
