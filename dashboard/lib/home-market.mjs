@@ -3,33 +3,12 @@
  * it; the reads that feed it are in home-market.ts.
  */
 
-import { pointAt, rangeStart } from "./market-breadth.mjs";
 import { periodMovers } from "./period-movers.mjs";
 
 /** Percent change from `from` to `to`; null when either is missing or `from` is not positive. */
 export function pctChange(from, to) {
   if (!Number.isFinite(from) || !Number.isFinite(to) || from <= 0) return null;
   return (to / from - 1) * 100;
-}
-
-/**
- * The closes an index's changes are measured from: the last bar, the one
- * before it, and the bars a week and a month earlier (the last on or before
- * that date, so a holiday borrows the prior close). Null for a series too
- * short to have a last bar.
- *
- * @param {{time: string, value: number}[]} points oldest first
- */
-export function pulseBases(points) {
-  const last = points.at(-1);
-  if (!last) return null;
-  const at = (date) => pointAt(points, date)?.value ?? null;
-  return {
-    last,
-    prev: points.length > 1 ? points.at(-2).value : null,
-    week: at(rangeStart(last.time, null, 7)),
-    month: at(rangeStart(last.time, 1, null)),
-  };
 }
 
 /**
