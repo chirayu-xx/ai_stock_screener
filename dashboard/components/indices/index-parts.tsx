@@ -2,19 +2,8 @@
 
 import { ScrollFade } from "@/components/scroll-fade";
 import { SegmentedControl } from "@/components/segmented-control";
-import { formatPercent } from "@/lib/format";
 import { LINE_RANGES, type LinePoint } from "@/lib/index-lines.mjs";
 import type { Market } from "@/lib/markets";
-import { cn } from "@/lib/utils";
-
-/** A change, green or red; "—" when the index is younger than the range. */
-export function IndexChange({ value, className }: { value: number | null; className?: string }) {
-  return (
-    <span className={cn("tabular", value === null ? "text-muted-foreground" : value >= 0 ? "text-positive" : "text-negative", className)}>
-      {formatPercent(value, 2, true)}
-    </span>
-  );
-}
 
 export const levelText = (value: number, market: Market) =>
   value.toLocaleString(market.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });

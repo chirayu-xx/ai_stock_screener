@@ -187,7 +187,7 @@ class NseSectorRowsTests(unittest.TestCase):
         {"symbol": "ODDCO.BO", "sector": "Industrials", "industry": "Conglomerates"},
     ]
     CLASSIFIED = {
-        "TDPOWERSYS": {"sector": "Capital Goods", "industry": "Electrical Equipment"},
+        "TDPOWERSYS": {"sector": "Capital Goods", "industry": "Electrical Equipment", "basic": "Heavy Electrical Equipment"},
         "BHEL": {"sector": "Capital Goods", "industry": "Electrical Equipment"},
         "SIEMENS": {"sector": "Capital Goods", "industry": "Electrical Equipment"},
         "HDFCBANK": {"sector": "Financial Services", "industry": "Banks"},
@@ -200,7 +200,9 @@ class NseSectorRowsTests(unittest.TestCase):
         self.assertEqual(out["POWERX.BO"], "Capital Goods")
         self.assertIsNone(out["ODDCO.BO"])  # no classified member of its industry: left off
         industries = {row["symbol"]: row["nse_industry"] for row in sectors.nse_sector_rows(self.ROWS, self.CLASSIFIED)}
-        self.assertEqual(industries["TDPOWERSYS"], "Electrical Equipment")
+        # The basic industry, the level the industry pages group by, so the stock page can link it.
+        self.assertEqual(industries["TDPOWERSYS"], "Heavy Electrical Equipment")
+        self.assertIsNone(industries["BHEL"])  # no basic industry: no industry page to name
         self.assertIsNone(industries["POWERX.BO"])  # its sector is inferred, its industry is not
 
     def test_an_industry_split_between_sectors_infers_nothing(self):

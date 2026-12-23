@@ -78,6 +78,11 @@ test("a price series is keyed by a plain exchange symbol, never a path", () => {
   assert.equal(objectKey("NSE", "index-bars", "NIFTY-50"), null);
   assert.equal(objectKey("US", "index-bars", "sp-500"), null);
   assert.equal(objectKey("NSE", "price-series", "nifty-50"), null);
+  assert.equal(objectKey("US", "industry-directory"), "industries/US/directory.json");
+  assert.equal(objectKey("NSE", "industry", "pharmaceuticals"), "industries/NSE/pharmaceuticals.json");
+  assert.equal(objectKey("NSE", "industry", "../directory"), null);
+  assert.equal(objectKey("NSE", "industry", "Pharma"), null);
+  assert.equal(objectKey("NSE", "industry"), null);
   assert.equal(objectKey("NSE", "price-series", "500325.BO"), "price-series/NSE/symbols/500325.BO.json.gz");
   assert.equal(objectKey("NSE", "price-series", "../calendar"), null);
   assert.equal(objectKey("NSE", "price-series", "tcs/x"), null);
