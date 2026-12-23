@@ -207,6 +207,8 @@ class BuildTests(unittest.TestCase):
         self.assertEqual([sub["slug"] for sub in objects["pharma"]["subs"]], ["pharma--formulations", "pharma--api"])
         self.assertEqual(set(objects["pharma"]["subs"][0]), set(industries.SUB_FIELDS))
         self.assertNotIn("subs", objects["steel"])
+        # The stock page's link is worked out from these two names: it must be a page.
+        self.assertEqual(industries.member_subs(directory), {"A": "Formulations", "B": "Formulations", "C": "API"})
 
     def test_a_group_with_no_prices_is_kept_with_nothing_reported(self):
         rows = [{"symbol": "GHOST", "sector": "S", "industry": "Empty", "market_cap": 1}]

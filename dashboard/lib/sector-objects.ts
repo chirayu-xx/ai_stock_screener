@@ -134,7 +134,7 @@ export function readSectorDirectory(market: MarketCode): Promise<SectorDirectory
 }
 
 /** `symbols.json`: each member's page slug and, for NSE, its NSE industry; null when not published. */
-export type SectorSymbols = { symbols?: Record<string, string>; industries?: Record<string, string> };
+export type SectorSymbols = { symbols?: Record<string, string>; industries?: Record<string, string>; subs?: Record<string, string> };
 
 /** One sector by its slug, or null when there is none. */
 export function readSector(market: MarketCode, slug: string): Promise<SectorObject | null> {

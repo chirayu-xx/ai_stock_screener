@@ -37,6 +37,18 @@ test("a stock's industry links to its page only when the pages group by it", () 
   assert.equal(stockIndustry(nse, "AAPL", null), null);
 });
 
+test("a stock in a sub-industry names that, not the wider industry", () => {
+  const nse = { BHARATFORG: "Auto Components & Equipments", RAJRATAN: "Auto Components & Equipments" };
+  const subs = { BHARATFORG: "Forgings & Castings" };
+  assert.deepEqual(stockIndustry(nse, "BHARATFORG", "Auto Parts", subs), {
+    name: "Forgings & Castings",
+    slug: "auto-components-equipments--forgings-castings",
+  });
+  // In no group: the wider industry, as before; and before the map has `subs` at all.
+  assert.equal(stockIndustry(nse, "RAJRATAN", "Auto Parts", subs).name, "Auto Components & Equipments");
+  assert.equal(stockIndustry(nse, "BHARATFORG", "Auto Parts", undefined).name, "Auto Components & Equipments");
+});
+
 test("an industry's page is the Industries page with its slug, and only a slug is taken back", () => {
   assert.equal(industryPath("cement-cement-products"), "/industries?industry=cement-cement-products");
   assert.equal(requestedIndustry(new URLSearchParams("industry=shipping")), "shipping");
