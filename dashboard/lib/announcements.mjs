@@ -58,6 +58,7 @@ const GROUP_OF = new Map(ANNOUNCEMENT_GROUPS.flatMap((group) => group.categories
 export const EVENTS = {
   order_win: "Order win",
   capacity_added: "Capacity added",
+  capacity_expansion: "Capacity expansion",
   operations_resumed: "Operations resumed",
   project_delayed: "Project delayed",
   approval_granted: "Approval granted",
@@ -73,6 +74,9 @@ export const EVENTS = {
   results_delayed: "Results delayed",
   trading_suspended: "Trading suspended",
   governance_flag: "Governance issue",
+  qip: "QIP",
+  preferential_issue: "Preferential issue",
+  rights_issue: "Rights issue",
   buyback: "Buyback",
   bonus: "Bonus issue",
   stock_split: "Stock split",
@@ -196,8 +200,8 @@ export function objectOutcome(status) {
 
 /**
  * The link a filing opens. A third of NSE's announcements link the structured XBRL
- * file, which a browser shows as raw XML; those open NSE's announcements page for the
- * company instead, which lists each filing with its PDF. Null for a link that is not
+ * file, which a browser shows as raw XML; one with no PDF of its own (`onceEach` finds it)
+ * opens NSE's announcements page for the company instead. Null for a link that is not
  * http(s), since it is rendered as a link.
  * @param {string | null | undefined} symbol
  * @param {string | null | undefined} url
@@ -249,9 +253,11 @@ export function announcementTabs(rows, symbol) {
 /**
  * A filing NSE received twice, once: rows of one company, one event and one India date are one
  * filing unless both state a figure (`value_cr`) and the figures differ; the one kept is the one
- * with a figure, else the first filed. A row with no event is never merged. The same rule as
+ * with a figure, else the first filed. A row with no event is never merged. A structured (XML)
+ * form's row opens the one PDF the company filed under the same event (or category) that date,
+ * unless the two state different figures. The same rule as
  * `once_each` in workers/announcements.py, which applies it to the objects.
- * @template {{symbol?: string, event?: string | null, announced_at: string, value_cr?: number | null, url?: string | null}} T
+ * @template {{symbol?: string, event?: string | null, category?: string, announced_at: string, value_cr?: number | null, url?: string | null}} T
  * @param {T[]} rows
  * @param {string} [symbol] the stock page's symbol, for rows that do not carry one
  * @returns {T[]} in the order given
@@ -263,7 +269,20 @@ export function onceEach(rows, symbol = "") {
   const name = (row) =>
     `${row.symbol ?? symbol}|${istDate(row.announced_at)}|${String(row.url ?? "").split("/").pop().replace(/^.*?_\d{14}_/, "").toLowerCase()}`;
   const equity = new Set(rows.filter((row) => !debt(row)).map(name));
-  const order = rows.filter((row) => !debt(row) || !equity.has(name(row))).sort(
+  const eventDay = (row) => `${row.symbol ?? symbol}|${row.event || row.category}|${istDate(row.announced_at)}`;
+  const filed = rows.filter((row) => !debt(row) || !equity.has(name(row)));
+  // Within 1% is one filing's figure, rounded differently (Python's SAME_FIGURE).
+  const sameFigure = (a, b) => a == null || b == null || Math.abs(a - b) <= 0.01 * Math.max(a, b);
+  const pdfs = new Map();
+  for (const row of filed) {
+    if (/\.pdf$/i.test(row.url ?? "")) pdfs.set(eventDay(row), (pdfs.get(eventDay(row)) ?? new Map()).set(row.url, value(row)));
+  }
+  const withPdf = (row) => {
+    const found = [...(pdfs.get(eventDay(row)) ?? [])];
+    const isForm = /\.xml$/i.test(String(row.url ?? "").split("?")[0]) && row.category !== "other";
+    return isForm && found.length === 1 && sameFigure(value(row), found[0][1]) ? { ...row, url: found[0][0] } : row;
+  };
+  const order = [...filed].sort(
     (a, b) => (value(a) == null) - (value(b) == null) || Date.parse(a.announced_at) - Date.parse(b.announced_at) || String(a.url).localeCompare(String(b.url)),
   );
   const seen = new Map();
@@ -272,13 +291,12 @@ export function onceEach(rows, symbol = "") {
     if (row.event) {
       const key = `${row.symbol ?? symbol}|${row.event}|${istDate(row.announced_at)}`;
       const values = seen.get(key) ?? [];
-      // Within 1% is one filing's figure, rounded differently (Python's SAME_FIGURE).
-      if (values.some((v) => v == null || value(row) == null || Math.abs(v - value(row)) <= 0.01 * Math.max(v, value(row)))) continue;
+      if (values.some((v) => sameFigure(v, value(row)))) continue;
       seen.set(key, [...values, value(row)]);
     }
     kept.add(row);
   }
-  return rows.filter((row) => kept.has(row));
+  return rows.filter((row) => kept.has(row)).map(withPdf);
 }
 
 /**

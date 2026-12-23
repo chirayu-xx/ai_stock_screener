@@ -94,6 +94,9 @@ class ClassifierTests(unittest.TestCase):
         self.assertTrue(read_when_neutral("payouts", None, "Buyback", "Closure of Buy Back"))
         self.assertFalse(read_when_neutral("payouts", None, "Record Date", "record date for bonus"))
         self.assertFalse(read_when_neutral("results", None, "Financial Results", ""))
+        form = "Alteration Of Capital and Fund Raising-XBRL"
+        self.assertTrue(read_when_neutral("fund_raise", None, form, "Issuance of securities"))
+        self.assertFalse(read_when_neutral("fund_raise", None, form, "Allotment of Securities"), "ESOP and debenture allotments")
 
     def test_senior_exit_is_adverse_and_other_changes_are_not(self):
         self.check(read("Resignation", "Resignation of Mr Gautam Malhotra as Chief Executive Officer of the company"), "management", -1)
@@ -113,7 +116,10 @@ class ClassifierTests(unittest.TestCase):
             (("Bagging/Receiving of orders/contracts", "an order worth Rs. 120 crore"), "order_win"),
             (("Updates", "Intimation of Further Delay In Commissioning Of The 9.9 MW Hybrid Power Project"), "project_delayed"),
             (("Updates", "Resumption of commercial production at the Hosur plant"), "operations_resumed"),
-            (("Capacity addition", "setting up of new manufacturing unit at Bakrol"), "capacity_added"),
+            (("Capacity addition", "setting up of new manufacturing unit at Bakrol"), "capacity_expansion"),
+            (("Capacity addition", "Capacity addition"), "capacity_expansion"),  # Sambhv, 23 Dec 2026: due March 2029
+            (("Commencement of commercial production/operations", ""), "capacity_added"),
+            (("General Updates", "Commissioning of the expanded unit at Gorakhpur"), "capacity_added"),
             (("Updates", "receipt of final approval from USFDA for the ANDA"), "approval_granted"),
             (("Updates", "Launch of new product in the US market"), "launch"),
             (("Updates", "Fire incident at the plant"), "operations_disrupted"),
@@ -579,6 +585,29 @@ class OnceEachTests(unittest.TestCase):
         self.assertEqual([row["url"] for row in worker.once_each(patel)], ["a"], "the first filed")
         two = [self.row("a", "2026-12-11T09:26:00+05:30", value=100.0), self.row("b", "2026-12-11T17:52:00+05:30", value=102.0)]
         self.assertEqual(len(worker.once_each(two)), 2)
+
+    def test_first_filed_keeps_the_first_whatever_it_states(self):
+        rows = [self.row("a", "2026-12-12T17:05:00+05:30"), self.row("b", "2026-12-12T17:06:00+05:30", value=2.58)]
+        self.assertEqual([row["url"] for row in worker.once_each(rows, first_filed=True)], ["a"])
+
+    def test_a_form_opens_the_one_pdf_filed_with_it(self):
+        form, pdf = "https://x/xbrl/f.xml", "https://x/f.pdf"
+        rows = [self.row(pdf, "2026-12-12T17:05:00+05:30"), self.row(form, "2026-12-12T17:06:00+05:30", value=2.58)]
+        (kept,) = worker.once_each(rows)
+        self.assertEqual((kept["url"], kept["seq_id"]), (pdf, form), "the PDF's link; still the form's row")
+        self.assertEqual(worker.once_each([kept, rows[0]])[0]["url"], pdf, "the object merged again")
+        meet = [{**self.row(url, "2026-12-12T17:05:00+05:30", event=None), "category": "calls"} for url in (pdf, form)]
+        self.assertEqual([row["url"] for row in worker.once_each(meet)], [pdf, pdf], "two rows with no event, one document")
+
+    def test_a_form_keeps_its_link_when_its_pdf_cannot_be_told(self):
+        form, at = "https://x/xbrl/f.xml", "2026-12-12T17:06:00+05:30"
+        for others in ([self.row("https://x/a.pdf", at, value=207.0)],  # another figure: another order
+                       [self.row("https://x/a.pdf", at, value=5.0), self.row("https://x/b.pdf", at, value=9.0)],
+                       [self.row("https://x/a.pdf", "2026-12-11T17:06:00+05:30")]):
+            kept = worker.once_each([self.row(form, at, value=23.0), *others])
+            self.assertIn(form, [row["url"] for row in kept])
+        rest = [{**self.row(url, at, event=None), "category": "other"} for url in ("https://x/a.pdf", form)]
+        self.assertIn(form, [row["url"] for row in worker.once_each(rest)], '"other" is any subject')
 
     def test_a_debt_segment_copy_of_an_equity_filing_is_shown_once(self):
         debt = "https://nsearchives.nseindia.in/content/debt/WDM/CANBK_16122026125323_crisilratings.pdf"
