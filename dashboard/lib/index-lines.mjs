@@ -142,6 +142,18 @@ export function shortName(name) {
   return name.replace(/^nifty (?=[a-z])/i, "");
 }
 
+/**
+ * A headline index on Home's tiles: its level and its day, week and month changes, by the rules
+ * the Indices page counts its own with, so the two pages never print two figures for one index.
+ *
+ * @param {LinePoint[]} closes at least a month of them
+ * @param {{ price: number, session: string, change_pct: number | null } | null | undefined} quote
+ */
+export function tileChanges(closes, quote) {
+  const points = withQuotePoint(closes, quote);
+  return { level: points.at(-1).v, day: dayChange(points, quote), week: rangeLine(points, "1W").change, month: rangeLine(points, "1M").change };
+}
+
 /** Highest change first, an index with none last; equals keep their order. */
 export function byChange(rows) {
   return [...rows].sort((a, b) => {

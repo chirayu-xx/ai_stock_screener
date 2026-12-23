@@ -7,7 +7,7 @@ import { Sparkline } from "@/components/home/sparkline";
 import { TickFlash } from "@/components/tick-flash";
 import { useMarket, useMarketDay } from "@/components/market-provider";
 import { formatPercent } from "@/lib/format";
-import { pctChange } from "@/lib/home-market.mjs";
+import { tileChanges } from "@/lib/index-lines.mjs";
 import { indexSlug } from "@/lib/indices.mjs";
 import { dayBase, intradayFor, marketDate, withLivePoint, type IntradayObject } from "@/lib/intraday.mjs";
 import { inSession, liveOverlay } from "@/lib/live-quotes.mjs";
@@ -31,8 +31,8 @@ function Delta({ label, value }: { label: string; value: number | null }) {
 /**
  * The headline indices as tiles: level now (the live quote once it is from a
  * later session than the last close), the day's change large, the week and
- * month beneath, and today's line (a month of closes before the session opens). 1W and 1M are measured from
- * the closes the server sent, to the live level.
+ * month beneath, and today's line (a month of closes before the session opens). The changes are
+ * the Indices page's own (lib/index-lines.mjs tileChanges).
  */
 export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
   const market = useMarket();
@@ -51,10 +51,8 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
       </p>
       <ul className="grid flex-1 grid-cols-2 gap-3">
         {indices.map((index, position) => {
-          const quote = liveOverlay(lookup(index.name), index.last.time);
-          const level = quote?.price ?? index.last.value;
-          const day = quote ? quote.change_pct : pctChange(index.prev ?? NaN, index.last.value);
-          const trend = index.trend ?? [];
+          const quote = liveOverlay(lookup(index.name), new Date(index.points.at(-1)!.t).toISOString().slice(0, 10));
+          const { level, day, week, month } = tileChanges(index.points, quote);
           // Today's line once the session has bars; the month's closes before it opens.
           const session = intradayFor(intraday, index.name, today);
           const line = session ? withLivePoint(session.points, quote?.price, quote?.traded_at) : null;
@@ -88,13 +86,13 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
                       live={open}
                     />
                   ) : (
-                    <Sparkline values={trend} />
+                    <Sparkline values={index.points.map((point) => point.v)} />
                   )}
                   <span className="absolute left-0 top-0 text-[11px] text-muted-foreground">{line ? "1D" : "1M"}</span>
                 </div>
                 <span className="flex justify-between gap-2 text-[11px]">
-                  <Delta label="1W" value={pctChange(index.week ?? NaN, level)} />
-                  <Delta label="1M" value={pctChange(index.month ?? NaN, level)} />
+                  <Delta label="1W" value={week} />
+                  <Delta label="1M" value={month} />
                 </span>
               </Link>
             </li>
