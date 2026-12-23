@@ -1021,6 +1021,7 @@ class DashboardRepository:
         weights: dict[str, Any] | None = None,
         symbols: dict[str, str] | None = None,
         industries: dict[str, str] | None = None,
+        subs: dict[str, str] | None = None,
     ) -> bool:
         """``sectors/{market}/{slug}.json`` for each sector, ``weights.json`` and ``symbols.json``, then ``directory.json``.
 
@@ -1031,7 +1032,9 @@ class DashboardRepository:
         if weights is not None:
             bodies["weights"] = weights
         if symbols is not None:
-            bodies["symbols"] = {"market": self.market, "symbols": symbols, "industries": industries or {}}
+            bodies["symbols"] = {
+                "market": self.market, "symbols": symbols, "industries": industries or {}, "subs": subs or {},
+            }
         return self._replace_folder("sectors", bodies, directory)
 
     def put_industry_objects(self, directory: dict[str, Any], industries: dict[str, dict[str, Any]]) -> bool:

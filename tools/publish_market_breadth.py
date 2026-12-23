@@ -321,6 +321,7 @@ def main(argv=None):
     sector_directory, sector_objects = build_sector_pages(
         observations, sessions, profile.code, run_date, snapshot_rows, classified
     )
+    industries = None
     if snapshot_rows:
         industries = publish_industries(
             repository, observations, sessions, prepared, benchmark_points, run_date, snapshot_rows, classified,
@@ -335,6 +336,7 @@ def main(argv=None):
         return 1 if stale else 0
     if sector_objects:
         # R2 only, no table; an R2 error must not cost the breadth publish below.
+        from workers.industries import member_subs
         from workers.sectors import member_industries, member_symbols, member_weights
 
         try:
@@ -344,6 +346,7 @@ def main(argv=None):
                 member_weights(sector_objects),
                 member_symbols(sector_objects),
                 member_industries(sector_objects),
+                member_subs(industries[0]) if industries else None,
             ):
                 logger.info("Published %d sector objects to R2", len(sector_objects))
             else:

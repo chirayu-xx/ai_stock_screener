@@ -169,7 +169,7 @@ class PutObjectsTests(unittest.TestCase):
                 "sectors/NSE/directory.json",
             ],
         )
-        self.assertEqual(written[2][1], {"market": "NSE", "symbols": {"ONGC": "energy"}, "industries": {}})
+        self.assertEqual(written[2][1], {"market": "NSE", "symbols": {"ONGC": "energy"}, "industries": {}, "subs": {}})
         self.assertEqual(removed, ["sectors/NSE/consumer-cyclical.json"])  # a sector no longer grouped
         self.assertEqual(listed, ["sectors/NSE"])  # the store adds the folder's slash itself
 

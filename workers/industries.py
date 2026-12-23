@@ -230,6 +230,11 @@ def _member(row) -> dict:
     return {"s": row["symbol"], "c": row.get("company"), "d1": safe_float(row.get("pct_change_1d"))}
 
 
+def member_subs(directory: dict) -> dict[str, str]:
+    """``{symbol: sub-industry}`` for every stock in one: what its stock page names and links."""
+    return {symbol: row["name"] for row in directory["industries"] if row["parent"] for symbol in row["m"]}
+
+
 def build_industries(
     observations, sessions, rows, *, prepared, benchmark_points=None, run_date=None, classified=None, sub_tags=None,
 ):

@@ -191,7 +191,7 @@ export function StockView({
         })()
       : null;
   const change1d = row.pct_change_1d ?? derivedChange1d;
-  const industry = stockIndustry(sectorSymbols?.industries, row.symbol, row.industry);
+  const industry = stockIndustry(sectorSymbols?.industries, row.symbol, row.industry, sectorSymbols?.subs);
 
   const payload = record ?? {};
   const rowWithRecord = { ...row, payload };

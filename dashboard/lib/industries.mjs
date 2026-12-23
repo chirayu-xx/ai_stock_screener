@@ -41,7 +41,9 @@ export function requestedIndustry(params) {
 /**
  * A stock page's industry: `{name, slug}`, where `slug` names its Industries page or is null.
  *
- * `industries` is `sectors/{MARKET}/symbols.json`'s map (workers/sectors.member_industries):
+ * Its sub-industry where it is in one (`subs`, workers/industries.member_subs), as that says what
+ * the company does; that page links up to the wider industry (owner, 23 Dec 2026). Otherwise
+ * `industries`, `sectors/{MARKET}/symbols.json`'s map (workers/sectors.member_industries):
  * NSE's basic industry, the level the industry pages group by, so its slug is a page. A name
  * NSE has not classified falls back to the snapshot's (Yahoo's) industry, which NSE's pages do
  * not group by: no link. With no map (the US) the snapshot's industry is the page's.
@@ -49,11 +51,14 @@ export function requestedIndustry(params) {
  * @param {Record<string, string> | null | undefined} industries
  * @param {string} symbol
  * @param {string | null | undefined} fallback the snapshot's industry
+ * @param {Record<string, string> | null | undefined} [subs]
  * @returns {{name: string, slug: string | null} | null}
  */
-export function stockIndustry(industries, symbol, fallback) {
+export function stockIndustry(industries, symbol, fallback, subs) {
   const mapped = industries && typeof industries === "object" ? industries : null;
   const name = mapped?.[symbol];
+  const sub = subs?.[symbol];
+  if (name && sub) return { name: sub, slug: `${indexSlug(name)}--${indexSlug(sub)}` };
   if (name) return { name, slug: indexSlug(name) };
   if (!fallback) return null;
   return { name: fallback, slug: mapped && Object.keys(mapped).length ? null : indexSlug(fallback) };
