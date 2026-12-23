@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from screener.business_figures import fold, groups, metric_name
+from screener.business_figures import drivers_of, fold, groups, metric_name
 from sentiment import figure_names
 from sentiment.figure_names import question, request_names, settle, version
 from sentiment.outlook import ExtractionError
@@ -114,8 +114,8 @@ class AgreedTests(unittest.TestCase):
                          {("headcount", "", None, "Q2 FY27", 35887, 35887)})
 
     def test_two_sorted_names_with_two_values_show_neither(self):
-        readings = [reading(count("restaurants open", 606), count("restaurants incl franchise", 700))]
-        sort(readings, *[{"charts": {"restaurants open": "stores", "restaurants incl franchise": "stores"}}] * 2)
+        readings = [reading(count("restaurants open", 606), count("restaurants running", 700))]
+        sort(readings, *[{"charts": {"restaurants open": "stores", "restaurants running": "stores"}}] * 2)
         self.assertEqual(shown(readings), set())
 
     def test_the_figure_itself_is_never_touched(self):
@@ -240,8 +240,12 @@ class SheetTests(unittest.TestCase):
             charts = {}
             for name in (asked or {"names": []})["names"]:
                 charts.setdefault(name["key"][0], set()).update(name["charts"])
+            listed = {metric_name(said): driver["key"] for driver in drivers_of(row["group"]) for said in driver["names"]}
             for name, right in row["right"].items():
                 self.assertEqual(name, metric_name(name))
+                if name in listed:  # the list has learnt it since: where a person put it
+                    self.assertIn(listed[name], right.rstrip("?").split("|"), (row["symbol"], name))
+                    continue
                 self.assertIn(name, charts, row["symbol"])
                 self.assertTrue(set(right.rstrip("?").split("|")) & charts[name], (row["symbol"], name))
 

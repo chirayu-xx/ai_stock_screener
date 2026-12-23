@@ -191,6 +191,14 @@ figures of a slide about one business, told by a total under half of the company
 charts: 11 cases in 548 companies, opened one by one, were six wrong, one doubtful and four true coincidences
 (`_on_a_second_chart`): the reading whose own words name the measure stays.
 
+**A figure goes on a chart only by its own name (23 Dec 2026).** Told the charts, the reader still named each figure as
+printed ("gross debt", "insurance revenue", "volume growth qoq") and put it on the nearest one. Now the name must hold one of
+the chart's (`_goes_by_its_name`), add nothing that makes it another thing (`_NOT_THAT`: excluding, commissioned, a year ago),
+and not be a month's, one order's or the last quarter's growth (`_of_another_span`). Real synonyms are names in the
+dictionary: read `uncharted` in a rebuild's log for the next ones. A growth keeps the date it was read with where the slide
+has it over the bar it is measured from: 109 had been moved a year back. A level that falls by half and comes back is held.
+1,453 documents: 12,008 figures become about 11,500; of 60 drawn at random 59 were right, against 44 of 48 before.
+
 Not built: adding up to the filed total (needs `filing_details`), `business/NSE/latest.json` and the industry
 columns, which come with the pages that read them.
 

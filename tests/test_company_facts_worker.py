@@ -364,7 +364,7 @@ class MainTests(unittest.TestCase):
 class ListsTests(unittest.TestCase):
     """What a run asks of a company its industry's list does not describe."""
 
-    def main(self, *argv, readings=(), deck=""):
+    def main(self, *argv, readings=(), deck="", settle=None):
         dashboard = mock.MagicMock()
         dashboard.nse_sectors_object.return_value = {"rows": [
             {"symbol": s, "basic": "Investment Company"} for s in ("LENDS", "HOLDS", "THIRD")]}
@@ -385,7 +385,7 @@ class ListsTests(unittest.TestCase):
                 mock.patch.object(worker, "filed_calls", return_value=[]), \
                 mock.patch.object(worker, "deck", return_value=(deck, [])), \
                 mock.patch.object(worker, "read_part", side_effect=read), \
-                mock.patch.object(worker, "settle_names", return_value={}), \
+                mock.patch.object(worker, "settle_names", return_value={}, side_effect=settle), \
                 mock.patch.object(worker, "resolve_provider", return_value=Provider("openrouter", "url", "key", "z-ai/glm-5.3-flash")), \
                 mock.patch.object(worker, "free_requests_left", return_value=900):
             worker.main(list(argv))
@@ -400,6 +400,14 @@ class ListsTests(unittest.TestCase):
         self.assertIn("persistency", sent)
         self.assertNotIn("Board", sent)
         self.assertEqual({frozenset(group.split("+")) for _, group in asked}, {frozenset({"holding_companies", "lenders", "life_insurance"})})
+
+    def test_what_was_read_is_shown_though_its_names_could_not_be_sorted(self):
+        """One timeout after the reading left 20 companies' figures stored, paid for and on no page (23 Dec 2026)."""
+        with mock.patch.object(worker, "publish", return_value=1) as published, \
+                mock.patch.object(worker, "run", return_value=({"read": 1, "failed": 0}, {"LENDS"})), \
+                self.assertLogs(worker.logger, "ERROR"):
+            self.main("--max-cost", "0.5", settle=requests.ReadTimeout("D1"))
+        self.assertEqual(published.call_args.args[1], {"LENDS"})
 
     def test_a_rebuild_says_what_an_industrys_list_lacks(self):
         printed = {"scope": "company", "basis": None, "metric": "headcount", "kind": "actual", "figure": "900", "unit": "count", "period": "Q2 FY27",
