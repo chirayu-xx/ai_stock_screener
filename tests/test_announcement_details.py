@@ -3,7 +3,14 @@ import unittest
 from datetime import UTC, datetime
 from unittest import mock
 
-from screener.announcement_detail import amount_text, detail_line, payout_text, per_share_rupees, quoted_amount
+from screener.announcement_detail import (
+    amount_text,
+    detail_line,
+    form_text,
+    payout_text,
+    per_share_rupees,
+    quoted_amount,
+)
 from workers import announcement_details as worker
 
 
@@ -198,6 +205,62 @@ class RunTests(unittest.TestCase):
         self.assertEqual(stored["value_cr"], 2.5806, "stored to 4 places, no float noise")
         self.assertIn("/ai/run/@cf/meta/llama-3.3-70b", session.post.call_args.args[0])
         repo.put_announcements_object.assert_called()
+
+    FORM = """<?xml version="1.0"?><xbrli:xbrl>
+<in-capmkt:NSESymbol contextRef="OneD">ARIS</in-capmkt:NSESymbol>
+<in-capmkt:AmountOfTheOrdersOrContracts contextRef="OneD" unitRef="INR" decimals="2">{amount}</in-capmkt:AmountOfTheOrdersOrContracts>
+<in-capmkt:BroadConsiderationForTheOrdersOrContracts contextRef="OneD">Supply of over ₹350 crore for Capacit&apos;e, in a
+project valued at ₹1,157.77 crore for 1,504 residential quarters across 11 towers at Amaravati</in-capmkt:BroadConsiderationForTheOrdersOrContracts></xbrli:xbrl>"""
+
+    def describe_form(self, amount, *, stored=(), pending=(), answer='{"line": "Won supply deal", "amount": "₹1,157.77 crore"}'):
+        """A form run through the worker; the row stored for it, and how often the model was asked."""
+        repo = self.repo([self.row("ARIS", "https://x/xbrl/a.xml"), *pending])
+        repo.recent_announcements.return_value = list(stored)
+        session = mock.Mock()
+        session.post.return_value = Response(200, {"result": {"response": answer}})
+        texts = lambda url, _: form_text(self.FORM.format(amount=amount)) if url.endswith(".xml") else "Order of over ₹350 crore. " * 10  # noqa: E731
+        with mock.patch.object(worker, "filing_text", side_effect=texts):
+            worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
+        rows = repo.describe_company_announcements.call_args.args[0]
+        return next(row for row in rows if row["url"].endswith(".xml")), session.post.call_count
+
+    def test_a_form_takes_its_pdfs_line_and_the_model_is_not_asked_again(self):
+        # Aris, 22 Dec 2026: read twice, its ₹350 cr order was also shown as the ₹1,158 cr project.
+        pdf = {**self.row("ARIS", "https://x/a.pdf"), "detail": "₹350 cr · Won material supply order", "value_cr": 350}
+        row, asked = self.describe_form(3500000000, stored=[pdf])
+        self.assertEqual((row["detail"], row["value_cr"], asked), (pdf["detail"], 350, 0))
+        row, asked = self.describe_form(3500000000, pending=[self.row("ARIS", "https://x/a.pdf")],
+                                        answer='{"line": "Won supply deal", "amount": "₹350 crore"}')
+        self.assertEqual((row["value_cr"], asked), (350, 1), "both waiting: the PDF is read, the form takes its line")
+
+    def test_a_form_with_another_figure_or_none_to_trust_is_read(self):
+        pdf = {**self.row("ARIS", "https://x/a.pdf"), "detail": "₹20 cr · Another order", "value_cr": 20}
+        self.assertEqual(self.describe_form(3500000000, stored=[pdf])[1], 1)
+        self.assertEqual(self.describe_form(1867.69, stored=[pdf])[1], 1, "NBCC fills the rupee field in crore")
+
+    def test_an_orders_form_only_fills_a_missing_figure(self):
+        # Blue Cloud, 22 Dec 2026: the field says ₹95 crore, the text US$150m (₹1,425 crore).
+        self.assertEqual(self.describe_form(950000000)[0]["value_cr"], 1157.77)
+        self.assertEqual(self.describe_form(950000000, answer='{"line": "Won supply deal", "amount": ""}')[0]["value_cr"], 95)
+
+    def test_a_capacity_forms_investment_is_the_figure(self):
+        row = {**self.row("TVSSRICHAK", "https://x/xbrl/t.xml"), "category": "capacity", "event": "capacity_expansion"}
+        text = "InvestmentRequiredForProposedCapacityAddition: 807000000\nModeOfFinancingForCapacityAddition: Others\n" + "Rs. 807 crore " * 20
+        stored = worker.describe(row, text, lambda *_: {"line": "To add tyres", "amount": "Rs. 807 crore"}, market_cap_crore=None)
+        self.assertEqual((stored["value_cr"], stored["detail"]), (80.7, "₹80.7 cr · To add tyres"))
+
+    def test_a_fund_raising_form_names_its_kind_and_size_without_a_model(self):
+        row = {**self.row("SAMBHV", "https://x/xbrl/s.xml"), "category": "fund_raise", "direction": 0, "event": None}
+        kind = "TypeOfSecuritiesProposedToBeIssuedUnder{0}: Equity Share\nTotalAmountForWhichTheSecuritiesWillBeIssuedUnder{0}: {1}"
+        for text, event, detail, value in (
+            (kind.format("QualifiedInstitutionalPlacement", 5000000000), "qip", "Up to ₹500 cr (1.0% of market cap)", 500),
+            (kind.format("PreferentialIssue", 990), "preferential_issue", "", None),
+            (kind.format("RightIssue", 2499921132), "rights_issue", "Up to ₹250 cr (0.5% of market cap)", 249.9921),
+            ("TypeOfEvent: Issuance of securities", None, "", None),  # a debt issue names no kind
+        ):
+            with self.subTest(event=event):
+                stored = worker.share_issue(row, text, 50_000)
+                self.assertEqual((stored["event"], stored["detail"], stored["value_cr"]), (event, detail, value))
 
     def test_a_refusal_stops_the_run_and_leaves_the_rest_unmarked(self):
         repo = self.repo([self.row("A", "https://x/a.pdf"), self.row("B", "https://x/b.pdf")])

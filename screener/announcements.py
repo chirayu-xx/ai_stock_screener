@@ -33,7 +33,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 #: Bump when a rule changes; stored rows carry the version that read them.
-CLASSIFIER_VERSION = 2
+CLASSIFIER_VERSION = 3
 
 #: (id, label), in the order the dashboard shows them.
 CATEGORIES = (
@@ -61,9 +61,11 @@ CATEGORY_IDS = tuple(category for category, _ in CATEGORIES)
 NOT_STORED = frozenset({"routine"})
 
 
-#: Every event id ``classify`` can name; tests keep dashboard/lib/announcements.mjs equal.
+#: Every event id a row can carry: ``classify``'s, and the kinds of share issue NSE's fund-raising form
+#: names (screener.announcement_detail.fund_raise). Tests keep dashboard/lib/announcements.mjs equal.
 EVENTS = (
-    "order_win", "capacity_added", "operations_resumed", "project_delayed",
+    "order_win", "capacity_added", "capacity_expansion", "operations_resumed", "project_delayed",
+    "qip", "preferential_issue", "rights_issue",
     "approval_granted", "launch", "patent", "approval_withdrawn",
     "operations_disrupted", "strike",
     "auditor_resigned", "payment_default", "insolvency", "fraud", "results_delayed",
@@ -238,6 +240,9 @@ _CAPACITY = re.compile(
     r"greenfield|brownfield|\bcapex\b|capital expenditure",
     re.IGNORECASE,
 )
+#: Capacity that has started. NSE's "Capacity addition" is a proposal (its form asks for the "proposed capacity
+#: addition"): Sambhv's board approved plants due by March 2029 and read "Capacity added" (23 Dec 2026).
+_COMMISSIONED = re.compile(r"commenc|commission(?:ed|ing)|inaugurat|(?:start|began|begun)\w* .{0,30}(?:production|operations?)", re.IGNORECASE)
 _DEAL = re.compile(r"acqui|amalgamat|merger|demerger|scheme of arrangement|takeover|open offer|divest|slump sale|stake sale|delist", re.IGNORECASE)
 _FUND = re.compile(r"\bqip\b|qualified institution|preferential (?:issue|allotment)|rights issue|fund ?rais|raising of funds|convertible warrants", re.IGNORECASE)
 _BUYBACK = re.compile(r"buy-?\s?back", re.IGNORECASE)
@@ -447,7 +452,10 @@ def payout_kind(category: str, event: str | None, subject: str, summary: str) ->
 
 
 def read_when_neutral(category: str, event: str | None, subject: str, summary: str) -> bool:
-    """A neutral filing still read: a rating (did the grade move?) and a dividend or buyback (its price a share)."""
+    """A neutral filing still read: a rating (did the grade move?), a dividend or buyback (its price a share)
+    and NSE's form for an issue of securities (its kind and size, read without a model)."""
+    if category == "fund_raise":
+        return "xbrl" in subject.lower() and "issuance" in summary.lower()
     return category == "rating" or payout_kind(category, event, subject, summary) is not None
 
 
@@ -494,7 +502,9 @@ def _event(category: str, direction: int, subject: str, text: str) -> str | None
     if category == "capacity":
         if not direction:
             return "project_delayed"
-        return "operations_resumed" if _RESUMPTION.search(both) else "capacity_added"
+        if _RESUMPTION.search(both):
+            return "operations_resumed"
+        return "capacity_added" if _COMMISSIONED.search(both) else "capacity_expansion"
     if category == "approvals":
         if direction < 0:
             return "approval_withdrawn"

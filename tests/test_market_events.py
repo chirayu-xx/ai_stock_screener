@@ -11,6 +11,7 @@ from unittest import mock
 
 from workers.market_events import (
     KIND_RESULTS,
+    announcement_events,
     filed_results_events,
     main,
     run,
@@ -165,6 +166,7 @@ class FakeRepository:
     announcements = ()
 
     def recent_announcements(self, since):
+        self.announcements_since = since
         return list(self.announcements)
 
     def insert_market_events(self, rows):
@@ -195,6 +197,25 @@ class AnnouncementEventTests(unittest.TestCase):
         self.assertEqual(events[0]["event_key"], "https://x/a.pdf")
         self.assertEqual(events[0]["detail"]["category"], "orders")
         self.assertEqual(counts["announcement"], 2)
+
+    def test_a_filing_sent_twice_is_one_event_with_the_pages_own_line(self):
+        # Happy Forgings, 23 Dec 2026: a PDF at 14:19 and its form at 14:23 rang the bell twice.
+        def row(key, at, **extra):
+            return {"symbol": "AAA", "seq_id": key, "url": key, "announced_at": at, "category": "orders", "direction": 1,
+                    "event": "order_win", "summary": "Bagging/Receiving of orders/contracts", **extra}
+
+        pdf = row("https://x/h.pdf", "2026-10-09T14:19:29+05:30", detail="Won mandate for heavy forgings")
+        form = row("https://x/h.xml", "2026-10-09T14:23:55+05:30", detail="₹550 cr · Won order", value_cr=550)
+        for stored in ([pdf], [pdf, form]):  # the form often arrives a run later: never a second event
+            (event,) = announcement_events(stored, COMPANIES)
+            self.assertEqual((event["event_key"], event["detail"]["summary"]), ("https://x/h.pdf", "Won mandate for heavy forgings"))
+        (unread,) = announcement_events([{**pdf, "detail": None}], COMPANIES)
+        self.assertEqual(unread["detail"]["summary"], "Bagging/Receiving of orders/contracts")
+
+    def test_announcements_are_read_from_the_start_of_an_india_day(self):
+        repo = FakeRepository("NSE")
+        run(repo, now=NOW)
+        self.assertRegex(repo.announcements_since, r"^\d{4}-\d\d-\d\dT00:00:00\+05:30$")
 
     def test_a_missing_table_leaves_the_other_kinds(self):
         class NoTable(FakeRepository):

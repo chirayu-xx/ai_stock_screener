@@ -45,6 +45,7 @@ from typing import Any
 
 from screener.markets import is_bse_only
 from screener.markets import resolve as resolve_market
+from workers.announcements import IST, once_each
 
 logger = logging.getLogger(__name__)
 
@@ -191,9 +192,12 @@ def transcript_events(
 def announcement_events(
     rows: Iterable[dict[str, Any]], companies: dict[str, str | None]
 ) -> list[dict[str, Any]]:
-    """A positive or negative announcement (workers.announcements) as an event; a neutral one is not news."""
+    """A positive or negative announcement (workers.announcements) as an event; a neutral one is not news.
+
+    One event for a filing NSE received twice (a PDF, then its form), as the pages show it."""
     events = []
-    for row in rows:
+    named = [row for row in rows if row.get("symbol") and row.get("announced_at")]
+    for row in reversed(once_each(named, first_filed=True)):
         symbol = str(row.get("symbol") or "").strip().upper()
         key = str(row.get("seq_id") or "").strip()
         impact = int(row.get("direction") or 0)
@@ -203,7 +207,8 @@ def announcement_events(
             "category": row.get("category"),
             "impact": impact,
             "event": row.get("event"),
-            "summary": str(row.get("summary") or "")[:200],
+            # The filing's own fact, as the pages show it; the exchange's heading until it is read.
+            "summary": str(row.get("detail") or row.get("summary") or "")[:200],
             "url": row.get("url"),
         }
         events.append(_event(symbol, KIND_ANNOUNCEMENT, key, str(row["announced_at"]), detail, companies))
@@ -290,7 +295,8 @@ def run(
 
     try:
         events += announcement_events(
-            repo.recent_announcements(since.isoformat(timespec="seconds")), companies
+            # From the start of an India day: a window opening between a filing and its twin would announce the twin.
+            repo.recent_announcements(f"{since.astimezone(IST).date()}T00:00:00+05:30"), companies
         )
     except Exception as exc:
         logger.warning(

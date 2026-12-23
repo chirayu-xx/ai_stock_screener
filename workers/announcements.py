@@ -143,13 +143,44 @@ def _value(row: dict[str, Any]) -> float | None:
 SAME_FIGURE = 0.01
 
 
+def same_figure(one: float | None, other: float | None) -> bool:
+    """Whether two filings of one event may be one: a figure is missing, or the two are within ``SAME_FIGURE``."""
+    return one is None or other is None or abs(one - other) <= SAME_FIGURE * max(one, other)
+
+
+def is_form(row: dict[str, Any]) -> bool:
+    """NSE's structured form (XBRL), which a browser shows as raw XML."""
+    return str(row.get("url") or "").lower().split("?", 1)[0].endswith(".xml")
+
+
+def _with_pdf(rows: list[dict[str, Any]], kept: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``kept`` with each form's link replaced by its PDF's: the one PDF the company filed under the same event
+    (or category) that India date, unless the two state different figures. The row keeps its id, its own link."""
+    pdfs: dict[tuple[str, str, str], dict[str, float | None]] = {}
+    for row in rows:
+        if str(row.get("url") or "").lower().endswith(".pdf"):
+            pdfs.setdefault(_event_day(row), {})[row["url"]] = _value(row)
+    linked = []
+    for row in kept:
+        found = pdfs.get(_event_day(row), {}) if is_form(row) and row.get("category") != "other" else {}
+        url = next(iter(found)) if len(found) == 1 else None
+        if url and same_figure(_value(row), found[url]):
+            row = {**row, "seq_id": row.get("seq_id") or row["url"], "url": url}
+        linked.append(row)
+    return linked
+
+
+def _event_day(row: dict[str, Any]) -> tuple[str, str, str]:
+    return row["symbol"], str(row.get("event") or row.get("category")), day_of(row)
+
+
 def _filing_name(row: dict[str, Any]) -> tuple[str, str, str]:
     """A filing's company, India date and file name without its upload time: ``CANBK_16122026125526_crisilratings.pdf`` is ``crisilratings.pdf``."""
     name = re.sub(r"^.*?_\d{14}_", "", str(row.get("url") or "").rsplit("/", 1)[-1]).lower()
     return row["symbol"], day_of(row), name
 
 
-def once_each(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+def once_each(rows: Iterable[dict[str, Any]], *, first_filed: bool = False) -> list[dict[str, Any]]:
     """The rows with a filing NSE received twice shown once: newest first.
 
     A company often files one disclosure twice, under two subjects ("Bagging/Receiving of orders"
@@ -159,21 +190,23 @@ def once_each(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     the one kept is the one with a figure, else the first filed. A row with no event is never merged,
     except a debt-segment copy (``/content/debt/``) of a filing the company made to the equity segment
     the same India date under the same file name (CANBK's ratings, 4, 15 and 16 Dec 2026): it goes.
+    A row that is NSE's structured form opens its PDF where there is one (``_with_pdf``).
+    ``first_filed`` keeps the first filed whatever it states, so a twin stored later never replaces it:
+    the bell's rule, whose events are written once.
     Kept equal to ``onceEach`` in dashboard/lib/announcements.mjs by both modules' tests."""
     rows = list(rows)
     equity = {_filing_name(row) for row in rows if "/content/debt/" not in str(row.get("url"))}
     rows = [row for row in rows if "/content/debt/" not in str(row.get("url")) or _filing_name(row) not in equity]
     kept: list[dict[str, Any]] = []
     seen: dict[tuple[str, str, str], list[float | None]] = {}
-    for row in sorted(rows, key=lambda row: (_value(row) is None, _instant(row["announced_at"]), str(row.get("url")))):
+    for row in sorted(rows, key=lambda row: (not first_filed and _value(row) is None, _instant(row["announced_at"]), str(row.get("url")))):
         if row.get("event"):
             values = seen.setdefault((row["symbol"], row["event"], day_of(row)), [])
-            if any(value is None or _value(row) is None or abs(value - _value(row)) <= SAME_FIGURE * max(value, _value(row))
-                   for value in values):
+            if any(same_figure(value, _value(row)) for value in values):
                 continue
             values.append(_value(row))
         kept.append(row)
-    return _newest_first(kept)
+    return _newest_first(_with_pdf(rows, kept))
 
 
 def merged_object(kept: Iterable[dict[str, Any]], fresh: Iterable[dict[str, Any]], *, since: datetime) -> list[dict[str, Any]]:

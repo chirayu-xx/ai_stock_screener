@@ -10,6 +10,7 @@ claim, a flat's launch price to a project's value (12 Dec 2026).
 
 from __future__ import annotations
 
+import html
 import re
 
 #: A rupee figure: the marker, the number (Indian or Western grouping), and a unit if one follows.
@@ -88,6 +89,45 @@ def amount_text(low: float, high: float) -> str:
     if low_text.split()[1] == high_text.split()[1]:
         return f"₹{low_text.split()[0]}–{high_text}"
     return f"₹{low_text}–{high_text}"
+
+
+#: Where NSE's structured form (XBRL) states an event's size in rupees, by the row's category.
+_FORM_FIGURE = {
+    "orders": "AmountOfTheOrdersOrContracts",
+    "capacity": "InvestmentRequiredForProposedCapacityAddition",
+    "payouts": "MaximumBuybackSizeApprovedByBoardOfDirectors",
+}
+_ISSUE_AMOUNT = "TotalAmountForWhichTheSecuritiesWillBeIssuedUnder"
+#: The kinds of share issue the fund-raising form names, as events.
+_ISSUES = (("qip", "QualifiedInstitutionalPlacement"), ("preferential_issue", "PreferentialIssue"), ("rights_issue", "RightIssue"))
+#: A form's rupee field below ₹1 lakh was filled in crore or left a token: NBCC's ₹1,867.69 crore order
+#: is "1867.69" (23 Dec 2026).
+MIN_FORM_CRORE = 0.01
+
+
+def form_text(xml: str) -> str:
+    """NSE's structured form as "Field: value" lines; empty when it holds none."""
+    fields = re.findall(r"<[\w-]+:(\w+)\s[^>]*contextRef[^>]*>([^<]+)<", xml)
+    return "\n".join(f"{name}: {re.sub(r'\s+', ' ', html.unescape(value)).strip()}" for name, value in fields if value.strip())
+
+
+def _form_crore(field: str, text: str) -> float | None:
+    found = re.search(rf"^{field}: ([0-9]+(?:\.[0-9]+)?)$", text, re.MULTILINE)
+    crore = float(found.group(1)) / 1e7 if found else 0
+    return crore if crore >= MIN_FORM_CRORE else None
+
+
+def form_figure(category: str, text: str) -> float | None:
+    """The event's size in crore as NSE's form states it; None for a PDF, an absent field or an implausible one."""
+    return _form_crore(_FORM_FIGURE[category], text) if category in _FORM_FIGURE else None
+
+
+def fund_raise(text: str) -> tuple[str, float | None] | None:
+    """The kind of share issue NSE's fund-raising form proposes and its size in crore; None when it names none (a debt issue)."""
+    for event, method in _ISSUES:
+        if f"TypeOfSecuritiesProposedToBeIssuedUnder{method}: " in text:
+            return event, _form_crore(_ISSUE_AMOUNT + method, text)
+    return None
 
 
 def per_share_rupees(figure: str | None, text: str) -> float | None:
