@@ -1072,6 +1072,14 @@ class DashboardRepository:
         """``live/{market}/intraday.json``: today's line of each headline index (workers/live_quotes.py)."""
         return self._cloudflare_put("intraday", rows, session=session)
 
+    def live_index_days_object(self) -> dict[str, Any] | None:
+        """``live/{market}/index-days.json`` as the last quote run left it, or None."""
+        return self._cloudflare_json(self._live_path("index-days"))
+
+    def put_live_index_days_object(self, times: list[int], lines: dict[str, list[float | None]], session: str) -> bool:
+        """``live/{market}/index-days.json``: every index's levels at ``times`` (workers/live_quotes.py)."""
+        return self._cloudflare_put("index-days", [], session=session, t=times, c=lines)
+
     def latest_snapshot_unrated(self) -> frozenset[str]:
         """Symbols of this market's newest published run that carry no rating."""
         run = self.latest_completed_run()

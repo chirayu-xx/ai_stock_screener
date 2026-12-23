@@ -17,11 +17,13 @@ from screener.markets import resolve as resolve_market
 from screener.numeric import round_half_up
 from storage.dashboard_repository import DashboardRepository
 from workers.live_quotes import (
+    add_levels,
     in_session,
     intraday_series,
     member_rows,
     members_due,
     nse_index_rows,
+    publish_index_days,
     quote_row,
     run,
     yahoo_intraday,
@@ -117,6 +119,14 @@ class FakeRepo:
 
     def put_live_intraday_object(self, rows, session):
         self.intraday = (session, rows)
+
+    index_days = None
+
+    def live_index_days_object(self):
+        return self.index_days
+
+    def put_live_index_days_object(self, times, lines, session):
+        self.index_days = {"session": session, "t": times, "c": lines}
 
 
 def fetcher(quotes):
@@ -553,7 +563,7 @@ class IntradayTests(unittest.TestCase):
         series = yahoo_intraday(["^NSEI", "^CRSLDX"], get=get)
         self.assertEqual(list(series), ["^NSEI"])
 
-    def test_the_run_publishes_each_headline_index_under_its_tile_name(self):
+    def test_the_run_publishes_each_index_the_vendor_serves_under_its_tile_name(self):
         repo = FakeRepo(snapshot=["AAA"])
         fetch, _ = fetcher({"AAA.NS": quote(101)})
         asked = []
@@ -563,7 +573,9 @@ class IntradayTests(unittest.TestCase):
             return {"^NSEI": {"points": [[1, 25000.0]]}}
 
         run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch, fetch_intraday=intraday)
-        self.assertEqual(asked, [ticker for ticker, _ in NSE.headline_indices])
+        self.assertEqual(asked, list(NSE.charted_indices))
+        # Home's tiles take the headline indices, so they stay first.
+        self.assertEqual(asked[:4], [ticker for ticker, _ in NSE.headline_indices])
         session, rows = repo.intraday
         self.assertEqual(session, "2026-10-16")
         self.assertEqual(rows, [{"name": "Nifty 50", "points": [[1, 25000.0]]}])
@@ -584,3 +596,43 @@ class IntradayTests(unittest.TestCase):
         fetch, _ = fetcher({"AAA.NS": quote(101)})
         run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
         self.assertIsNone(repo.intraday)
+
+
+class IndexDayTests(unittest.TestCase):
+    """Today's line of every index, one level a run (publish_index_days)."""
+
+    def row(self, name, price, at="2026-10-16T05:00:00+00:00", session="2026-10-16"):
+        return {"symbol": name, "price": price, "traded_at": at, "session": session}
+
+    def test_each_run_adds_one_level_and_a_missed_index_is_null(self):
+        repo = FakeRepo()
+        publish_index_days(repo, [self.row("Nifty Auto", 100.0), self.row("Nifty IT", 50.0)], "2026-10-16")
+        publish_index_days(repo, [self.row("Nifty Auto", 101.0, "2026-10-16T05:05:00+00:00")], "2026-10-16")
+        first = repo.index_days["t"][0]
+        self.assertEqual(repo.index_days["t"], [first, first + 300])
+        self.assertEqual(repo.index_days["c"], {"nifty-auto": [100.0, 101.0], "nifty-it": [50.0, None]})
+
+    def test_an_index_first_seen_mid_session_is_null_before_it(self):
+        times, lines = add_levels({"t": [1, 2], "c": {"a": [5.0, 6.0]}}, {"a": (3, 7.0), "b": (3, 9.0)})
+        self.assertEqual(times, [1, 2, 3])
+        self.assertEqual(lines, {"a": [5.0, 6.0, 7.0], "b": [None, None, 9.0]})
+
+    def test_the_same_trade_time_replaces_the_last_level(self):
+        self.assertEqual(add_levels({"t": [1, 2], "c": {"a": [5.0, 6.0]}}, {"a": (2, 6.5)}), ([1, 2], {"a": [5.0, 6.5]}))
+
+    def test_a_new_session_starts_afresh(self):
+        repo = FakeRepo()
+        repo.index_days = {"session": "2026-10-15", "t": [1], "c": {"nifty-auto": [90.0]}}
+        publish_index_days(repo, [self.row("Nifty Auto", 100.0)], "2026-10-16")
+        self.assertEqual(repo.index_days["c"], {"nifty-auto": [100.0]})
+
+    def test_yesterdays_levels_write_nothing(self):
+        repo = FakeRepo()
+        publish_index_days(repo, [self.row("Nifty Auto", 100.0, session="2026-10-15")], "2026-10-16")
+        self.assertIsNone(repo.index_days)
+
+    def test_a_failure_never_raises(self):
+        repo = FakeRepo()
+        repo.live_index_days_object = lambda: (_ for _ in ()).throw(RuntimeError("R2 down"))
+        publish_index_days(repo, [self.row("Nifty Auto", 100.0)], "2026-10-16")
+        self.assertIsNone(repo.index_days)

@@ -282,3 +282,35 @@ class NiftyConstituentsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def read_lines(body):
+    return json.loads(gzip.decompress(body))
+
+
+class LineTests(unittest.TestCase):
+    ENTRIES = [
+        {"name": "Nifty 50", "slug": "nifty-50", "group": "Derivatives", "headline": 0},
+        {"name": "Nifty Auto", "slug": "nifty-auto", "group": "Sectoral", "headline": None},
+    ]
+
+    def test_closes_are_hundredths_from_the_last_one_with_gaps_null(self):
+        closes = {"Nifty 50": {"2026-12-01": 100.0, "2026-12-03": 100.55}, "Nifty Auto": {"2026-12-02": 7.0}}
+        body = read_lines(ib.lines_object(self.ENTRIES, closes, ["2026-12-01", "2026-12-02", "2026-12-03"]))
+        self.assertEqual(body["c"], {"nifty-50": [10000, None, 55], "nifty-auto": [None, 700, None]})
+        self.assertEqual(body["indices"], self.ENTRIES)
+
+    def test_a_week_ends_on_its_last_session(self):
+        # Friday 4 December was a holiday here; the 31st and the 1st share an ISO week.
+        days = ["2026-11-30", "2026-12-03", "2026-12-07", "2026-12-08", "2026-12-31", "2027-01-01"]
+        self.assertEqual(ib.week_ends(days), ["2026-12-03", "2026-12-08", "2027-01-01"])
+
+    def test_the_run_writes_both_lines_with_the_markets_own_indices_marked(self):
+        store = Store()
+        text = day_file("04-12-2026", [("Nifty 50", 100.0), ("Nifty Oil & Gas", 50.0)])
+        get = lambda url: Response(200, text) if "04122026" in url else Response(404)  # noqa: E731
+        ib.run(store, get, date(2026, 12, 4), limit=3, groups_payload=GROUPS_PAYLOAD)
+        for key in ("index-bars/NSE/lines.json.gz", "index-bars/NSE/lines-long.json.gz"):
+            body = read_lines(store.objects[key])
+            self.assertEqual(body["d"], ["2026-12-04"])
+            self.assertEqual({row["slug"]: row["headline"] for row in body["indices"]}, {"nifty-50": 0, "nifty-oil-gas": None})

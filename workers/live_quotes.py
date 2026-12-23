@@ -53,7 +53,7 @@ from screener.market_calendar import calendar_rows, entry_for, fetch_nse_holiday
 from screener.markets import MarketProfile, ticker_for
 from screener.markets import resolve as resolve_market
 from screener.numeric import round_half_up, safe_float
-from workers.index_bars import NSE_GROUPS_URL, NSE_HEADERS, name_key
+from workers.index_bars import NSE_GROUPS_URL, NSE_HEADERS, index_slug, name_key
 
 logger = logging.getLogger(__name__)
 
@@ -468,6 +468,8 @@ def run(
         publish_live_market(repo)
         if fetch_intraday is not None:
             publish_intraday(repo, profile, fetch_intraday, today)
+        if nse_indices:
+            publish_index_days(repo, [row for row in rows if row["kind"] == KIND_INDEX], today)
     logger.info("Live quotes for %s: %s", profile.code, summary)
     if stock_tickers and len(stocks) < MIN_COVERAGE * len(stock_tickers):
         summary["status"] = "low_coverage"
@@ -501,16 +503,53 @@ def publish_live_market(repo) -> None:
 
 
 def publish_intraday(repo, profile: MarketProfile, fetch: IntradayFetcher, session: str) -> None:
-    """``live/{MARKET}/intraday.json``: today's line of each headline index, under the
+    """``live/{MARKET}/intraday.json``: today's line of each index the vendor serves, under the
     name the home page's tiles carry. Rebuilt whole each run, so a missed run leaves
     no gap. Never fails the run."""
     try:
-        series = fetch([ticker for ticker, _ in profile.headline_indices])
-        rows = [{"name": label, **series[ticker]} for ticker, label in profile.headline_indices if ticker in series]
+        charted = profile.charted_indices
+        series = fetch(list(charted))
+        rows = [{"name": label, **series[ticker]} for ticker, label in charted.items() if ticker in series]
         if rows:
             repo.put_live_intraday_object(rows, session)
     except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
         logger.warning("Intraday lines not written: %s", exc)
+
+
+def publish_index_days(repo, rows: list[dict[str, Any]], session: str) -> None:
+    """``live/{MARKET}/index-days.json``: today's line of every index, one level a run, for the
+    Indices page. The exchange serves no history of the day, so this run's levels are added to
+    the object's; the vendor's fuller line (``publish_intraday``) stands where there is one.
+    Never fails the run."""
+    try:
+        last = repo.live_index_days_object() or {}
+        levels = {
+            index_slug(row["symbol"]): (int(datetime.fromisoformat(row["traded_at"]).timestamp()), row["price"])
+            for row in rows
+            if row["session"] == session
+        }
+        if not levels:
+            return
+        times, lines = add_levels(last if last.get("session") == session else {}, levels)
+        repo.put_live_index_days_object(times, lines, session)
+    except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
+        logger.warning("Index day lines not written: %s", exc)
+
+
+def add_levels(
+    last: dict[str, Any], levels: dict[str, tuple[int, float]]
+) -> tuple[list[int], dict[str, list[float | None]]]:
+    """The day's times and each index's level at them, with this run's ``{slug: (time, level)}`` as
+    the last. One time holds the whole run; a run no later than the last one replaces it, and an
+    index absent from a run is null there."""
+    at = max(time for time, _ in levels.values())
+    times = [time for time in last.get("t") or [] if time < at]
+    before = last.get("c") or {}
+    blank = [None] * len(times)
+    return [*times, at], {
+        slug: [*(before.get(slug) or blank)[: len(times)], levels[slug][1] if slug in levels else None]
+        for slug in {**before, **levels}
+    }
 
 
 def main(argv: Iterable[str] | None = None) -> int:
