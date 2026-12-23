@@ -43,7 +43,7 @@ import { HalfYearResults } from "@/components/stock/half-year-results";
 import { SectorPeers } from "@/components/stock/sector-peers";
 import { IndexMemberships } from "@/components/stock/index-memberships";
 import { byNseGroup } from "@/lib/indices.mjs";
-import { stockIndustry } from "@/lib/sectors.mjs";
+import { industryPath, stockIndustry } from "@/lib/industries.mjs";
 import type { StockParts } from "@/lib/stock-reads";
 import { ChartSkeleton, OverviewSkeleton } from "@/components/stock/stock-skeleton";
 import { PanelSkeleton } from "@/components/skeletons";
@@ -605,7 +605,19 @@ export function StockView({
             ) : (
               (row.sector ?? MISSING)
             )}
-            {industry ? ` · ${industry}` : ""} · Market cap{" "}
+            {industry ? " · " : ""}
+            {industry?.slug ? (
+              <Link
+                prefetch={false}
+                href={marketPath(market.slug, industryPath(industry.slug))}
+                className="rounded underline decoration-border underline-offset-2 transition-colors hover:text-foreground hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {industry.name}
+              </Link>
+            ) : (
+              industry?.name
+            )}{" "}
+            · Market cap{" "}
             {formatMoneyCompact(row.market_cap, market)}
           </div>
           {indexLinks?.length ? <IndexMemberships market={market.slug} sections={byNseGroup(indexLinks)} /> : null}

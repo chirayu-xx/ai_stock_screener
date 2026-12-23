@@ -210,6 +210,18 @@ Reuse these before writing a new one.
   range's return; click a session, then another, to measure the return between
   them (chip top-left, a tinted band; Escape or × clears). Rules in
   `lib/price-series.mjs` (`measureReturn`, `rangeReturns`).
+- **Tables** (`components/data-table.tsx`): `DataTable` draws every table that is not a list of
+  stocks: pinned first column, the screener's sort headers, the order in the URL. Stocks are
+  `ScreenerTable`, or `MemberTable` for the members of an index, sector or industry.
+- **Breadth heat cell** (`components/industries/industry-columns.tsx` `Share`): a
+  share of stocks (above an EMA, in Stage 2) tinted only outside the neutral
+  band: green from 60%, red at 40% and under, deeper past 75% / under 25%
+  (`breadthBand`, `lib/industries.mjs`). The week's change in points sits beside
+  it when the view is about breadth.
+- **Rotation chart** (`components/industries/rotation-chart.tsx`): RS-ratio
+  across, RS-momentum up, crossing at 100; the leading and lagging quadrants
+  faintly tinted, the eight-week trail fading toward its start, this week a
+  dot in the quadrant's colour. Its reading is the `aria-label`.
 - **Index ranking** (`components/indices/index-ranking.tsx`, Indices page): one range, 1D to Max,
   drives every chart and the order; a column's heading picks it too. A change's tint is as strong as it
   is beside the range's strongest move. Names in a list drop the "Nifty" they share.

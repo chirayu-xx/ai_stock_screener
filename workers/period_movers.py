@@ -28,10 +28,10 @@ PERIODS = (*LOOKBACKS, "ytd")
 LIMIT = 25
 
 
-def period_changes(closes: pd.Series) -> dict[str, float | None]:
+def period_changes(closes: pd.Series, lookbacks: dict[str, int] = LOOKBACKS) -> dict[str, float | None]:
     """Percent change over each period to the last close; None where the history is too short."""
     out: dict[str, float | None] = {}
-    for key, sessions in LOOKBACKS.items():
+    for key, sessions in lookbacks.items():
         change = TechnicalEnhancer.calculate_pct_return(closes, sessions)
         out[key] = None if pd.isna(change) else round_half_up(float(change), 2)
     year = closes.index[-1].year

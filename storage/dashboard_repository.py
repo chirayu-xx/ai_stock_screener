@@ -874,6 +874,19 @@ class DashboardRepository:
     def put_nse_sectors_object(self, rows: list[dict[str, Any]]) -> bool:
         return self._cloudflare_put("nse-sectors", rows)
 
+    # Each BRSR filing's product lines, and each company's sub-industry when tagged after the
+    # list was drafted (workers/sub_industries.py): R2 only, each object its own store.
+    def live_rows(self, name: str) -> dict[str, dict[str, Any]] | None:
+        """``{symbol: row}`` of a live object; None when R2 is off, {} when absent. Unreadable raises."""
+        store = self._cloudflare()
+        if store is None:
+            return None
+        body = store.get(self._live_path(name))
+        return {row["symbol"]: row for row in json.loads(body)["rows"]} if body else {}
+
+    def put_live_rows(self, name: str, rows: dict[str, dict[str, Any]]) -> bool:
+        return self._cloudflare_put(name, [rows[symbol] for symbol in sorted(rows)])
+
     # What NSE's archive feeds listed (workers/nse_feeds.py): R2 only, one object per feed.
     def feed_object(self, feed: str) -> list[dict[str, Any]] | None:
         """The feed's kept items; None when R2 is off, [] when the object is absent. Unreadable raises."""
@@ -1014,30 +1027,41 @@ class DashboardRepository:
         R2 only; no table. The directory goes last, so it never names a sector
         whose object is not there yet. Without R2 secrets nothing is written.
         """
+        bodies = dict(sectors)
+        if weights is not None:
+            bodies["weights"] = weights
+        if symbols is not None:
+            bodies["symbols"] = {"market": self.market, "symbols": symbols, "industries": industries or {}}
+        return self._replace_folder("sectors", bodies, directory)
+
+    def put_industry_objects(self, directory: dict[str, Any], industries: dict[str, dict[str, Any]]) -> bool:
+        """``industries/{market}/{slug}.json`` for each industry, then ``directory.json`` (workers/industries.py).
+
+        R2 only; an industry no longer grouped is removed. Without R2 secrets nothing is written.
+        """
+        return self._replace_folder("industries", industries, directory)
+
+    def _replace_folder(self, folder: str, bodies: dict[str, dict[str, Any]], directory: dict[str, Any]) -> bool:
+        """Write ``{folder}/{market}/{name}.json`` for each body, then ``directory.json``, then remove the rest.
+
+        The directory goes after the bodies, so it never names an object not there yet,
+        and the sweep after the directory, so it never names a removed one: a group no
+        longer published must not stay readable at its old URL.
+        """
         store = self._cloudflare()
         if store is None:
             return False
-
-        def put(name: str, body: dict[str, Any]) -> None:
+        prefix = f"{folder}/{self.market}"
+        for name, body in [*bodies.items(), ("directory", {"market": self.market, **directory})]:
             data = json.dumps(body, separators=(",", ":"), allow_nan=False).encode()
-            store.put(f"sectors/{self.market}/{name}.json", data, "application/json")
-
-        for slug, body in sectors.items():
-            put(slug, body)
-        if weights is not None:
-            put("weights", weights)
-        if symbols is not None:
-            put("symbols", {"market": self.market, "symbols": symbols, "industries": industries or {}})
-        put("directory", directory)
-        # After the directory, so it never names a removed sector: a sector no longer
-        # grouped (Yahoo's, once NSE's replace them) must not stay readable at its old URL.
-        keep = {f"sectors/{self.market}/{name}.json" for name in (*sectors, "weights", "symbols", "directory")}
+            store.put(f"{prefix}/{name}.json", data, "application/json")
+        keep = {f"{prefix}/{name}.json" for name in (*bodies, "directory")}
         try:
-            stale = [path for path in store.list(f"sectors/{self.market}") if path not in keep]
+            stale = [path for path in store.list(prefix) if path not in keep]
             if stale:
-                logger.info("Removed %d stale sector objects", store.remove(stale))
+                logger.info("Removed %d stale objects from %s", store.remove(stale), prefix)
         except Exception as exc:  # noqa: BLE001 - a stale object is unlinked; never fail the publish for it
-            logger.warning("Stale sector objects not removed: %s", exc)
+            logger.warning("Stale objects in %s not removed: %s", prefix, exc)
         return True
 
     def sector_weights(self) -> dict[str, Any] | None:

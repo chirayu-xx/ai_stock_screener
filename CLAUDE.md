@@ -80,6 +80,15 @@ the scheduled workflows set the same flag.
   Measured 9 Dec 2026 (preview, India): stock and market pages paint in 0.5 s;
   Home's data is done at 4.1 s, Screener's at 6.0 s and Results' at 7.1 s, so
   those are the work left.
+- **Reuse the component; never write a second one** (owner, 23 Dec 2026). Before any
+  markup, look in `dashboard/components` for the part that already draws it, and extend
+  that. A list of stocks is the screener's own grid (`ScreenerTable`; `MemberTable` for the
+  stocks of an index, sector or industry), so it has the logos, live prices, sort and
+  column picker every other list has. Any other table is `DataTable`
+  (`components/data-table.tsx`): the caller gives the columns, nothing else. A stock is named
+  by `StockIdentity` (logo, ticker, company), a percent change is `PercentChange`. A page
+  that writes its own `<table>` fails `lib/shared-table.test.mjs`, whose list of older ones
+  may only shrink.
 - **Dashboard design follows `DESIGN.md`** (owner, 16 Dec 2026). Read it before
   any UI change, and reuse its components (Panel, SegmentedControl, PanelSheet,
   icon buttons, LivePrice) before writing new ones, so every page looks the
@@ -678,6 +687,19 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   left off. `sectors/{MARKET}/symbols.json` maps each member to its page and, where NSE classified it,
   its NSE industry (the stock page's sector link and the industry beside it, `stockIndustry`); a sector no longer grouped is removed from R2 after the directory is written. The screener's
   sector filter, sector models and breadth's sector groups stay on Yahoo's `sector`.
+- **Industry pages are display evidence, on R2 only.** `workers/industries.py`, run by
+  `tools/publish_market_breadth.py` from the breadth panels it already built, writes
+  `industries/{MARKET}/{slug}.json` (the detail: level, 8-week rotation trail, members), then
+  `industries/{MARKET}/directory.json` (the table), then sweeps the folder (`_replace_folder`, shared
+  with the sector pages). NSE groups by NSE's basic industry (`nse-sectors.json`, unclassified left off),
+  the US by Yahoo's industry. Weekly 4/20/40 EMA breadth, Stage 2 share, the level's stage and RS
+  rating (1-99 across industries), RRG quadrant. Read through `/api/objects` (`industry-directory`,
+  `industry`). Below a basic industry, Cupel sub-industries (`workers/sub_industries.py`): each BRSR filing's
+  product lines (NIC code, % turnover) kept in `live/NSE/brsr-products.json`; the list and its assignments are the
+  checked-in `screener/sub_industries.json` (drafted once by the free GLM model, one call per basic industry; edit it
+  by hand), later filers tagged into `live/NSE/sub-industries.json` in the Quarterly filings full run. A sub-industry
+  is a row with `parent`, slug `{basic}--{sub}`. A company with no BRSR is placed by hand from the business its results filing states (`filing_details.segments`); one no group describes is in the list's `unplaced` and stays at its basic industry.
+  Design: `docs/industries_design.md`. Nothing scores it.
 - **Movers over a week, month, year and YTD are one R2 object, written at the close.**
   `tools/publish_market_breadth.py` calls `workers/period_movers.py`, which writes
   `live/{MARKET}/period-movers.json` (each `index_members` index's top gainers and losers,

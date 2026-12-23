@@ -55,6 +55,9 @@ const OBJECTS = {
   "sector-directory": (market) => `sectors/${market}/directory.json`,
   // One sector's page (workers/sectors.py): the stock page's peers.
   sector: (market, slug) => (slug && !SECTOR_FILES.has(slug) ? `sectors/${market}/${slug}.json` : null),
+  // The Industries table and one industry's detail, by its slug (workers/industries.py).
+  "industry-directory": (market) => `industries/${market}/directory.json`,
+  industry: (market, slug) => (slug ? `industries/${market}/${slug}.json` : null),
   // Each stock's sector page (workers/sectors.py) and NSE indices (workers/index_bars.py): the Announcements page's filters.
   "sector-symbols": (market) => `sectors/${market}/symbols.json`,
   "index-symbols": (market) => (market === "NSE" ? "index-members/NSE/symbols.json" : null),
@@ -90,13 +93,13 @@ const OBJECTS = {
 const MARKETS = new Set(["NSE", "US"]);
 // An exchange symbol as the publisher names its file: M&M, BAJAJ-AUTO, 500325.BO.
 export const SYMBOL = /^[A-Z0-9][A-Z0-9&._-]{0,29}$/;
-// An index's page slug (lib/indices.mjs indexSlug).
-const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
+// An index or industry page slug (lib/indices.mjs indexSlug); a sub-industry is `{basic}--{sub}`.
+const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
 // An India date, YYYY-MM-DD.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // A run date and a symbol.
 const RUN_SYMBOL = new RegExp(`^\\d{4}-\\d{2}-\\d{2}/${SYMBOL.source.slice(1, -1)}$`);
-const ARGUMENT = { "index-bars": SLUG, sector: SLUG, "announcements-day": DAY, results: DAY, "results-lines": DAY, "snapshot-payload": RUN_SYMBOL };
+const ARGUMENT = { "index-bars": SLUG, sector: SLUG, industry: SLUG, "announcements-day": DAY, results: DAY, "results-lines": DAY, "snapshot-payload": RUN_SYMBOL };
 // Files in sectors/{MARKET}/ that are not a sector page.
 const SECTOR_FILES = new Set(["directory", "weights", "symbols"]);
 

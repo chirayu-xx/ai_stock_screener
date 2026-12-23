@@ -2,7 +2,8 @@
 
 import { useId, useMemo, useState } from "react";
 
-import { IndexChange, levelText, pointTime } from "@/components/indices/index-parts";
+import { levelText, pointTime } from "@/components/indices/index-parts";
+import { PercentChange } from "@/components/percent-change";
 import { lineGeometry, nearestPoint, thinned, type LinePoint } from "@/lib/index-lines.mjs";
 import type { Market } from "@/lib/markets";
 import type { BoardIndex } from "@/lib/use-index-board";
@@ -97,7 +98,7 @@ export function IndexSpark({
         >
           <span className="text-muted-foreground">{pointTime(point, drawn, market)}</span>
           {levelText(point.v, market)}
-          <IndexChange value={(point.v / base - 1) * 100} />
+          <PercentChange value={(point.v / base - 1) * 100} />
         </span>
       ) : null}
     </div>

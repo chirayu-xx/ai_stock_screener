@@ -3,11 +3,13 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import { IndexLevel, IndexOverview } from "@/components/indices/index-overview";
-import { MemberTable, readMembers } from "@/components/screener/member-table";
+import { MemberTable } from "@/components/screener/member-table";
+import { isAdmin } from "@/lib/auth";
 import { StockChart } from "@/components/stock/stock-chart";
 import { formatDate } from "@/lib/format";
 import { indexTicker } from "@/lib/indices.mjs";
 import { marketFromSlug, marketPath } from "@/lib/markets";
+import { readMembers } from "@/lib/member-rows";
 import { getIndexChart, getIndexDirectory, getIndexMembers, getLatestRun } from "@/lib/queries";
 
 export const dynamic = "force-dynamic";
@@ -100,7 +102,7 @@ export default async function IndexPage({ params, searchParams }: PageProps<"/[m
       ) : null}
 
       {info.members !== null ? (
-        <MemberTable id="constituents-title" title="Constituents" noun="constituent" data={table} />
+        <MemberTable id="constituents-title" title="Constituents" noun="constituent" admin={await isAdmin()} data={table} />
       ) : (
         <p className="text-sm text-muted-foreground">No constituent list is published for this index.</p>
       )}

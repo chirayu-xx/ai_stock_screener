@@ -306,26 +306,10 @@ def build_rows(observations, sessions, classification, **kwargs):
     return build_breadth(observations, sessions, classification, **kwargs)[0]
 
 
-def build_breadth(
-    observations,
-    sessions,
-    classification,
-    *,
-    benchmark_points=None,
-    index_points=None,
-    min_industry_members=MIN_INDUSTRY_MEMBERS,
-    unrated=frozenset(),
-):
-    """Every row the Market page reads for one market, and its latest lists.
+def breadth_panels(observations, sessions, classification, *, benchmark_points=None, unrated=frozenset()):
+    """``(symbols, panels)`` over the classified symbols: what :func:`build_breadth` counts.
 
-    Returns ``(rows, members)``: the encoded group and index rows, and
-    ``{metric: [symbol, ...]}`` for the final session (see
-    :func:`latest_members`).
-
-    ``observations`` maps symbol -> {date: close or (close, volume)}.
-    ``classification`` maps symbol -> (sector, industry) for the latest run; it
-    is also the universe, so symbols outside it are ignored. ``index_points``
-    is an ordered list of (label, {date: close}).
+    Built once by the publisher and shared with the industry table (workers/industries.py).
     """
     universe = {
         symbol: points for symbol, points in observations.items() if symbol in classification
@@ -339,7 +323,35 @@ def build_breadth(
     benchmark_return = (
         benchmark_trailing_return(benchmark_points) if benchmark_points else None
     )
-    symbols, panels = build_panels(universe, sessions, benchmark_return, unrated)
+    return build_panels(universe, sessions, benchmark_return, unrated)
+
+
+def build_breadth(
+    observations,
+    sessions,
+    classification,
+    *,
+    benchmark_points=None,
+    index_points=None,
+    min_industry_members=MIN_INDUSTRY_MEMBERS,
+    unrated=frozenset(),
+    prepared=None,
+):
+    """Every row the Market page reads for one market, and its latest lists.
+
+    Returns ``(rows, members)``: the encoded group and index rows, and
+    ``{metric: [symbol, ...]}`` for the final session (see
+    :func:`latest_members`).
+
+    ``observations`` maps symbol -> {date: close or (close, volume)}.
+    ``classification`` maps symbol -> (sector, industry) for the latest run; it
+    is also the universe, so symbols outside it are ignored. ``index_points``
+    is an ordered list of (label, {date: close}). ``prepared`` is
+    :func:`breadth_panels`' result for the same inputs, when the caller has it.
+    """
+    symbols, panels = prepared or breadth_panels(
+        observations, sessions, classification, benchmark_points=benchmark_points, unrated=unrated
+    )
     column_of = {symbol: index for index, symbol in enumerate(symbols)}
 
     rows = []

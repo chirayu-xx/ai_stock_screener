@@ -240,6 +240,23 @@ jobs:
           BUDGET: ${{ inputs.full && 2400 || 150 }}
         run: python -m workers.nse_sectors --market NSE --budget-seconds "${BUDGET}" ${DRY_RUN}
 
+      # Cupel sub-industries (workers/sub_industries.py), for the industry pages, in the
+      # daily full run: new or revised BRSR filings' product lines (R2), then the filers
+      # the checked-in list (screener/sub_industries.json) does not name yet, tagged by the
+      # free GLM model into their basic industry's names. Market breadth reads both.
+      - name: Tag sub-industries
+        if: ${{ !cancelled() && inputs.full && !inputs.dry_run }}
+        timeout-minutes: 20
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python -m workers.sub_industries products --budget-seconds 600
+          python -m workers.sub_industries tag --limit 100
+
       # NSE IPOs (workers/ipos.py), to D1 and R2 only, as the flows above: the
       # table is D1's (TABLE_BACKEND_D1). Every run refreshes the books still
       # bidding. Off until IPO_CENTRE_ENABLED is true; GMP, read from the public

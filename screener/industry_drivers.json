@@ -376,7 +376,7 @@
       ]
     },
     "software_products": {
-      "industries": ["Software Products", "Computers - Software & Consulting > Software Products & Platforms", "IT Enabled Services > Digital Platforms & Products"],
+      "industries": ["Software Products", "Computers - Software & Consulting > Software Products & Platforms", "IT Enabled Services > Digital Platforms & Products", "IT Enabled Services > Digital Marketing & AdTech"],
       "drivers": [
         {"key": "arr", "level": true, "label": "Recurring revenue (ARR)", "unit": "any money", "better": "up", "means": "yearly recurring revenue at the end of the period; not revenue of the quarter, not new contracts", "names": ["arr", "annual recurring revenue", "annualised recurring revenue"]},
         {"key": "recurring_share", "label": "Recurring share", "unit": "%", "better": "up", "means": "recurring or subscription revenue as a share of revenue", "names": ["recurring revenue share", "recurring revenue", "share of recurring revenue", "annuity revenue", "subscription revenue share", "saas revenue share"]},

@@ -22,7 +22,7 @@ export function KpiBand({ items, className }: { items: Kpi[]; className?: string
       )}
     >
       {items.map((item) => (
-        <div key={item.label} className="border-border px-4 py-3 not-last:border-b sm:border-b-0 [&:nth-child(odd)]:border-r sm:[&:nth-child(odd)]:border-r-0">
+        <div key={item.label} className="border-border px-4 py-3 max-sm:not-last:border-b max-sm:odd:border-r">
           <dt className="text-xs text-muted-foreground">{item.label}</dt>
           <dd
             className={cn(

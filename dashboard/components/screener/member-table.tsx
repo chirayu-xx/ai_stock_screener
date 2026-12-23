@@ -2,54 +2,43 @@ import { LiveSearch } from "@/components/filters/live-search";
 import { ClearFiltersLink } from "@/components/screener/clear-filters-link";
 import { Pagination } from "@/components/screener/pagination";
 import { ScreenerTable } from "@/components/screener/screener-table";
-import { isAdmin } from "@/lib/auth";
 import { ViewOptions } from "@/components/screener/view-options";
-import { parseFilters, toSearchParams } from "@/lib/filters";
-import type { MarketCode } from "@/lib/markets";
-import { getRatedSymbols, getSnapshotPage, PAGE_SIZE } from "@/lib/queries";
-import type { ScreenerRun } from "@/lib/types";
+import type { parseFilters } from "@/lib/filters";
+import { PAGE_SIZE } from "@/lib/screener-reads";
+import type { SnapshotRow } from "@/lib/types";
 
 /** Page and search are about the list before a new search or sort. */
 const SEARCH_RESETS = ["page"];
 
-type Member = { symbol: string; company: string | null };
-type Query = Record<string, string | string[] | undefined>;
-
-/**
- * A set of stocks (an index's constituents, a sector's members) read as the
- * screener's own rows: `getSnapshotPage` restricted to them, so every column,
- * sort, view option and live figure is the screener's. A member the run does
- * not rate has no row; `rated` lets the caller name those apart. The largest
- * set, an NSE sector of ~840, is a ~8 KB `in` filter; PostgREST takes 15 KB.
- */
-export async function readMembers(market: MarketCode, run: ScreenerRun | null, members: Member[], query: Query) {
-  const filters = parseFilters(query);
-  const symbols = members.map((member) => member.symbol);
-  const [page, rated] =
-    run && symbols.length
-      ? await Promise.all([
-          getSnapshotPage(market, run.run_date, filters, { symbols }),
-          getRatedSymbols(market, run.run_date, symbols),
-        ])
-      : [{ rows: [], total: 0 }, new Set<string>()];
-  return { filters, params: toSearchParams(query), page, rated, members, factorModel: run?.factor_model_applied ?? false };
-}
+export type Member = { symbol: string; company: string | null };
+export type MemberRows = {
+  filters: ReturnType<typeof parseFilters>;
+  params: URLSearchParams;
+  page: { rows: SnapshotRow[]; total: number };
+  /** The members the run has a row for. */
+  rated: ReadonlySet<string>;
+  members: Member[];
+  factorModel: boolean;
+};
 
 /**
  * The screener's grid for a set of stocks, with its search, column picker and
- * pagination, and the members it does not rate listed under it.
+ * pagination, and the members it does not rate listed under it. A server page reads its rows
+ * with `readMembers` (lib/member-rows.ts), a static one in the browser (industry-members.tsx).
  */
-export async function MemberTable({
+export function MemberTable({
   id,
   title,
   noun,
+  admin,
   data,
 }: {
   id: string;
   title: string;
   /** "constituent", "stock": the empty state, search label and unrated list. */
   noun: string;
-  data: Awaited<ReturnType<typeof readMembers>>;
+  admin: boolean;
+  data: MemberRows;
 }) {
   const { filters, params, page, rated, members, factorModel } = data;
   const sort = filters.sort ?? "market_cap";
@@ -72,7 +61,7 @@ export async function MemberTable({
       </div>
 
       <ScreenerTable
-        admin={await isAdmin()}
+        admin={admin}
         rows={page.rows}
         params={params}
         sort={sort}

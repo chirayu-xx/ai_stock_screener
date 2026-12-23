@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { DataTable, type DataColumn } from "@/components/data-table";
+import { PercentChange } from "@/components/percent-change";
 import { KpiBand } from "@/components/sectors/kpi";
 import { SectorsMap } from "@/components/sectors/sector-views";
 import { formatDate, formatMoneyCompact, formatPercent } from "@/lib/format";
@@ -9,7 +11,6 @@ import { marketPath, type Market } from "@/lib/markets";
 import type { SectorEntry } from "@/lib/sector-objects";
 import { liveFor } from "@/lib/sectors.mjs";
 import { useLiveSectors } from "@/lib/use-live-sectors";
-import { cn } from "@/lib/utils";
 
 const pct = (value: number | null) => formatPercent(value, 2, true);
 
@@ -76,33 +77,12 @@ export function SectorsView({ market, sectors: closed }: { market: Market; secto
         <h2 id="all-title" className="text-lead font-semibold tracking-[-0.011em]">
           All sectors
         </h2>
-        <div className="panel overflow-x-auto">
-          <table className="w-full min-w-[44rem] text-sm">
-            <thead className="border-b border-border text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="px-3 py-2 text-left font-medium">Sector</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Stocks</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">Market cap</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">1D</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">1M</th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">1Y</th>
-                <th scope="col" className="px-3 py-2 text-left font-medium">Advancing</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...sectors]
-                .sort((a, b) => (b.total_cap ?? 0) - (a.total_cap ?? 0))
-                .map((sector) => (
-                  <SectorRow
-                    key={sector.slug}
-                    sector={sector}
-                    href={marketPath(market.slug, `/sectors/${sector.slug}`)}
-                    money={formatMoneyCompact(sector.total_cap, market)}
-                  />
-                ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          caption={`${market.label} sectors, largest first`}
+          columns={sectorColumns(market)}
+          rows={[...sectors].sort((a, b) => (b.total_cap ?? 0) - (a.total_cap ?? 0))}
+          rowKey={(sector) => sector.slug}
+        />
       </section>
     </div>
   );
@@ -131,47 +111,40 @@ function Heading({
   );
 }
 
-function Change({ value }: { value: number | null }) {
-  return (
-    <td
-      className={cn(
-        "tabular px-3 py-2 text-right font-mono text-xs",
-        value === null ? "text-muted-foreground" : value >= 0 ? "text-positive" : "text-negative",
-      )}
-    >
-      {pct(value)}
-    </td>
-  );
-}
-
-function SectorRow({ sector, href, money }: { sector: SectorEntry; href: string; money: string }) {
-  const share = sector.traded ? sector.advancing / sector.traded : 0;
-  return (
-    <tr className="border-b border-border/60 last:border-0 hover:bg-(--control)">
-      <th scope="row" className="px-3 py-2 text-left font-medium">
-        <Link
-          prefetch={false}
-          href={href}
-          className="rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {sector.name}
-        </Link>
-      </th>
-      <td className="tabular px-3 py-2 text-right font-mono text-xs">{sector.count}</td>
-      <td className="tabular px-3 py-2 text-right font-mono text-xs">{money}</td>
-      <Change value={sector.d1} />
-      <Change value={sector.m1} />
-      <Change value={sector.y1} />
-      <td className="px-3 py-2">
-        <span className="flex items-center gap-2">
-          <span className="tabular w-16 font-mono text-xs">
-            {sector.advancing}/{sector.traded}
-          </span>
-          <span className="h-1 w-20 overflow-hidden rounded-full bg-(--control)" aria-hidden>
-            <span className="block h-full rounded-full bg-positive" style={{ width: `${Math.round(share * 100)}%` }} />
-          </span>
+const sectorColumns = (market: Market): DataColumn<SectorEntry>[] => [
+  {
+    id: "name",
+    label: "Sector",
+    cell: (sector) => (
+      <Link
+        prefetch={false}
+        href={marketPath(market.slug, `/sectors/${sector.slug}`)}
+        className="whitespace-normal rounded hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {sector.name}
+      </Link>
+    ),
+  },
+  { id: "count", label: "Stocks", numeric: true, cell: (sector) => sector.count },
+  { id: "cap", label: "Market cap", numeric: true, cell: (sector) => formatMoneyCompact(sector.total_cap, market) },
+  { id: "d1", label: "1D", numeric: true, cell: (sector) => <PercentChange value={sector.d1} /> },
+  { id: "m1", label: "1M", numeric: true, cell: (sector) => <PercentChange value={sector.m1} /> },
+  { id: "y1", label: "1Y", numeric: true, cell: (sector) => <PercentChange value={sector.y1} /> },
+  {
+    id: "advancing",
+    label: "Advancing",
+    cell: (sector) => (
+      <span className="flex items-center gap-2">
+        <span className="tabular w-16 font-mono text-xs">
+          {sector.advancing}/{sector.traded}
         </span>
-      </td>
-    </tr>
-  );
-}
+        <span className="h-1 w-20 overflow-hidden rounded-full bg-(--control)" aria-hidden>
+          <span
+            className="block h-full rounded-full bg-positive"
+            style={{ width: `${sector.traded ? Math.round((sector.advancing / sector.traded) * 100) : 0}%` }}
+          />
+        </span>
+      </span>
+    ),
+  },
+];
