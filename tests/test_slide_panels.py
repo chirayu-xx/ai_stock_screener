@@ -7,7 +7,7 @@ laid out, not one company's: several charts side by side, one chart under anothe
 import itertools
 import unittest
 
-from sentiment.company_facts import verified_facts
+from sentiment.company_facts import _measured_from, verified_facts
 from sentiment.slide_panels import COLUMNS, Slide, months_period
 
 
@@ -242,6 +242,19 @@ Freight            472            505            2,604
                 "period": "Q2 FY26", "quote": "Sugar Sales 32.85 Q2FY26"}
         found = verified_facts([said], TWO_BY_TWO, "presentation", [slide(TWO_BY_TWO)], "Q2 FY27")[0]
         self.assertEqual((found["held"], found["period"], found["period_read"], found["page"]), (None, "Q2 FY27", "Q2 FY26", 1))
+
+    def test_a_growths_arrow_starts_over_the_bar_it_is_measured_from(self):
+        """JSW Cement's "+4.6% YoY" stands over H1 FY26 and is H1 FY27's: 109 growths were given the year before's name."""
+        drawn = "GGBS Volume Sold\n+4.6%\n2.68          2.80\nH1 FY26       H1 FY27"
+        said = {"scope": "GGBS", "metric": "GGBS volume sold growth yoy", "kind": "actual", "figure": "+4.6%", "unit": "%", "negative": False,
+                "quote": "GGBS Volume Sold +4.6% YoY"}
+        for read, held in (("H1 FY27", False), ("Q2 FY24", True)):
+            found = verified_facts([said | {"period": read}], drawn, "presentation", [slide(drawn)], "Q2 FY27")[0]
+            self.assertEqual((found["period"], bool(found["held"])), (read, held), read)
+
+    def test_what_a_growth_is_measured_from(self):
+        for period, since in (("H1 FY27", ("H1 FY26",)), ("Q2 FY27", ("Q2 FY26", "Q1 FY27")), ("Q1 FY27", ("Q1 FY26", "Q4 FY26")), ("FY27", ("FY26",))):
+            self.assertEqual(_measured_from(period), since)
 
     def test_a_small_number_needs_its_whole_row_on_the_slide(self):
         drawn = slide("Hotels   18\nManaged   419")

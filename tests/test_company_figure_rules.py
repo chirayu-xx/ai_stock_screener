@@ -460,7 +460,7 @@ class PossibleTests(unittest.TestCase):
 
 class NotAnAmountTests(unittest.TestCase):
     def test_debt_over_equity_is_not_debt_over_ebitda(self):
-        for name, shown in (("net debt to equity", False), ("borrowing to net worth", False), ("total debt to EBITDA", True)):
+        for name, shown in (("net debt to equity", False), ("borrowing to net worth", False), ("total debt to EBITDA", False), ("net debt to EBITDA ratio", True)):
             with self.subTest(name):
                 out = fold("ABC", "Aluminium", [reading(fact(name, 0.4, "x", chart="net_debt_ebitda"))])
                 self.assertEqual(bool(charted(out)), shown)
@@ -726,6 +726,68 @@ class SecondChartTests(unittest.TestCase):
     def test_a_single_digit_says_nothing(self):
         facts = (fact("AUM", 6.0, "INR", figure="6", quote="6 Jun-26"), fact("disbursements", 6.0, "INR", figure="6"))
         self.assertEqual({row[0] for row in self.shown("Housing Finance Company", *facts)}, {"aum", "disbursements"})
+
+
+class NameOnItsChartTests(unittest.TestCase):
+    """The reader names a figure as printed and puts it on the nearest chart; the name decides (23 Dec 2026).
+
+    Of 23 random figures from calls 3 were on a chart that was not theirs, each under a name that said so."""
+
+    def drawn(self, industry, metric, value, unit, chart, **more):
+        return {row[0] for row in charted(fold("X", industry, [reading(fact(metric, value, unit, chart=chart, **more))]))}
+
+    def test_a_nearby_measure_is_not_the_chart(self):
+        for industry, metric, unit, chart in (
+                ("General Insurance", "insurance revenue", "INR", "premium"), ("General Insurance", "long-term advanced premium", "INR", "investments"),
+                ("Civil Construction", "gross debt", "INR", "net_debt"), ("Housing Finance Company", "return on equity", "%", "roa"),
+                ("Housing Finance Company", "90-plus PAR", "%", "stage3"), ("Packaged Foods", "price impact on margin", "%", "ebitda_margin"), ("Packaged Foods", "adjusted EBITDA margin", "%", "ebitda_margin"),
+                ("Pesticides & Agrochemicals", "inventory days", "days", "working_capital_days"), ("Hospital", "ARPP", "INR", "arpob")):
+            with self.subTest(metric):
+                self.assertEqual(self.drawn(industry, metric, 40.0, unit, chart), set())
+
+    def test_what_was_added_signed_or_left_out_is_not_the_level(self):
+        for industry, metric, unit, chart in (
+                ("Power Generation", "capacity commissioned", "mw", "capacity"), ("Civil Construction", "order book excluding mining", "INR", "order_book"),
+                ("Diversified Commercial Services", "seats a year ago", "seats", "seats"), ("Civil Construction", "new orders lifetime value", "INR", "order_inflow")):
+            with self.subTest(metric):
+                self.assertEqual(self.drawn(industry, metric, 40.0, unit, chart), set())
+
+    def test_a_longer_name_that_holds_the_charts_is_its(self):
+        for industry, metric, unit, chart, more in (
+                ("Civil Construction", "domestic order inflow", "INR", "order_inflow", {}), ("Civil Construction", "total order backlog", "INR", "order_book", {}),
+                ("Hospital", "average bed occupancy", "%", "occupancy", {}), ("Pharmaceuticals", "sales", "INR", "india_sales", {"scope": "India business"}),
+                ("Packaged Foods", "margin", "%", "ebitda_margin", {"quote": "EBITDA of Rs 40 crore, a margin of 14%"})):
+            with self.subTest(metric):
+                self.assertEqual(self.drawn(industry, metric, 14.0, unit, chart, **more), {chart})
+
+    def test_a_growth_over_the_last_quarter_is_not_a_years(self):
+        foods, software = "Packaged Foods", "Computers - Software & Consulting"
+        self.assertEqual(self.drawn(foods, "volume growth qoq", 74.0, "%", "volume_growth"), set())
+        self.assertEqual(self.drawn(foods, "volume growth", 74.0, "%", "volume_growth", quote="volumes grew 74% sequentially"), set())
+        self.assertEqual(self.drawn(foods, "volume growth yoy", 7.0, "%", "volume_growth", quote="up 7% YoY and 2% sequentially"), {"volume_growth"})
+        # A software company's chart is of the quarter's.
+        self.assertEqual(self.drawn(software, "constant currency revenue growth qoq", 1.7, "%", "cc_growth"), {"cc_growth"})
+
+    def test_a_month_or_one_order_is_not_the_quarters(self):
+        loans, works = "Housing Finance Company", "Civil Construction"
+        for industry, metric, chart, quote, shown in (
+                (loans, "monthly disbursements", "disbursements", "monthly disbursements of 40", False),
+                (loans, "disbursements", "disbursements", "last month, it was 40", False),
+                (loans, "disbursements", "disbursements", "we disbursed 40 in the quarter", True),
+                (works, "orders received", "order_inflow", "secured orders aggregating 40 from a domestic customer", False),
+                (works, "order inflow", "order_inflow", "an order worth 40 was booked", False),
+                (works, "orders received", "order_inflow", "received orders worth 40 during Q2, including an order from a city gas company", True)):
+            with self.subTest(quote):
+                self.assertEqual(self.drawn(industry, metric, 40.0, "INR", chart, quote=quote), {chart} if shown else set())
+
+    def test_a_level_does_not_fall_by_two_thirds_and_come_back(self):
+        """Power Mech's order book without its mining orders, which it said sentences away."""
+        def book(*values):
+            years = ("FY24", "FY25", "Q1 FY26", "FY26")
+            return [row[4] for row in sorted(charted(fold("X", "Civil Construction", [reading(*(
+                fact("order book", value, "INR", period=year) for year, value in zip(years, values)))])), key=lambda row: row[4])]
+        self.assertEqual(book(57053.0, 53994.0, 15900.0, 55151.0), [53994.0, 55151.0, 57053.0])
+        self.assertEqual(len(book(20000.0, 53994.0, 60000.0, 95151.0)), 4)
 
 
 if __name__ == "__main__":
