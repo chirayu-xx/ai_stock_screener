@@ -33,6 +33,11 @@ SEARCH_FIELDS = ("symbol", "company", "logo_domain", "sector")
 # What a feed page filters and labels a company by (dashboard/lib/event-filters.mjs, the Results
 # cards): no rating, rank or score, since every viewer reads the object.
 FACT_FIELDS = ("symbol", "company", "industry", "market_cap", "median_turnover_20d_inr", "pe_ratio", "logo_domain")
+# What a Concalls row shows (dashboard/components/concalls/concall-row.tsx); the calls an unfiltered page lists.
+CONCALL_FIELDS = ("symbol", "company", "quarter", "kind", "call_date", "source", "outlook_score", "highlights",
+                  "management_stance", "management_stance_quote")
+CONCALLS_LATEST = 150
+UPCOMING_DATES = ("next_result_date", "next_call_at", "next_call_date")
 
 # A snapshot row is ~150 typed columns, so a batch of rows is large in bytes
 # even though the row count is modest. Chunks are sized for request-body
@@ -753,6 +758,17 @@ class DashboardRepository:
             },
         )
 
+    def result_filings_after(self, period_end: str) -> list[dict[str, Any]]:
+        """Every stored filing of a quarter ending after ``period_end``, with its figures (``workers.result_objects``)."""
+        return self._keyed("quarterly_filings", {
+            "select": "symbol,period_end,is_consolidated,filed_at,broadcast_at,company,document_url,viewer_url,lines",
+            "period_end": f"gt.{period_end}"})
+
+    def put_result_quarter(self, end: str, feed_fields, feed: list[list[Any]], line_fields, lines: list[list[Any]]) -> bool:
+        """One quarter's results and figures (``workers.result_objects``); the figures first, as the feed names them."""
+        return self._cloudflare_put(f"results-lines/{end}", lines, fields=list(line_fields)) and self._cloudflare_put(
+            f"results/{end}", feed, fields=list(feed_fields))
+
     def result_first_seen(self) -> dict[tuple[str, str], str]:
         """When the bell first recorded each (symbol, quarter end) result, baselines included."""
         rows = self._keyed("market_events", {"select": "symbol,event_key,occurred_at", "kind": "eq.results"})
@@ -1372,6 +1388,10 @@ class DashboardRepository:
                     logger.warning("R2 objects off: %s", exc)
         return self._r2
 
+    def writes_objects(self) -> bool:
+        """Whether this run holds the R2 secrets, for a job that would read a table only to write an object."""
+        return self._cloudflare() is not None
+
     def _live_path(self, name: str) -> str:
         return f"live/{self.market}/{name}.json"
 
@@ -1648,7 +1668,21 @@ class DashboardRepository:
             headers={"Prefer": "return=minimal"},
             retries=2,
         )
+        self._put_concalls_objects(rows)
         return len(rows)
+
+    def _put_concalls_objects(self, rows: list[dict[str, Any]]) -> None:
+        """The Concalls page's calls, newest day first and, within a day, the last stored first.
+
+        ``live/{market}/concalls.json`` is the newest ``CONCALLS_LATEST``, all an unfiltered page
+        shows (~40 KB sent, against ~550 KB for ``concalls-all.json``, which a filter or a search reads).
+        """
+        ordered = sorted(rows, key=lambda row: row["symbol"])
+        ordered.sort(key=lambda row: str(row.get("stored_at") or ""), reverse=True)
+        ordered.sort(key=lambda row: str(row["call_date"]), reverse=True)
+        calls = [{field: row.get(field) for field in CONCALL_FIELDS} for row in ordered]
+        self._cloudflare_put("concalls-all", calls)
+        self._cloudflare_put("concalls", calls[:CONCALLS_LATEST])
 
     def delete_concall_calls(self, keys: list[tuple[str, str, str]]) -> None:
         """Delete feed rows by (symbol, quarter, kind), one request each."""
@@ -1700,6 +1734,13 @@ class DashboardRepository:
                 retries=2,
             )
         return len(rows)
+
+    def put_upcoming_object(self, rows: Iterable[dict[str, Any]]) -> bool:
+        """``live/{market}/upcoming.json``: every stock with a result or call date (Results, Concalls)."""
+        return self._cloudflare_put("upcoming", [
+            {field: row.get(field) for field in ("symbol", *UPCOMING_DATES)}
+            for row in rows if any(row.get(field) for field in UPCOMING_DATES)
+        ])
 
     def company_documents(self, kind: str) -> dict[str, list[dict[str, Any]]]:
         """Every stored document of one kind, by symbol."""

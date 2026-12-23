@@ -2,7 +2,7 @@ import { PageHeadingSkeleton } from "@/components/skeletons";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** Mirrors the Concalls page: heading, filter row, then a day of call rows. */
-export default function ConcallsLoading() {
+export function ConcallsSkeleton() {
   return (
     <div className="space-y-4 px-4 py-5 sm:px-6" aria-busy="true" aria-live="polite">
       <span className="sr-only">Loading earnings calls…</span>

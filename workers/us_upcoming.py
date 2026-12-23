@@ -95,6 +95,8 @@ def run(repo, *, now: datetime | None = None, dry_run: bool = False, fetch=fetch
     counts["rows"] = len(rows)
     if rows and not dry_run:
         counts["written"] = repo.upsert_upcoming_events(rows)
+    if not dry_run:
+        repo.put_upcoming_object({**stored, **{row["symbol"]: row for row in rows}}.values())
     logger.info("US upcoming results: %s%s", counts, " (dry run, nothing written)" if dry_run else "")
     return counts
 

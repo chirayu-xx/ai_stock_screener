@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useState } from "react";
 
-import { useShellViewer } from "@/components/browser-shell";
 import { EventFilterBar } from "@/components/filters/event-filter-bar";
 import { LiveSearch } from "@/components/filters/live-search";
 import { useMarket } from "@/components/market-provider";
@@ -19,12 +18,11 @@ import { UpcomingButton, UpcomingProvider } from "@/components/upcoming/upcoming
 import { formatDate, formatInteger } from "@/lib/format";
 import { marketToday } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
-import { pageKey } from "@/lib/page-cache.mjs";
 import { loadResults, type ResultsData } from "@/lib/results-data";
-import { GROWTH_SCAN, MAX_SHOWN, moreQuery, queryRecord } from "@/lib/results-page.mjs";
+import { MAX_SHOWN, moreQuery, queryRecord } from "@/lib/results-page.mjs";
 import { quarterLabel } from "@/lib/results.mjs";
 import { createClient } from "@/lib/supabase/client";
-import { usePageData } from "@/lib/use-page-data";
+import { useQueryPage } from "@/lib/use-query-page";
 
 const SEARCH_RESETS = ["shown"];
 
@@ -70,29 +68,15 @@ function ResultsInfo({ us }: { us: boolean }) {
  */
 export function ResultsView() {
   const market = useMarket();
-  const viewer = useShellViewer();
   const params = useSearchParams();
-  const search = params.toString();
   const [version, setVersion] = useState(0);
-  const [failed, setFailed] = useState(false);
   const refresh = useCallback(() => setVersion((at) => at + 1), []);
-  const fresh = usePageData<ResultsData>(
-    viewer ? pageKey(viewer.id, market.code, `results?${search}`) : null,
-    () =>
-      loadResults(createClient(), market, queryRecord(new URLSearchParams(search)), marketToday(market)).then(
-        (value) => (setFailed(false), value),
-        (error: unknown) => {
-          console.error("results failed", error instanceof Error ? error.message : error);
-          setFailed(true);
-          return null;
-        },
-      ),
+  const { data, fresh, failed } = useQueryPage<ResultsData>(
+    "results",
+    params.toString(),
+    (search, part) => loadResults(createClient(), market, queryRecord(new URLSearchParams(search)), marketToday(market), part),
     version,
   );
-  // A new query keeps the last page drawn until its own arrives ("Show more" must not blank the list).
-  const [last, setLast] = useState<ResultsData | null>(null);
-  if (fresh && fresh !== last) setLast(fresh);
-  const data = fresh ?? last;
   if (!data && failed) {
     return (
       <div className="px-4 py-5 sm:px-6">
@@ -109,7 +93,7 @@ export function ResultsView() {
   const byAnnouncement = !us;
   const { quarter, newest, groups, total, shown } = data;
   const cards = groups.reduce((sum, group) => sum + group.entries.length, 0);
-  const more = data.entries === shown && shown < MAX_SHOWN && (total === null || total > shown);
+  const more = data.entries === shown && shown < MAX_SHOWN && total > shown;
 
   const page = (
     <div className="space-y-4 px-4 py-5 sm:px-6" aria-busy={fresh ? undefined : true}>
@@ -147,9 +131,6 @@ export function ResultsView() {
 
       {cards ? (
         <Reveal className="space-y-6">
-          {data.scanCapped ? (
-            <p className="tabular text-xs text-muted-foreground">Latest {formatInteger(GROWTH_SCAN)} scanned</p>
-          ) : null}
           {groups.map((group) => (
             <section
               key={group.date}
@@ -176,12 +157,12 @@ export function ResultsView() {
                 scroll={false}
                 className="inline-flex items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                Show more{total === null ? "" : ` · ${formatInteger(cards)} of ${formatInteger(total)}`}
+                Show more · {formatInteger(cards)} of {formatInteger(total)}
               </Link>
             </div>
-          ) : total !== null ? (
+          ) : (
             <p className="tabular text-center text-xs text-muted-foreground">{formatInteger(total)} results</p>
-          ) : null}
+          )}
         </Reveal>
       ) : (
         <div className="panel px-5 py-10 text-center">

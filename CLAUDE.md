@@ -168,10 +168,15 @@ the scheduled workflows set the same flag.
   for the stock page, the Results page and the bell, but the screener keeps
   Yahoo's growth for them (`DISPLAY_ONLY_TAXONOMIES`), as for a company
   with no year-ago filing, and one where Yahoo is already on a later quarter; see `quarter_results_*` in
-  the run diagnostics. The fourth is the dashboard's Results page
-  (`dashboard/lib/results.ts`), which reads the table as the signed-in
-  viewer through the `quarterly_result_feed` view and re-renders every few
-  minutes, so a result appears once the worker stores it. The table is in
+  the run diagnostics. The fourth is the dashboard's Results page and its
+  Analysis tab (`dashboard/lib/results-data.ts`, `analysis-data.ts`), which read no
+  table: `workers/result_objects.py` publishes each quarter end as two R2 objects,
+  `live/{MARKET}/results/{end}.json` (who reported, newest first) and
+  `results-lines/{end}.json` (every filing's figures). A run rewrites the quarters it
+  stored a filing for, the daily full run all thirteen kept (the running quarter's is
+  empty until it ends); US results rewrite all each run. The browser holds the whole
+  quarter, so filters, search and growth rules ask for nothing. Home's season card
+  still reads the table through the `quarterly_result_feed` view. The table is in
   `storage/quarterly_filings_schema.sql` and must be applied by hand. Measure the two sources with
   `python -m tools.compare_quarter_growth_sources`. The index begins in
   April 2025; the older endpoint `backtest/filings.py` reads ends that
@@ -404,6 +409,12 @@ the scheduled workflows set the same flag.
   preview gets outlooks from `/api/live?kind=calls`. Supabase's table
   (`storage/concalls_schema.sql`) is frozen at that day and is still where
   the D1 layout is described from: a new column goes on both.
+- **The Concalls page reads R2, not `concall_feed`.** `replace_concall_feed` writes, beside the
+  table, `live/{MARKET}/concalls.json` (the newest 150, all the plain page shows, ~35 KB sent) and
+  `concalls-all.json` (every call of the window, read once a filter or a search is on). Upcoming
+  dates for Results and Concalls are `live/{MARKET}/upcoming.json`, written by both upcoming workers.
+  `/api/d1` keeps an answer at the edge for a minute (`READ_TTL`), keyed by the query and whether
+  the viewer is an admin.
 - **Management's sentiment on the Concalls page is the outlook score in a
   word.** `workers/concall_feed.management_stance` reads the call's outlook
   score into a band (`sentiment.outlook.stance_from_score`: bullish from 72,

@@ -436,6 +436,8 @@ def run(
         if batch:
             write(merge(stored, results, batch, today=today, checked_at=now))
 
+    if not dry_run:
+        repo.put_upcoming_object(stored.values())
     counts["results"] = sum(1 for row in stored.values() if row.get("next_result_date"))
     counts["calls"] = sum(1 for row in stored.values() if row.get("next_call_at") or row.get("next_call_date"))
     logger.info("%s upcoming events: %s%s", repo.market, counts, " (dry run, nothing written)" if dry_run else "")

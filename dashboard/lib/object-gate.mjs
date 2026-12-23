@@ -71,6 +71,16 @@ const OBJECTS = {
   "snapshot-payload": (market, runSymbol) => (runSymbol ? `snapshot-payload/${market}/${runSymbol}.json.gz` : null),
   // The newest run's company facts, no rating (workers/dashboard_publisher.py put_company_facts): Results.
   facts: (market) => `facts/${market}/latest.json`,
+  // Who reported the quarter ending on a date, and every filing's figures for it (workers/result_objects.py): Results.
+  results: (market, end) => (end ? `live/${market}/results/${end}.json` : null),
+  "results-lines": (market, end) => (end ? `live/${market}/results-lines/${end}.json` : null),
+  // Each stock's next result and call date (put_upcoming_object): Results and Concalls.
+  upcoming: (market) => `live/${market}/upcoming.json`,
+  // The newest calls, and every call of the window, which a filter or a search reads (_put_concalls_objects): Concalls.
+  concalls: (market) => `live/${market}/concalls.json`,
+  "concalls-all": (market) => `live/${market}/concalls-all.json`,
+  // The constituents of the market's own indices (workers/live_quotes.py): Results analysis.
+  "index-members": (market) => `live/${market}/index-members.json`,
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
   "price-calendar": (market) => `price-series/${market}/calendar.json.gz`,
   "price-series": (market, symbol) => (symbol ? `price-series/${market}/symbols/${symbol}.json.gz` : null),
@@ -86,7 +96,7 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // A run date and a symbol.
 const RUN_SYMBOL = new RegExp(`^\\d{4}-\\d{2}-\\d{2}/${SYMBOL.source.slice(1, -1)}$`);
-const ARGUMENT = { "index-bars": SLUG, sector: SLUG, "announcements-day": DAY, "snapshot-payload": RUN_SYMBOL };
+const ARGUMENT = { "index-bars": SLUG, sector: SLUG, "announcements-day": DAY, results: DAY, "results-lines": DAY, "snapshot-payload": RUN_SYMBOL };
 // Files in sectors/{MARKET}/ that are not a sector page.
 const SECTOR_FILES = new Set(["directory", "weights", "symbols"]);
 
@@ -138,7 +148,7 @@ async function viewerOf(request, verify) {
  * evening close. The index lines change once a day and a live quote already ends them, so an
  * hour costs nothing on screen and spares nearly every visit the trip. Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
  */
-export const OBJECT_TTL = { "index-lines": 3600, "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, announcements: 120, "announcements-day": 120 };
+export const OBJECT_TTL = { "index-lines": 3600, "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, announcements: 120, "announcements-day": 120, results: 120, "results-lines": 120 };
 const DEFAULT_TTL = 300;
 
 /**

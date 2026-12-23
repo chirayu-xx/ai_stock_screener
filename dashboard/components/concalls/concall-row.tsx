@@ -4,7 +4,7 @@ import { CallsLink } from "@/components/concalls/calls-link";
 import { StockIdentity } from "@/components/stock-identity";
 import { MISSING } from "@/lib/format";
 import { callKindLabel, highlightList, outlookTone, sourceLabel, stanceLabel } from "@/lib/concalls.mjs";
-import type { Concall } from "@/lib/concalls";
+import type { Concall } from "@/lib/concalls-data";
 import { cn } from "@/lib/utils";
 
 const TONES: Record<string, string> = {

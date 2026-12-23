@@ -19,7 +19,7 @@ import {
 import { stockSectorSlug } from "@/lib/sectors.mjs";
 import { MISSING_TABLE } from "@/lib/upcoming-reads";
 import { readWatchlistMembership, readWatchlists } from "@/lib/watchlist-reads";
-import type { ConcallWithOutlook } from "@/lib/concalls";
+import type { ConcallWithOutlook } from "@/lib/concalls-data";
 import type { DocumentRow } from "@/lib/document-reads";
 import type {
   BulkBlockDealRow,
@@ -28,7 +28,7 @@ import type {
   Shareholding,
   ShareholdingPatternRow,
 } from "@/lib/queries";
-import type { HalfYear } from "@/lib/results";
+import type { HalfYear } from "@/lib/result-reads";
 import type { IndexBarDirectory, SectorObject, SectorSymbols } from "@/lib/sector-objects";
 import type { HistoryRow, IndexInfo, ScreenerRun, SnapshotRow, SnapshotRowWithPayload, Watchlist } from "@/lib/types";
 

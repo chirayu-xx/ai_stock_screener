@@ -1,7 +1,7 @@
 import { formatMoneyCompact } from "@/lib/format";
 import { periodLabel } from "@/lib/financials.mjs";
 import type { Market } from "@/lib/markets";
-import type { HalfYear } from "@/lib/results";
+import type { HalfYear } from "@/lib/result-reads";
 
 const LINES = [
   ["revenue", "Revenue"],

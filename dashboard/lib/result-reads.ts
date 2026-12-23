@@ -5,10 +5,9 @@ import { bucketOf, quarterWindow } from "@/lib/results.mjs";
 import { PUSH_DOWN_MAX, readForSymbols } from "@/lib/symbol-scope.mjs";
 
 /**
- * The results reads themselves, on any Supabase client: the server's (lib/results.ts wraps
- * them in its caches) or the browser's on a static page, where a moved table goes to D1
- * through the client's seam. Each throws on a failed read, so no cache keeps one and each
- * caller decides what a failure shows.
+ * The results reads Home makes, on the browser's Supabase client, where a moved table goes to D1
+ * through the client's seam. Each throws on a failed read, so each caller decides what a failure
+ * shows. The Results pages read the published objects instead (lib/results-data.ts).
  */
 
 /** A Supabase client: the viewer's, the browser's, or the service role for cached non-viewer reads. */
@@ -45,12 +44,18 @@ export type ResultFeedQuery = {
   byPeriodEnd?: boolean;
 };
 
+/** A half year's statement, as the stock page shows it. */
+export type HalfYear = {
+  period_end: string;
+  months: number;
+  is_consolidated: boolean;
+  lines: Record<string, number | null>;
+};
+
 /** PostgREST returns at most this many rows per request. */
 export const READ_WINDOW = 1000;
 
 const FEED_COLUMNS = "symbol, period_end, announced_at, company, has_consolidated, has_standalone";
-// viewer_url arrived after the table first shipped; see readQuarterFilings.
-const FILING_COLUMNS = "symbol, period_end, is_consolidated, filed_at, document_url, lines";
 
 type Filterable<T> = {
   eq(column: string, value: string): T;
@@ -152,20 +157,6 @@ export async function readDeclaredSymbols(db: Reader, market: MarketCode, quarte
     if (data.length < READ_WINDOW) break;
   }
   return symbols;
-}
-
-/** Every filing of these companies for these quarters, on both bases. */
-export async function readQuarterFilings(db: Reader, market: MarketCode, symbols: string[], periods: string[]): Promise<QuarterFiling[]> {
-  if (!symbols.length) return [];
-  const read = (columns: string) =>
-    inQuarters(db.from("quarterly_filings").select(columns).eq("market", market).in("symbol", symbols), market, periods)
-      // Two bases for each quarter of each company, well inside one response.
-      .limit(symbols.length * periods.length * 2);
-  let { data, error } = await read(`${FILING_COLUMNS}, viewer_url`);
-  // A table without the readable link still has every figure; the card links the machine-readable document instead.
-  if (error) ({ data, error } = await read(FILING_COLUMNS));
-  if (error) throw new Error(error.message);
-  return (data ?? []) as unknown as QuarterFiling[];
 }
 
 type LineRow = Omit<QuarterFiling, "lines"> & {

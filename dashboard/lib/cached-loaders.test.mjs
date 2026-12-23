@@ -19,7 +19,6 @@ const SESSION_READS = [
   /\brequireAccess\s*\(/,
   /\bgetLatestRun\s*\(/,
   /\bgetSearchIndex\s*\(/,
-  /\brunCompanyNames\s*\(/,
   /\bgetWatchlists\s*\(/,
   /\bgetCompanyFacts\s*\(/,
 ];
@@ -47,8 +46,6 @@ for (const file of files) {
       const text = body(source, name) ?? files.map((other) => body(sources[other], name)).find(Boolean);
       assert.ok(text, `${name} must be a function in lib/`);
       for (const pattern of SESSION_READS) {
-        // getResultFeed asks for company names only on a search, and getResultFeedShared never caches a search.
-        if (name === "getResultFeed" && /runCompanyNames/.test(String(pattern))) continue;
         assert.doesNotMatch(text, pattern, `${name} runs inside the cache: ${pattern} is not allowed`);
       }
     });
@@ -59,5 +56,5 @@ test("the guard finds the loaders it is meant to guard", () => {
   const found = readdirSync(dir)
     .filter((name) => /\.ts$/.test(name))
     .flatMap((file) => [...readFileSync(new URL(file, dir), "utf8").matchAll(/sharedRead\s*\(/g)]);
-  assert.ok(found.length >= 5, "sharedRead callers disappeared; update this guard with them");
+  assert.ok(found.length >= 3, "sharedRead callers disappeared; update this guard with them");
 });

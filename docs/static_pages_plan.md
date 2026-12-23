@@ -40,7 +40,16 @@ Order, each measured on a preview before the next:
 4. Home's movers object (`live/{MARKET}/market.json`) is written by the quote worker from `main`
    only; measure Home again once a live-quotes run after the merge has written it (it read the
    old `live_market()` RPC on the preview: done at 2.9 s).
-5. Results season and Screener run as objects (item 3 below; the read plan's fixes 8-9).
+5. Done (`perf/tools-pages`): Concalls, Results, its Analysis tab and the IPO list are static and
+   read objects (`results/{end}`, `results-lines/{end}`, `concalls`, `concalls-all`, `upcoming`;
+   workers/result_objects.py). `/api/d1` keeps an answer at the edge for a minute.
+   - Before, production, India, signed in, 23 Dec: Concalls 7.2 s with its caches cold and 1.2 s
+     warm, Analysis 9.0 s and 1.2 s, IPOs 1.6 s, Results 1.2 s (US 2.3 s; 18-19 reads).
+   - After, the production build on a local Worker against the real bucket, nothing kept or
+     cached, first rows drawn: Concalls 0.9 s (US 1.2 s), Results 1.1 s (US 1.3 s), Analysis 2.0 s
+     (13 objects over the local server's six connections), a filter 0.2 s, a return visit 0.1-0.2 s.
+     The page's own first byte (~0.15 s) is on top. Still to measure: the preview alias, signed in.
+   - Left: the Screener run as an object (the read plan's fix 8), Home's season card, one IPO's page.
 6. The remaining server-rendered pages in `SERVER_RENDERED_PAGES`.
 
 Goal: every signed-in page readable in under 2 s, no page able to trip the Worker's 10 ms

@@ -6,7 +6,7 @@ import { CalendarClock } from "lucide-react";
 import { SearchInput } from "@/components/filters/live-search";
 import { StockIdentity } from "@/components/stock-identity";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import type { UpcomingEvent, UpcomingKind } from "@/lib/upcoming";
+import type { UpcomingEvent, UpcomingKind } from "@/lib/upcoming-reads";
 import { callTime, filterUpcoming, groupUpcoming } from "@/lib/upcoming.mjs";
 import { cn } from "@/lib/utils";
 

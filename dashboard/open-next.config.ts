@@ -4,7 +4,7 @@ import { withRegionalCache } from "@opennextjs/cloudflare/overrides/incremental-
 import memoryQueue from "@opennextjs/cloudflare/overrides/queue/memory-queue";
 
 /*
- * `unstable_cache` (lib/home-cache.ts, lib/results.ts, lib/queries.ts) needs an
+ * `unstable_cache` (lib/home-cache.ts, lib/queries.ts) needs an
  * incremental cache on Workers or nothing is kept between requests. R2, not KV:
  * the free KV plan allows 1,000 writes a day and these entries are rewritten
  * every few minutes; R2's free plan allows a million writes a month. The

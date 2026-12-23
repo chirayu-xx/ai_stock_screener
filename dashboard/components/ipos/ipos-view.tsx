@@ -1,20 +1,25 @@
+"use client";
+
 import Link from "next/link";
-import type { Metadata } from "next";
+import { useSearchParams } from "next/navigation";
 
 import { BoardFilter } from "@/components/ipos/board-filter";
 import { IpoRow, ListedRow, LiveDot } from "@/components/ipos/ipo-row";
+import { IposSkeleton } from "@/components/ipos/ipos-skeleton";
+import { useMarket } from "@/components/market-provider";
 import { PageTitle } from "@/components/page-title";
 import { Reveal } from "@/components/motion";
+import { readObject } from "@/lib/browser-objects";
 import { formatDateTimeIST } from "@/lib/format";
-import { getIpos, getPricesNow, type Ipo } from "@/lib/ipos";
+import type { Ipo } from "@/lib/ipos";
 import { BOARDS, boardParam, groupIssues, ipoClock, listQuery, listedColumns, onBoard } from "@/lib/ipos.mjs";
-import { marketFromSlug, marketPath, type Market } from "@/lib/markets";
-
-export const metadata: Metadata = { title: "IPOs" };
-export const dynamic = "force-dynamic";
+import { marketPath, type Market } from "@/lib/markets";
+import { useLiveQuotes } from "@/lib/use-live-quotes";
+import { useQueryPage } from "@/lib/use-query-page";
 
 /** Listed issues shown before "Show all": the last two months or so of listings. */
 const LISTED_SHOWN = 40;
+const NO_ISSUES: Ipo[] = [];
 
 const SECTIONS = [
   { key: "bidding", title: "Bidding now" },
@@ -102,9 +107,24 @@ function ListedTable({
  * only when the GMP source is switched on, and labelled unofficial wherever it
  * appears. Nothing on this page is a rating.
  */
-export default async function IposPage({ params, searchParams }: PageProps<"/[market]/ipos">) {
-  const market = marketFromSlug((await params).market)!;
-  const query = await searchParams;
+export function IposView() {
+  const market = useMarket();
+  const query = useSearchParams();
+  const nse = market.code === "NSE";
+  const { data, failed } = useQueryPage<Ipo[]>("ipos", "", async () => {
+    if (!nse) return [];
+    const object = await readObject<{ rows: Ipo[] }>(market.code, "ipos");
+    if (!object) throw new Error("ipos could not be read");
+    return object.rows;
+  });
+  const issues = data ?? NO_ISSUES;
+  const { today, closed } = ipoClock(new Date());
+  const board = boardParam(query.get("board") ?? undefined);
+  const rows = onBoard(issues, board) as Ipo[];
+  const groups = groupIssues(rows, today, closed) as Record<"bidding" | "upcoming" | "awaiting" | "listed", Ipo[]>;
+  const showAll = query.get("listed") === "all";
+  const listed = showAll ? groups.listed : groups.listed.slice(0, LISTED_SHOWN);
+  const quoteOf = useLiveQuotes(nse ? market.code : null, listed.map((row) => row.symbol));
 
   if (market.code !== "NSE") {
     return (
@@ -118,16 +138,23 @@ export default async function IposPage({ params, searchParams }: PageProps<"/[ma
     );
   }
 
-  const { today, closed } = ipoClock(new Date());
-  const issues = (await getIpos(market.code)) ?? [];
-  const board = boardParam(typeof query.board === "string" ? query.board : undefined);
+  if (!data && failed) {
+    return (
+      <div className="px-4 py-5 sm:px-6">
+        <div className="panel px-5 py-10 text-center">
+          <p className="text-sm font-medium">IPOs could not be read. Reload the page to try again.</p>
+        </div>
+      </div>
+    );
+  }
+  if (!data) return <IposSkeleton />;
+
   const counts = Object.fromEntries(BOARDS.map(({ value }) => [value, onBoard(issues, value).length]));
-  const rows = onBoard(issues, board) as Ipo[];
-  const groups = groupIssues(rows, today, closed) as Record<"bidding" | "upcoming" | "awaiting" | "listed", Ipo[]>;
-  const showAll = query.listed === "all";
   const base = marketPath(market.slug, "/ipos");
-  const listed = showAll ? groups.listed : groups.listed.slice(0, LISTED_SHOWN);
-  const prices = await getPricesNow(market.code, listed.map((row) => row.symbol));
+  const prices = new Map(listed.flatMap((row) => {
+    const price = quoteOf(row.symbol)?.price;
+    return price ? [[row.symbol, price] as const] : [];
+  }));
   const live = SECTIONS.filter(({ key }) => groups[key].length);
   const bookTime = groups.bidding.map((row) => row.subscription_as_of).filter(Boolean).sort().at(-1) ?? null;
 

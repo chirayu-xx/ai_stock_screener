@@ -1,30 +1,26 @@
+"use client";
+
 import Link from "next/link";
-import type { Metadata } from "next";
+import { useSearchParams } from "next/navigation";
 
 import { ConcallRow } from "@/components/concalls/concall-row";
+import { ConcallsSkeleton } from "@/components/concalls/concalls-skeleton";
 import { PageTitle } from "@/components/page-title";
 import { EventFilterBar } from "@/components/filters/event-filter-bar";
 import { LiveSearch } from "@/components/filters/live-search";
+import { useMarket } from "@/components/market-provider";
 import { Reveal } from "@/components/motion";
 import { UpcomingButton, UpcomingProvider } from "@/components/upcoming/upcoming-sheet";
 import { NextConcallTile } from "@/components/upcoming/upcoming-tiles";
-import { getConcalls } from "@/lib/concalls";
-import { STANCE_FILTERS, groupByCallDate, searchTerm } from "@/lib/concalls.mjs";
-import { loadFeedFilters } from "@/lib/feed-filters";
+import { FACETS, FEED_LIMIT, loadConcalls, type ConcallsData } from "@/lib/concalls-data";
+import { groupByCallDate } from "@/lib/concalls.mjs";
 import { formatDate } from "@/lib/format";
-import { localDay } from "@/lib/market-calendar.mjs";
-import { marketFromSlug, marketPath } from "@/lib/markets";
-import { getCompanyFacts } from "@/lib/queries";
-import { getUpcoming } from "@/lib/upcoming";
+import { marketToday } from "@/lib/home.mjs";
+import { marketPath } from "@/lib/markets";
+import { queryRecord } from "@/lib/results-page.mjs";
+import { createClient } from "@/lib/supabase/client";
 import { upcomingSummary } from "@/lib/upcoming.mjs";
-import { getWatchlists } from "@/lib/watchlists";
-
-export const metadata: Metadata = { title: "Concalls" };
-export const dynamic = "force-dynamic";
-
-const FEED_LIMIT = 150;
-
-const FACETS = [{ param: "stance", label: "Mgmt Sentiment", options: STANCE_FILTERS }];
+import { useQueryPage } from "@/lib/use-query-page";
 
 /**
  * Earnings and investor calls, newest first, grouped by the day each was held,
@@ -42,36 +38,28 @@ const FACETS = [{ param: "stance", label: "Mgmt Sentiment", options: STANCE_FILT
  *
  * The US feed is S&P 500 calls from Alpha Vantage (workers/us_transcripts.py).
  */
-export default async function ConcallsPage({
-  params,
-  searchParams,
-}: PageProps<"/[market]/concalls">) {
-  const market = marketFromSlug((await params).market)!;
-  const query = await searchParams;
-
-  const feed = await loadFeedFilters(market.code, query, { defaultScope: "all", facets: FACETS, floor: false });
-  const search = searchTerm(query.q);
-  const filtered = Boolean(search) || !feed.isDefault;
-
+export function ConcallsView() {
+  const market = useMarket();
+  const params = useSearchParams();
   // Calls are dated by the exchange's calendar.
-  const today = localDay(new Date().valueOf(), market.timezone);
-  const [calls, facts, upcoming, lists] = await Promise.all([
-    getConcalls(market.code, {
-      symbols: feed.symbols,
-      search,
-      stances: feed.filters.facets.stance,
-      limit: FEED_LIMIT,
-    }),
-    // Already read for the filter bar; React's cache() makes this free.
-    getCompanyFacts(market.code),
-    getUpcoming(market.code, "call", today),
-    getWatchlists(market.code),
-  ]);
-  const next = upcoming ? upcomingSummary(upcoming, today).next : null;
-  const watchlists = lists.filter((list) => list.symbols.length).map(({ id, name, symbols }) => ({ id, name, symbols }));
-  const logos = new Map((facts ?? []).map((fact) => [fact.symbol, fact.logo_domain]));
-  const groups = groupByCallDate(calls);
+  const { data, failed } = useQueryPage<ConcallsData>("concalls", params.toString(), (search, part) =>
+    loadConcalls(createClient(), market, queryRecord(new URLSearchParams(search)), marketToday(market), part),
+  );
+  if (!data && failed) {
+    return (
+      <div className="px-4 py-5 sm:px-6">
+        <div className="panel px-5 py-10 text-center">
+          <p className="text-sm font-medium">Concalls could not be read. Reload the page to try again.</p>
+        </div>
+      </div>
+    );
+  }
+  if (!data) return <ConcallsSkeleton />;
 
+  const { calls, search, upcoming, today, logos } = data;
+  const filtered = Boolean(search) || !data.isDefault;
+  const next = upcoming ? upcomingSummary(upcoming, today).next : null;
+  const groups = groupByCallDate(calls) as { date: string; calls: ConcallsData["calls"] }[];
   const base = marketPath(market.slug, "/concalls");
 
   const page = (
@@ -106,7 +94,7 @@ export default async function ConcallsPage({
 
       {next ? (
         <div className="flex flex-wrap gap-3">
-          <NextConcallTile next={next} today={today} logoDomain={logos.get(next.symbol)} />
+          <NextConcallTile next={next} today={today} logoDomain={logos[next.symbol]} />
         </div>
       ) : null}
 
@@ -116,7 +104,7 @@ export default async function ConcallsPage({
         className="max-w-sm"
       />
 
-      <EventFilterBar {...feed.bar} />
+      <EventFilterBar market={market.code} defaultScope="all" facets={FACETS} floor={false} {...data.bar} />
 
       {groups.length ? (
         <Reveal className="space-y-4">
@@ -131,7 +119,7 @@ export default async function ConcallsPage({
               <ul className="divide-y">
                 {group.calls.map((call) => (
                   <li key={`${call.symbol}:${call.quarter}:${call.kind ?? "earnings"}`}>
-                    <ConcallRow call={call} logoDomain={logos.get(call.symbol)} fiscal={market.code === "NSE"} />
+                    <ConcallRow call={call} logoDomain={logos[call.symbol]} fiscal={market.code === "NSE"} />
                   </li>
                 ))}
               </ul>
@@ -146,9 +134,9 @@ export default async function ConcallsPage({
           <p className="text-sm font-medium">
             {search
               ? `No calls match \u201c${search}\u201d.`
-              : feed.scoped
+              : data.scoped
                 ? "No recent calls for the companies on your watchlists."
-                : feed.isDefault
+                : data.isDefault
                   ? "No calls yet."
                   : "No calls match these filters."}
           </p>
@@ -169,8 +157,8 @@ export default async function ConcallsPage({
       kind="call"
       rows={upcoming}
       today={today}
-      lists={watchlists}
-      defaultOpen={query.upcoming !== undefined}
+      lists={data.lists}
+      defaultOpen={params.has("upcoming")}
     >
       {page}
     </UpcomingProvider>

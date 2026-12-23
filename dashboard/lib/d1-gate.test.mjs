@@ -111,3 +111,35 @@ test("the tables cookie is written only when the browser's copy differs, and rea
   assert.equal(tablesSetting("x=1; cupel-tables=market_events%2Cconcall_feed"), "market_events,concall_feed");
   assert.equal(tablesSetting("x=1"), "");
 });
+
+test("the same read is asked of D1 once, and an admin never gets a viewer's copy", async () => {
+  const core = d1();
+  const env = { D1_CORE: core, D1_EVIDENCE: core, D1_HISTORY: core };
+  const kept = new Map();
+  const cache = { match: async (key) => kept.get(key.url)?.clone(), put: async (key, value) => void kept.set(key.url, value) };
+  const ctx = { waitUntil: () => undefined };
+  const clientOf = (token) => withBrowserTables({ from: () => null }, {
+    setting: () => "d1",
+    token: async () => token,
+    fetch: (path, init) => serveD1(new Request(`https://x${path}`, init), env, async (sent) => ({ trial: viewer("trial"), admin: viewer("admin") })[sent] ?? null, "d1", cache, ctx),
+  });
+  const read = (token) => clientOf(token).from("screener_runs_visible").select("run_date, rating_counts").eq("market", "NSE").maybeSingle();
+  assert.equal((await read("trial")).data.rating_counts, null);
+  assert.equal((await read("trial")).data.run_date, "2026-12-01");
+  assert.equal(core.batches, 1);
+  assert.deepEqual((await read("admin")).data.rating_counts, { BUY: 3 });
+  assert.equal(core.batches, 2);
+  // The token is checked before the cache is asked.
+  assert.ok((await read("stranger")).error);
+});
+
+test("a failed read is not kept", async () => {
+  const core = d1();
+  const puts = [];
+  const cache = { match: async () => undefined, put: async (key) => void puts.push(key.url) };
+  const body = JSON.stringify({ reads: [{ relation: "market_events", plan: { columns: "nothing", filters: [], orders: [] } }] });
+  const request = new Request("https://x/api/d1", { method: "POST", headers: { authorization: "Bearer good" }, body });
+  const { results } = await (await serveD1(request, { D1_CORE: core }, async () => viewer(), "d1", cache, { waitUntil: () => undefined })).json();
+  assert.ok(results[0].error);
+  assert.deepEqual(puts, []);
+});

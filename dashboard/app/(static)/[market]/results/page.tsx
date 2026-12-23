@@ -2,10 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { ResultsSkeleton } from "@/components/results/results-skeleton";
-import { ResultsTabs } from "@/components/results/results-tabs";
 import { ResultsView } from "@/components/results/results-view";
-import { ToolsNav } from "@/components/tools-nav";
-import { MARKET_SLUGS, marketFromSlug, marketPath } from "@/lib/markets";
+import { MARKET_SLUGS } from "@/lib/markets";
 
 export const metadata: Metadata = { title: "Results" };
 
@@ -22,21 +20,10 @@ export function generateStaticParams() {
   return MARKET_SLUGS.map((market) => ({ market }));
 }
 
-export default async function ResultsPage({ params }: PageProps<"/[market]/results">) {
-  const market = marketFromSlug((await params).market)!;
+export default function ResultsPage() {
   return (
-    <>
-      {/* The Tools tab's row, as app/(app)/[market]/(tools)/layout.tsx draws it. */}
-      <ToolsNav market={market} />
-      {/* The US has no results to analyse (app/(app)/[market]/(tools)/results/layout.tsx). */}
-      {market.code === "NSE" ? (
-        <div className="px-4 pt-4 sm:px-6">
-          <ResultsTabs base={marketPath(market.slug, "/results")} />
-        </div>
-      ) : null}
-      <Suspense fallback={<ResultsSkeleton />}>
-        <ResultsView />
-      </Suspense>
-    </>
+    <Suspense fallback={<ResultsSkeleton />}>
+      <ResultsView />
+    </Suspense>
   );
 }

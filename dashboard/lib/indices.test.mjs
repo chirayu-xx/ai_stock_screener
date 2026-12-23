@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { byNseGroup, indexSlug, indexTicker, isIndexTicker, rankIndices, sectorIndices, stockIndices, withNseIndices } from "./indices.mjs";
+import { byNseGroup, indexSlug, indexTicker, isIndexTicker, memberIndices, rankIndices, sectorIndices, stockIndices, withNseIndices } from "./indices.mjs";
 import { MAX_RESULTS } from "./search.mjs";
 
 const NSE = [
@@ -155,4 +155,23 @@ test("an index's Yahoo ticker is found by its name in any case; one Yahoo lacks 
   assert.equal(isIndexTicker("NSE", "NIFTYMIDCAP150.NS"), true);
   assert.equal(isIndexTicker("US", "^FOO"), false);
   assert.equal(isIndexTicker("NSE", "^GSPC"), false);
+});
+
+test("a list can be narrowed to the market's own indices, then NSE's others with constituents", () => {
+  const members = [
+    { index_name: "Nifty 500", position: 1, symbol: "TCS" },
+    { index_name: "Nifty 50", position: 0, symbol: "TCS" },
+    { index_name: "Nifty 500", position: 1, symbol: "ABB" },
+  ];
+  const nse = [
+    { name: "NIFTY 50", slug: "nifty-50", group: "Derivatives", members: 50 },
+    { name: "Nifty IT", slug: "nifty-it", group: "Sectoral", members: 10 },
+    { name: "Nifty100 ESG", slug: "nifty100-esg", group: "Thematic", members: 0 },
+  ];
+  assert.deepEqual(memberIndices(members, nse), [
+    { slug: "nifty-50", name: "Nifty 50", symbols: ["TCS"] },
+    { slug: "nifty-500", name: "Nifty 500", symbols: ["TCS", "ABB"] },
+    { slug: "nifty-it", name: "Nifty IT", symbols: null },
+  ]);
+  assert.deepEqual(memberIndices([], null), []);
 });

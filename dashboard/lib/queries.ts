@@ -38,7 +38,7 @@ import { createClient } from "@/lib/supabase/server";
 import { indexSlug, withNseIndices } from "@/lib/indices.mjs";
 import { readIndexBarDirectory, readIndexMembers } from "@/lib/sector-objects";
 import { cachedOr, sharedRead } from "@/lib/home-cache";
-import type { Reader } from "@/lib/results";
+import type { Reader } from "@/lib/result-reads";
 import { sharedMemo } from "@/lib/shared-memo.mjs";
 import { createDayMemo, localDay, MARKET_DAY_COLUMNS, marketDayFromRow, type MarketDay } from "@/lib/market-calendar.mjs";
 import type { MarketCode } from "@/lib/markets";

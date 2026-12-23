@@ -62,7 +62,7 @@ import pandas as pd
 from screener import filing_details, quarterly_results, valuation_basis
 from screener.markets import resolve as resolve_market
 from screener.numeric import safe_float
-from workers import nse_feeds
+from workers import nse_feeds, result_objects
 from workers.financial_statements import recompose_quarters
 
 logger = logging.getLogger(__name__)
@@ -281,6 +281,7 @@ def run(
     # (kept by workers.nse_feeds) holds recent filings alone, so a full sweep
     # of it reads nothing more and would read every stored key for nothing.
     from_feed = index_records_loader is None and source == "archive"
+    daily = full
     full = not from_feed and (full or not repo.has_rows("quarterly_filings"))
     if full:
         lookback_days = FULL_LOOKBACK_DAYS
@@ -310,6 +311,7 @@ def run(
 
     fetcher = fetcher or quarterly_results.DocumentFetcher(workers=FETCH_WORKERS)
     touched: list[str] = []
+    periods: set[str] = set()
     half_years: list[tuple[dict[str, Any], str]] = []
     failures: list[tuple[dict[str, Any], int]] = []
     started = clock()
@@ -363,6 +365,7 @@ def run(
                 logger.warning("Segments and balance sheets not stored: %s", exc)
         counts["stored"] += len(rows)
         touched += [row["symbol"] for row in rows]
+        periods.update(row["period_end"] for row in rows)
         sleep(max(MIN_SECONDS_PER_BATCH - (clock() - asked_at), 0))
         if blocked:
             # Asking on only feeds the block; the 15-minute cadence retries.
@@ -380,6 +383,9 @@ def run(
     if derived:
         repo.upsert_quarterly_filings(derived)
         counts["derived"] = len(derived)
+
+    if not dry_run:  # the Results pages read these; the daily run rewrites every quarter's
+        result_objects.publish(repo, None if daily else periods, today=today)
 
     if attempts_path and not dry_run:
         try:
