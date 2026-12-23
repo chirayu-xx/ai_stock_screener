@@ -48,7 +48,12 @@ Order, each measured on a preview before the next:
    - After, the production build on a local Worker against the real bucket, nothing kept or
      cached, first rows drawn: Concalls 0.9 s (US 1.2 s), Results 1.1 s (US 1.3 s), Analysis 2.0 s
      (13 objects over the local server's six connections), a filter 0.2 s, a return visit 0.1-0.2 s.
-     The page's own first byte (~0.15 s) is on top. Still to measure: the preview alias, signed in.
+     The page's own first byte (~0.15 s) is on top.
+   - Preview alias, signed in, India, first rows drawn, nothing kept in the browser. Files at the
+     edge (three loads): Concalls 0.5-0.9 s, Results 0.5-0.6 s, Analysis 0.7-0.8 s, IPOs 0.4-0.6 s. After
+     six quiet minutes: Concalls 2.1 s (it woke the Worker: first byte 0.9 s), Results 1.2 s, Analysis
+     1.6 s, IPOs 1.1 s. First load of a new build: 2.0, 2.2, 3.1 and 1.1 s. A return visit: 0.3-0.5 s.
+     What is left is the edge copy expiring (2-5 minutes) and the Worker's cold start.
    - Left: the Screener run as an object (the read plan's fix 8), Home's season card, one IPO's page.
 6. The remaining server-rendered pages in `SERVER_RENDERED_PAGES`.
 
