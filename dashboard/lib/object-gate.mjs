@@ -135,9 +135,10 @@ async function viewerOf(request, verify) {
  * from R2. The bucket is in APAC and India's requests land in Europe, so a miss is a second
  * long trip; every viewer gets the same bytes, so after one miss per location they are hits.
  * Each is at most its writer's cadence: a five-minute quote run, a 15-minute filings run, the
- * evening close. Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
+ * evening close. The index lines change once a day and a live quote already ends them, so an
+ * hour costs nothing on screen and spares nearly every visit the trip. Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
  */
-export const OBJECT_TTL = { intraday: 60, "index-days": 60, "live-market": 60, announcements: 120, "announcements-day": 120 };
+export const OBJECT_TTL = { "index-lines": 3600, "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, announcements: 120, "announcements-day": 120 };
 const DEFAULT_TTL = 300;
 
 /**
