@@ -128,3 +128,17 @@ export function PageHeadingSkeleton() {
     </div>
   );
 }
+
+/** The screener's grid and its pagination while the rows load. */
+export function GridSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <span className="sr-only">Loading results…</span>
+      <TableSkeleton rows={12} />
+      <div className="flex items-center justify-between">
+        <Skeleton className="h-4 w-40" />
+        <Skeleton className="h-9 w-56 rounded-full" />
+      </div>
+    </div>
+  );
+}

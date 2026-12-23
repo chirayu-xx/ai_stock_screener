@@ -100,6 +100,26 @@ def sector_levels(closes: np.ndarray, shares: np.ndarray) -> np.ndarray:
     return 100.0 * np.concatenate([[1.0], np.cumprod(1.0 + returns)])
 
 
+def by_cap(rows) -> list:
+    """Snapshot rows, largest market cap first; a row with none last."""
+    return sorted(rows, key=lambda row: -(safe_float(row.get("market_cap")) or 0))
+
+
+def group_level(observations, sessions, members) -> tuple[list[date], np.ndarray]:
+    """``(days, levels)``: the members' cap-weighted level from the first session any of them traded.
+
+    Shares are today's: each member's market cap over its last close in ``sessions``.
+    """
+    closes = close_panel(observations, sessions, [row["symbol"] for row in members])
+    last = closes[-1] if len(closes) else np.full(len(members), np.nan)
+    caps = np.array([safe_float(row.get("market_cap")) or np.nan for row in members])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        shares = np.where((caps > 0) & (last > 0), caps / last, np.nan)
+    traded = np.flatnonzero(np.isfinite(closes).any(axis=1)) if len(closes) else np.array([], int)
+    start = int(traded[0]) if len(traded) else len(sessions)
+    return list(sessions[start:]), sector_levels(closes[start:], shares)
+
+
 def _median(values) -> float | None:
     finite = [value for value in values if value is not None]
     return float(np.median(finite)) if finite else None
@@ -178,7 +198,7 @@ def nse_sector_rows(rows, classified: dict[str, dict]):
     """``rows`` grouped by NSE's sector (``workers/nse_sectors.py``) instead of Yahoo's.
 
     ``classified`` is ``{symbol: {"sector", "industry", ...}}``, the worker's rows;
-    each row gains ``nse_industry`` (None where NSE did not classify it). A symbol NSE has not classified
+    each row gains ``nse_industry``, its NSE basic industry (None where NSE did not classify it). A symbol NSE has not classified
     (a BSE-only name, which NSE does not quote, or one not asked yet) takes the
     NSE sector most of its Yahoo industry's classified members are in, when at
     least two are and over half of them agree; otherwise it has no sector and
@@ -224,7 +244,8 @@ def nse_sector_rows(rows, classified: dict[str, dict]):
             sector = by_industry.get(row.get("industry"))
             inferred += sector is not None
             dropped += sector is None
-        industry = (classified.get(row["symbol"]) or {}).get("industry") or None
+        # The basic industry: the level workers/industries.py groups by, so the stock page's label is a page.
+        industry = (classified.get(row["symbol"]) or {}).get("basic") or None
         out.append({**row, "sector": sector, "nse_industry": industry})
     logger.info("NSE sectors: %d classified, %d by their industry, %d left off", covered, inferred, dropped)
     return out
@@ -236,7 +257,7 @@ def member_symbols(objects) -> dict:
 
 
 def member_industries(objects) -> dict:
-    """``{symbol: NSE industry}`` for every member NSE classified: the stock page's industry."""
+    """``{symbol: NSE basic industry}`` for every member NSE classified: the stock page's industry, linked to its page."""
     return {member["s"]: member["in"] for body in objects.values() for member in body["members"] if member.get("in")}
 
 
@@ -258,17 +279,8 @@ def build_sector_objects(observations, sessions, rows, *, market, run_date):
     directory, objects = [], {}
     for name, members in sorted(by_sector.items()):
         slug = sector_slug(name)
-        members = sorted(members, key=lambda row: -(safe_float(row.get("market_cap")) or 0))
-        symbols = [row["symbol"] for row in members]
-        closes = close_panel(observations, sessions, symbols)
-        last = closes[-1] if len(closes) else np.full(len(symbols), np.nan)
-        caps = np.array([safe_float(row.get("market_cap")) or np.nan for row in members])
-        with np.errstate(divide="ignore", invalid="ignore"):
-            shares = np.where((caps > 0) & (last > 0), caps / last, np.nan)
-        traded = np.flatnonzero(np.isfinite(closes).any(axis=1)) if len(closes) else np.array([], int)
-        start = int(traded[0]) if len(traded) else len(sessions)
-        days = list(sessions[start:])
-        levels = sector_levels(closes[start:], shares)
+        members = by_cap(members)
+        days, levels = group_level(observations, sessions, members)
 
         summary = sector_summary(members)
         level = None

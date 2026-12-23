@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 
-import { MemberTable, readMembers } from "@/components/screener/member-table";
+import { MemberTable } from "@/components/screener/member-table";
+import { isAdmin } from "@/lib/auth";
 import { SectorView } from "@/components/sectors/sector-view";
 import { marketFromSlug } from "@/lib/markets";
+import { readMembers } from "@/lib/member-rows";
 import { getLatestRun } from "@/lib/queries";
 import { sectorIndices } from "@/lib/indices.mjs";
 import { readIndexBarDirectory, readSector } from "@/lib/sector-objects";
@@ -41,6 +43,7 @@ export default async function SectorPage({ params, searchParams }: PageProps<"/[
           id="members-title"
           title={`All ${sector.summary.count.toLocaleString(market.locale)} stocks`}
           noun="stock"
+          admin={await isAdmin()}
           data={table}
         />
       }

@@ -20,6 +20,7 @@ Apply `storage/market_breadth_schema.sql` once before the first real run.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -230,7 +231,7 @@ def main(argv=None):
     from screener.markets import NSE
     from screener.markets import resolve as resolve_market
     from storage.dashboard_repository import DashboardRepository
-    from workers.market_breadth import build_breadth, live_levels
+    from workers.market_breadth import breadth_panels, build_breadth, live_levels
 
     profile = resolve_market(args.market)
 
@@ -292,13 +293,21 @@ def main(argv=None):
         )
 
     started = time.monotonic()
+    benchmark_points = indices.get(profile.benchmark_symbol) or None
+    # The flag panels, built once: breadth counts them, the industry table reads them.
+    prepared = breadth_panels(
+        observations,
+        sessions,
+        classification,
+        benchmark_points=benchmark_points,
+        unrated=repository.latest_snapshot_unrated(),
+    )
     rows, members = build_breadth(
         observations,
         sessions,
         classification,
-        benchmark_points=indices.get(profile.benchmark_symbol) or None,
         index_points=[(label, indices.get(ticker, {})) for ticker, label in profile.headline_indices],
-        unrated=repository.latest_snapshot_unrated(),
+        prepared=prepared,
     )
     size = sum(len(row["series"]) + len(row["sessions"]) for row in rows)
     logger.info(
@@ -306,11 +315,21 @@ def main(argv=None):
     )
 
     if args.dump:
-        import json
-
         Path(args.dump).write_text(json.dumps({"rows": rows, "members": members}), encoding="utf-8")
         logger.info("Wrote rows to %s", args.dump)
-    sector_directory, sector_objects = build_sector_pages(repository, observations, sessions, profile.code)
+    run_date, snapshot_rows, classified = group_inputs(repository, profile.code)
+    sector_directory, sector_objects = build_sector_pages(
+        observations, sessions, profile.code, run_date, snapshot_rows, classified
+    )
+    if snapshot_rows:
+        industries = publish_industries(
+            repository, observations, sessions, prepared, benchmark_points, run_date, snapshot_rows, classified,
+            write=not args.dry_run,
+        )
+        if args.dump and industries:
+            target = Path(args.dump).with_suffix(".industries.json")
+            target.write_text(json.dumps(industries, allow_nan=False), encoding="utf-8")
+            logger.info("Wrote industries to %s", target)
     if args.dry_run:
         logger.info("Dry run: nothing written")
         return 1 if stale else 0
@@ -404,21 +423,81 @@ def publish_period_movers(repository, observations, sessions, last_session, clas
         logger.error("Period movers failed: %s", exc)
 
 
-def build_sector_pages(repository, observations, sessions, market):
-    """The sector pages' R2 objects from the newest run (workers/sectors.py)."""
-    from workers.sectors import SNAPSHOT_FIELDS, build_sector_objects, nse_sector_rows
+def group_inputs(repository, market):
+    """``(run_date, rows, classified)``: the newest run's snapshot rows and NSE's classification.
 
-    run_date, rows = repository.latest_snapshot_fields(SNAPSHOT_FIELDS)
+    ``classified`` is ``{symbol: nse_sectors row}`` (workers/nse_sectors.py), or None for the US
+    or when the object is absent or unreadable.
+    """
+    from workers import industries, sectors
+
+    fields = dict.fromkeys([*sectors.SNAPSHOT_FIELDS, *industries.SNAPSHOT_FIELDS])
+    run_date, rows = repository.latest_snapshot_fields(fields)
+    try:
+        body = repository.nse_sectors_object() if market == "NSE" and rows else None
+    except Exception as exc:  # noqa: BLE001 - display evidence: an unreadable object keeps Yahoo's groups
+        logger.warning("NSE sectors unreadable (%s): sector and industry pages stay on Yahoo's", exc)
+        body = None
+    classified = {r["symbol"]: r for r in body.get("rows") or [] if r.get("sector")} if body else None
+    return run_date, rows, classified
+
+
+def nse_sub_tags(repository) -> dict[str, tuple[str, str]]:
+    """Each company's Cupel sub-industry (workers/sub_industries.py): the checked-in list's own
+    assignments, then later tags; the list alone when the tags object cannot be read."""
+    from workers.sub_industries import TAGS, load_list, sub_industries
+
+    try:
+        tags = repository.live_rows(TAGS)
+    except Exception as exc:  # noqa: BLE001 -- the list still splits every industry it drafted
+        logger.warning("Sub-industry tags unreadable (%s); the list's own assignments only", exc)
+        tags = None
+    return sub_industries(load_list(), tags)
+
+
+def publish_industries(
+    repository, observations, sessions, prepared, benchmark_points, run_date, rows, classified, *, write=True
+):
+    """The Industries page's objects (workers/industries.py): R2 only, never fails the breadth publish.
+
+    Returns ``(directory, objects)``, or None when they could not be built; ``write=False`` builds only.
+    """
+    from workers.industries import build_industries
+
+    try:
+        started = time.monotonic()
+        sub_tags = nse_sub_tags(repository) if classified else None
+        directory, industries = build_industries(
+            observations,
+            sessions,
+            rows,
+            prepared=prepared,
+            benchmark_points=benchmark_points,
+            run_date=run_date,
+            classified=classified,
+            sub_tags=sub_tags,
+        )
+        size = sum(len(json.dumps(body, allow_nan=False)) for body in industries.values())
+        logger.info("Built %d industries (%.1f MB) in %.0fs", len(industries), size / 1e6, time.monotonic() - started)
+        if write and repository.put_industry_objects(directory, industries):
+            logger.info("Published %d industries", len(industries))
+        elif write:
+            logger.warning("No R2 secrets: industries not published")
+        return directory, industries
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Industries failed: %s", exc)
+        return None
+
+
+def build_sector_pages(observations, sessions, market, run_date, rows, classified):
+    """The sector pages' R2 objects from the newest run (workers/sectors.py)."""
+    from workers.sectors import build_sector_objects, nse_sector_rows
+
     if not rows:
         return None, {}
     # NSE's 22 sectors where workers/nse_sectors.py has classified the market; Yahoo's otherwise (the US).
-    try:
-        body = repository.nse_sectors_object() if market == "NSE" else None
-    except Exception as exc:  # noqa: BLE001 - display evidence: an unreadable object keeps Yahoo's sectors
-        logger.warning("NSE sectors unreadable (%s): sector pages stay on Yahoo's", exc)
-        body = None
-    if body:
-        rows = nse_sector_rows(rows, {r["symbol"]: r for r in body.get("rows") or [] if r.get("sector")})
+    if classified:
+        rows = nse_sector_rows(rows, classified)
     started = time.monotonic()
     directory, objects = build_sector_objects(observations, sessions, rows, market=market, run_date=run_date)
     logger.info("Built %d sector objects in %.0fs", len(objects), time.monotonic() - started)

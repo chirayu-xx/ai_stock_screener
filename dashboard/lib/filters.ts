@@ -3,7 +3,7 @@ import { parseDensity, parseHiddenColumns } from "@/lib/columns";
 import { readRanges } from "@/lib/screener-ranges.mjs";
 import type { ScreenerFilters } from "@/lib/types";
 
-type RawParams = Record<string, string | string[] | undefined>;
+export type RawParams = Record<string, string | string[] | undefined>;
 
 function list(value: string | string[] | undefined): string[] {
   if (!value) return [];
@@ -64,6 +64,16 @@ export function parseFilters(params: RawParams): ScreenerFilters {
     hiddenColumns: parseHiddenColumns(str(params.cols)),
     density: parseDensity(str(params.density)),
   };
+}
+
+/** The browser's search params as a page's `searchParams` gives them: a repeated key is a list. */
+export function queryRecord(params: { keys(): Iterable<string>; getAll(key: string): string[] }): RawParams {
+  const raw: RawParams = {};
+  for (const key of new Set(params.keys())) {
+    const values = params.getAll(key);
+    raw[key] = values.length > 1 ? values : values[0];
+  }
+  return raw;
 }
 
 /** Rebuild a URLSearchParams from raw params, for links that must preserve state. */

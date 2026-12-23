@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { IndexSpark } from "@/components/indices/index-spark";
-import { IndexChange, RangeControl, levelText, pointTime } from "@/components/indices/index-parts";
+import { RangeControl, levelText, pointTime } from "@/components/indices/index-parts";
+import { PercentChange } from "@/components/percent-change";
 import { SearchInput } from "@/components/filters/live-search";
 import { ScrollFade } from "@/components/scroll-fade";
 import { SegmentedControl } from "@/components/segmented-control";
@@ -119,7 +120,7 @@ export function IndexRanking({ board }: { board: IndexBoard }) {
                 </th>
                 <td className="px-2 py-1.5"><IndexSpark index={row} range={range} market={market} most={130} className="h-11" /></td>
                 <td className="tabular hidden px-3 text-right text-muted-foreground sm:table-cell">{levelText(row.level, market)}</td>
-                <td className="px-3 text-right font-semibold lg:hidden"><IndexChange value={row.change} /></td>
+                <td className="px-3 text-right font-semibold lg:hidden"><PercentChange value={row.change} /></td>
                 {COLUMNS.map((name) => {
                   const value = row.over(name);
                   return (
@@ -128,7 +129,7 @@ export function IndexRanking({ board }: { board: IndexBoard }) {
                         className="block rounded-md px-2 py-1.5 text-right text-xs"
                         style={{ background: heat(value, peak[name]) }}
                       >
-                        <IndexChange value={value} className={name === range ? "font-semibold" : undefined} />
+                        <PercentChange value={value} className={name === range ? "font-semibold" : undefined} />
                       </span>
                     </td>
                   );
@@ -149,7 +150,7 @@ function HeadlineCard({ row, range, market, live }: { row: BoardIndex; range: st
   return (
     <Link prefetch={false} href={row.href} className="panel flex h-full flex-col overflow-hidden pt-3 transition-colors duration-(--duration-fast) hover:bg-(--control) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <span className="truncate px-3 text-xs font-medium text-muted-foreground">{point ? pointTime(point, row.drawn, market) : row.name}</span>
-      <IndexChange value={point && row.base ? (point.v / row.base - 1) * 100 : row.change} className="px-3 text-lg font-semibold" />
+      <PercentChange value={point && row.base ? (point.v / row.base - 1) * 100 : row.change} className="px-3 text-lg font-semibold" />
       <span className="tabular px-3 text-xs text-muted-foreground">
         <TickFlash tick={row.tick}>{levelText(point?.v ?? row.level, market)}</TickFlash>
       </span>

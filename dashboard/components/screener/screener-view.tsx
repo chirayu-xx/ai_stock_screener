@@ -22,14 +22,13 @@ import { ScoreBuilder } from "@/components/screener/score-builder";
 import { ScreenerTable } from "@/components/screener/screener-table";
 import { StockSearch } from "@/components/screener/stock-search";
 import { ViewOptions } from "@/components/screener/view-options";
-import { TableSkeleton } from "@/components/skeletons";
+import { GridSkeleton } from "@/components/skeletons";
 import { SummaryTiles } from "@/components/summary-tiles";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { readRecentAnnouncements } from "@/lib/announcement-reads";
 import { announcedSymbols } from "@/lib/announcements.mjs";
-import { parseFilters } from "@/lib/filters";
-import type { MarketCode } from "@/lib/markets";
+import { parseFilters, queryRecord } from "@/lib/filters";
+import { latestRun } from "@/lib/latest-run";
 import { investmentRankExplanation } from "@/lib/model-display.mjs";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { screenerIntro } from "@/lib/screener-intro.mjs";
@@ -37,39 +36,12 @@ import {
   PAGE_SIZE,
   loadScreenerChrome,
   loadScreenerGrid,
-  readLatestRun,
   type ScreenerChrome,
   type ScreenerGrid,
 } from "@/lib/screener-reads";
 import { createClient } from "@/lib/supabase/client";
 import { runScores } from "@/lib/run-scores";
-import type { ScreenerRun } from "@/lib/types";
 import { usePageData } from "@/lib/use-page-data";
-
-// The run both reads are keyed on, read once for both and again after RUN_MEMO_MS (as getLatestRun).
-const RUN_MEMO_MS = 120_000;
-const runReads = new Map<MarketCode, { at: number; run: Promise<ScreenerRun | null> }>();
-
-function latestRun(market: MarketCode): Promise<ScreenerRun | null> {
-  const kept = runReads.get(market);
-  if (kept && Date.now() - kept.at < RUN_MEMO_MS) return kept.run;
-  const run = readLatestRun(createClient(), market);
-  runReads.set(market, { at: Date.now(), run });
-  return run;
-}
-
-function GridSkeleton() {
-  return (
-    <div className="space-y-4" aria-busy="true">
-      <span className="sr-only">Loading results…</span>
-      <TableSkeleton rows={12} />
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-9 w-56 rounded-full" />
-      </div>
-    </div>
-  );
-}
 
 function EmptyState() {
   return (
@@ -98,14 +70,7 @@ export function ScreenerView() {
   const admin = viewer?.role === "admin";
   const searchParams = useSearchParams();
   const search = searchParams.toString();
-  const query = useMemo(() => {
-    const raw: Record<string, string | string[]> = {};
-    for (const key of new Set(searchParams.keys())) {
-      const values = searchParams.getAll(key);
-      raw[key] = values.length > 1 ? values : values[0];
-    }
-    return raw;
-  }, [searchParams]);
+  const query = useMemo(() => queryRecord(searchParams), [searchParams]);
   const filters = useMemo(() => parseFilters(query), [query]);
 
   const chrome = usePageData<ScreenerChrome>(viewer ? pageKey(viewer.id, market.code, "screener") : null, async () =>
