@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { objectKey } from "./object-gate.mjs";
+import {
+  LINE_RANGES,
+  byChange,
+  dayChange,
+  dayLines,
+  decodeLines,
+  lineGeometry,
+  nearestPoint,
+  rangeLine,
+  sessionDomain,
+  shortName,
+  thinned,
+  withLongPoints,
+  withQuotePoint,
+} from "./index-lines.mjs";
+
+const at = (day) => Date.parse(day);
+const line = (...rows) => rows.map(([day, v]) => ({ t: at(day), v }));
+
+test("closes decode from hundredths, a session with none left out", () => {
+  // The same shape as tests/test_index_bars.py LineTests.
+  const [nifty, auto] = decodeLines({
+    indices: [
+      { name: "Nifty 50", slug: "nifty-50", group: "Derivatives", headline: 0 },
+      { name: "Nifty Auto", slug: "nifty-auto", group: "Sectoral", headline: null },
+    ],
+    d: ["2026-12-01", "2026-12-02", "2026-12-03"],
+    c: { "nifty-50": [10000, null, 55], "nifty-auto": [null, 700, null] },
+  });
+  assert.deepEqual(nifty.points, line(["2026-12-01", 100], ["2026-12-03", 100.55]));
+  assert.deepEqual(auto.points, line(["2026-12-02", 7]));
+  assert.deepEqual(decodeLines(null), []);
+});
+
+test("a range's change runs from its first close, and a young index has none", () => {
+  const points = line(["2025-12-22", 100], ["2026-11-23", 120], ["2026-12-15", 125], ["2026-12-22", 150]);
+  assert.equal(rangeLine(points, "1Y").change, 50);
+  assert.equal(rangeLine(points, "1M").change, 25);
+  assert.ok(Math.abs(rangeLine(points, "1W").change - 20) < 1e-9);
+  assert.equal(rangeLine(points, "Max").change, 50);
+  const young = rangeLine(points.slice(1), "1Y");
+  assert.equal(young.change, null);
+  assert.equal(young.points.length, 3);
+  assert.deepEqual(rangeLine([], "1Y"), { points: [], change: null });
+});
+
+test("a live level ends the line only from a later session, and gives the day's change", () => {
+  const points = line(["2026-12-21", 100], ["2026-12-22", 110]);
+  const later = { price: 121, session: "2026-12-23", change_pct: 10 };
+  assert.equal(withQuotePoint(points, later).at(-1).v, 121);
+  assert.equal(withQuotePoint(points, { ...later, session: "2026-12-22" }), points);
+  assert.equal(dayChange(withQuotePoint(points, later), later), 10);
+  assert.ok(Math.abs(dayChange(points, null) - 10) < 1e-9);
+  // A quote older than the last close says nothing about it.
+  assert.ok(Math.abs(dayChange(points, { ...later, session: "2026-12-21", change_pct: -3 }) - 10) < 1e-9);
+});
+
+test("today's line is the vendor's where there is one, a level a run otherwise", () => {
+  const read = dayLines(
+    { session: "2026-12-23", rows: [{ name: "Nifty 50", points: [[1, 10], [2, 11]] }] },
+    { session: "2026-12-23", t: [1, 2, 3], c: { "nifty-50": [1, 1, 1], "nifty-auto": [5, null, 6] } },
+  );
+  const points = line(["2026-12-22", 1]);
+  assert.deepEqual(read({ name: "Nifty 50", slug: "nifty-50", points }), [{ t: 1000, v: 10 }, { t: 2000, v: 11 }]);
+  assert.deepEqual(read({ name: "Nifty Auto", slug: "nifty-auto", points }), [{ t: 1000, v: 5 }, { t: 3000, v: 6 }]);
+  assert.equal(read({ name: "Nifty IT", slug: "nifty-it", points }), null);
+  // The close has moved on: yesterday's line is not today's.
+  assert.equal(read({ name: "Nifty Auto", slug: "nifty-auto", points: line(["2026-12-24", 1]) }), null);
+  assert.equal(dayLines(null, null)({ name: "x", slug: "x", points }), null);
+});
+
+test("weekly closes come before the daily ones, never beside them", () => {
+  const daily = line(["2026-01-05", 3], ["2026-01-06", 4]);
+  assert.deepEqual(withLongPoints(daily, line(["2025-12-26", 2], ["2026-01-06", 9])).map((p) => p.v), [2, 3, 4]);
+  assert.equal(withLongPoints(daily, undefined), daily);
+});
+
+test("the highest change is first and a missing one last", () => {
+  const rows = [{ change: null }, { change: -1 }, { change: 2 }];
+  assert.deepEqual(byChange(rows).map((row) => row.change), [2, -1, null]);
+});
+
+test("a line fills its box, the base inside it", () => {
+  const points = [{ t: 0, v: 10 }, { t: 10, v: 20 }];
+  const geometry = lineGeometry(points, { base: 5 });
+  assert.equal(geometry.low, 5);
+  assert.equal(geometry.baseY, 96);
+  assert.deepEqual(geometry.last, [100, 4]);
+  assert.equal(nearestPoint(points, geometry, 0.9).v, 20);
+  assert.equal(lineGeometry(points, { base: null, domain: [0, 20] }).last[0], 50);
+  assert.equal(lineGeometry(points.slice(1), { base: null }), null);
+});
+
+test("a day's line at noon fills part of the session, and never runs past its box", () => {
+  const start = Date.parse("2026-12-23T03:45:00Z");
+  assert.deepEqual(sessionDomain([{ t: start, v: 1 }], "09:15", "15:30"), [start, start + 375 * 60_000]);
+  const late = start + 400 * 60_000;
+  assert.deepEqual(sessionDomain([{ t: start, v: 1 }, { t: late, v: 1 }], "09:15", "15:30"), [start, late]);
+});
+
+test("a name in a list of Nifty indices drops the word they share, unless a number follows", () => {
+  assert.equal(shortName("Nifty Auto"), "Auto");
+  assert.equal(shortName("NIFTY Midcap 100"), "Midcap 100");
+  assert.equal(shortName("Nifty 50"), "Nifty 50");
+  assert.equal(shortName("Nifty500 Quality 50"), "Nifty500 Quality 50");
+  assert.equal(shortName("S&P 500"), "S&P 500");
+});
+
+test("a thinned line keeps its last point and leaves a short one alone", () => {
+  const points = Array.from({ length: 10 }, (_, t) => ({ t, v: t }));
+  assert.deepEqual(thinned(points, 4).map((point) => point.t), [0, 3, 6, 9]);
+  assert.equal(thinned(points, 10), points);
+});
+
+test("the page's objects are on the gate's list, and 1D leads the ranges", () => {
+  assert.equal(objectKey("US", "index-lines"), "index-bars/US/lines.json.gz");
+  assert.equal(objectKey("NSE", "index-lines-long"), "index-bars/NSE/lines-long.json.gz");
+  assert.equal(objectKey("NSE", "index-days"), "live/NSE/index-days.json");
+  assert.equal(objectKey("US", "index-days"), null);
+  assert.equal(LINE_RANGES[0], "1D");
+});

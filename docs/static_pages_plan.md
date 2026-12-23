@@ -185,12 +185,14 @@ Measured on the preview alias (one load at a time, India, Supabase reads):
    `next dev`), and the page reads the symbol from the URL (`stockSymbol`). Reads in
    `lib/stock-reads.ts`; the payload object is redacted for the viewer by `/api/objects`
    (`TRANSFORM`); the Watch control writes from the browser (`lib/watchlist-writes.ts`).
-6. Results, Concalls, Market, Breadth, Sectors, Indices, IPOs; then Notifications, Watchlists,
+6. ~~**Indices**~~: done (23 Dec 2026), from one object a market (`index-lines`); a single index's page is
+   still server-rendered.
+7. Results, Concalls, Market, Breadth, Sectors, Index `[index]`, IPOs; then Notifications, Watchlists,
    Health, Returns (admin), Account. Each page's readers move to a `*-reads.ts` module the
    server wraps until its last server caller goes.
-7. Delete the `(app)` pages and the server readers nothing calls any more; the Worker keeps only
+8. Delete the `(app)` pages and the server readers nothing calls any more; the Worker keeps only
    billing, webhook, cron and admin.
-8. **D1 cut-over for the dashboard.** After the backfill catches up and counts match, set the
+9. **D1 cut-over for the dashboard.** After the backfill catches up and counts match, set the
    Worker's `TABLE_BACKEND` (`wrangler secret put` or the dashboard variable); the static pages
    follow it through the cookie with no deploy.
 

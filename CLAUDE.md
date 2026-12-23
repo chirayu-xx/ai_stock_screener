@@ -294,10 +294,20 @@ the scheduled workflows set the same flag.
   on `/indices`, now a Market tab page. Sector pages link their NSE indices (`sectorIndices`).
   The same step stores each index's constituents from niftyindices.com
   (`index-members/NSE/{slug}.json`; ESG, Shariah and USD indices publish none), each index's
-  close and 1D/1M/1Y in the directory (the `/indices` tables, one tab a group), and
+  close and 1D/1M/1Y in the directory, and
   `index-members/NSE/symbols.json`, each stock's indices, which the stock page lists by NSE
   group (`byNseGroup`). `next dev` reads the real R2 bucket (`remote` in `wrangler.jsonc`).
   No Yahoo; no intraday (NSE's API holds only the current session). Nothing scores it.
+- **The Indices page draws every index from one object a market.** `/indices` is static
+  (`app/(static)/[market]/indices`): one ranked table, a chart a row, one range from 1D to Max. It reads
+  `index-bars/{MARKET}/lines.json.gz` (a year of daily closes of every index, ~77 KB) and then
+  `lines-long.json.gz` (each week's last close, for 3Y, 5Y and Max), written by `workers/index_bars.py`
+  (`put_lines`) for NSE and by `tools/publish_market_breadth.py` (`publish_index_lines`, Yahoo's closes)
+  for the US. Its 1D lines are `live/{MARKET}/intraday.json` for the indices Yahoo serves
+  (`MarketProfile.charted_indices`) and `live/NSE/index-days.json` for the rest: the quote run already reads
+  every NSE index's level (`allIndices`), and adds that one level a run to the day's object
+  (`publish_index_days`), so a missed run is a longer step, not a gap. The Breadth page has no index
+  charts. Rules in `dashboard/lib/index-lines.mjs`; an index younger than a range has no change over it.
 - **NSE prices are Yahoo's, with one bar from the bhavcopy when Yahoo lacks it.**
   `PRICE_BAR_FALLBACK_ENABLED` (set in the NSE workflow) lets
   `screener/session_bars.py` fill a symbol's missing expected-session bar from

@@ -824,9 +824,9 @@ const BREADTH_COLUMNS = "scope, name, parent, members, position, last_session, s
 
 /**
  * Everything the Market page draws: the groups a reader can filter to, the
- * selected group's breadth history, and the headline indices.
+ * selected group's breadth history.
  *
- * Three reads, issued together. The group list selects no series, so it stays
+ * Two reads, issued together. The group list selects no series, so it stays
  * a few KB however many industries there are; only the one group on screen
  * pays for its ~90 KB history. Returns empty results rather than throwing when
  * a read fails, with `failed` set, so the page can explain itself instead of
@@ -838,7 +838,6 @@ export async function getMarketBreadth(
 ): Promise<{
   groups: BreadthGroup[];
   group: BreadthRow | null;
-  indices: BreadthRow[];
   /** A read failed: what is missing is unknown, not unpublished. */
   failed: boolean;
 }> {
@@ -860,7 +859,7 @@ export async function getMarketBreadth(
     });
   // Set by the loader only on a cache miss that failed; a hit never failed.
   let failed = false;
-  const [groups, group, indices] = await Promise.all([
+  const [groups, group] = await Promise.all([
     read<BreadthGroup[]>("breadth-groups", (db) =>
       db.from("market_breadth").select("scope, name, parent, members").eq("market", market).in("scope", ["market", "sector", "industry"]).order("name"),
     ),
@@ -868,11 +867,8 @@ export async function getMarketBreadth(
       db.from("market_breadth").select(BREADTH_COLUMNS).eq("market", market).eq("scope", selected.scope).eq("name", selected.name).maybeSingle(),
       [selected.scope, selected.name],
     ),
-    read<BreadthRow[]>("breadth-indices", (db) =>
-      db.from("market_breadth").select(BREADTH_COLUMNS).eq("market", market).eq("scope", "index").order("position"),
-    ),
   ]);
-  return { failed, groups: groups ?? [], group, indices: indices ?? [] };
+  return { failed, groups: groups ?? [], group };
 }
 
 /**

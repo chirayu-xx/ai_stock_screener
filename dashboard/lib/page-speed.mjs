@@ -8,7 +8,6 @@
  */
 export const SERVER_RENDERED_PAGES = [
   "(app)/[market]/(market)/breadth",
-  "(app)/[market]/(market)/indices",
   "(app)/[market]/(market)/indices/[index]",
   "(app)/[market]/(market)/market",
   "(app)/[market]/(market)/sectors",

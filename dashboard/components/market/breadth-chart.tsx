@@ -1,7 +1,6 @@
 "use client";
 
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, ChevronRight } from "lucide-react";
 
 import {
@@ -64,17 +63,6 @@ const CHIP = cn(
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
 );
 
-/**
- * A link onward, to another page. Drawn as text rather than a chip, so it
- * cannot be mistaken for "View list", which stays on this page.
- */
-const ONWARD = cn(
-  "touch-target -mt-0.5 inline-flex shrink-0 items-center gap-0.5 rounded text-xs font-medium text-muted-foreground underline-offset-4",
-  "transition-colors duration-(--duration-fast) ease-(--ease-standard)",
-  "hover:text-foreground hover:underline",
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-);
-
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -98,7 +86,6 @@ export function BreadthChart({
   tone = "accent",
   period,
   onExpand,
-  link,
   live,
 }: {
   title: string;
@@ -116,8 +103,6 @@ export function BreadthChart({
   period?: string;
   /** Opens the stocks behind the latest value; the button is absent without it. */
   onExpand?: () => void;
-  /** A page that goes further than the chart -- an index's constituents. */
-  link?: { href: string; label: string; title: string };
   /** The last point is a live quote: "Live 15:25 IST", its last move, and whether to pulse. */
   live?: { label: string; pulsing: boolean; tick: Tick | null };
 }) {
@@ -237,11 +222,6 @@ export function BreadthChart({
               View list
               <ChevronRight className="size-3.5" aria-hidden />
             </button>
-          ) : link ? (
-            <Link href={link.href} aria-label={link.title} className={ONWARD}>
-              {link.label}
-              <ChevronRight className="size-3.5" aria-hidden />
-            </Link>
           ) : null}
         </div>
         {shown ? (

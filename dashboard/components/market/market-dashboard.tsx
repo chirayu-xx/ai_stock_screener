@@ -1,9 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight } from "lucide-react";
 
 import {
   BreadthChart,
@@ -15,21 +13,19 @@ import {
 import { useMarketDay } from "@/components/market-provider";
 import { ScrollFade } from "@/components/scroll-fade";
 import { BreadthListSheet } from "@/components/market/breadth-list-sheet";
-import { IndexChart } from "@/components/market/index-chart";
 import { GroupPicker, type GroupKey } from "@/components/market/group-picker";
 import { SegmentedControl } from "@/components/segmented-control";
 import {
   RANGES,
   decodeRow,
-  indexPoints,
   metricPoints,
   rangeStart,
   sliceFrom,
 } from "@/lib/market-breadth.mjs";
-import { marketPath, type Market } from "@/lib/markets";
-import { liveOverlay, quoteFreshness } from "@/lib/live-quotes.mjs";
+import type { Market } from "@/lib/markets";
+import { quoteFreshness } from "@/lib/live-quotes.mjs";
 import type { BreadthGroup, BreadthRow } from "@/lib/queries";
-import { useLiveQuotes, useNow } from "@/lib/use-live-quotes";
+import { useNow } from "@/lib/use-live-quotes";
 import { LIVE_DENOMINATORS, useLiveBreadth, type LiveBreadth } from "@/lib/use-live-breadth";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +65,7 @@ export type BreadthList = {
 };
 
 /**
- * The Breadth page: benchmark indices, then breadth for the selected group.
+ * The Breadth page: breadth for the selected group. The indices' charts are the Indices page's.
  *
  * Range, unit and the scrubbed date are client state -- changing them costs
  * no round trip, so they respond on the press. Range and unit are written to
@@ -82,7 +78,6 @@ export function MarketDashboard({
   market,
   groups,
   group,
-  indices,
   selected,
   list,
   failed = false,
@@ -90,7 +85,6 @@ export function MarketDashboard({
   market: Market;
   groups: BreadthGroup[];
   group: BreadthRow | null;
-  indices: BreadthRow[];
   selected: GroupKey;
   list: BreadthList | null;
   /** A read failed, so what is missing is unknown rather than unpublished. */
@@ -161,33 +155,11 @@ export function MarketDashboard({
   };
 
   const breadth = useMemo(() => decodeRow(group), [group]);
-  const decodedIndices = useMemo(
-    () =>
-      indices
-        .map((row) => ({ name: row.name, decoded: decodeRow(row) }))
-        .filter((entry) => entry.decoded),
-    [indices],
-  );
-
-  // Today's level for each charted index, every five minutes during the
-  // session (workers/live_quotes.py), drawn as the chart's last point.
-  const indexNames = useMemo(() => decodedIndices.map((entry) => entry.name), [decodedIndices]);
-  const liveLevel = useLiveQuotes(market.code, indexNames, "index");
   const now = useNow();
   const marketDay = useMarketDay();
-  const liveQuotes = new Map(
-    decodedIndices.map(({ name, decoded }) => [
-      name,
-      liveOverlay(liveLevel(name), decoded?.dates.at(-1)),
-    ]),
-  );
-  let liveEnd = "";
-  for (const quote of liveQuotes.values()) {
-    if (quote && quote.session > liveEnd) liveEnd = quote.session;
-  }
 
   // Today's breadth, counted from the same quotes against last night's
-  // levels. Like an index's quote, it is drawn only for a session after the
+  // levels. It is drawn only for a session after the
   // published closes; once the evening run publishes that session, the
   // published point stands instead.
   const liveBreadth = useLiveBreadth(market.code, selected);
@@ -196,7 +168,6 @@ export function MarketDashboard({
     liveBreadth?.counts && lastBreadthDay && liveBreadth.session > lastBreadthDay
       ? liveBreadth
       : null;
-  if (breadthLive && breadthLive.session > liveEnd) liveEnd = breadthLive.session;
   const breadthFreshness = breadthLive
     ? quoteFreshness(breadthLive.fetched_at, breadthLive.traded_at, market, now, marketDay)
     : null;
@@ -205,20 +176,14 @@ export function MarketDashboard({
   // and the synced crosshair lines up down the page. A live session extends
   // it by a day, so today's point is on the plot.
   const { from, to } = useMemo(() => {
-    const lasts = [breadth, ...decodedIndices.map((entry) => entry.decoded)]
-      .map((decoded) => decoded?.dates.at(-1))
-      .concat(liveEnd || undefined)
-      .filter((date): date is string => Boolean(date));
-    const firsts = [breadth, ...decodedIndices.map((entry) => entry.decoded)]
-      .map((decoded) => decoded?.dates[0])
-      .filter((date): date is string => Boolean(date));
-    const end = lasts.sort().at(-1) ?? "";
+    // Live breadth is drawn only when its session is after the last close.
+    const end = breadthLive?.session ?? breadth?.dates.at(-1) ?? "";
     const entry = RANGES.find((item) => item.label === range);
     return {
-      from: rangeStart(end, entry?.months ?? null, entry?.days ?? null) ?? firsts.sort()[0] ?? "",
+      from: rangeStart(end, entry?.months ?? null, entry?.days ?? null) ?? breadth?.dates[0] ?? "",
       to: end,
     };
-  }, [breadth, decodedIndices, range, liveEnd]);
+  }, [breadth, range, breadthLive]);
 
   // Memoised as a whole so scrubbing -- which re-renders every chart to move
   // its crosshair -- hands each one the same arrays and its path is not
@@ -242,14 +207,6 @@ export function MarketDashboard({
           tick: breadthLive.ticks[spec.key] ?? null,
         }
       : undefined;
-  const indexSeries = useMemo(
-    () =>
-      decodedIndices.map(({ name, decoded }) => ({
-        name,
-        points: sliceFrom(indexPoints(decoded), from) as ChartPoint[],
-      })),
-    [decodedIndices, from],
-  );
   const series = (spec: MetricSpec) => metricSeries[spec.key] ?? [];
   // What each chart's change covers. "Max" is no span, so those charts name
   // the date they run from instead.
@@ -339,43 +296,6 @@ export function MarketDashboard({
         )}
         aria-busy={pending}
       >
-        {decodedIndices.length ? (
-          <Section
-            title="Benchmark indices"
-            action={
-              <span className="flex items-center gap-1.5">
-                {[
-                  { href: "/sectors", label: "Sectors" },
-                  { href: "/indices", label: "All indices" },
-                ].map((link) => (
-                  <Link prefetch={false}
-                    key={link.href}
-                    href={marketPath(market.slug, link.href)}
-                    className="touch-target inline-flex h-7 shrink-0 items-center gap-0.5 rounded-md bg-(--control) pr-1.5 pl-2.5 text-xs font-medium text-muted-foreground transition-[background-color,color] duration-(--duration-fast) ease-(--ease-standard) hover:bg-(--control-hover) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {link.label}
-                    <ChevronRight className="size-3.5" aria-hidden />
-                  </Link>
-                ))}
-              </span>
-            }
-          >
-            {indexSeries.map(({ name, points }) => (
-              <IndexChart
-                key={name}
-                name={name}
-                points={points}
-                quote={liveQuotes.get(name) ?? null}
-                market={market}
-                now={now}
-                from={from}
-                to={to}
-                period={period}
-              />
-            ))}
-          </Section>
-        ) : null}
-
         {breadth ? (
           <>
             <Section title="Trend participation">
@@ -490,22 +410,10 @@ function leadershipSpecs(filtered: boolean, benchmark: string): MetricSpec[] {
   );
 }
 
-function Section({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  /** A link beside the heading, e.g. to every index. */
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <div className="mb-3 flex items-center justify-between gap-4">
-        <h2 className="text-lead font-semibold tracking-[-0.011em]">{title}</h2>
-        {action}
-      </div>
+      <h2 className="mb-3 text-lead font-semibold tracking-[-0.011em]">{title}</h2>
       <div className="grid gap-4 lg:grid-cols-2">{children}</div>
     </section>
   );

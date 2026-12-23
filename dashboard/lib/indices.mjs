@@ -166,28 +166,6 @@ function closeOf(entry) {
   return { close: entry.close, d1: entry.d1 ?? null, m1: entry.m1 ?? null, y1: entry.y1 ?? null, session: entry.last_session ?? null };
 }
 
-/** What the Indices page's tables sort by: the name, A to Z, or a change, highest first. */
-export const INDEX_SORTS = ["name", "d1", "m1", "y1"];
-
-/**
- * `indices` sorted by `key`: names A to Z, or a change highest first with an index that
- * has no figure last (a missing change is not a zero). The order among equals is kept.
- *
- * @template {{ name: string, level: IndexClose | null }} T
- * @param {T[]} indices
- * @param {string} key one of INDEX_SORTS
- * @returns {T[]}
- */
-export function sortIndices(indices, key) {
-  if (key === "name") return [...indices].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
-  return [...indices].sort((a, b) => {
-    const x = a.level?.[key] ?? null;
-    const y = b.level?.[key] ?? null;
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
-    return y - x;
-  });
-}
-
 /**
  * The NSE indices a stock is listed in (`index-members/NSE/symbols.json`, workers/index_bars.py),
  * as the directory names them, in its order: NSE's groups, derivatives first.
@@ -206,25 +184,8 @@ export function stockIndices(symbols, symbol, directory) {
 /** NSE's groups in its own page order (workers/index_bars.py GROUPS), then indices it does not group. */
 export const INDEX_GROUPS = ["Derivatives", "Broad market", "Sectoral", "Thematic", "Strategy"];
 
-/** The Indices page's first tab: the market's tracked indices (constituents or a line history of ours). */
+/** The Indices page's group of the market's own indices (MarketProfile.live_indices). */
 export const HEADLINE = "Headline";
-
-/**
- * The directory as the Indices page shows it, one tab a section: the market's tracked
- * indices first (`HEADLINE`), then NSE's by group.
- *
- * @template {{ group: string | null, tracked: boolean }} T
- * @param {T[]} directory
- * @returns {{ group: string, indices: T[] }[]}
- */
-export function groupIndices(directory) {
-  const tracked = directory.filter((index) => index.tracked);
-  const rest = directory.filter((index) => !index.tracked);
-  return [
-    { group: HEADLINE, indices: tracked },
-    ...INDEX_GROUPS.map((group) => ({ group, indices: rest.filter((index) => index.group === group) })),
-  ].filter((section) => section.indices.length);
-}
 
 /**
  * A stock's indices as its page lists them: by NSE's group in NSE's order, tracked or not,
