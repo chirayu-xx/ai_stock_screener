@@ -52,6 +52,8 @@
   "FIDEL",
   "FLFL",
   "FREDUN",
+  "FRONTSP",
+  "GGBL",
   "GRAVITA",
   "HAVISHA",
   "HEALTHX",
@@ -82,6 +84,7 @@
   "LAHOTIOV",
   "LENSKART",
   "LFIC",
+  "LUMINO",
   "MAFATIND",
   "MAHEPC",
   "MAKERSL",
@@ -93,6 +96,7 @@
   "MONEYBOXX",
   "MOSCHIP",
   "NARMADA",
+  "NBIFIN",
   "NEAGI",
   "NECLIFE",
   "NELCO",
@@ -111,9 +115,11 @@
   "PML",
   "POEL",
   "POLYSPIN",
+  "PRADPME",
   "PRASOLCHEM",
   "PRAVEG",
   "PREMCO",
+  "PRICOLLTD",
   "RAJPALAYAM",
   "RAJRATAN",
   "REFEX",
@@ -145,6 +151,7 @@
   "SHRJAGP",
   "SIGACHI",
   "SIGMAADV",
+  "SINTERCOM",
   "SMLT",
   "SONA",
   "SPARC",
@@ -334,7 +341,7 @@
    ]
   },
   "Auto Components & Equipments": {
-   "Lighting, Wiring & Electronics": [
+   "Auto Lighting, Wiring & Electronics": [
     "DHOOTTRANS",
     "FIEMIND",
     "IGARASHI",
@@ -343,7 +350,6 @@
     "MINDACORP",
     "MOTHERSON",
     "MSUMI",
-    "PRICOLLTD",
     "REMSONSIND",
     "SEDEMAC",
     "SUPRAJIT",
@@ -352,24 +358,7 @@
     "UWCSL",
     "VARROC"
    ],
-   "Forgings & Castings": [
-    "ALICON",
-    "BHARATFORG",
-    "CIEINDIA",
-    "CRAFTSMAN",
-    "FORGEAUTO",
-    "MMFL",
-    "PRADPME",
-    "PRITIKA",
-    "PRITIKAUTO",
-    "RICOAUTO",
-    "RKFORGE",
-    "SANSERA",
-    "SINTERCOM",
-    "SUNCLAY",
-    "TCL"
-   ],
-   "Engine, Exhaust & Cooling": [
+   "Auto Engine, Exhaust & Cooling Parts": [
     "BANCOINDIA",
     "BOSCHLTD",
     "FMGOETZE",
@@ -382,7 +371,7 @@
     "TENNIND",
     "UCAL"
    ],
-   "Gears & Transmission": [
+   "Auto Gears & Transmission": [
     "BHARATGEAR",
     "CARRARO",
     "DIVGIITTS",
@@ -394,7 +383,7 @@
     "SHIVAMAUTO",
     "SONACOMS"
    ],
-   "Bearings & Fasteners": [
+   "Auto Bearings & Fasteners": [
     "LAKPRE",
     "MENONBE",
     "NRBBEARING",
@@ -404,7 +393,7 @@
     "STERTOOLS",
     "SUNDRMFAST"
    ],
-   "Sheet Metal & Body Parts": [
+   "Auto Sheet Metal & Body Parts": [
     "ACGL",
     "ASAL",
     "AUTOIND",
@@ -414,17 +403,16 @@
     "MUNJALAU",
     "OMAXAUTO"
    ],
-   "Suspension & Brakes": [
-    "ASKAUTOLTD",
-    "ENDURANCE",
-    "FRONTSP",
-    "GABRIEL",
-    "JAMNAAUTO",
-    "MUNJALSHOW",
-    "SUNDRMBRAK",
-    "ZFCVINDIA"
+   "Auto Castings": [
+    "ALICON",
+    "CRAFTSMAN",
+    "PRITIKA",
+    "PRITIKAUTO",
+    "RICOAUTO",
+    "SUNCLAY",
+    "TCL"
    ],
-   "Seats, Glass & Plastic Trims": [
+   "Auto Seats, Glass & Plastic Trims": [
     "ASAHIINDIA",
     "BHARATSE",
     "LUMAXTECH",
@@ -433,28 +421,45 @@
     "SELLOWRAP",
     "SJS"
    ],
-   "Wheels": [
+   "Auto Suspension & Brakes": [
+    "ASKAUTOLTD",
+    "ENDURANCE",
+    "GABRIEL",
+    "JAMNAAUTO",
+    "MUNJALSHOW",
+    "SUNDRMBRAK",
+    "ZFCVINDIA"
+   ],
+   "Auto Forgings & Machined Parts": [
+    "BHARATFORG",
+    "CIEINDIA",
+    "FORGEAUTO",
+    "MMFL",
+    "RKFORGE",
+    "SANSERA"
+   ],
+   "Auto Wheels": [
     "ENKEIWHEL",
     "PRECISION",
     "SSWL",
     "WHEELS"
    ],
-   "Axles & Shafts": [
+   "Auto Axles & Shafts": [
     "AUTOAXLES",
     "GNA",
     "KROSS"
    ],
-   "Batteries": [
+   "Auto Batteries": [
     "ARE&M",
     "EXIDEIND",
     "MAXVOLT"
    ],
-   "Steering": [
+   "Auto Steering": [
     "JTEKTINDIA",
     "RML",
     "ZFSTEERING"
    ],
-   "Locks & Vehicle Access": [
+   "Auto Locks & Vehicle Access": [
     "PAVNAIND",
     "SANDHAR"
    ]
@@ -512,7 +517,6 @@
     "DYCL",
     "KEI",
     "LASERPOWER",
-    "LUMINO",
     "MARCO",
     "PARACABLES",
     "PLAZACABLE",
@@ -2191,8 +2195,7 @@
    "Investment & Holding NBFCs": [
     "AIIL",
     "DHUNINV",
-    "HBSL",
-    "NBIFIN"
+    "HBSL"
    ]
   },
   "Offshore Support Solution Drilling": {
@@ -2293,7 +2296,6 @@
     "APS",
     "EMMVEE",
     "GENSOL",
-    "GGBL",
     "GPECO",
     "HIMALAYAN",
     "INA",
