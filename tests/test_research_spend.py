@@ -92,7 +92,7 @@ class WorkerTests(unittest.TestCase):
         repo.live_rows.return_value = held
         repo.put_live_rows.side_effect = lambda name, rows: setattr(repo.live_rows, "return_value", rows)
         repo.dated_documents.return_value = documents
-        repo.nse_sectors_object.return_value = {"rows": [{"symbol": "BANK", "sector": "Financial Services"}, {"symbol": "A", "sector": "Healthcare"}]}
+        repo.nse_sectors_object.return_value = {"rows": [{"symbol": "BANK", "sector": "Financial Services"}, {"symbol": "A", "sector": "Healthcare"}, {"symbol": "UNCLASSIFIED"}]}
         return repo
 
     def test_only_the_newest_unread_report_of_a_company_that_makes_things(self):

@@ -112,7 +112,7 @@ def run(repo, *, limit: int, symbols: list[str] | None = None, budget: float = B
         documents, kept = [row for row in documents if row["symbol"] in symbols], {}
     else:
         kept = held
-    sectors = {row["symbol"]: row["sector"] for row in (repo.nse_sectors_object() or {}).get("rows") or []}
+    sectors = {row["symbol"]: row.get("sector", "") for row in (repo.nse_sectors_object() or {}).get("rows") or []}
     due = due_reports(documents, kept, sectors)
     counts, deadline = {"due": len(due), "read": 0, "amounts": 0, "failed": 0}, time.monotonic() + budget
     fresh: dict[str, dict[str, Any]] = {}
