@@ -169,6 +169,16 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
         run: python -m workers.filing_details --market NSE --time-budget-minutes 10 ${DRY_RUN}
 
+      # Each bank's NPAs, margin and capital (workers/bank_quality.py), from filings already
+      # stored; some 64 documents in a results season, none on most days.
+      - name: Store banks' NPAs and margins
+        if: ${{ !cancelled() && inputs.full }}
+        timeout-minutes: 5
+        env:
+          TABLE_BACKEND_D1: bank_quality,${{ vars.TABLE_BACKEND_D1 }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m workers.bank_quality --market NSE ${DRY_RUN}
+
       # Shareholding patterns and bulk/block deals for the stock page. Runs
       # even if the results step failed; the two share nothing. The first
       # full sweep is some 30,000 patterns; the budget stops it cleanly and

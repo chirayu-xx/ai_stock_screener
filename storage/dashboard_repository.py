@@ -737,6 +737,22 @@ class DashboardRepository:
             )
         return len(rows)
 
+    def bank_quality(self) -> list[dict[str, Any]]:
+        """Every bank's stored quarters (``screener.bank_quality``); D1 only (``TABLE_BACKEND_D1``)."""
+        return self._keyed("bank_quality", {"select": "*"})
+
+    def upsert_bank_quality(self, rows: list[dict[str, Any]]) -> int:
+        """Banks' quarters (``workers.bank_quality``); D1 only (``TABLE_BACKEND_D1``)."""
+        if rows:
+            self._request(
+                "POST",
+                "bank_quality?on_conflict=market,symbol,period_end,is_consolidated",
+                json=self._stamped(rows),
+                headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+                retries=2,
+            )
+        return len(rows)
+
     def result_broadcasts_since(self, since: str) -> list[dict[str, Any]]:
         """Each stored filing first announced at or after ``since``: symbol and time only, in symbol order.
 
