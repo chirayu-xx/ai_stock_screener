@@ -7,8 +7,8 @@ it and lets it go: only the answer is kept, one row a company in the R2 object
 is read once a year; one the archive refuses is tried ``MAX_TRIES`` times.
 
 Reading only the pages it needs does not help: the text is spread through the file, and page-by-page range
-requests still took two thirds of it (24 Dec 2026). So the first fill (~1,900 reports, ~25 GB in all) goes
-a few an hour, on GitHub's runner. Companies of a sector that makes nothing are not read. Nothing scores it.
+requests still took two thirds of it (24 Dec 2026). So the first fill (~1,900 reports, ~25 GB in all) runs
+on GitHub's runner (the workflow's ``research`` mode, by hand), and the hourly step takes what is new. Companies of a sector that makes nothing are not read. Nothing scores it.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ import argparse
 import logging
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from io import BytesIO
 from typing import Any
@@ -30,6 +31,8 @@ MAX_BYTES = 150_000_000
 MAX_TRIES = 3
 TIMEOUT = (10, 60)
 BUDGET_SECONDS = 420.0
+DOWNLOADS = 4  # at once; the PDFs of one batch are all that is held in memory
+SAVE_EVERY = 40
 REPORTS_SINCE = "2025-01-01"
 # Sectors whose reports say "not applicable" or nothing: 1 of 52 read on 24 Dec 2026 gave an amount (L&T, 0.06% of sales).
 NO_RESEARCH = {
@@ -86,6 +89,19 @@ def research_pages(pdf: bytes) -> list[tuple[int, str]]:
     return [(number, text) for number, text in pages if MENTIONS.search(text)]
 
 
+def _entry(row: dict[str, Any], pdf: bytes | Exception, before: dict[str, Any]) -> dict[str, Any]:
+    """The company's row: what its report says, or that it could not be read and how often it was tried."""
+    entry = {"symbol": row["symbol"], "url": row["url"], "read_at": datetime.now(UTC).date().isoformat()}
+    try:
+        if isinstance(pdf, Exception):
+            raise pdf
+        return entry | read(research_pages(pdf))
+    except Exception as exc:  # noqa: BLE001 -- as above
+        tries = before.get("tries", 0) + 1 if before.get("url") == row["url"] else 1
+        logger.warning("%s: annual report not read (%s), try %s of %s", row["symbol"], exc, tries, MAX_TRIES)
+        return entry | {"state": "unread", "tries": tries}
+
+
 def run(repo, *, limit: int, symbols: list[str] | None = None, budget: float = BUDGET_SECONDS, fetch=download) -> dict[str, int]:
     held = repo.live_rows(OBJECT)
     if held is None:
@@ -99,25 +115,33 @@ def run(repo, *, limit: int, symbols: list[str] | None = None, budget: float = B
     sectors = {row["symbol"]: row["sector"] for row in (repo.nse_sectors_object() or {}).get("rows") or []}
     due = due_reports(documents, kept, sectors)
     counts, deadline = {"due": len(due), "read": 0, "amounts": 0, "failed": 0}, time.monotonic() + budget
-    for row in due[:limit]:
-        if time.monotonic() > deadline:
-            break
-        symbol, before = row["symbol"], held.get(row["symbol"]) or {}
-        entry = {"symbol": symbol, "url": row["url"], "read_at": datetime.now(UTC).date().isoformat()}
+    fresh: dict[str, dict[str, Any]] = {}
+
+    def save() -> None:
+        # Over what is held now: the hourly step and a long run by hand may overlap.
+        repo.put_live_rows(OBJECT, (repo.live_rows(OBJECT) or {}) | fresh)
+
+    def body(row: dict[str, Any]) -> bytes | Exception:
         try:
-            entry |= read(research_pages(fetch(row["url"])))
+            return fetch(row["url"])
         except Exception as exc:  # noqa: BLE001 -- one report must not stop the rest; it is tried again
-            tries = before.get("tries", 0) + 1 if before.get("url") == row["url"] else 1
-            logger.warning("%s: annual report not read (%s), try %s of %s", symbol, exc, tries, MAX_TRIES)
-            entry |= {"state": "unread", "tries": tries}
-            counts["failed"] += 1
-        else:
-            counts["read"] += 1
-            counts["amounts"] += entry["state"] == "amount"
-        held[symbol] = entry
-    if counts["read"] or counts["failed"]:
-        repo.put_live_rows(OBJECT, held)
-    logger.info("Research spend: %s, %s companies held", counts, len(held))
+            return exc
+
+    with ThreadPoolExecutor(DOWNLOADS) as pool:
+        for start in range(0, min(limit, len(due)), DOWNLOADS):
+            if time.monotonic() > deadline:
+                break
+            batch = due[start: min(limit, start + DOWNLOADS)]
+            for row, pdf in zip(batch, pool.map(body, batch), strict=True):  # PyMuPDF is read on this thread alone
+                fresh[row["symbol"]] = _entry(row, pdf, held.get(row["symbol"]) or {})
+                state = fresh[row["symbol"]]["state"]
+                counts["failed" if state == "unread" else "read"] += 1
+                counts["amounts"] += state == "amount"
+            if len(fresh) % SAVE_EVERY == 0:
+                save()
+    if fresh:
+        save()
+    logger.info("Research spend: %s, %s companies held", counts, len(held | fresh))
     return counts
 
 
@@ -125,11 +149,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--limit", type=int, default=40, help="reports to read this run")
     parser.add_argument("--symbols", nargs="*", help="only these companies, read again")
+    parser.add_argument("--minutes", type=float, default=BUDGET_SECONDS / 60, help="start no report after this long")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from storage.dashboard_repository import DashboardRepository
 
-    run(DashboardRepository.from_environment("NSE"), limit=args.limit, symbols=args.symbols)
+    run(DashboardRepository.from_environment("NSE"), limit=args.limit, symbols=args.symbols, budget=args.minutes * 60)
     return 0
 
 
