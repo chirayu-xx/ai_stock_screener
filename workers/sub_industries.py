@@ -18,9 +18,9 @@ put into one of its basic industry's names by the model, from its product lines,
 industry with one name needs no model.
 
 The evidence for a tag is the company's largest filed product line, kept by code, never
-written by the model. Companies with no BRSR were placed by hand from the business their
-results filings state (23 Dec 2026); a later listing without one stays at its basic
-industry until it is placed the same way. Nothing scores it. Design: docs/industries_design.md.
+written by the model. The list's own placements were checked by hand against each company's
+filings (24 Dec 2026); ``screener/sub_industry_evidence.json`` keeps what put each one there,
+and a company with no statement stays at its basic industry until it files one. Nothing scores it. Design: docs/industries_design.md.
 """
 
 from __future__ import annotations

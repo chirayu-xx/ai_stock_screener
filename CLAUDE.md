@@ -698,7 +698,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   product lines (NIC code, % turnover) kept in `live/NSE/brsr-products.json`; the list and its assignments are the
   checked-in `screener/sub_industries.json` (drafted once by the free GLM model, one call per basic industry; edit it
   by hand), later filers tagged into `live/NSE/sub-industries.json` in the Quarterly filings full run. A sub-industry
-  is a row with `parent`, slug `{basic}--{sub}`. A company with no BRSR is placed by hand from the business its results filing states (`filing_details.segments`); one no group describes is in the list's `unplaced` and stays at its basic industry.
+  is a row with `parent`, slug `{basic}--{sub}`. A company with no BRSR is placed by hand from what it states: results filing (`filing_details.segments`), deck or annual report. Never from memory (owner, 24 Dec 2026): every placed company has its source in `screener/sub_industry_evidence.json`, and a test fails without one; no statement, or no group that fits its largest business, means `unplaced`, at its basic industry.
   Design: `docs/industries_design.md`. Nothing scores it.
 - **Movers over a week, month, year and YTD are one R2 object, written at the close.**
   `tools/publish_market_breadth.py` calls `workers/period_movers.py`, which writes

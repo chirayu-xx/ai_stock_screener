@@ -157,11 +157,19 @@ flowchart LR
   `tests/test_sub_industries.py`; the figure reader reads the same file, and none of 1,005 companies lost a figure.
 * **Companies with no BRSR, 23 Dec 2026.** Every results filing names its segments, or its single line of business
   (`filing_details.segments`), and that is already stored: 1,243 companies were placed from it by hand, no model, and 37
-  more industries split. 1,057 had a filed statement; for the rest, and where it only says "Textile", the company's known
-  business decided. 45 drawn at random: none contradicted its filing. InvestorStack's list of names (read once, signed in, 23 Dec)
-  was then used as a checklist of what an investor wants apart (CNC machines, wheels, watches, drip irrigation); the names
-  and members are ours, from the filings. Now 80 industries split into 281 groups; the Detailed level has 395 rows, 331
-  with three stocks or more, holding 2,753 of 3,175 stocks.
+  more industries split. 1,057 had a filed statement. For the rest the company's known business decided, which was a
+  mistake: see the audit below. InvestorStack's list of names (read once, signed in, 23 Dec) was used as a checklist of
+  what an investor wants apart (CNC machines, wheels, watches, drip irrigation); the names and members are ours.
+* **Audit, 24 Dec 2026: no recorded statement, no group.** The owner found companies in the wrong group (Azad, a turbine
+  blade maker, among turbine makers). All 2,212 placements in split industries were checked by hand against what each
+  company says: 56 moved, 168 went back to their wider industry, and some groups were renamed or split. What put a
+  company in its group is now `screener/sub_industry_evidence.json` (`symbol: [source, what it says, link]`), and a test
+  fails for a placed company without one. Sources, first that states the business: BRSR lines, results-filing segments
+  (the group's figures where they contradict BRSR), revenue mix from a deck or call, the annual report's own statement, a
+  public source (only for a company with nothing filed on NSE yet), the registered name when it names the business. If the
+  largest business fits no group, or nothing is stated, the company goes in `unplaced`. 74 listed on NSE too recently to
+  have filed: place them after their first results. By hand for now; reading annual reports automatically is later work.
+  Now 78 industries split into 290 groups holding 2,044 companies. None of 1,005 companies read lost a figure.
 * **StockScans and InvestorStack are not sources of members.** InvestorStack's content is its own, not for commercial reuse. StockScans' terms forbid automated reading and commercial copying
   (read 23 Dec 2026), and its label for Talbros, a gasket maker, was "Auto Axles".
 * **Deploy order.** The breadth run with this code first, then the dashboard: `sectors/NSE/symbols.json` holds NSE's
