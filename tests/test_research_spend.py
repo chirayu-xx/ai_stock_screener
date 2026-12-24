@@ -90,8 +90,9 @@ class WorkerTests(unittest.TestCase):
     def repo(self, held, documents):
         repo = MagicMock()
         repo.live_rows.return_value = held
+        repo.put_live_rows.side_effect = lambda name, rows: setattr(repo.live_rows, "return_value", rows)
         repo.dated_documents.return_value = documents
-        repo.nse_sectors_object.return_value = {"rows": [{"symbol": "BANK", "sector": "Financial Services"}, {"symbol": "A", "sector": "Healthcare"}]}
+        repo.nse_sectors_object.return_value = {"rows": [{"symbol": "BANK", "sector": "Financial Services"}, {"symbol": "A", "sector": "Healthcare"}, {"symbol": "UNCLASSIFIED"}]}
         return repo
 
     def test_only_the_newest_unread_report_of_a_company_that_makes_things(self):
@@ -124,6 +125,13 @@ class WorkerTests(unittest.TestCase):
         with patch.object(worker, "research_pages", return_value=[]):
             counts = worker.run(repo, limit=5, symbols=["A"], fetch=lambda url: b"")
         self.assertEqual((counts["read"], set(repo.put_live_rows.call_args.args[1])), (1, {"A", "C"}))
+
+    def test_a_long_run_saves_as_it_goes_over_what_another_wrote(self):
+        repo = self.repo({}, [document(f"S{n}", f"u{n}") for n in range(90)])
+        repo.live_rows.side_effect = [{}, {"OTHER": {"state": "nil"}}, {"OTHER": {"state": "nil"}}, {"OTHER": {"state": "nil"}}]
+        with patch.object(worker, "research_pages", return_value=[]):
+            self.assertEqual(worker.run(repo, limit=82, fetch=lambda url: b"")["read"], 82)
+        self.assertEqual([len(call.args[1]) for call in repo.put_live_rows.call_args_list], [41, 81, 83])
 
     def test_without_r2_nothing_is_fetched(self):
         repo = self.repo(None, [document("A", "a26")])

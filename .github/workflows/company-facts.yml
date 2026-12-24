@@ -26,18 +26,19 @@ on:
         required: false
         default: "0"
       mode:
-        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, or sort stored names into charts and rebuild
+        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, or read every waiting annual report for research spend
         required: false
         default: read
         type: choice
-        options: [read, dry-run, publish-all, recheck, names]
+        options: [read, dry-run, publish-all, recheck, names, research]
 
 permissions:
   contents: read
 
 concurrency:
   # One run at a time: two would read the same document twice.
-  group: company-facts
+  # The research fill reads no document of theirs, so it does not hold them up.
+  group: ${{ inputs.mode == 'research' && 'research-spend' || 'company-facts' }}
   cancel-in-progress: false
 
 jobs:
@@ -86,16 +87,18 @@ jobs:
       # First, and bounded: each company's yearly research spend from its annual report, no model
       # (workers/research_spend.py): one R2 object, live/NSE/research-spend.json; no PDF is kept.
       - name: Read annual reports for research spend
-        if: ${{ inputs.mode == 'read' }}
-        continue-on-error: true
-        timeout-minutes: 10
+        if: ${{ inputs.mode == 'read' || inputs.mode == 'research' }}
+        continue-on-error: ${{ inputs.mode == 'read' }}
+        timeout-minutes: ${{ inputs.mode == 'research' && 95 || 10 }}
         env:
           TABLE_BACKEND_DUAL: ""
           TABLE_BACKEND_DUAL_D1: company_documents,${{ vars.TABLE_BACKEND_DUAL_D1 }}
           SYMBOLS: ${{ inputs.symbols }}
-        run: python -m workers.research_spend --limit 40 ${SYMBOLS:+--symbols $SYMBOLS}
+          BOUNDS: ${{ inputs.mode == 'research' && '--limit 3000 --minutes 85' || '--limit 40' }}
+        run: python -m workers.research_spend ${BOUNDS} ${SYMBOLS:+--symbols $SYMBOLS}
 
       - name: Read calls and decks
+        if: ${{ inputs.mode != 'research' }}
         timeout-minutes: 80
         env:
           TABLE_BACKEND_D1: fact_readings,${{ vars.TABLE_BACKEND_D1 }}
