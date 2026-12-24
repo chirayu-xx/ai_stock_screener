@@ -1,0 +1,137 @@
+"""Keep each NSE company's yearly research spend, read from its annual report (``screener.research_spend``).
+
+A step of the Company figures workflow, no model and no cost. Each run takes the few newest annual
+reports it has not read (``company_documents`` holds the links), downloads one at a time to memory, reads
+it and lets it go: only the answer is kept, one row a company in the R2 object
+``live/NSE/research-spend.json`` (about 1 MB for the whole market, rewritten in place, no table). A report
+is read once a year; one the archive refuses is tried ``MAX_TRIES`` times.
+
+Reading only the pages it needs does not help: the text is spread through the file, and page-by-page range
+requests still took two thirds of it (24 Dec 2026). So the first fill (~1,900 reports, ~25 GB in all) goes
+a few an hour, on GitHub's runner. Companies of a sector that makes nothing are not read. Nothing scores it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import time
+import zipfile
+from datetime import UTC, datetime
+from io import BytesIO
+from typing import Any
+
+from screener.research_spend import MENTIONS, read
+
+logger = logging.getLogger(__name__)
+
+OBJECT = "research-spend"
+MAX_BYTES = 150_000_000
+MAX_TRIES = 3
+TIMEOUT = (10, 60)
+BUDGET_SECONDS = 420.0
+REPORTS_SINCE = "2025-01-01"
+# Sectors whose reports say "not applicable" or nothing: 1 of 52 read on 24 Dec 2026 gave an amount (L&T, 0.06% of sales).
+NO_RESEARCH = {
+    "Construction", "Consumer Services", "Financial Services", "Media Entertainment & Publication", "Realty", "Services",
+}
+
+
+def due_reports(documents: list[dict[str, Any]], held: dict[str, dict[str, Any]], sectors: dict[str, str]) -> list[dict[str, Any]]:
+    """Each company's newest report where it is not the one held, newest first."""
+    newest: dict[str, dict[str, Any]] = {}
+    for row in documents:
+        if row["announced_at"] > newest.get(row["symbol"], {}).get("announced_at", ""):
+            newest[row["symbol"]] = row
+
+    def waiting(row: dict[str, Any]) -> bool:
+        kept = held.get(row["symbol"]) or {}
+        same = kept.get("url") == row["url"]
+        return not same or (kept["state"] == "unread" and kept["tries"] < MAX_TRIES)
+
+    return sorted((row for row in newest.values() if sectors.get(row["symbol"]) not in NO_RESEARCH and waiting(row)),
+                  key=lambda row: row["announced_at"], reverse=True)
+
+
+def download(url: str) -> bytes:
+    """The report's PDF (a zip's largest one). Raises where the archive refuses it, cuts it off or it is too large."""
+    import requests
+
+    from screener.quarterly_results import REQUEST_HEADERS
+
+    with requests.get(url, headers=REQUEST_HEADERS, timeout=TIMEOUT, stream=True) as response:
+        response.raise_for_status()
+        size, body = int(response.headers.get("Content-Length") or 0), BytesIO()
+        for chunk in response.iter_content(1 << 20):
+            body.write(chunk)
+            if body.tell() > MAX_BYTES:
+                raise ValueError(f"over {MAX_BYTES // 1_000_000} MB")
+    if size and body.tell() != size:  # a cut-off file opens, and reads as a report that names no research
+        raise ValueError(f"cut off at {body.tell()} of {size} bytes")
+    if body.getvalue()[:2] == b"PK":
+        with zipfile.ZipFile(body) as archive:
+            files = [item for item in archive.infolist() if item.filename.lower().endswith(".pdf") and item.file_size <= MAX_BYTES]
+            return archive.read(max(files, key=lambda item: item.file_size))
+    return body.getvalue()
+
+
+def research_pages(pdf: bytes) -> list[tuple[int, str]]:
+    """The pages that name research, with their numbers. Raises where the file has no text to read."""
+    import pymupdf
+
+    with pymupdf.open(stream=pdf, filetype="pdf") as document:
+        pages = [(number, page.get_text()) for number, page in enumerate(document, start=1)]
+    if sum(len(text.strip()) > 40 for _, text in pages) < len(pages) / 2 or not pages:
+        raise ValueError("mostly scanned pages")
+    return [(number, text) for number, text in pages if MENTIONS.search(text)]
+
+
+def run(repo, *, limit: int, symbols: list[str] | None = None, budget: float = BUDGET_SECONDS, fetch=download) -> dict[str, int]:
+    held = repo.live_rows(OBJECT)
+    if held is None:
+        logger.warning("Research spend: no R2, nothing read")
+        return {}
+    documents = repo.dated_documents("annual_report", REPORTS_SINCE)
+    if symbols:  # asked for by name: read again whatever is held
+        documents, kept = [row for row in documents if row["symbol"] in symbols], {}
+    else:
+        kept = held
+    sectors = {row["symbol"]: row["sector"] for row in (repo.nse_sectors_object() or {}).get("rows") or []}
+    due = due_reports(documents, kept, sectors)
+    counts, deadline = {"due": len(due), "read": 0, "amounts": 0, "failed": 0}, time.monotonic() + budget
+    for row in due[:limit]:
+        if time.monotonic() > deadline:
+            break
+        symbol, before = row["symbol"], held.get(row["symbol"]) or {}
+        entry = {"symbol": symbol, "url": row["url"], "read_at": datetime.now(UTC).date().isoformat()}
+        try:
+            entry |= read(research_pages(fetch(row["url"])))
+        except Exception as exc:  # noqa: BLE001 -- one report must not stop the rest; it is tried again
+            tries = before.get("tries", 0) + 1 if before.get("url") == row["url"] else 1
+            logger.warning("%s: annual report not read (%s), try %s of %s", symbol, exc, tries, MAX_TRIES)
+            entry |= {"state": "unread", "tries": tries}
+            counts["failed"] += 1
+        else:
+            counts["read"] += 1
+            counts["amounts"] += entry["state"] == "amount"
+        held[symbol] = entry
+    if counts["read"] or counts["failed"]:
+        repo.put_live_rows(OBJECT, held)
+    logger.info("Research spend: %s, %s companies held", counts, len(held))
+    return counts
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--limit", type=int, default=40, help="reports to read this run")
+    parser.add_argument("--symbols", nargs="*", help="only these companies, read again")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    from storage.dashboard_repository import DashboardRepository
+
+    run(DashboardRepository.from_environment("NSE"), limit=args.limit, symbols=args.symbols)
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

@@ -44,7 +44,7 @@ jobs:
   read:
     name: NSE
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 100
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -82,6 +82,18 @@ jobs:
             echo "D1_EVIDENCE_ID=${{ vars.D1_EVIDENCE_ID }}"
             echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
           } >> "$GITHUB_ENV"
+
+      # First, and bounded: each company's yearly research spend from its annual report, no model
+      # (workers/research_spend.py): one R2 object, live/NSE/research-spend.json; no PDF is kept.
+      - name: Read annual reports for research spend
+        if: ${{ inputs.mode == 'read' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          TABLE_BACKEND_DUAL: ""
+          TABLE_BACKEND_DUAL_D1: company_documents,${{ vars.TABLE_BACKEND_DUAL_D1 }}
+          SYMBOLS: ${{ inputs.symbols }}
+        run: python -m workers.research_spend --limit 40 ${SYMBOLS:+--symbols $SYMBOLS}
 
       - name: Read calls and decks
         timeout-minutes: 80
