@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from screener.brsr import filings, product_lines
@@ -162,6 +163,7 @@ class CheckedInListTests(unittest.TestCase):
     """The checked-in list, as reviewed by hand against each company's filed products (23 Dec 2026)."""
 
     sub_list = w.load_list()
+    SOURCES = {"BRSR filing", "Results filing", "Annual report", "Investor presentation or call", "Public source", "Company name"}
 
     def test_a_company_is_in_one_place(self):
         placed = [s for names in self.sub_list["industries"].values() for members in names.values() for s in members]
@@ -172,6 +174,16 @@ class CheckedInListTests(unittest.TestCase):
             if len(names) > 1:
                 self.assertGreater(min(map(len, names.values())), 1, basic)
                 self.assertGreater(sum(len(members) >= w.MIN_GROUP for members in names.values()), 0, basic)
+
+    def test_every_company_in_a_split_industry_says_what_put_it_there(self):
+        """A company placed from memory was wrong too often (Azad, Aeroflex; 24 Dec 2026): no recorded statement, no group."""
+        evidence = json.loads(w.LIST_PATH.with_name("sub_industry_evidence.json").read_text())
+        placed = {symbol for names in self.sub_list["industries"].values() if len(names) > 1
+                  for members in names.values() for symbol in members}
+        self.assertEqual(sorted(placed), sorted(evidence))
+        for symbol, (source, says, *_) in evidence.items():
+            self.assertIn(source, self.SOURCES, symbol)
+            self.assertTrue(says.strip(), symbol)
 
     def test_a_group_page_has_its_own_address(self):
         for basic, names in self.sub_list["industries"].items():
@@ -186,9 +198,12 @@ class CheckedInListTests(unittest.TestCase):
             "INDHOTEL": "Luxury & Upper-Upscale Hotels", "MUFIN": "Vehicle Finance", "AGI": "Containers & Tubes",
             "KINGFA": "Films, Packaging & Compounds", "PATELENG": "Heavy Civil & Marine", "HGINFRA": "Roads & Highways",
             "GOKEX": "Apparel Manufacturing & Exports", "JYOTICNC": "CNC & Machine Tools", "INTELLECT": "Software Products & Platforms",
+            "AEROFLEX": "Flexible Hoses & Flow Solutions", "SAMBHV": "Steel Pipes & Tubes", "SWSOLAR": "Solar & Wind EPC",
+            "MANINFRA": "Residential & Commercial Development", "INDSWFTLAB": "Formulations & Branded Generics",
         }.items():
             self.assertEqual(placed.get(symbol), name, symbol)
-        self.assertIn("GRAVITA", self.sub_list["unplaced"])
+        for symbol in ("GRAVITA", "AZAD", "TIINDIA", "KABRAEXTRU"):
+            self.assertIn(symbol, self.sub_list["unplaced"])
 
 
 class ProductsTests(unittest.TestCase):

@@ -1,31 +1,184 @@
 {
- "version": "2026-12-23",
+ "version": "2026-12-24",
  "unplaced": [
+  "AAREYDRUGS",
+  "ABBOTINDIA",
+  "ABMKNO",
+  "ACCPL",
+  "ACI",
+  "ACSTECH",
+  "ADVENTHTL",
+  "AGROPHOS",
+  "AKCAPIT",
+  "ALFREDHE",
+  "AMARJOTHI",
+  "AMIABLE",
+  "ANDREWYU",
   "APCOTEXIND",
+  "ARVEE",
+  "ARYAMAN",
+  "ASHIKAG",
+  "ASIANHOTNR",
+  "AXTEL",
+  "AZAD",
+  "BCPL",
+  "BENARAS",
+  "BENGALASM",
+  "BLACKROSE",
+  "BLUECHIP",
+  "BNAGROCHEM",
+  "BNALTD",
+  "BPLPHARMA",
+  "BRIGHOTEL",
+  "CENTRUM",
+  "CHAVDA",
+  "CHEMCRUX",
+  "CLEDUCATE",
+  "CMRSL",
+  "COCKERILL",
   "CONTROLPR",
+  "CPEDU",
   "CRISIL",
+  "CRIZAC",
+  "DAICHI",
+  "DBEIL",
+  "DESTINY",
+  "DISAQ",
+  "EASTWEST",
   "EIDPARRY",
+  "ELANTAS",
+  "ELECON",
+  "EXICOM",
+  "FIDEL",
+  "FLFL",
+  "FREDUN",
   "GRAVITA",
+  "HAVISHA",
   "HEALTHX",
+  "HEXATRADEX",
+  "HINDADH",
+  "HMT",
+  "HVAX",
+  "ICEMAKE",
+  "INDOUS",
+  "INFLUX",
+  "ITL",
+  "JENBURPH",
+  "JINDALPHOT",
+  "KABRAEXTRU",
+  "KAMATHOTEL",
+  "KCP",
+  "KENNAMET",
+  "KIRANVYPAR",
   "KIRLOSIND",
+  "KJMCFIN",
+  "KMCSHIL",
+  "KNACK",
+  "KODYTECH",
+  "KOHINOOR",
+  "KPL",
+  "KRIDHANINF",
+  "LADDERUP",
+  "LAHOTIOV",
   "LENSKART",
+  "LFIC",
+  "MAFATIND",
   "MAHEPC",
+  "MAKERSL",
+  "MANAV",
   "MANORAMA",
+  "MIIL",
+  "MITSU",
+  "MOLBIO",
+  "MONEYBOXX",
   "MOSCHIP",
+  "NARMADA",
+  "NEAGI",
+  "NECLIFE",
+  "NELCO",
   "NETWORK18",
+  "NIRLON",
+  "NRVANDANA",
   "OPTIEMUS",
+  "OSELDEVICE",
+  "OSWALGREEN",
+  "OSWALSEEDS",
+  "PANCHMAHQ",
+  "PARNAXLAB",
+  "PBMPOLY",
+  "PILITA",
+  "PIONRINV",
+  "PML",
+  "POEL",
+  "POLYSPIN",
+  "PRASOLCHEM",
+  "PRAVEG",
+  "PREMCO",
+  "RAJPALAYAM",
   "RAJRATAN",
   "REFEX",
+  "RELIGARE",
   "RIIL",
+  "ROHLTD",
+  "ROXHITECH",
   "RTNINDIA",
+  "RTSPOWR",
+  "SAAKSHI",
+  "SAIFL",
+  "SAMHI",
+  "SAPPL",
+  "SARDAEN",
+  "SAYAJIHOTL",
+  "SAYAJIIND",
   "SBCL",
+  "SCANSTL",
   "SCILAL",
+  "SEKURITIND",
+  "SGRL",
   "SHANKARA",
+  "SHANTIGEAR",
+  "SHEETAL",
+  "SHEKHAWATI",
+  "SHERVANI",
+  "SHIVALIK",
+  "SHIVATEX",
+  "SHRJAGP",
+  "SIGACHI",
+  "SIGMAADV",
+  "SMLT",
+  "SONA",
   "SPARC",
   "SPCENET",
+  "SUMEDHA",
+  "SUNSHIEL",
+  "SURYALA",
   "SWANCORP",
+  "SWARNSAR",
+  "SYMBIOTEC",
+  "TAALTECH",
+  "TGBHOTELS",
+  "TGVSL",
+  "TICL",
+  "TIIL",
+  "TIINDIA",
+  "TIMEX",
+  "TRANSCOR",
+  "TREEHOUSE",
+  "UNIDT",
   "UNIPARTS",
-  "URJA"
+  "UPHOT",
+  "URJA",
+  "USHAFIN",
+  "VADILENT",
+  "VEDAVAAG",
+  "VEEFIN",
+  "VGCL",
+  "VIJSOLX",
+  "WATERBASE",
+  "WATRANA",
+  "YOGI",
+  "ZSARACOM",
+  "ZUARI"
  ],
  "industries": {
   "2/3 Wheelers": {
@@ -59,7 +212,6 @@
   },
   "Advertising & Media Agencies": {
    "Agencies & Digital Marketing": [
-    "CMRSL",
     "CRAYONS",
     "RKSWAMY",
     "VALUE360",
@@ -81,16 +233,7 @@
     "DATAPATTNS",
     "KAVDEFENCE",
     "PARAS",
-    "SIGMAADV",
     "ZENTEC"
-   ],
-   "Aerospace Platforms & MRO": [
-    "AEQUS",
-    "HAL",
-    "IDEAFORGE",
-    "TANAA",
-    "TECHERA",
-    "UNIMECH"
    ],
    "Electronics Manufacturing & Engineering Services": [
     "AXISCADES",
@@ -106,6 +249,16 @@
     "KRISHNADEF",
     "MIDHANI",
     "NIBE"
+   ],
+   "Aerospace Parts & Tooling": [
+    "AEQUS",
+    "TECHERA",
+    "UNIMECH"
+   ],
+   "Aircraft, Drones & MRO": [
+    "HAL",
+    "IDEAFORGE",
+    "TANAA"
    ]
   },
   "Airline": {
@@ -144,7 +297,7 @@
     "SHERA",
     "VIDYAWIRES"
    ],
-   "Aluminium Extrusions & Panels": [
+   "Aluminium Extrusions, Panels & Facades": [
     "ALUWIND",
     "AMCL",
     "CENTEXT",
@@ -163,15 +316,11 @@
    ]
   },
   "Animal Feed": {
-   "Aqua Feed": [
-    "AVANTIFEED",
-    "MUKKA",
-    "WATERBASE"
-   ],
-   "Cattle & Poultry Feed": [
+   "Animal Feed": [
     "AJOONI",
+    "AVANTIFEED",
     "GODREJAGRO",
-    "NARMADA"
+    "MUKKA"
    ]
   },
   "Asset Management Company": {
@@ -194,7 +343,6 @@
     "MINDACORP",
     "MOTHERSON",
     "MSUMI",
-    "PAVNAIND",
     "PRICOLLTD",
     "REMSONSIND",
     "SEDEMAC",
@@ -246,18 +394,6 @@
     "SHIVAMAUTO",
     "SONACOMS"
    ],
-   "Sheet Metal & Body Parts": [
-    "ACGL",
-    "ASAL",
-    "AUTOIND",
-    "BELRISE",
-    "JAYBARMARU",
-    "JBMA",
-    "MUNJALAU",
-    "OMAXAUTO",
-    "SANDHAR",
-    "TIINDIA"
-   ],
    "Bearings & Fasteners": [
     "LAKPRE",
     "MENONBE",
@@ -268,15 +404,15 @@
     "STERTOOLS",
     "SUNDRMFAST"
    ],
-   "Seats, Glass & Plastic Trims": [
-    "ASAHIINDIA",
-    "BHARATSE",
-    "LUMAXTECH",
-    "NDRAUTO",
-    "PPAP",
-    "SEKURITIND",
-    "SELLOWRAP",
-    "SJS"
+   "Sheet Metal & Body Parts": [
+    "ACGL",
+    "ASAL",
+    "AUTOIND",
+    "BELRISE",
+    "JAYBARMARU",
+    "JBMA",
+    "MUNJALAU",
+    "OMAXAUTO"
    ],
    "Suspension & Brakes": [
     "ASKAUTOLTD",
@@ -287,6 +423,15 @@
     "MUNJALSHOW",
     "SUNDRMBRAK",
     "ZFCVINDIA"
+   ],
+   "Seats, Glass & Plastic Trims": [
+    "ASAHIINDIA",
+    "BHARATSE",
+    "LUMAXTECH",
+    "NDRAUTO",
+    "PPAP",
+    "SELLOWRAP",
+    "SJS"
    ],
    "Wheels": [
     "ENKEIWHEL",
@@ -308,6 +453,10 @@
     "JTEKTINDIA",
     "RML",
     "ZFSTEERING"
+   ],
+   "Locks & Vehicle Access": [
+    "PAVNAIND",
+    "SANDHAR"
    ]
   },
   "Auto Dealer": {
@@ -325,10 +474,7 @@
   "Breweries & Distilleries": {
    "Spirits & IMFL": [
     "ABDL",
-    "ALCODIS",
     "ASALCBR",
-    "BCLIND",
-    "GLOBUSSPR",
     "GMBREW",
     "IFBAGRO",
     "INDIAGLYCO",
@@ -342,6 +488,11 @@
     "SDBL",
     "SULA",
     "UBL"
+   ],
+   "Ethanol & Neutral Alcohol": [
+    "ALCODIS",
+    "BCLIND",
+    "GLOBUSSPR"
    ]
   },
   "Business Process Outsourcing (BPO)/ Knowledge Process Outsourcing (KPO)": {
@@ -420,7 +571,6 @@
     "JKLAKSHMI",
     "JSWCEMENT",
     "KAKATCEM",
-    "KCP",
     "MANGLMCEM",
     "NCLIND",
     "NUVOCO",
@@ -475,7 +625,6 @@
     "NIRAJ",
     "PNCINFRA",
     "RILINFRA",
-    "SETUINFRA",
     "SRM",
     "SUPREMEINF",
     "TARMAT",
@@ -486,11 +635,10 @@
     "ABINFRA",
     "ANNU",
     "ATMASTCO",
-    "DESTINY",
+    "BRAHMINFRA",
     "ENGINERSIN",
     "GANESHIN",
     "GLOBECIVIL",
-    "HVAX",
     "IL&FSENGG",
     "ISGEC",
     "K2INFRA",
@@ -499,69 +647,65 @@
     "LT",
     "MBECL",
     "NCC",
+    "POWERMECH",
     "PRATHAM",
     "RAMKY",
     "RPPINFRA",
     "SIMPLEXINF",
     "TGL",
-    "TICL",
     "UNIVASTU",
     "VINDHYATEL",
     "WSI"
    ],
    "Power & Transmission EPC": [
-    "AGNI",
     "BGRENERGY",
     "CURRENT",
-    "GKENERGY",
     "HECPROJECT",
     "KEC",
     "KONSTELEC",
     "KPIL",
     "OMPOWER",
-    "POWERMECH",
-    "SOLARWORLD",
-    "SWSOLAR",
     "TECHNOE",
     "VIKRAN",
     "VIVIANA",
-    "WINSOL",
-    "YOGIRAJ",
-    "ZODIAC"
-   ],
-   "Heavy Civil & Marine": [
-    "AFCONS",
-    "BRAHMINFRA",
-    "CEMPRO",
-    "HCC",
-    "JKIL",
-    "KRIDHANINF",
-    "MANAV",
-    "OMINFRAL",
-    "PATELENG",
-    "RKEC",
-    "SUNTECH"
+    "YOGIRAJ"
    ],
    "Buildings": [
     "AESTHETIK",
     "AHLUCONT",
     "BLKASHYAP",
     "CAPACITE",
-    "CHAVDA",
-    "DBEIL",
     "NAVKARURB",
     "NBCC",
     "PSPPROJECT",
-    "SEMAC"
+    "SEMAC",
+    "SETUINFRA"
+   ],
+   "Heavy Civil & Marine": [
+    "AFCONS",
+    "CEMPRO",
+    "HCC",
+    "JKIL",
+    "OMINFRAL",
+    "PATELENG",
+    "RKEC",
+    "SUNTECH"
    ],
    "Railways": [
-    "BCPL",
     "E2ERAIL",
     "GIRIRAJ",
     "GPTINFRA",
     "IRCON",
     "RITES",
     "RVNL"
+   ],
+   "Solar & Wind EPC": [
+    "AGNI",
+    "GKENERGY",
+    "SOLARWORLD",
+    "SWSOLAR",
+    "WINSOL",
+    "ZODIAC"
    ],
    "Water & Irrigation": [
     "INDIANHUME",
@@ -590,7 +734,7 @@
    ]
   },
   "Commodity Chemicals": {
-   "Specialty & Intermediate Chemicals": [
+   "Industrial & Intermediate Chemicals": [
     "ALUFLUOR",
     "AMNPLST",
     "ARCL",
@@ -604,7 +748,6 @@
     "KANCHI",
     "MANORG",
     "OCCLLTD",
-    "POEL",
     "PRIMO",
     "SADHNANIQ",
     "SHANTIINOR",
@@ -619,7 +762,6 @@
     "LORDSCHLO",
     "SRHHYPOLTD",
     "TATACHEM",
-    "TGVSL",
     "TUTIALKA"
    ]
   },
@@ -665,13 +807,11 @@
     "CTE",
     "CYBERTECH",
     "DELAPLEX",
-    "FIDEL",
     "HAPPSTMNDS",
     "HCLTECH",
     "HEXT",
     "INFOBEAN",
     "INFY",
-    "KODYTECH",
     "KSOLVES",
     "LTM",
     "MASTEK",
@@ -722,15 +862,14 @@
     "MARUSHIKA",
     "RPTECH"
    ],
-   "Networking Equipment": [
-    "DLINKINDIA",
-    "NELCO",
-    "SMARTLINK"
-   ],
    "Refurbished Devices": [
     "EBGNG",
     "EPWINDIA",
     "NEWJAISA"
+   ],
+   "Networking Equipment": [
+    "DLINKINDIA",
+    "SMARTLINK"
    ]
   },
   "Construction Vehicles": {
@@ -745,19 +884,21 @@
    ]
   },
   "Consumer Electronics": {
-   "Electricals & Gadget Brands": [
+   "Gadgets, TVs & Audio": [
     "ARHAM",
     "CELLECOR",
-    "HAVELLS",
-    "KHAITANLTD",
     "ONIDA",
-    "PULZ",
-    "VETO"
+    "PULZ"
    ],
    "Contract Manufacturing": [
     "DIXON",
     "IKIO",
     "PGEL"
+   ],
+   "Fans, Wires & Electricals": [
+    "HAVELLS",
+    "KHAITANLTD",
+    "VETO"
    ]
   },
   "Copper": {
@@ -777,8 +918,7 @@
    "Ice Cream": [
     "KWIL",
     "SCPL",
-    "VADILALIND",
-    "VADILENT"
+    "VADILALIND"
    ]
   },
   "Depositories Clearing Houses and Other Intermediaries": {
@@ -811,15 +951,13 @@
     "MMEL",
     "MOTOGENFIN",
     "NESCO",
-    "NIRLON",
     "PTL",
     "RENTOMOJO",
     "SANGHVIMOV",
     "SHAIVAL",
     "TARACHAND",
     "TEXINFRA",
-    "VIESL",
-    "WATRANA"
+    "VIESL"
    ],
    "Staffing & Professional Services": [
     "AARVI",
@@ -855,11 +993,13 @@
     "SMARTWORKS",
     "WEWORK"
    ],
-   "Cash Logistics & O&M Services": [
-    "CHAMUNDA",
+   "Cash Logistics": [
     "CMSINFO",
-    "INOXGREEN",
     "RADIANTCMS"
+   ],
+   "Power Plant Operation & Maintenance": [
+    "CHAMUNDA",
+    "INOXGREEN"
    ]
   },
   "Diversified FMCG": {
@@ -886,7 +1026,6 @@
     "SPENCERS"
    ],
    "Fashion & Department Stores": [
-    "FLFL",
     "SHOPERSTOP",
     "VMART",
     "VMM"
@@ -955,8 +1094,7 @@
     "MARICO",
     "MKPL",
     "PATANJALI",
-    "RBS",
-    "VIJSOLX"
+    "RBS"
    ],
    "Castor & Non-Edible Oils": [
     "NKIND",
@@ -974,14 +1112,11 @@
    ],
    "Coaching & Test Prep": [
     "ARIHANTACA",
-    "CLEDUCATE",
-    "CPEDU",
     "MOXSH",
     "MTEDUCARE"
    ],
    "Schools & Preschools": [
     "SEIL",
-    "TREEHOUSE",
     "ZEELEARN"
    ]
   },
@@ -1028,15 +1163,7 @@
     "KRISHANA",
     "MBAPL",
     "PARADEEP",
-    "SHIVAAGRO",
-    "ZUARI"
-   ],
-   "Single Super Phosphate": [
-    "AGROPHOS",
-    "BALAJIPHOS",
-    "BOHRAIND",
-    "KHAICHEM",
-    "RAMAPHO"
+    "SHIVAAGRO"
    ],
    "Urea Manufacturers": [
     "CHAMBLFERT",
@@ -1044,6 +1171,12 @@
     "NFL",
     "RCF",
     "SPIC"
+   ],
+   "Single Super Phosphate": [
+    "BALAJIPHOS",
+    "BOHRAIND",
+    "KHAICHEM",
+    "RAMAPHO"
    ],
    "Micronutrients & Agri Inputs": [
     "ARIES",
@@ -1173,7 +1306,6 @@
    "Fabrics": [
     "ARVIND",
     "KAYTEX",
-    "NRVANDANA",
     "VISHAL"
    ]
   },
@@ -1186,7 +1318,6 @@
    "Gold Jewellery Manufacturing": [
     "ACOL",
     "AGOL",
-    "BANARBEADS",
     "DEEPA",
     "GJL",
     "MOKSH",
@@ -1195,13 +1326,11 @@
     "RAJESHEXPO",
     "RBZJEWEL",
     "RGL",
-    "RKFAL",
     "SHANKESH",
     "SHANTIGOLD",
     "SHRINGARMS",
     "SILGO",
     "SKYGOLD",
-    "SWARNSAR",
     "UDAYJEW",
     "UTSSAV"
    ],
@@ -1228,10 +1357,13 @@
     "GOLDIAM",
     "KANANIIND"
    ],
+   "Imitation Jewellery & Beads": [
+    "BANARBEADS",
+    "RKFAL"
+   ],
    "Watches": [
     "ETHOSLTD",
-    "KDDL",
-    "TIMEX"
+    "KDDL"
    ]
   },
   "General Insurance": {
@@ -1291,14 +1423,6 @@
     "TARIL",
     "VOLTAMP"
    ],
-   "Automation, Drives & Distribution": [
-    "AARTECH",
-    "ABB",
-    "ELECON",
-    "EXICOM",
-    "SCHNEIDER",
-    "SIEMENS"
-   ],
    "HVDC, Grid & Switchgear": [
     "BBL",
     "CGPOWER",
@@ -1307,19 +1431,17 @@
     "POWERINDIA",
     "QPOWER"
    ],
+   "Automation, Drives & Distribution": [
+    "AARTECH",
+    "ABB",
+    "SCHNEIDER",
+    "SIEMENS"
+   ],
    "Transmission & Distribution EPC": [
     "BAJEL",
     "JYOTISTRUC",
-    "KARAMTARA",
     "KCEIL",
-    "SKIPPER",
     "TRANSRAILL"
-   ],
-   "Turbines & Generators": [
-    "AZAD",
-    "POWERICA",
-    "TDPOWERSYS",
-    "TRITURBINE"
    ],
    "Boilers & Power Plant Equipment": [
     "BHEL",
@@ -1331,10 +1453,19 @@
     "TROM",
     "WAAREEINDO"
    ],
+   "Turbines & Generators": [
+    "POWERICA",
+    "TDPOWERSYS",
+    "TRITURBINE"
+   ],
    "Wind Equipment": [
     "ANAWIL",
     "INOXWIND",
     "SUZLON"
+   ],
+   "Transmission Towers & Structures": [
+    "KARAMTARA",
+    "SKIPPER"
    ]
   },
   "Holding Company": {
@@ -1358,11 +1489,11 @@
     "ARTEMISMED",
     "ASTERDM",
     "FORTIS",
+    "GKSL",
     "GPTHEALTH",
     "INDRAMEDCO",
     "JLHL",
     "KIMS",
-    "KMCSHIL",
     "KOVAI",
     "MAITREYA",
     "MANIPALHOS",
@@ -1377,7 +1508,6 @@
    ],
    "Single-Specialty Hospitals": [
     "AGARWALEYE",
-    "GKSL",
     "HCG",
     "LOTUSEYE",
     "NEPHROCARE",
@@ -1386,11 +1516,8 @@
   },
   "Hotels & Resorts": {
    "Luxury & Upper-Upscale Hotels": [
-    "ADVENTHTL",
     "AHLEAST",
     "AHLWEST",
-    "ASIANHOTNR",
-    "BENARAS",
     "CHALET",
     "EIHAHOTELS",
     "EIHOTEL",
@@ -1407,26 +1534,17 @@
     "VENTIVE",
     "VHLTD"
    ],
-   "Mid-Scale & Business Hotels": [
-    "BRIGHOTEL",
-    "HAVISHA",
-    "KAMATHOTEL",
-    "LEMONTREE",
-    "ROHLTD",
-    "SAJHOTELS",
-    "SAMHI",
-    "SAYAJIHOTL",
-    "SINCLAIR",
-    "SUBAHOTELS",
-    "TGBHOTELS",
-    "UPHOT"
-   ],
    "Resorts & Holiday Clubs": [
     "ADVANIHOTR",
     "BYKE",
     "CCHHL",
     "MHRIL",
-    "PRAVEG"
+    "SAJHOTELS",
+    "SINCLAIR"
+   ],
+   "Mid-Scale & Business Hotels": [
+    "LEMONTREE",
+    "SUBAHOTELS"
    ]
   },
   "Household Appliances": {
@@ -1490,7 +1608,6 @@
   },
   "IT Enabled Services": {
    "IT Services & Software Development": [
-    "ACSTECH",
     "ADROITINFO",
     "ADSL",
     "BBOX",
@@ -1505,8 +1622,6 @@
     "MINDPOOL",
     "ONWARDTEC",
     "ORIENTTECH",
-    "QUADPRO",
-    "ROXHITECH",
     "RSYSTEMS",
     "SAHANA",
     "SECURKLOUD",
@@ -1524,18 +1639,7 @@
     "INTENTECH",
     "IZMO",
     "UNIECOM",
-    "VEEFIN",
     "ZAGGLE"
-   ],
-   "E-Governance & Financial Inclusion": [
-    "ASMS",
-    "BLSE",
-    "DIGISPICE",
-    "PROTEAN",
-    "TERASOFT",
-    "VAKRANGEE",
-    "VEDAVAAG",
-    "VLEGOV"
    ],
    "Business Process Services": [
     "AIRAN",
@@ -1544,14 +1648,23 @@
     "ENFUSE",
     "ENSER",
     "IKS",
+    "QUADPRO",
     "SAGILITY"
+   ],
+   "E-Governance & Financial Inclusion": [
+    "ASMS",
+    "BLSE",
+    "DIGISPICE",
+    "PROTEAN",
+    "TERASOFT",
+    "VAKRANGEE",
+    "VLEGOV"
    ],
    "Engineering R&D Services": [
     "CYIENT",
     "EXPLEOSOL",
     "LTTS",
     "SASKEN",
-    "TAALTECH",
     "TATATECH"
    ],
    "Digital Marketing & AdTech": [
@@ -1560,7 +1673,7 @@
     "ODIGMA",
     "VERTOZ"
    ],
-   "Data Centre & Cloud": [
+   "Data Centre, Cloud & Computing Systems": [
     "E2E",
     "ESDS",
     "NETWEB"
@@ -1614,7 +1727,6 @@
     "PRAJIND",
     "SETL",
     "SPECTRAA",
-    "UNIDT",
     "WALCHANNAG"
    ],
    "Automation & Material Handling": [
@@ -1622,6 +1734,7 @@
     "ADISOFT",
     "AFFORDABLE",
     "BAJAJINDEF",
+    "HONAUT",
     "INTLCONV",
     "PATILAUTOM",
     "SKYTECH",
@@ -1649,40 +1762,6 @@
     "SPECTRUM",
     "TEMPSENS"
    ],
-   "Special-Purpose Machinery": [
-    "AXTEL",
-    "BOSS",
-    "COCKERILL",
-    "DISAQ",
-    "ICEMAKE",
-    "MANUGRAPH",
-    "SHANTIGEAR",
-    "SONAMAC"
-   ],
-   "CNC & Machine Tools": [
-    "EMMIL",
-    "HMT",
-    "ITL",
-    "JYOTICNC",
-    "LOKESHMACH",
-    "MACPOWER"
-   ],
-   "Electronic Manufacturing & Systems": [
-    "CPPLUS",
-    "HONAUT",
-    "KAYNES",
-    "PRIZOR",
-    "SYRMA",
-    "VINYAS"
-   ],
-   "Plastic Processing Machinery": [
-    "GLOBALPET",
-    "KABRAEXTRU",
-    "LCL",
-    "MAMATA",
-    "RAJOOENG",
-    "WINDMACHIN"
-   ],
    "Construction & Mining Machinery": [
     "EIMCOELECO",
     "GUJAPOLLO",
@@ -1690,15 +1769,41 @@
     "RVTH",
     "TAURIAN"
    ],
-   "Cutting Tools": [
-    "BIRLAPREC",
-    "ETL",
-    "KENNAMET"
+   "Plastic Processing Machinery": [
+    "GLOBALPET",
+    "LCL",
+    "MAMATA",
+    "RAJOOENG",
+    "WINDMACHIN"
+   ],
+   "CNC & Machine Tools": [
+    "EMMIL",
+    "JYOTICNC",
+    "LOKESHMACH",
+    "MACPOWER"
+   ],
+   "Electronics Manufacturing Services": [
+    "KAYNES",
+    "SYRMA",
+    "VINYAS"
+   ],
+   "Special-Purpose Machinery": [
+    "BOSS",
+    "MANUGRAPH",
+    "SONAMAC"
    ],
    "Steel Structures & Prefab Buildings": [
     "EPACKPEB",
     "PENIND",
     "SALASAR"
+   ],
+   "CCTV & Security Systems": [
+    "CPPLUS",
+    "PRIZOR"
+   ],
+   "Cutting Tools": [
+    "BIRLAPREC",
+    "ETL"
    ],
    "Textile Machinery": [
     "BAJAJST",
@@ -1719,36 +1824,30 @@
    ]
   },
   "Internet & Catalogue Retail": {
-   "Consumer Internet Services": [
-    "CRIZAC",
-    "MATRIMONY",
-    "TCC"
-   ],
    "Online Classifieds & Marketplaces": [
     "INDIAMART",
     "JUSTDIAL",
     "NAUKRI"
+   ],
+   "Consumer Internet Services": [
+    "MATRIMONY",
+    "TCC"
    ]
   },
   "Investment Company": {
    "Core Investment & Holding Companies": [
     "3PLAND",
-    "BLUECHIP",
     "CONSOFINVT",
     "GKWLIMITED",
-    "HEXATRADEX",
     "IITL",
     "INDPRUD",
-    "JINDALPHOT",
     "JPOLYINVST",
     "JSWHL",
     "KICL",
-    "LFIC",
     "MAHSCOOTER",
     "MASKINVEST",
     "NAGREEKCAP",
     "NSIL",
-    "OSWALGREEN",
     "PILANIINVS",
     "SILINV",
     "STEL",
@@ -1763,7 +1862,6 @@
     "BLBLIMITED",
     "NAHARCAP",
     "PNBGILTS",
-    "RELIGARE",
     "VLSFINANCE"
    ],
    "NBFC Lending & Retail Finance": [
@@ -1776,26 +1874,20 @@
   "Iron & Steel": {
    "Integrated Steel Producers": [
     "ANKITMETAL",
+    "JAIBALAJI",
     "JINDALSTEL",
     "JSL",
     "JSWSTEEL",
     "NSLNISP",
     "PRAKASH",
     "SAIL",
-    "SCANSTL",
+    "SANDUMA",
     "TATASTEEL",
     "VISL"
-   ],
-   "Ferro Alloys & Iron Ore": [
-    "JAIBALAJI",
-    "SANDUMA",
-    "SARDAEN"
    ]
   },
   "Iron & Steel Products": {
    "Steel Pipes & Tubes": [
-    "AEROENTER",
-    "AEROFLEX",
     "APLAPOLLO",
     "GANDHITUBE",
     "GOODLUCK",
@@ -1809,7 +1901,6 @@
     "SAMBHV",
     "SURYAROSNI",
     "SWASTIK",
-    "TIIL",
     "VSTL",
     "ZENITHSTL"
    ],
@@ -1837,7 +1928,6 @@
     "EXCELLENT",
     "GEEKAYWIRE",
     "KRITIKA",
-    "SMLT",
     "USHAMART"
    ],
    "Alloy Steel": [
@@ -1847,14 +1937,6 @@
     "MUKANDLTD",
     "SUNFLAG",
     "VSSL"
-   ],
-   "Stainless Steel": [
-    "MAL",
-    "MWL",
-    "PANCHMAHQ",
-    "RSL",
-    "SHAHALLOYS",
-    "WELSPLSOL"
    ],
    "Stainless Steel Pipes": [
     "PRAKASHSTL",
@@ -1871,11 +1953,22 @@
     "RATNAVEER",
     "SHRIKANHA"
    ],
+   "Stainless Steel": [
+    "MAL",
+    "MWL",
+    "RSL",
+    "SHAHALLOYS",
+    "WELSPLSOL"
+   ],
    "DI & Line Pipes": [
     "ELECTCAST",
     "JINDALSAW",
     "MANINDS",
     "WELCORP"
+   ],
+   "Flexible Hoses & Flow Solutions": [
+    "AEROENTER",
+    "AEROFLEX"
    ]
   },
   "Jute & Jute Products": {
@@ -1911,11 +2004,9 @@
    "Freight Forwarding": [
     "ACCURACY",
     "AGL",
-    "AMIABLE",
     "BRACEPORT",
     "COMMITTED",
     "DECCANTRAN",
-    "EASTWEST",
     "GLOTTIS",
     "JETFREIGHT",
     "LANCER",
@@ -2021,9 +2112,7 @@
     "APRAMEYA",
     "AVIENCE",
     "FISCHER",
-    "MOLBIO",
     "NURECA",
-    "OSELDEVICE",
     "QMSMEDI"
    ],
    "Medical Consumables": [
@@ -2048,7 +2137,6 @@
   },
   "Non Banking Financial Company (NBFC)": {
    "Diversified Consumer & Corporate Lending": [
-    "AIIL",
     "BAJFINANCE",
     "CGCL",
     "CIFL",
@@ -2076,11 +2164,9 @@
     "FIVESTAR",
     "LAXMIINDIA",
     "MASFIN",
-    "MONEYBOXX",
     "PAISALO",
     "SBFC",
-    "UGROCAP",
-    "USHAFIN"
+    "UGROCAP"
    ],
    "Vehicle Finance": [
     "AFIL",
@@ -2094,16 +2180,6 @@
     "SHRIRAMFIN",
     "SUNDARMFIN"
    ],
-   "Investment & Holding NBFCs": [
-    "ALFREDHE",
-    "BENGALASM",
-    "DHUNINV",
-    "HBSL",
-    "KIRANVYPAR",
-    "NBIFIN",
-    "VGCL",
-    "ZSARACOM"
-   ],
    "Gold Loans": [
     "FEDFINA",
     "FINKURVE",
@@ -2112,12 +2188,11 @@
     "MUTHOOTFIN",
     "TRU"
    ],
-   "Merchant Banking & Advisory": [
-    "AKCAPIT",
-    "ARYAMAN",
-    "ASHIKAG",
-    "KJMCFIN",
-    "LADDERUP"
+   "Investment & Holding NBFCs": [
+    "AIIL",
+    "DHUNINV",
+    "HBSL",
+    "NBIFIN"
    ]
   },
   "Offshore Support Solution Drilling": {
@@ -2147,23 +2222,12 @@
    "Seeds": [
     "BSHSL",
     "DHANLAXMI",
-    "INDOUS",
     "KSCL",
     "MSL",
     "NATHBIOGEN",
     "NIRMAN",
-    "OSWALSEEDS",
     "USASEEDS",
     "VISHWAS"
-   ],
-   "Starch & Agri Ingredients": [
-    "AVTNPL",
-    "GAEL",
-    "REGAAL",
-    "SANSTAR",
-    "SAYAJIIND",
-    "SUKHJITS",
-    "TBI"
    ],
    "Rice Milling & Exports": [
     "AEROPLANE",
@@ -2173,12 +2237,13 @@
     "LTFOODS",
     "SARVESHWAR"
    ],
-   "Agri Commodity Trading": [
-    "KCK",
-    "MGEL",
-    "SAIFL",
-    "SHANTI",
-    "SHEETAL"
+   "Starch & Agri Ingredients": [
+    "AVTNPL",
+    "GAEL",
+    "REGAAL",
+    "SANSTAR",
+    "SUKHJITS",
+    "TBI"
    ],
    "Ethanol & Alcohol": [
     "DAVANGERE",
@@ -2186,6 +2251,11 @@
     "MODINATUR",
     "TRUALT",
     "UGARSUGAR"
+   ],
+   "Agri Commodity Trading": [
+    "KCK",
+    "MGEL",
+    "SHANTI"
    ]
   },
   "Other Bank": {
@@ -2240,16 +2310,6 @@
     "WAAREERTL",
     "WEBELSOLAR"
    ],
-   "Switchgear & Panels": [
-    "EFORCE",
-    "MODISONLTD",
-    "RMC",
-    "S&SPOWER",
-    "SAAKSHI",
-    "SALZERELEC",
-    "SPCL",
-    "VDEAL"
-   ],
    "Meters & Power Electronics": [
     "EEPL",
     "GENUSPOWER",
@@ -2259,16 +2319,24 @@
     "SEL",
     "SMARTEN"
    ],
-   "Transformers & Motors": [
-    "KECL",
-    "MEIL",
-    "RTSPOWR",
-    "SUPREMEPWR"
+   "Switchgear & Panels": [
+    "EFORCE",
+    "MODISONLTD",
+    "RMC",
+    "S&SPOWER",
+    "SALZERELEC",
+    "SPCL",
+    "VDEAL"
    ],
    "Cables & Conductors": [
     "APARINDS",
     "DIACABS",
     "RAMRAT"
+   ],
+   "Transformers & Motors": [
+    "KECL",
+    "MEIL",
+    "SUPREMEPWR"
    ],
    "Contract & Precision Manufacturing": [
     "AVALON",
@@ -2276,24 +2344,19 @@
    ]
   },
   "Other Financial Services": {
+   "Loan Distribution & Digital Lending": [
+    "AKIKO",
+    "KISSHT",
+    "MYMUDRA"
+   ],
    "Wealth, Broking & Advisory": [
-    "CENTRUM",
-    "PIONRINV",
     "PRIMESECU",
-    "SUMEDHA",
     "THEINVEST",
     "WEALTH"
    ],
    "Forex & Remittance": [
     "DELPHIFX",
-    "PML",
-    "RNFI",
-    "TRANSCOR"
-   ],
-   "Loan Distribution & Digital Lending": [
-    "AKIKO",
-    "KISSHT",
-    "MYMUDRA"
+    "RNFI"
    ]
   },
   "Other Food Products": {
@@ -2302,7 +2365,6 @@
     "GOYALSALT",
     "HOACFOODS",
     "JEYYAM",
-    "KOHINOOR",
     "MEGASTAR"
    ],
    "Spices": [
@@ -2357,16 +2419,14 @@
   "Other Textile Products": {
    "Cotton Yarn": [
     "AASTHA",
+    "ABCIND",
     "AKSHAR",
-    "AMARJOTHI",
     "AMBIKCO",
-    "AXITA",
     "BASML",
     "CEDAAR",
     "CLCIND",
     "DAMODARIND",
     "DCMNVL",
-    "GAJANAND",
     "GHCLTEXTIL",
     "LAGNAM",
     "LAXMICOT",
@@ -2376,13 +2436,9 @@
     "NAHARSPING",
     "NITINSPIN",
     "PASHUPATI",
-    "PBMPOLY",
     "PRECOT",
-    "RAJPALAYAM",
-    "RSWM",
     "SALONA",
     "SHIVAMILLS",
-    "SHIVATEX",
     "SHREEDHAR",
     "SIDDHICOTS",
     "SPORTKING",
@@ -2402,14 +2458,12 @@
     "KEN",
     "KPRMILL",
     "LOYALTEX",
-    "MAFATIND",
     "MFML",
     "MORARJEE",
     "ORBTEXP",
     "PIONEEREMB",
     "SANGAMIND",
     "SGL",
-    "SONA",
     "TTL",
     "VTL",
     "WEIZMANIND"
@@ -2428,12 +2482,10 @@
     "RAJRILTD",
     "SANATHAN",
     "SARLAPOLY",
-    "SHEKHAWATI",
     "SUMEETINDS",
     "VARDHACRLC"
    ],
    "Technical Textiles": [
-    "ABCIND",
     "DCMSIL",
     "FIBERWEB",
     "FLEXITUFF",
@@ -2441,7 +2493,6 @@
     "GINNIFILA",
     "KUSUMGAR",
     "MHLXMIRU",
-    "PREMCO",
     "SHREEKARNI",
     "SPUNWEB",
     "VERA",
@@ -2469,7 +2520,7 @@
     "ASHUTOSH",
     "LAMBODHARA",
     "RELCHEMQ",
-    "SURYALA",
+    "RSWM",
     "SUTLEJTEX"
    ],
    "Denim": [
@@ -2477,6 +2528,10 @@
     "MANOMAY",
     "NDL",
     "RNBDENIMS"
+   ],
+   "Cotton Ginning & Bales": [
+    "AXITA",
+    "GAJANAND"
    ]
   },
   "Packaged Foods": {
@@ -2526,7 +2581,6 @@
     "EPL",
     "HALDYNGL",
     "JYOTIGLOBL",
-    "MITSU",
     "MOLDTKPAC",
     "PYRAMID",
     "RPPL",
@@ -2540,10 +2594,7 @@
     "EMMBI",
     "GUJRAFFIA",
     "KANPRPLA",
-    "KNACK",
     "MEGAFLEX",
-    "POLYSPIN",
-    "SHRJAGP",
     "SPPPOLY"
    ],
    "Packaging Films": [
@@ -2589,8 +2640,7 @@
     "GENUSPAPER",
     "MAGNUM",
     "NIKITA",
-    "NRAIL",
-    "SAPPL"
+    "NRAIL"
    ],
    "Specialty Paper": [
     "PAKKA",
@@ -2643,8 +2693,7 @@
     "IPL",
     "MOL",
     "PIIND",
-    "PUNJABCHEM",
-    "SHIVALIK"
+    "PUNJABCHEM"
    ],
    "Global Generic Agrochemicals": [
     "SHARDACROP",
@@ -2668,7 +2717,6 @@
   },
   "Pharmaceuticals": {
    "Formulations & Branded Generics": [
-    "ACCPL",
     "AJANTPHARM",
     "ALBERTDAVD",
     "ALKEM",
@@ -2680,7 +2728,6 @@
     "BETA",
     "BIOCON",
     "BLISSGVS",
-    "BPLPHARMA",
     "BROOKS",
     "CAPLIPOINT",
     "CIPLA",
@@ -2689,45 +2736,43 @@
     "EMCURE",
     "ERIS",
     "FDC",
-    "FREDUN",
     "GLAND",
     "GLENMARK",
     "GRANULES",
     "GUFICBIO",
     "INDOCO",
+    "INDSWFTLAB",
+    "INFINIUM",
     "IPCALAB",
     "JAGSNPHARM",
-    "JENBURPH",
     "JFLLIFE",
     "JUBLPHARMA",
     "KILITCH",
-    "KPL",
     "LAURUSLABS",
     "LINCOLN",
     "LUPIN",
     "LYKALABS",
-    "MAKERSL",
     "MANKIND",
     "MARKSANS",
     "MEDICAMEQ",
     "MEDICO",
     "MEDIORG",
     "NATCOPHARM",
+    "ONYX",
     "PANACEABIO",
     "QUESTLAB",
-    "REMUS",
     "RPGLIFE",
     "RUBICON",
     "SAKAR",
     "SENORES",
     "SHILPAMED",
+    "SOTAC",
     "STAR",
     "SUNPHARMA",
-    "SUNREST",
     "SYNCOMF",
+    "THEMISMED",
     "TORNTPHARM",
     "UNICHEMLAB",
-    "VAISHALI",
     "VENUSREM",
     "VILINBIO",
     "WALPAR",
@@ -2737,7 +2782,6 @@
     "ZYDUSLIFE"
    ],
    "API & Intermediates": [
-    "AAREYDRUGS",
     "AARTIDRUGS",
     "AARTIPHARM",
     "ACUTAAS",
@@ -2751,23 +2795,16 @@
     "FERMENTA",
     "GUJTHEM",
     "HALEOSLABS",
-    "INDSWFTLAB",
-    "INFINIUM",
     "IOLCP",
     "KOPRAN",
     "KREBSBIO",
     "MANGALAM",
     "MOREPENLAB",
-    "NECLIFE",
     "ORCHPHARMA",
     "PAR",
-    "SGRL",
-    "SIGACHI",
     "SMSPHARMA",
     "SOLARA",
     "SUPRIYA",
-    "SYMBIOTEC",
-    "THEMISMED",
     "VALIANTLAB",
     "VINEETLAB",
     "WANBURY"
@@ -2778,26 +2815,29 @@
     "COHANCE",
     "CURIS",
     "HIKAL",
-    "INFLUX",
     "INNOVACAP",
     "NEULANDLAB",
     "ONESOURCE",
-    "ONYX",
-    "PARNAXLAB",
     "PPLPHARMA",
     "SAILIFE",
     "SAIPARENT",
-    "SOTAC",
     "WINDLAS"
    ],
    "MNC Pharma": [
-    "ABBOTINDIA",
     "ASTRAZEN",
     "GLAXO",
     "PFIZER",
     "PGHL",
     "SANOFI",
     "SANOFICONR"
+   ],
+   "Pharma Trading & Distribution": [
+    "BALAXI",
+    "MONOPHARMA",
+    "REMUS",
+    "SUNREST",
+    "VAISHALI",
+    "ZOTA"
    ],
    "Animal Health": [
     "HESTERBIO",
@@ -2808,11 +2848,6 @@
     "AMRUTANJAN",
     "KRMAYURVED",
     "SATKARTAR"
-   ],
-   "Pharma Trading & Distribution": [
-    "BALAXI",
-    "MONOPHARMA",
-    "ZOTA"
    ]
   },
   "Pharmacy Retail": {
@@ -2825,7 +2860,6 @@
    "Moulded Furniture & Houseware": [
     "AVROIND",
     "NILKAMAL",
-    "PILITA",
     "SHAILY",
     "TOKYOPLAST"
    ],
@@ -2835,19 +2869,6 @@
    ]
   },
   "Plastic Products - Industrial": {
-   "Films, Packaging & Compounds": [
-    "GRWRHITECH",
-    "HINDADH",
-    "JAICORPLTD",
-    "KINGFA",
-    "MANIKA",
-    "PPL",
-    "PREMIERPOL",
-    "SMVD",
-    "TAINWALCHM",
-    "TIMETECHNO",
-    "TIRUPATI"
-   ],
    "Pipes & Fittings": [
     "APOLLOPIPE",
     "ASTRAL",
@@ -2860,6 +2881,18 @@
     "TEXMOPIPES",
     "TIJARIA",
     "VIGOR"
+   ],
+   "Films, Packaging & Compounds": [
+    "GRWRHITECH",
+    "JAICORPLTD",
+    "KINGFA",
+    "MANIKA",
+    "PPL",
+    "PREMIERPOL",
+    "SMVD",
+    "TAINWALCHM",
+    "TIMETECHNO",
+    "TIRUPATI"
    ],
    "Drip Irrigation": [
     "CPL",
@@ -3044,9 +3077,9 @@
     "LODHA",
     "LOTUSDEV",
     "MAHLIFE",
+    "MANINFRA",
     "MARATHON",
     "MAXESTATES",
-    "MIIL",
     "MODIS",
     "NILASPACES",
     "NIMBSPROJ",
@@ -3061,7 +3094,6 @@
     "RUSTOMJEE",
     "RVHL",
     "SBGLP",
-    "SHERVANI",
     "SHRADDHA",
     "SHRIKRISH",
     "SHRIRAMPPS",
@@ -3075,8 +3107,7 @@
     "TARC",
     "THAKDEV",
     "VEEGALAND",
-    "VIPULLTD",
-    "YOGI"
+    "VIPULLTD"
    ],
    "Construction Contracting": [
     "ACTIVEINFR",
@@ -3085,7 +3116,6 @@
     "DHARAN",
     "GARUDA",
     "GENCON",
-    "MANINFRA",
     "NILAINFRA",
     "SHRADHA",
     "VASCONEQ"
@@ -3148,7 +3178,6 @@
   },
   "Software Products": {
    "Packaged Software Products": [
-    "ABMKNO",
     "IRIS",
     "MAPMYINDIA",
     "NUCLEUS",
@@ -3191,24 +3220,17 @@
   "Specialty Chemicals": {
    "Diversified Specialty Intermediates": [
     "AARTIIND",
-    "ACI",
     "BASF",
-    "BLACKROSE",
     "CHEMCON",
     "DEEPAKNTR",
     "DMCC",
     "DSFCL",
-    "DYNPRO",
     "EPIGRAL",
-    "FAIRCHEMOR",
-    "JAYAGROGN",
     "JUBLINGREA",
     "KRONOX",
     "LXCHEM",
     "NEOGEN",
-    "PRASOLCHEM",
     "SEYAIND",
-    "VIDHIING",
     "VINATIORGA",
     "VISHNU",
     "VITAL",
@@ -3217,10 +3239,10 @@
    "Performance Chemicals": [
     "AARTISURF",
     "BIOPOL",
+    "CAMLINFINE",
     "CHEMBOND",
     "CHEMBONDCH",
     "CLEAN",
-    "DAICHI",
     "FCL",
     "FINEORG",
     "FOSECOIND",
@@ -3230,21 +3252,16 @@
     "NEOCHEM",
     "NOCIL",
     "ROSSARI",
-    "SILKFLEX",
-    "SUNSHIEL"
+    "SILKFLEX"
    ],
    "Agro & Pharma Intermediates": [
-    "ACCENTMIC",
     "AETHER",
     "ALKALI",
     "ANURAS",
-    "ARVEE",
-    "CHEMCRUX",
     "EXCELINDUS",
     "PAUSHAKLTD",
     "SNEHAA",
     "SUDARSHAN",
-    "SUDEEPPHRM",
     "TATVA",
     "VALIANTORG",
     "VSCL"
@@ -3254,7 +3271,6 @@
     "CHEMPLASTS",
     "DDEVPLSTIK",
     "DEEP",
-    "ELANTAS",
     "PLASTIBLEN",
     "PLATIND",
     "STYRENIX",
@@ -3270,7 +3286,6 @@
     "SPEB"
    ],
    "Aroma & Fragrance Ingredients": [
-    "CAMLINFINE",
     "GEMAROMA",
     "OAL",
     "PRIVISCL",
@@ -3287,6 +3302,18 @@
     "FLUOROCHEM",
     "NAVINFLUOR",
     "SRF"
+   ],
+   "Dyes & Food Colours": [
+    "DYNPRO",
+    "VIDHIING"
+   ],
+   "Oleochemicals & Castor Derivatives": [
+    "FAIRCHEMOR",
+    "JAYAGROGN"
+   ],
+   "Pharma Excipients & Ingredients": [
+    "ACCENTMIC",
+    "SUDEEPPHRM"
    ]
   },
   "Stationary": {
@@ -3387,15 +3414,12 @@
   },
   "Tea & Coffee": {
    "Tea Plantations": [
-    "ANDREWYU",
-    "BNALTD",
     "DTIL",
     "GANGESSECU",
     "GROBTEA",
     "JAYSREETEA",
     "KANCOTEA",
     "MCLEODRUSS",
-    "NEAGI",
     "NORBTEAEXP",
     "PKTEA",
     "ROSSELLIND",
@@ -3467,8 +3491,6 @@
   "Trading & Distributors": {
    "Agri & Food Trading": [
     "ASIANTNE",
-    "BNAGROCHEM",
-    "LAHOTIOV",
     "PHOGLOBAL",
     "SAKUMA",
     "UMAEXPORTS"
