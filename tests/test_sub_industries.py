@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 
 from screener.brsr import filings, product_lines
@@ -163,6 +164,12 @@ class CheckedInListTests(unittest.TestCase):
     """The checked-in list, as reviewed by hand against each company's filed products (23 Dec 2026)."""
 
     sub_list = w.load_list()
+    # A classification code's wording, or who buys and where, does not say what a company makes (Sansera, 24 Dec 2026).
+    SAYS_NOTHING = re.compile(
+        r"(?i)n\.e\.c|manufacture of other (articles|pumps)|parts and accessories for motor vehicles \d+%$|not applicable$|operational segment$"
+        r"|^other credit granting|^other financial services?( and)? activit|(in)?organic chemical compounds|^chemical sector"
+        r"|^manufactur\w* of electronic components|^automotive components and spares"
+        r"|^(oem|gm|india|japan|passenger vehicles?|2 ?-?wheelers?|corporate clients|segment ?-? ?[ab]\b) *\S* *\d+%")
     SOURCES = {"BRSR filing", "Results filing", "Annual report", "Investor presentation or call", "Public source", "Company name"}
 
     def test_a_company_is_in_one_place(self):
@@ -184,6 +191,17 @@ class CheckedInListTests(unittest.TestCase):
         for symbol, (source, says, *_) in evidence.items():
             self.assertIn(source, self.SOURCES, symbol)
             self.assertTrue(says.strip(), symbol)
+            self.assertIsNone(self.SAYS_NOTHING.search(says.split(";")[0]), f"{symbol}: {says}")
+
+    def test_a_vague_statement_is_not_evidence(self):
+        for says in ("Manufacturing of parts and accessories for motor vehicles 90%", "Manufacture of Other Articles n.e.c. 100%",
+                     "Passenger Vehicles 40%; Two Wheelers 31%", "Not Applicable"):
+            self.assertIsNotNone(self.SAYS_NOTHING.search(says.split(";")[0]), says)
+        self.assertIsNone(self.SAYS_NOTHING.search("Radiator core and Radiator Assembly 94%"))
+
+    def test_an_auto_parts_group_says_auto(self):
+        """The stock page shows this name alone: "Forgings & Castings" did not read as an auto company."""
+        self.assertEqual([name for name in self.sub_list["industries"]["Auto Components & Equipments"] if not name.startswith("Auto ")], [])
 
     def test_a_group_page_has_its_own_address(self):
         for basic, names in self.sub_list["industries"].items():
@@ -198,6 +216,7 @@ class CheckedInListTests(unittest.TestCase):
             "INDHOTEL": "Luxury & Upper-Upscale Hotels", "MUFIN": "Vehicle Finance", "AGI": "Containers & Tubes",
             "KINGFA": "Films, Packaging & Compounds", "PATELENG": "Heavy Civil & Marine", "HGINFRA": "Roads & Highways",
             "GOKEX": "Apparel Manufacturing & Exports", "JYOTICNC": "CNC & Machine Tools", "INTELLECT": "Software Products & Platforms",
+            "SANSERA": "Auto Forgings & Machined Parts", "BHARATFORG": "Auto Forgings & Machined Parts", "RICOAUTO": "Auto Castings",
             "AEROFLEX": "Flexible Hoses & Flow Solutions", "SAMBHV": "Steel Pipes & Tubes", "SWSOLAR": "Solar & Wind EPC",
             "MANINFRA": "Residential & Commercial Development", "INDSWFTLAB": "Formulations & Branded Generics",
         }.items():

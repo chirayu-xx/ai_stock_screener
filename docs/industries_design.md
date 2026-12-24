@@ -169,7 +169,12 @@ flowchart LR
   public source (only for a company with nothing filed on NSE yet), the registered name when it names the business. If the
   largest business fits no group, or nothing is stated, the company goes in `unplaced`. 74 listed on NSE too recently to
   have filed: place them after their first results. By hand for now; reading annual reports automatically is later work.
-  Now 78 industries split into 290 groups holding 2,044 companies. None of 1,005 companies read lost a figure.
+  Now 78 industries split into 291 groups holding 2,037 companies. None of 1,005 companies read lost a figure.
+* **A group's name stands alone, and a source line names the product (24 Dec 2026).** A stock page shows the sub-industry
+  without its basic industry, so Sansera's "Forgings & Castings" did not read as an auto company: every auto parts group
+  now starts with "Auto", and forging and casting are two groups. A line that only repeats a classification code ("parts
+  and accessories for motor vehicles") or names buyers or places ("Passenger Vehicles 40%") says nothing about what a
+  company makes; about 70 were replaced from annual reports and decks, and the test refuses the kind.
 * **StockScans and InvestorStack are not sources of members.** InvestorStack's content is its own, not for commercial reuse. StockScans' terms forbid automated reading and commercial copying
   (read 23 Dec 2026), and its label for Talbros, a gasket maker, was "Auto Axles".
 * **Deploy order.** The breadth run with this code first, then the dashboard: `sectors/NSE/symbols.json` holds NSE's
