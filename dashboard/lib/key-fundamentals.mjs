@@ -121,6 +121,12 @@ export function peg(pe, epsGrowth) {
   return ratio === null || rate === null || ratio <= 0 || rate <= 0 ? null : ratio / (rate * 100);
 }
 
+/** ", FY26": the year a yearly figure is for; nothing where no year is reported. */
+function latestYear(income) {
+  const [latest] = newestFirst(income);
+  return latest ? `, FY${latest.slice(2, 4)}` : "";
+}
+
 /** The latest year's profit growth, or what there is instead of a rate on a loss. */
 function profitGrowth(income) {
   const line = profitLine(income);
@@ -162,7 +168,7 @@ function growthMetrics(annual, peRatio, future) {
       : { key: "peg", label: "PEG", kind: "ratio", value: pastPeg(peRatio, annual?.income) },
     growth: rate !== null
       ? { key: "eps_growth", label: "Future profit growth", kind: "signed", value: rate / 100 }
-      : { key: "eps_growth", label: profitLine(annual?.income) === "eps" ? "EPS growth" : "Profit growth", kind: "signed", value: profitGrowth(annual?.income) },
+      : { key: "eps_growth", label: `${profitLine(annual?.income) === "eps" ? "EPS growth" : "Profit growth"}${latestYear(annual?.income)}`, kind: "signed", value: profitGrowth(annual?.income) },
   };
 }
 

@@ -268,6 +268,24 @@ class RankTests(unittest.TestCase):
         self.assertAlmostEqual(cupel_blend.pace_mark(company(books=books(), guided=guided, so_far=0.20)), 50)
         self.assertIsNone(cupel_blend.pace_mark(company(books=books(), so_far=0.20)))
 
+    def test_an_entry_says_which_margin_it_rests_on(self):
+        rate = {"growth": {None: target(0.25, title="25% a year")}}
+        rows = {row["symbol"]: row for row in cupel_blend.rank([
+            company("HELD", books=books(), guided=none_given()._replace(**rate)),
+            company("UP", books=books(), guided=none_given()._replace(**rate, margin={28: target(0.24)})),
+            company("LATER", books=books(), guided=none_given()._replace(**rate, margin={31: target(0.24)})),
+            company("BLANK"),
+        ], TODAY)}
+
+        def used(symbol):
+            return tuple(rows[symbol].get(name) for name in ("margin_now", "margin_used", "margin_year", "margin_guided"))
+
+        self.assertEqual(used("HELD"), (20.0, 20.0, 29, False))
+        self.assertEqual(used("UP"), (20.0, 24.0, 29, True))
+        self.assertEqual(used("LATER"), (20.0, 20.0, 29, False))
+        self.assertEqual(used("BLANK"), (None,) * 4)
+        self.assertNotIn("margin_used", cupel_blend.for_viewers(rows.values())[0])
+
     def test_a_viewer_gets_the_place_and_no_estimate(self):
         guided = none_given()._replace(growth={None: target(0.25, title="25% a year")})
         rows = cupel_blend.rank([company("A", books=books(), guided=guided), company("B")], TODAY)

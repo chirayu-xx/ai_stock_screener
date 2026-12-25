@@ -95,16 +95,16 @@ const figure = (args, key) => {
 test("where no EPS is reported, growth and PEG are read from net profit and say so", () => {
   // Alembic Pharma, as most NSE companies: no EPS line at all.
   const filed = { income: { periods, rows: { net_profit: [400, 500, 600] } } };
-  assert.deepEqual(figure({ annual: filed, peRatio: 20 }, "eps_growth"), ["Profit growth", 0.2]);
+  assert.deepEqual(figure({ annual: filed, peRatio: 20 }, "eps_growth"), ["Profit growth, FY25", 0.2]);
   assert.deepEqual(figure({ annual: filed, peRatio: 20 }, "peg"), ["PEG", Number((20 / ((Math.sqrt(1.5) - 1) * 100)).toFixed(3))]);
-  assert.deepEqual(figure({ annual, peRatio: 20 }, "eps_growth"), ["EPS growth", 0.2]);
+  assert.deepEqual(figure({ annual, peRatio: 20 }, "eps_growth"), ["EPS growth, FY25", 0.2]);
 });
 
 test("a loss or a falling profit is said, not dashed", () => {
   const made = (...net_profit) => ({ income: { periods, rows: { net_profit } } });
   assert.deepEqual(figure({ annual: made(5, 4, -1), peRatio: -9 }, "peg"), ["PEG", "Loss"]);
-  assert.deepEqual(figure({ annual: made(-3, -2, -1), peRatio: -9 }, "eps_growth"), ["Profit growth", "Loss"]);
-  assert.deepEqual(figure({ annual: made(-3, -2, 1), peRatio: 40 }, "eps_growth"), ["Profit growth", "Back in profit"]);
+  assert.deepEqual(figure({ annual: made(-3, -2, -1), peRatio: -9 }, "eps_growth"), ["Profit growth, FY25", "Loss"]);
+  assert.deepEqual(figure({ annual: made(-3, -2, 1), peRatio: 40 }, "eps_growth"), ["Profit growth, FY25", "Back in profit"]);
   assert.deepEqual(figure({ annual: made(9, 8, 7), peRatio: 12 }, "peg"), ["PEG", "Profit falling"]);
   assert.deepEqual(figure({ annual: made(-3, 2, 7), peRatio: 12 }, "peg"), ["PEG", "Past loss"]);
   assert.deepEqual(figure({ annual: made(null, null, 7), peRatio: 12 }, "peg"), ["PEG", null]);

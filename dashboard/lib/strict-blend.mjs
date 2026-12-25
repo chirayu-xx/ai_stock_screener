@@ -92,8 +92,8 @@ const signed = (value) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs
 const percent = (value) => `${value.toFixed(1)}%`;
 
 /**
- * What the Blend adds to each factor (lib/types.ts FACTOR_BLOCKS keys): the figure behind each mark. The
- * last three are our own estimates, in an admin's row alone.
+ * What the Blend adds to each factor (lib/types.ts FACTOR_BLOCKS keys): the figure behind each mark. Future
+ * growth, the PEG, the return and the margin they rest on are our own estimates, in an admin's row alone.
  */
 const ADDED = {
   call: [{ mark: "call", label: "Tone and outlook", from: "marks", text: (row) => `${Math.round(row.marks.call)} of 100` }],
@@ -113,17 +113,26 @@ const ADDED = {
   value: [
     { mark: "peg", label: "Future PEG", from: "peg", text: (row) => (row.peg >= 99 ? "Profit falling" : `${row.peg.toFixed(2)}×`) },
     { mark: "return", label: "DCF return", from: "return", text: (row) => percent(row.return) },
+    {
+      // No mark of its own: what the two above rest on.
+      label: (row) => `FY${row.margin_year} margin, ${row.margin_guided ? "guided" : "as today"}`,
+      from: "margin_used",
+      text: (row) => (row.margin_used === row.margin_now ? percent(row.margin_used) : `${percent(row.margin_now)} → ${percent(row.margin_used)}`),
+    },
   ],
 };
 
 /**
- * A factor's Blend figures for one company, those its row holds.
- * @returns {{ key: string, label: string, text: string, mark: number }[]}
+ * A factor's Blend figures for one company, those its row holds; `mark` null for one that is not marked itself.
+ * @returns {{ key: string, label: string, text: string, mark: number | null }[]}
  */
 export function blendFigures(block, row) {
   return (ADDED[block] ?? [])
-    .filter(({ mark, from }) => typeof row?.marks?.[mark] === "number" && (from ? row[from] != null : row.industry_rs != null))
-    .map(({ mark, label, text }) => ({ key: label, label, text: text(row), mark: Math.round(row.marks[mark]) }));
+    .filter(({ mark, from }) => row && (!mark || typeof row.marks[mark] === "number") && (from ? row[from] != null : row.industry_rs != null))
+    .map(({ mark, label, text }) => {
+      const name = typeof label === "string" ? label : label(row);
+      return { key: name, label: name, text: text(row), mark: mark ? Math.round(row.marks[mark]) : null };
+    });
 }
 
 function listed(words) {
