@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cfoToEbitda, epsCagr, growth, keyFundamentals, metricHealth, peg, roce, wedgePath, yearGrowth } from "./key-fundamentals.mjs";
+import { cfoToEbitda, profitCagr, growth, keyFundamentals, metricHealth, peg, roce, wedgePath, yearGrowth } from "./key-fundamentals.mjs";
 
 const periods = ["2023-03-31", "2024-03-31", "2025-03-31"];
 const annual = {
@@ -71,13 +71,13 @@ test("a lender gets no EBIT-based figure", () => {
 test("year growth and EPS CAGR read the newest periods", () => {
   close(yearGrowth(annual.income, "eps"), 0.2);
   close(yearGrowth(annual.cashflow, "cfo"), 0.2);
-  close(epsCagr(annual.income), Math.sqrt(12 / 8) - 1);
+  close(profitCagr(annual.income), Math.sqrt(12 / 8) - 1);
 });
 
 test("EPS growth from a loss is missing", () => {
   const loss = { periods, rows: { eps: [-2, -1, 3] } };
   assert.equal(yearGrowth(loss, "eps"), null);
-  assert.equal(epsCagr(loss), null);
+  assert.equal(profitCagr(loss), null);
 });
 
 test("PEG is P/E over growth in percent, and only when both are positive", () => {
@@ -85,6 +85,40 @@ test("PEG is P/E over growth in percent, and only when both are positive", () =>
   assert.equal(peg(20, -0.1), null);
   assert.equal(peg(-5, 0.2), null);
   assert.equal(peg(null, 0.2), null);
+});
+
+const figure = (args, key) => {
+  const { label, value } = keyFundamentals(args).find((m) => m.key === key);
+  return [label, typeof value === "number" ? Number(value.toFixed(3)) : value];
+};
+
+test("where no EPS is reported, growth and PEG are read from net profit and say so", () => {
+  // Alembic Pharma, as most NSE companies: no EPS line at all.
+  const filed = { income: { periods, rows: { net_profit: [400, 500, 600] } } };
+  assert.deepEqual(figure({ annual: filed, peRatio: 20 }, "eps_growth"), ["Profit growth", 0.2]);
+  assert.deepEqual(figure({ annual: filed, peRatio: 20 }, "peg"), ["PEG", Number((20 / ((Math.sqrt(1.5) - 1) * 100)).toFixed(3))]);
+  assert.deepEqual(figure({ annual, peRatio: 20 }, "eps_growth"), ["EPS growth", 0.2]);
+});
+
+test("a loss or a falling profit is said, not dashed", () => {
+  const made = (...net_profit) => ({ income: { periods, rows: { net_profit } } });
+  assert.deepEqual(figure({ annual: made(5, 4, -1), peRatio: -9 }, "peg"), ["PEG", "Loss"]);
+  assert.deepEqual(figure({ annual: made(-3, -2, -1), peRatio: -9 }, "eps_growth"), ["Profit growth", "Loss"]);
+  assert.deepEqual(figure({ annual: made(-3, -2, 1), peRatio: 40 }, "eps_growth"), ["Profit growth", "Back in profit"]);
+  assert.deepEqual(figure({ annual: made(9, 8, 7), peRatio: 12 }, "peg"), ["PEG", "Profit falling"]);
+});
+
+test("the next years' figures are named as such, and stand in only where there are any", () => {
+  const args = { annual, peRatio: 20 };
+  assert.deepEqual(figure({ ...args, future: { peg: 0.83, profit_growth: 33.7 } }, "peg"), ["Future PEG", 0.83]);
+  assert.deepEqual(figure({ ...args, future: { peg: 0.83, profit_growth: 33.7 } }, "eps_growth"), ["Future profit growth", 0.337]);
+  // 99 marks profit that is not growing; a viewer's row has neither figure.
+  assert.equal(figure({ ...args, future: { peg: 99 } }, "peg")[0], "PEG");
+  assert.equal(figure({ ...args, future: { marks: {} } }, "peg")[0], "PEG");
+});
+
+test("a year not reported ends the span", () => {
+  assert.equal(profitCagr({ periods, rows: { net_profit: [100, null, 300] } }), null);
 });
 
 test("the eight key fundamentals, in the strip's order", () => {

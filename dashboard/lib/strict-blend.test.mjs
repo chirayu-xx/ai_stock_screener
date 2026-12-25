@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { BLEND_WEIGHTS } from "./cupel-blend.mjs";
 import { objectKey, serveObject } from "./object-gate.mjs";
-import { STRICT_MEASURES, isBlend, strictMix, strictObject, strictRows, strictScores, strictText } from "./strict-blend.mjs";
+import { STRICT_MEASURES, blendFigures, isBlend, strictMix, strictObject, strictRows, strictScores, strictText } from "./strict-blend.mjs";
 
 const source = readFileSync(new URL("../../screener/cupel_blend.py", import.meta.url), "utf8");
 const WEIGHTS = Object.fromEntries(
@@ -32,6 +32,23 @@ test("every NSE viewer reads the ranking, an admin with the estimates; the US ha
     ["cupel-blend", "cupel-blend-viewers", null, null]);
   assert.ok(isBlend({ ...BLEND_WEIGHTS }));
   assert.ok(!isBlend({ ...BLEND_WEIGHTS, m: 35 }));
+});
+
+test("each factor shows what the Blend adds to it, and a viewer no estimate", () => {
+  const facts = { industry_rs: 91, industry_rotation: "leading", average_gap: -3.24, stage: "S2 Candidate", incremental_roce: 35.9, so_far: 46.9, guided: 35 };
+  const marks = { industry: 94.9, average: 5, stage: 75, capital: 84.8, pace: 89.7 };
+  const texts = (block, row) => blendFigures(block, row).map(({ label, text, mark }) => [label, text, mark]);
+  const viewer = { marks, ...facts };
+  assert.deepEqual(texts("momentum", viewer), [
+    ["Sub-industry strength", "91 · Leading", 95], ["vs 200-day average", "−3.2%", 5], ["Price stage", "Nearing Stage 2", 75]]);
+  assert.deepEqual(texts("quality", viewer), [["Return on new capital", "35.9%", 85]]);
+  assert.deepEqual(texts("growth", viewer), [["Sales this year / guided", "+46.9% / 35.0%", 90]]);
+  assert.deepEqual(texts("value", viewer), []);
+  const admin = { marks: { ...marks, peg: 83.3, return: 60, future_growth: 43 }, ...facts, peg: 0.83, return: 9.4, growth: 12.9 };
+  assert.deepEqual(texts("value", admin), [["Future PEG", "0.83×", 83], ["DCF return", "9.4%", 60]]);
+  assert.deepEqual(texts("growth", admin).at(-1), ["Future sales growth", "+12.9%", 43]);
+  assert.deepEqual(texts("quality", undefined), []);
+  assert.deepEqual(texts("call", { marks: { call: 79.8 } }), [["Tone and outlook", "80 of 100", 80]]);
 });
 
 test("a viewer's row names no rank", () => {

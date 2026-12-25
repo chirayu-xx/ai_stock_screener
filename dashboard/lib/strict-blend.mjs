@@ -87,6 +87,45 @@ export function strictText(row, weights) {
   ].filter(Boolean).join(" ");
 }
 
+const ROTATION = { leading: "Leading", improving: "Improving", weakening: "Weakening", lagging: "Lagging" };
+const signed = (value) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(1)}%`;
+const percent = (value) => `${value.toFixed(1)}%`;
+
+/**
+ * What the Blend adds to each factor (lib/types.ts FACTOR_BLOCKS keys): the figure behind each mark. The
+ * last three are our own estimates, in an admin's row alone.
+ */
+const ADDED = {
+  call: [{ mark: "call", label: "Tone and outlook", from: "marks", text: (row) => `${Math.round(row.marks.call)} of 100` }],
+  momentum: [
+    { mark: "industry", label: "Sub-industry strength", text: (row) => [row.industry_rs, ROTATION[row.industry_rotation]].filter((part) => part != null).join(" · ") },
+    { mark: "average", label: "vs 200-day average", from: "average_gap", text: (row) => signed(row.average_gap) },
+    { mark: "stage", label: "Price stage", from: "stage", text: (row) => (row.stage === "S2 Candidate" ? "Nearing Stage 2" : row.stage) },
+  ],
+  quality: [
+    { mark: "capital", label: "Return on new capital", from: "incremental_roce", text: (row) => percent(row.incremental_roce) },
+    { mark: "capital", label: "Return on equity", from: "roe", text: (row) => percent(row.roe) },
+  ],
+  growth: [
+    { mark: "pace", label: "Sales this year / guided", from: "guided", text: (row) => `${signed(row.so_far)} / ${percent(row.guided)}` },
+    { mark: "future_growth", label: "Future sales growth", from: "growth", text: (row) => signed(row.growth) },
+  ],
+  value: [
+    { mark: "peg", label: "Future PEG", from: "peg", text: (row) => (row.peg >= 99 ? "Profit falling" : `${row.peg.toFixed(2)}×`) },
+    { mark: "return", label: "DCF return", from: "return", text: (row) => percent(row.return) },
+  ],
+};
+
+/**
+ * A factor's Blend figures for one company, those its row holds.
+ * @returns {{ key: string, label: string, text: string, mark: number }[]}
+ */
+export function blendFigures(block, row) {
+  return (ADDED[block] ?? [])
+    .filter(({ mark, from }) => typeof row?.marks?.[mark] === "number" && (from ? row[from] != null : row.industry_rs != null))
+    .map(({ mark, label, text }) => ({ key: label, label, text: text(row), mark: Math.round(row.marks[mark]) }));
+}
+
 function listed(words) {
   return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0];
 }

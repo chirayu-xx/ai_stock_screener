@@ -90,11 +90,24 @@ export function yearGrowth(statement, line) {
 }
 
 /**
- * Compound annual EPS growth over up to three years: the longest span the
+ * The line a share's profit growth is read from: EPS, or net profit where the vendor
+ * reports no EPS for the two latest years (4,330 of 4,990 NSE companies, 25 Dec 2026).
+ */
+export function profitLine(income) {
+  const [latest, before] = newestFirst(income);
+  const reported = (line) => at(income, line, latest) !== null && at(income, line, before) !== null;
+  return reported("eps") || !reported("net_profit") ? "eps" : "net_profit";
+}
+
+/**
+ * Compound annual profit growth (`profitLine`) over up to three years: the longest span the
  * statements reach, at least one year. Null on a base that is not positive.
  */
-export function epsCagr(income) {
-  const values = newestFirst(income).map((p) => at(income, "eps", p));
+export function profitCagr(income) {
+  const line = profitLine(income);
+  const all = newestFirst(income).map((p) => at(income, line, p));
+  // A year not reported ends the span: past it, the years between would be miscounted.
+  const values = all.slice(0, all.includes(null) ? all.indexOf(null) : undefined);
   const span = Math.min(3, values.length - 1);
   if (span < 1) return null;
   const total = growth(values[0], values[span]);
@@ -108,22 +121,61 @@ export function peg(pe, epsGrowth) {
   return ratio === null || rate === null || ratio <= 0 || rate <= 0 ? null : ratio / (rate * 100);
 }
 
+/** The latest year's profit growth, or what there is instead of a rate on a loss. */
+function profitGrowth(income) {
+  const line = profitLine(income);
+  const rate = yearGrowth(income, line);
+  if (rate !== null) return rate;
+  const [latest, before] = newestFirst(income).map((p) => at(income, line, p));
+  if (latest === undefined || latest === null || before === undefined || before === null) return null;
+  return latest > 0 ? "Back in profit" : "Loss";
+}
+
+/** P/E over past profit growth, or why there is none. */
+function pastPeg(peRatio, income) {
+  const rate = profitCagr(income);
+  const ratio = num(peRatio);
+  if (ratio !== null && ratio <= 0) return "Loss";
+  return peg(ratio, rate) ?? (ratio !== null && rate !== null ? "Profit falling" : null);
+}
+
+/**
+ * PEG and profit growth: on the next years where Cupel's Blend works them out (an admin's
+ * row, lib/strict-blend.mjs), else on the past. The label always says which.
+ */
+function growthMetrics(annual, peRatio, future) {
+  const ahead = num(future?.peg);
+  const rate = num(future?.profit_growth);
+  return {
+    // 99 is the Blend's mark for profit that is not growing, not a PEG.
+    peg: ahead !== null && ahead < 99
+      ? { key: "peg", label: "Future PEG", kind: "ratio", value: ahead }
+      : { key: "peg", label: "PEG", kind: "ratio", value: pastPeg(peRatio, annual?.income) },
+    growth: rate !== null
+      ? { key: "eps_growth", label: "Future profit growth", kind: "signed", value: rate / 100 }
+      : { key: "eps_growth", label: profitLine(annual?.income) === "eps" ? "EPS growth" : "Profit growth", kind: "signed", value: profitGrowth(annual?.income) },
+  };
+}
+
 /**
  * The owner's eight key fundamentals, in the strip's order. None is a factor
  * input (screener/factors.py): they are figures to read, not the score's parts.
  * `kind` picks the formatting: ratio (x), percent (of 1), signed (percent
  * with a sign), rating (1-99), text.
+ * @param {{ annual?: any, peRatio?: any, evEbitda?: any, rsRating?: any, stage?: any,
+ *   future?: { peg?: number | null, profit_growth?: number | null } | null }} figures
  */
-export function keyFundamentals({ annual, peRatio, evEbitda, rsRating, stage }) {
+export function keyFundamentals({ annual, peRatio, evEbitda, rsRating, stage, future = null }) {
   const lender = isLender(annual?.income);
+  const { peg: pegMetric, growth: growthMetric } = growthMetrics(annual, peRatio, future);
   return [
     { key: "roce", label: "ROCE", kind: "percent", value: roce(annual) },
     { key: "cfo_ebitda", label: "CFO / EBITDA", kind: "percent", value: cfoToEbitda(annual) },
     { key: "ev_ebitda", label: "EV / EBITDA", kind: "ratio", value: lender ? null : num(evEbitda) },
-    { key: "peg", label: "PEG", kind: "ratio", value: peg(peRatio, epsCagr(annual?.income)) },
+    pegMetric,
     { key: "rs", label: "RS rating", kind: "rating", value: num(rsRating) },
     { key: "stage", label: "Stage", kind: "text", value: stage || null },
-    { key: "eps_growth", label: "EPS growth", kind: "signed", value: yearGrowth(annual?.income, "eps") },
+    growthMetric,
     { key: "cfo_growth", label: "Cash flow growth", kind: "signed", value: yearGrowth(annual?.cashflow, "cfo") },
   ];
 }

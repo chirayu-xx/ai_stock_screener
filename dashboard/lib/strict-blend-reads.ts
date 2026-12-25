@@ -13,6 +13,9 @@ export type StrictRow = {
   rank?: number;
   percentile: number;
   marks: Record<string, number | null>;
+  /** Our estimates, an admin's row only. */
+  peg?: number | null;
+  profit_growth?: number | null;
 };
 export type StrictBlend = { runDate: string; weights: Record<string, number>; rows: Map<string, StrictRow> };
 

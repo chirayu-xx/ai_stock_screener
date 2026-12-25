@@ -275,7 +275,7 @@ class RankTests(unittest.TestCase):
         viewers = cupel_blend.for_viewers(rows)
         self.assertEqual([(row["symbol"], row["percentile"]) for row in viewers], [("A", 100), ("B", 0)])
         for row in viewers:
-            self.assertEqual(set(row), {"symbol", "percentile", "marks"})
+            self.assertLessEqual(set(row), {"symbol", "percentile", "marks", *cupel_blend.FACTS})
             self.assertFalse(set(row["marks"]) & cupel_blend.ESTIMATES)
 
     def test_a_misread_research_figure_is_ignored(self):
