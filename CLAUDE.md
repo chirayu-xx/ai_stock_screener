@@ -481,15 +481,16 @@ the scheduled workflows set the same flag.
   its measure (KL, quintals, MMSCMD, cases; "60,000 MTPA" for metric tonnes) is turned into one unit by `_MEASURES`.
   A rule is about a kind of mistake, never a company: measure it on the trial figures, and test it in
   `tests/test_company_figure_rules.py`. A document whose revenue and profit are another size than the filed ones is left out. Design: `docs/company_facts_design.md`.
-- **A company's yearly research spend is read from its annual report, no model, into one R2 object; nothing scores it.**
+- **A company's yearly research spend is read from its annual report, no model, into one R2 object; only the admins' Cupel's Blend reads it.**
   `workers/research_spend.py` (a step of the Company figures workflow, 40 reports a run) reads each newest `annual_report` link
   of `company_documents` once, to memory, and keeps one row a company in `live/NSE/research-spend.json` (~1 MB, no table, no PDF
   or text kept). `screener/research_spend.py` is the one owner of how a report is read: the legal section first
-  (Rule 8(3)), the group's figure over the parent's where the report confirms it, and a figure from elsewhere only when a second
+  (Rule 8(3)), the group's figure over the parent's where the report confirms it (its sales, from the stored statements, tell the two apart and refuse an absurd one), and a figure from elsewhere only when a second
   place agrees. `running` came off profit and `capital` did not (M&M: Rs 1,004 of 5,691 crore), so only `running` may be added back
   to a profit. Rs crore. A state other than `amount` says what the report says (`nil`, `inside`, `not applicable`, `no amount`).
   A report is 13 MB on average, 80% pictures: never fetch them all on a home line, or in one go from the exchange. Sectors that
-  make nothing are not read (`NO_RESEARCH`).
+  make nothing are not read (`NO_RESEARCH`). After a change to the reader raise `workers.research_spend.READER`: the hourly step
+  then reads every report once more, 40 a run, over about two days.
 - **Each company's commitments ledger is D1 only, read by the free GLM 5.3; nothing
   scores it.** `workers/commitments.py` (the Commitments ledger workflow, dispatch-only:
   started by transcript-sentiment.yml's `start-highlights` job as soon as its transcripts are stored

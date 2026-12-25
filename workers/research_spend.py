@@ -8,7 +8,8 @@ is read once a year; one the archive refuses is tried ``MAX_TRIES`` times.
 
 Reading only the pages it needs does not help: the text is spread through the file, and page-by-page range
 requests still took two thirds of it (24 Dec 2026). So the first fill (~1,900 reports, ~25 GB in all) runs
-on GitHub's runner (the workflow's ``research`` mode, by hand), and the hourly step takes what is new. Companies of a sector that makes nothing are not read. Nothing scores it.
+on GitHub's runner (the workflow's ``research`` mode, by hand), and the hourly step takes what is new. Companies of a sector
+that makes nothing are not read. Cupel's Blend adds it back in the future PEG (`screener.cupel_blend`).
 """
 
 from __future__ import annotations
@@ -27,12 +28,15 @@ from screener.research_spend import MENTIONS, read
 logger = logging.getLogger(__name__)
 
 OBJECT = "research-spend"
-MAX_BYTES = 150_000_000
+#: Raise it when the reader changes: every report held is then read once more, a run's share at a time.
+READER = 2
+MAX_BYTES = 300_000_000
 MAX_TRIES = 3
 TIMEOUT = (10, 60)
 BUDGET_SECONDS = 420.0
 DOWNLOADS = 4  # at once; the PDFs of one batch are all that is held in memory
 SAVE_EVERY = 40
+RUPEES_PER_CRORE = 1e7
 REPORTS_SINCE = "2025-01-01"
 # Sectors whose reports say "not applicable" or nothing: 1 of 52 read on 24 Dec 2026 gave an amount (L&T, 0.06% of sales).
 NO_RESEARCH = {
@@ -49,8 +53,9 @@ def due_reports(documents: list[dict[str, Any]], held: dict[str, dict[str, Any]]
 
     def waiting(row: dict[str, Any]) -> bool:
         kept = held.get(row["symbol"]) or {}
-        same = kept.get("url") == row["url"]
-        return not same or (kept["state"] == "unread" and kept["tries"] < MAX_TRIES)
+        if kept.get("url") != row["url"]:
+            return True
+        return kept["tries"] < MAX_TRIES if kept["state"] == "unread" else kept.get("reader") != READER
 
     return sorted((row for row in newest.values() if sectors.get(row["symbol"]) not in NO_RESEARCH and waiting(row)),
                   key=lambda row: row["announced_at"], reverse=True)
@@ -78,24 +83,36 @@ def download(url: str) -> bytes:
     return body.getvalue()
 
 
-def research_pages(pdf: bytes) -> list[tuple[int, str]]:
-    """The pages that name research, with their numbers. Raises where the file has no text to read."""
+def answer(pdf: bytes, sales: float | None) -> dict[str, Any]:
+    """What the report says of research. Raises where too little of it is text to say it says nothing."""
     import pymupdf
 
     with pymupdf.open(stream=pdf, filetype="pdf") as document:
         pages = [(number, page.get_text()) for number, page in enumerate(document, start=1)]
-    if sum(len(text.strip()) > 40 for _, text in pages) < len(pages) / 2 or not pages:
+    said = read([(number, text) for number, text in pages if MENTIONS.search(text)], sales)
+    if said["state"] == "nothing found" and sum(len(text.strip()) > 40 for _, text in pages) <= len(pages) / 2:
         raise ValueError("mostly scanned pages")
-    return [(number, text) for number, text in pages if MENTIONS.search(text)]
+    return said
 
 
-def _entry(row: dict[str, Any], pdf: bytes | Exception, before: dict[str, Any]) -> dict[str, Any]:
+def yearly_sales(repo, symbols: list[str]) -> dict[str, float]:
+    """Each company's latest stored year of sales, Rs crore: what tells a group's figure, and an absurd one."""
+    sales = {}
+    for row in repo.financial_statement_rows(symbols):
+        annual = ((row.get("statements") or {}).get("annual") or {}).get("income") or {}
+        filed = [value for value in (annual.get("rows") or {}).get("revenue") or [] if value]
+        if filed:
+            sales[row["symbol"]] = filed[-1] / RUPEES_PER_CRORE
+    return sales
+
+
+def _entry(row: dict[str, Any], pdf: bytes | Exception, before: dict[str, Any], sales: float | None) -> dict[str, Any]:
     """The company's row: what its report says, or that it could not be read and how often it was tried."""
     entry = {"symbol": row["symbol"], "url": row["url"], "read_at": datetime.now(UTC).date().isoformat()}
     try:
         if isinstance(pdf, Exception):
             raise pdf
-        return entry | read(research_pages(pdf))
+        return entry | {"reader": READER} | answer(pdf, sales)
     except Exception as exc:  # noqa: BLE001 -- as above
         tries = before.get("tries", 0) + 1 if before.get("url") == row["url"] else 1
         logger.warning("%s: annual report not read (%s), try %s of %s", row["symbol"], exc, tries, MAX_TRIES)
@@ -116,6 +133,7 @@ def run(repo, *, limit: int, symbols: list[str] | None = None, budget: float = B
     due = due_reports(documents, kept, sectors)
     counts, deadline = {"due": len(due), "read": 0, "amounts": 0, "failed": 0}, time.monotonic() + budget
     fresh: dict[str, dict[str, Any]] = {}
+    sales = yearly_sales(repo, [row["symbol"] for row in due[:limit]])
 
     def save() -> None:
         # Over what is held now: the hourly step and a long run by hand may overlap.
@@ -133,7 +151,7 @@ def run(repo, *, limit: int, symbols: list[str] | None = None, budget: float = B
                 break
             batch = due[start: min(limit, start + DOWNLOADS)]
             for row, pdf in zip(batch, pool.map(body, batch), strict=True):  # PyMuPDF is read on this thread alone
-                fresh[row["symbol"]] = _entry(row, pdf, held.get(row["symbol"]) or {})
+                fresh[row["symbol"]] = _entry(row, pdf, held.get(row["symbol"]) or {}, sales.get(row["symbol"]))
                 state = fresh[row["symbol"]]["state"]
                 counts["failed" if state == "unread" else "read"] += 1
                 counts["amounts"] += state == "amount"

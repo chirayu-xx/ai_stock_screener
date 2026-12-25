@@ -41,6 +41,8 @@ class ReadTests(unittest.TestCase):
              "for Research & Development work", (1003.95, 4687.45, 5691.4)),
             ("the Company has spent ` 37 Crores for Research and Development during the year. [Last year it was ` 39 Crore].", (37, None, 37)),
             ("The expenditure incurred on Research and Development ` 69.95 million", (6.995, None, 6.995)),
+            ("The Company has incurred an expenditure of ` 56.11 Crores towards Research and Development ` 37.74 Crores of Revenue Expenditure and ` 18.37 Crores of Capital Expenditure",
+             (37.74, 18.37, 56.11)),
             ("Total expenditure incurred on research and development during the financial year 2025-26 was ` 260 Crore, out of which Opex was ` 249 Crore and Capex was ` 11 Crore.", (249, 11, 260)),
         ):
             with self.subTest(text[:60]):
@@ -57,6 +59,42 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(self.amounts(parent, (89, "R&D expenditure stood at ` 1,590 crore in FY26."), sales=33653)[2], 529.61)
         guided = (47, "The Company has guided for R&D expenditure of ₹1,590 crore, 4.7% of revenue, across the nine quarters")
         self.assertEqual(self.amounts(parent, guided, sales=33653)[2], 529.61)
+
+    def test_the_groups_figure_leaves_out_the_parents_labs(self):
+        """Caplin Point: Rs 101 crore for the group; its own report puts 18.37 of 56.11 to capital."""
+        parent = legal("The Company has incurred an expenditure of ` 56.11 Crores towards Research and Development ` 37.74 Crores of Revenue Expenditure and ` 18.37 Crores of Capital Expenditure")
+        group = [(page, "Gross R&D Investment FY26 ₹101 Crores 13.50% Y-o-Y Growth") for page in (7, 52)]
+        self.assertEqual(self.amounts(parent, *group, sales=2171), (82.63, 18.37, 101))
+
+    def test_a_sum_before_the_words(self):
+        """Dr Reddy's group figure; the legal section gives the parent's."""
+        parent = legal("Expenditure incurred of R&D FY2026 FY2025 Capital (` in mn) 785 1,404 Recurring (` in mn) 20,785 24,167 Total (` in mn) 21,570 25,571")
+        card = (14, "5 state-of-the-art R&D facilities • ₹ 24,058 mn spend on R&D • 2,769 R&D scientists")
+        statement = (63, "(₹ in millions) Selling expenses 106,763 93,870 Research and development expenses 24,058 27,380 22,873")
+        self.assertEqual(self.amounts(parent, card, statement, sales=33593)[2], 2405.8)
+        self.assertEqual(self.amounts(parent, card, sales=33593)[2], 2157)
+
+    def test_a_sum_written_out_in_rupees(self):
+        """ADF Foods was held at Rs 1,08,859 crore: another table on the page is in lakhs."""
+        text = "(₹ in lakhs) Energy 12.40 (Amount in Rs.) Expenditure on R&D 2025-26 2024-25 (a) Capital - - (b) Recurring 1,08,85,866 52,38,338 (c) Total 1,08,85,866 52,38,338"
+        self.assertEqual(self.amounts(legal(text))[2], 1.0886)
+
+    def test_an_empty_heading_does_not_take_the_next_ones_sum(self):
+        """Rajoo, Paragon and Silkflex: foreign exchange earned was held as research."""
+        for text in ("(Rs. In lacs) (d) The expenditure incurred on Research and Development Foreign Exchange earned 15,464.06 13,779.91",
+                     "Expenditure incurred on Research and Development: Foreign Exchange Earnings: Rs. 4,339.51/- Lakhs",
+                     "The expenditure incurred on Research and Development C Foreign Exchange Earnings and Outgo in actual inflows 3962.67 Lakhs"):
+            with self.subTest(text[:40]):
+                self.assertNotIn(read([(42, LAW + text)])["state"], ("amount", "unclear"))
+
+    def test_a_total_that_is_another_tables(self):
+        """Atul Auto: the total beside its research is its turnover."""
+        text = "invested the amount in R&D activities (` in Lacs) Revenue expenditure 1076.87 743.18 Capital expenditure 70.21 96.40 Total 54,022 47,063"
+        self.assertEqual(self.amounts(legal(text)), (10.7687, 0.7021, 11.4708))
+
+    def test_the_plans_of_a_share_issue_are_not_spending(self):
+        text = "(₹ in crores) Investment into research and product development 1,600 315 1,285 General corporate purposes 1,297 Total Net Proceeds 5,275"
+        self.assertEqual(read([(235, text), (236, text)])["state"], "nothing found")
 
     def test_a_figure_outside_the_legal_section_needs_a_second(self):
         row = "(₹ in lakhs) Vehicle Expenses 293.42 287.97 Research & Development 309.00 271.44 Travelling 384.39 364.72"
@@ -92,13 +130,21 @@ class WorkerTests(unittest.TestCase):
         repo.live_rows.return_value = held
         repo.put_live_rows.side_effect = lambda name, rows: setattr(repo.live_rows, "return_value", rows)
         repo.dated_documents.return_value = documents
+        repo.financial_statement_rows.return_value = [
+            {"symbol": "A", "statements": {"annual": {"income": {"rows": {"revenue": [None, 1.0e10]}}}}}, {"symbol": "C", "statements": None}]
         repo.nse_sectors_object.return_value = {"rows": [{"symbol": "BANK", "sector": "Financial Services"}, {"symbol": "A", "sector": "Healthcare"}, {"symbol": "UNCLASSIFIED"}]}
         return repo
 
     def test_only_the_newest_unread_report_of_a_company_that_makes_things(self):
         documents = [document("A", "a25", "2025-08-01"), document("A", "a26"), document("BANK", "b26"), document("C", "c26", "2026-09-01"), document("D", "d26")]
-        held = {"A": {"url": "a25", "state": "nil"}, "D": {"url": "d26", "state": "nil"}}
+        held = {"A": {"url": "a25", "state": "nil", "reader": worker.READER}, "D": {"url": "d26", "state": "nil", "reader": worker.READER}}
         self.assertEqual([row["url"] for row in worker.due_reports(documents, held, {"BANK": "Financial Services"})], ["c26", "a26"])
+
+    def test_a_new_reader_reads_every_report_once_more(self):
+        documents = [document("A", "a26"), document("B", "b26"), document("C", "c26")]
+        held = {"A": {"url": "a26", "state": "amount"}, "B": {"url": "b26", "state": "amount", "reader": worker.READER},
+                "C": {"url": "c26", "state": "unread", "tries": worker.MAX_TRIES}}
+        self.assertEqual([row["url"] for row in worker.due_reports(documents, held, {})], ["a26"])
 
     def test_a_refused_report_is_tried_three_times(self):
         repo = self.repo({}, [document("A", "a26")])
@@ -120,16 +166,36 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual((name, rows["A"]["running"], rows["A"]["page"]), ("research-spend", 24.7, 1))
         self.assertLess(len(str(rows)), 700)
 
+    def test_a_figure_larger_than_sales_is_not_taken(self):
+        import pymupdf
+
+        with pymupdf.open() as pdf:
+            pdf.new_page().insert_textbox((50, 50, 550, 300), LAW + "The expenditure incurred on Research and Development: Rs. 5,275 crore." + END)
+            body = pdf.tobytes()
+        repo = self.repo({}, [document("A", "a26")])  # sales Rs 1,000 crore
+        worker.run(repo, limit=1, fetch=lambda url: body)
+        self.assertEqual(repo.put_live_rows.call_args.args[1]["A"]["state"], "unclear")
+
+    def test_scanned_pages_are_unread_not_silent(self):
+        import pymupdf
+
+        with pymupdf.open() as pdf:
+            for _ in range(3):
+                pdf.new_page()
+            self.assertRaises(ValueError, worker.answer, pdf.tobytes(), None)
+            pdf.new_page().insert_textbox((50, 50, 550, 300), LAW + "The expenditure incurred on Research and Development: NIL" + END)
+            self.assertEqual(worker.answer(pdf.tobytes(), None)["state"], "nil")
+
     def test_named_companies_are_read_again_and_the_rest_kept(self):
         repo = self.repo({"A": {"url": "a26", "state": "nil"}, "C": {"url": "c26", "state": "nil"}}, [document("A", "a26"), document("C", "c26")])
-        with patch.object(worker, "research_pages", return_value=[]):
+        with patch.object(worker, "answer", return_value={"state": "nil"}):
             counts = worker.run(repo, limit=5, symbols=["A"], fetch=lambda url: b"")
         self.assertEqual((counts["read"], set(repo.put_live_rows.call_args.args[1])), (1, {"A", "C"}))
 
     def test_a_long_run_saves_as_it_goes_over_what_another_wrote(self):
         repo = self.repo({}, [document(f"S{n}", f"u{n}") for n in range(90)])
         repo.live_rows.side_effect = [{}, {"OTHER": {"state": "nil"}}, {"OTHER": {"state": "nil"}}, {"OTHER": {"state": "nil"}}]
-        with patch.object(worker, "research_pages", return_value=[]):
+        with patch.object(worker, "answer", return_value={"state": "nil"}):
             self.assertEqual(worker.run(repo, limit=82, fetch=lambda url: b"")["read"], 82)
         self.assertEqual([len(call.args[1]) for call in repo.put_live_rows.call_args_list], [41, 81, 83])
 
