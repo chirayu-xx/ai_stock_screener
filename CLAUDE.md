@@ -613,7 +613,8 @@ the scheduled workflows set the same flag.
   the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
   reads nothing once the table reaches retention. A positive or negative row with a filing is given one
   line of what it says (`detail`, and `value_cr`), and so is a live neutral rating, dividend or buyback
-  (`read_when_neutral`; NSE's fund-raising form too, whose kind (`qip`, `preferential_issue`, `rights_issue`) and size are its
+  (`read_when_neutral`; a legal matter too, since most headings say only "orders passed": its own line then decides the
+  impact, and overrules an "order" that is a penalty or tax demand, `corrected`; NSE's fund-raising form too, whose kind (`qip`, `preferential_issue`, `rights_issue`) and size are its
   own fields, no model): a rating's grades before and after decide an upgrade or downgrade (`rating_move`, grade
   then outlook, on one scale), a payout's price a share is shown against the last close ("12.3% above CMP",
   "1.25% of CMP"), both only as the filing prints them,
