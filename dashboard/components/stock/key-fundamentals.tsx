@@ -217,17 +217,19 @@ export function FactorRose({
                 )}
                 <dl className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
                   {figures.map((figure) => (
-                    <div key={figure.key} className="rounded-row bg-muted/40 px-3 py-2.5" title={`${figure.mark} of 100 in ${BLEND_LABEL}`}>
+                    <div key={figure.key} className="rounded-row bg-muted/40 px-3 py-2.5" title={figure.mark === null ? undefined : `${figure.mark} of 100 in ${BLEND_LABEL}`}>
                       <dt className="truncate text-[11px] text-muted-foreground" title={figure.label}>
                         {figure.label}
                       </dt>
                       <dd className="tabular mt-0.5 font-mono text-[15px] font-semibold leading-tight">
                         {figure.text}
-                        <span className="sr-only">, {figure.mark} of 100 in {BLEND_LABEL}</span>
+                        {figure.mark === null ? null : <span className="sr-only">, {figure.mark} of 100 in {BLEND_LABEL}</span>}
                       </dd>
-                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-                        <div className="h-full rounded-full bg-brand" style={{ width: `${figure.mark}%` }} />
-                      </div>
+                      {figure.mark === null ? null : (
+                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+                          <div className="h-full rounded-full bg-brand" style={{ width: `${figure.mark}%` }} />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </dl>

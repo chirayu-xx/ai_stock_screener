@@ -369,6 +369,18 @@ def for_viewers(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
             for row in rows]
 
 
+def _margin_used(company: Company, view: Outlook) -> dict[str, Any]:
+    """The EBITDA margin the future PEG and the return rest on, beside today's: guided, or today's held."""
+    books = company.usable
+    year = books.year + forecast.AHEAD
+    margin = forecast.margin_in(books, company.guided, year)
+    if margin is None or books.margin is None:
+        return {}
+    guided = bool(company.guided.margin_gain) or any(due is None or due <= year for due in company.guided.margin)
+    return {"margin_now": round_half_up(books.margin * 100, 1), "margin_used": round_half_up(margin * 100, 1),
+            "margin_year": year, "margin_guided": guided}
+
+
 def _entry(place, count, score, company, marks, priced, view, expected) -> dict[str, Any]:
     def shown(value: float | None, digits: int = 1) -> float | None:
         return None if value is None else round_half_up(value, digits)
@@ -399,4 +411,5 @@ def _entry(place, count, score, company, marks, priced, view, expected) -> dict[
         "industry": industry.name if industry else None,
         "industry_rs": industry.rs if industry else None,
         "industry_rotation": industry.rotation if industry else None,
+        **(_margin_used(company, view) if view and (view.peg is not None or expected) else {}),
     }
