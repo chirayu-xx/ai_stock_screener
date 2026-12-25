@@ -19,6 +19,7 @@ import { CallCard, ExpectationsCard, TrendCard } from "@/components/stock/overvi
 import { BLEND_LABEL } from "@/lib/cupel-blend.mjs";
 import { factorInputs } from "@/lib/factor-inputs.mjs";
 import { keyFundamentals } from "@/lib/key-fundamentals.mjs";
+import { useStrictBlend } from "@/lib/strict-blend-reads";
 import { blockFactor } from "@/lib/custom-score.mjs";
 import { FACTOR_BLOCKS } from "@/lib/types";
 import { FieldList, Panel, type Field } from "@/components/stock/field-list";
@@ -168,6 +169,7 @@ export function StockView({
   data: StockParts;
 }) {
   const { run, row, payload: record, history, priceSeries, priceTail, sessions, financials, shareholding, documents, watchlists, watchlistMembership, latestCalls, upcomingResult, rankedCount, halfYears, sector, sectorSymbols, indexLinks } = data;
+  const strict = useStrictBlend();
   // Last completed session's move. Now that the model publishes it, the row is
   // the source: it puts this tile on the same number the screener grid's 1D
   // column shows, and on the same adjusted-close basis as the 1M and 3M tiles
@@ -823,11 +825,11 @@ export function StockView({
                           latest annual statements: EBIT is profit before tax plus
                           interest, EBITDA adds depreciation, capital employed is
                           equity plus borrowings. PEG is P/E over EPS growth a year,
-                          up to three years. Green and red: ROCE from 20% / under
+                          up to three years; where no EPS is reported, both are on
+                          net profit and say so. Green and red: ROCE from 20% / under
                           10%, CFO / EBITDA from 75% / under 45%, EV / EBITDA up to
                           10× / from 20×, PEG under 1.5 / over 2, RS from 80 / under
-                          50. A figure that cannot be worked out, or grows from a
-                          loss, shows as {MISSING}.
+                          50. A figure the statements do not give shows as {MISSING}.
                         </p>
                       }
                     >
@@ -841,6 +843,7 @@ export function StockView({
                             evEbitda: numeric(payload, "EV_EBITDA"),
                             rsRating: row.rs_rating,
                             stage: row.stage,
+                            future: strict?.rows.get(row.symbol),
                           })}
                           live={live}
                         />

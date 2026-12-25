@@ -268,6 +268,16 @@ class RankTests(unittest.TestCase):
         self.assertAlmostEqual(cupel_blend.pace_mark(company(books=books(), guided=guided, so_far=0.20)), 50)
         self.assertIsNone(cupel_blend.pace_mark(company(books=books(), so_far=0.20)))
 
+    def test_a_viewer_gets_the_place_and_no_estimate(self):
+        guided = none_given()._replace(growth={None: target(0.25, title="25% a year")})
+        rows = cupel_blend.rank([company("A", books=books(), guided=guided), company("B")], TODAY)
+        self.assertIsNotNone(rows[0]["marks"]["peg"])
+        viewers = cupel_blend.for_viewers(rows)
+        self.assertEqual([(row["symbol"], row["percentile"]) for row in viewers], [("A", 100), ("B", 0)])
+        for row in viewers:
+            self.assertLessEqual(set(row), {"symbol", "percentile", "marks", *cupel_blend.FACTS})
+            self.assertFalse(set(row["marks"]) & cupel_blend.ESTIMATES)
+
     def test_a_misread_research_figure_is_ignored(self):
         """Uno Minda's was once read as ₹37,000 crore."""
         guided = none_given()._replace(growth={None: target(0.25, title="25% a year")})

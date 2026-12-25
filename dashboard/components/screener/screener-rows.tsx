@@ -475,7 +475,7 @@ type LiveContext = {
   now: number;
   /** The viewer's mix, read off the URL once for the whole grid rather than per cell. */
   weights: Record<string, number> | null;
-  /** The stricter Cupel's Blend, while the grid is ranked by it (an admin's). */
+  /** The stricter Cupel's Blend, while the grid is ranked by it (NSE). */
   strict: StrictBlend | null;
 };
 

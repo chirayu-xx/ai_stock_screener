@@ -8,6 +8,8 @@ import { MISSING, formatNumber, formatPercent, formatRatioAsPercent } from "@/li
 import { metricHealth, wedgePath } from "@/lib/key-fundamentals.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { runScores } from "@/lib/run-scores";
+import { useStrictBlend } from "@/lib/strict-blend-reads";
+import { blendFigures } from "@/lib/strict-blend.mjs";
 import { STAGES } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +32,7 @@ export type KeyMetric = {
   value: number | string | null;
 };
 
+const CALL = "call";
 const RADIUS = 104;
 const INNER = 34;
 const LABEL_RADIUS = 122;
@@ -60,7 +63,7 @@ function useBlend(market: MarketCode, runDate: string, rowCount: number | null, 
  * scored on. A slice and its chip are one selection.
  */
 export function FactorRose({
-  factors,
+  factors: five,
   inputs,
   valueCapped,
   market,
@@ -76,11 +79,18 @@ export function FactorRose({
   rowCount: number | null;
   symbol: string;
 }) {
+  const strict = useStrictBlend();
+  const added = strict?.rows.get(symbol);
+  // The Blend's largest part has no factor of its own, so on NSE the call is a sixth slice.
+  const factors: FactorSlice[] = market === "NSE"
+    ? [...five, { key: CALL, label: "Call", caption: "Tone and outlook of the latest earnings call", percentile: added?.marks.call ?? null, coverage: null }]
+    : five;
   const [selected, setSelected] = useState(factors[0]?.key ?? "");
   const [hovered, setHovered] = useState<string | null>(null);
   const active = hovered ?? selected;
   const focus = factors.find((factor) => factor.key === selected) ?? factors[0];
   const blend = useBlend(market, runDate, rowCount, symbol);
+  const figures = focus ? blendFigures(focus.key, added) : [];
 
   return (
     <div className="grid items-center gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-10">
@@ -91,7 +101,7 @@ export function FactorRose({
           role="img"
           aria-label={[
             `${BLEND_LABEL} ${blend == null ? "not available" : Math.round(blend)}`,
-            ...factors.map((factor) => `${factor.label} ${factor.percentile === null ? "not available" : `ahead of ${Math.round(factor.percentile)}%`}`),
+            ...factors.map((factor) => `${factor.label} ${factor.percentile === null ? "not available" : factor.key === CALL ? `${Math.round(factor.percentile)} of 100` : `ahead of ${Math.round(factor.percentile)}%`}`),
           ].join(", ")}
         >
           {factors.map((factor, index) => {
@@ -184,7 +194,7 @@ export function FactorRose({
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h3 className="text-lead font-semibold tracking-[-0.011em]">{focus.label}</h3>
               <span className="tabular font-mono text-xs text-muted-foreground">
-                {focus.percentile === null ? MISSING : `Ahead of ${Math.round(focus.percentile)}%`}
+                {focus.percentile === null ? MISSING : focus.key === CALL ? `${strict?.weights.call}% of ${BLEND_LABEL}` : `Ahead of ${Math.round(focus.percentile)}%`}
               </span>
               {focus.key === "value" && valueCapped ? <span className="text-[11px] text-caution">Capped for quality</span> : null}
             </div>
@@ -200,6 +210,29 @@ export function FactorRose({
                 </div>
               ))}
             </dl>
+            {figures.length ? (
+              <>
+                {focus.key === CALL ? null : (
+                  <h4 className="mt-4 text-[11px] uppercase tracking-wider text-muted-foreground">Also in {BLEND_LABEL}</h4>
+                )}
+                <dl className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
+                  {figures.map((figure) => (
+                    <div key={figure.key} className="rounded-row bg-muted/40 px-3 py-2.5" title={`${figure.mark} of 100 in ${BLEND_LABEL}`}>
+                      <dt className="truncate text-[11px] text-muted-foreground" title={figure.label}>
+                        {figure.label}
+                      </dt>
+                      <dd className="tabular mt-0.5 font-mono text-[15px] font-semibold leading-tight">
+                        {figure.text}
+                        <span className="sr-only">, {figure.mark} of 100 in {BLEND_LABEL}</span>
+                      </dd>
+                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+                        <div className="h-full rounded-full bg-brand" style={{ width: `${figure.mark}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            ) : null}
           </div>
         ) : null}
       </div>

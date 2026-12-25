@@ -89,6 +89,8 @@ const OBJECTS = {
   "price-series": (market, symbol) => (symbol ? `price-series/${market}/symbols/${symbol}.json.gz` : null),
   // Every rated company by the stricter Cupel's Blend (workers/cupel_blend.py): ADMIN_OBJECTS.
   "cupel-blend": (market) => (market === "NSE" ? "live/NSE/cupel-blend.json" : null),
+  // The same ranking without our estimates, for every viewer.
+  "cupel-blend-viewers": (market) => (market === "NSE" ? "live/NSE/cupel-blend-viewers.json" : null),
   // One NSE index's daily candles, by its page slug (workers/index_bars.py).
   "index-bars": (market, slug) => (slug && market === "NSE" ? `index-bars/${market}/${slug}.json.gz` : null),
 };

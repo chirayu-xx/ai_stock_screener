@@ -5,7 +5,8 @@ company: a strong one can carry a weak one. Absent evidence is not a zero: an un
 middle, and one that cannot apply (a lender's pace against sales guidance) gives its weight to the rest.
 A mark resting on peers or on the past, not on what the company itself guided, counts half above the middle.
 
-The estimates inside (future PEG, expected return) are for ranking and are shown to admins only.
+The estimates inside (`ESTIMATES`) are for ranking: a viewer gets the place and the other marks (`for_viewers`),
+an admin the estimates as well.
 """
 
 from __future__ import annotations
@@ -32,6 +33,10 @@ WEIGHTS = {
     "peg": 10, "return": 2, "value": 2,
     "steadiness": 1,
 }
+#: Marks made from our own forecasts, never shown to a viewer before SEBI registration.
+ESTIMATES = {"future_growth", "peg", "return"}
+#: What an entry says that was filed, said or traded: the figures behind the other marks.
+FACTS = ("incremental_roce", "roe", "so_far", "guided", "industry_rs", "industry_rotation", "average_gap", "stage")
 MIDDLE = 50.0
 #: The snapshot's own factor scores, spread evenly by rank.
 FACTORS = {"momentum": "momentum_score", "quality": "quality_score", "growth": "growth_score",
@@ -356,6 +361,14 @@ def rank(companies: Iterable[Company], today: date) -> list[dict[str, Any]]:
     return [_entry(place, len(scored), *item) for place, item in enumerate(scored, 1)]
 
 
+def for_viewers(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The ranking as every viewer may read it: each company's percentile and its marks that are not our estimates."""
+    return [{"symbol": row["symbol"], "percentile": row["percentile"],
+             "marks": {name: mark for name, mark in row["marks"].items() if name not in ESTIMATES and mark is not None},
+             **{name: row[name] for name in FACTS if row[name] is not None}}
+            for row in rows]
+
+
 def _entry(place, count, score, company, marks, priced, view, expected) -> dict[str, Any]:
     def shown(value: float | None, digits: int = 1) -> float | None:
         return None if value is None else round_half_up(value, digits)
@@ -373,10 +386,14 @@ def _entry(place, count, score, company, marks, priced, view, expected) -> dict[
         "peg": shown(priced["peg"], 2),
         "peg_before_research": shown(view.peg_before_research, 2) if view else None,
         "growth": percent(priced["growth"]),
+        "profit_growth": percent(view.profit_growth) if view and view.peg is not None else None,
         "basis": priced["basis"],
         "return": percent(expected["value"]) if expected else None,
         "return_median": percent(expected["median"]) if expected else None,
         "incremental_roce": percent(books.incremental_roce) if books else None,
+        "roe": percent(company.row.get("roe")) if company.financial else None,
+        "average_gap": shown(company.row.get("price_to_ma200_pct")),
+        "stage": company.row.get("stage"),
         "so_far": percent(company.so_far) if "pace" in marks and marks["pace"] is not None else None,
         "guided": percent(guided_this_year(company)) if marks.get("pace") is not None else None,
         "industry": industry.name if industry else None,

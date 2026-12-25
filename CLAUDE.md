@@ -705,7 +705,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   left off. `sectors/{MARKET}/symbols.json` maps each member to its page and, where NSE classified it,
   its NSE industry (the stock page's sector link and the industry beside it, `stockIndustry`); a sector no longer grouped is removed from R2 after the directory is written. The screener's
   sector filter, sector models and breadth's sector groups stay on Yahoo's `sector`.
-- **Cupel's Blend is two things: the stricter one, NSE and admins only, and the mix everyone else sees.**
+- **Cupel's Blend is the stricter ranking on NSE, for every viewer, and the browser's six-measure mix in the US.**
   `workers/cupel_blend.py` (the NSE screener's last step, on the scores just published; Market breadth writes the industries it reads at 20:00 IST, before the scores exist) ranks
   every rated NSE company on fourteen marks whose weights add to 100 (`screener/cupel_blend.WEIGHTS`, the owner's
   judgement of 25 Dec 2026, not fitted to returns; no backtest gate) into `live/NSE/cupel-blend.json`. No rule
@@ -713,8 +713,10 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   figure counts only if the call prints it (checked in the call's text once, remembered in
   `live/NSE/guidance-checks.json`), a target naming the year beats a general one, and an unguided year is the lower
   of what peers guide and its own trend, never invented. `screener/forecast.py` makes sales, profit, the future PEG
-  (research added back) and the expected return from them. These are our estimates, so viewers never get them until
-  SEBI registration: the object gate refuses the object to a non-admin. The US and viewers keep the browser's mix
+  (research added back) and the expected return from them. These are our estimates
+  (`cupel_blend.ESTIMATES`), so a viewer never gets them before SEBI registration: every NSE viewer reads
+  `live/NSE/cupel-blend-viewers.json` (percentile, mix and the other marks; owner, 25 Dec 2026), and the object gate
+  refuses `cupel-blend.json`, which holds them, to a non-admin. The US, and NSE until the first run, keep the browser's mix
   (`dashboard/lib/cupel-blend.mjs`), and `screener/recommendation.py` reads none of it.
 - **Industry pages are display evidence, on R2 only.** `workers/industries.py`, run by
   `tools/publish_market_breadth.py` from the breadth panels it already built, writes
