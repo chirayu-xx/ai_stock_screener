@@ -21,6 +21,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useStrictBlend, type StrictBlend } from "@/lib/strict-blend-reads";
+import { isBlend, strictText } from "@/lib/strict-blend.mjs";
 import { aheadOf, driversText, parseWeights, scoreDrivers } from "@/lib/custom-score.mjs";
 import { dcfStatus } from "@/lib/labels";
 import { visibleColumns, type ColumnId } from "@/lib/columns";
@@ -236,8 +238,10 @@ function PercentileCell({ value }: { value: number | null }) {
  * The viewer's own score, with what made it: a thin bar split by each
  * measure's part of the blend (the mix read off this row), named in the tooltip.
  */
-function CustomScoreCell({ row, weights }: { row: SnapshotRow; weights: Record<string, number> | null }) {
+function CustomScoreCell({ row, weights, strict }: { row: SnapshotRow } & Pick<LiveContext, "weights" | "strict">) {
   const score = row.custom_score ?? null;
+  const ranked = strict?.rows.get(row.symbol);
+  if (strict && ranked) return <span title={strictText(ranked, strict.weights)}>{formatScore(score)}</span>;
   if (score === null || !weights) {
     return (
       <span className="text-muted-foreground" title="Not enough data on the measures you chose.">
@@ -471,6 +475,8 @@ type LiveContext = {
   now: number;
   /** The viewer's mix, read off the URL once for the whole grid rather than per cell. */
   weights: Record<string, number> | null;
+  /** The stricter Cupel's Blend, while the grid is ranked by it (an admin's). */
+  strict: StrictBlend | null;
 };
 
 /**
@@ -481,7 +487,7 @@ type LiveContext = {
 const CELLS: Record<ColumnId, (row: SnapshotRow, live: LiveContext) => ReactNode> = {
   rank: (row) => row.investment_rank ?? MISSING,
   stock: (row) => <StockLink row={row} />,
-  custom: (row, live) => <CustomScoreCell row={row} weights={live.weights} />,
+  custom: (row, live) => <CustomScoreCell row={row} weights={live.weights} strict={live.strict} />,
   score: (row) => <ScoreCell row={row} />,
   quality: (row) => <PercentileCell value={row.quality_percentile} />,
   momentum: (row) => <PercentileCell value={row.momentum_percentile} />,
@@ -569,6 +575,8 @@ export function ScreenerRows({
   const now = useNow(5 * 60_000);
   const mix = useSearchParams().get("w");
   const weights = useMemo(() => parseWeights(mix), [mix]);
+  const blend = useStrictBlend();
+  const strict = weights && isBlend(weights) ? blend : null;
 
   return (
     /* data-match feeds the filter box's instant pass (see FilterBar): the
@@ -581,6 +589,7 @@ export function ScreenerRows({
           market,
           now,
           weights,
+          strict,
         };
         return (
           <tr

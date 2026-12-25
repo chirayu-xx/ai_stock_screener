@@ -88,7 +88,7 @@ export function ScreenerView() {
       admin,
       run,
       filters,
-      run ? (weights) => runScores(run, market.code, weights) : undefined,
+      run ? (weights) => runScores(run, market.code, weights, admin) : undefined,
       announced,
     );
   });

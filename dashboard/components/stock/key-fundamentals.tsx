@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useShellViewer } from "@/components/browser-shell";
 import { LiveRatio } from "@/components/live-quote";
 import { BLEND_LABEL, BLEND_WEIGHTS } from "@/lib/cupel-blend.mjs";
 import { MISSING, formatNumber, formatPercent, formatRatioAsPercent } from "@/lib/format";
@@ -39,16 +40,17 @@ const RINGS = [0.25, 0.5, 0.75, 1];
  * draws (lib/run-scores.ts, shared with the screener). undefined while reading, null when absent.
  */
 function useBlend(market: MarketCode, runDate: string, rowCount: number | null, symbol: string) {
+  const admin = useShellViewer()?.role === "admin";
   const [blend, setBlend] = useState<number | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    runScores({ run_date: runDate, row_count: rowCount }, market, BLEND_WEIGHTS).then((scores) => {
+    runScores({ run_date: runDate, row_count: rowCount }, market, BLEND_WEIGHTS, admin).then((scores) => {
       if (live) setBlend(scores?.get(symbol) ?? null);
     });
     return () => {
       live = false;
     };
-  }, [market, runDate, rowCount, symbol]);
+  }, [market, runDate, rowCount, symbol, admin]);
   return blend;
 }
 

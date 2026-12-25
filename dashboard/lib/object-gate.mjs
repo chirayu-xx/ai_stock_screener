@@ -4,7 +4,7 @@
  * before the Next server loads (a request costs ~1 ms of CPU, not Next's 60-600 ms);
  * app/api/objects/route.ts answers the same way under `next dev`.
  *
- * Only the objects named here, and only display evidence with no rating: the
+ * Only the objects named here, and only display evidence with no rating (an admin's own, ADMIN_OBJECTS, apart): the
  * objects bypass row-level security, so the token (a Bearer header, verified
  * against the project's signing key) is the gate. A token with no plan claim is
  * refused rather than looked up in the allowlist: the shell refreshes it first.
@@ -87,9 +87,13 @@ const OBJECTS = {
   // Gzipped (lib/market-data.ts); passed through as stored, the browser inflates them.
   "price-calendar": (market) => `price-series/${market}/calendar.json.gz`,
   "price-series": (market, symbol) => (symbol ? `price-series/${market}/symbols/${symbol}.json.gz` : null),
+  // Every rated company by the stricter Cupel's Blend (workers/cupel_blend.py): ADMIN_OBJECTS.
+  "cupel-blend": (market) => (market === "NSE" ? "live/NSE/cupel-blend.json" : null),
   // One NSE index's daily candles, by its page slug (workers/index_bars.py).
   "index-bars": (market, slug) => (slug && market === "NSE" ? `index-bars/${market}/${slug}.json.gz` : null),
 };
+/** Objects only an admin may read: our own estimates, shown to no viewer before SEBI registration. */
+const ADMIN_OBJECTS = new Set(["cupel-blend"]);
 const MARKETS = new Set(["NSE", "US"]);
 // An exchange symbol as the publisher names its file: M&M, BAJAJ-AUTO, 500325.BO.
 export const SYMBOL = /^[A-Z0-9][A-Z0-9&._-]{0,29}$/;
@@ -182,6 +186,7 @@ export async function serveObject(request, bucket, verify, cache, ctx) {
   // The token first, always: the cache is shared by every viewer.
   const viewer = await viewerOf(request, verify);
   if (!viewer) return refuse(401, "unauthorized");
+  if (ADMIN_OBJECTS.has(name) && viewer.role !== "admin") return refuse(403, "forbidden");
   const ttl = OBJECT_TTL[name] ?? DEFAULT_TTL;
   const type = key.endsWith(".gz") ? "application/gzip" : "application/json";
   const cacheKey = new Request(new URL(`/__objects/${key}`, request.url));
