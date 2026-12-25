@@ -146,6 +146,15 @@ class WorkerTests(unittest.TestCase):
                 "C": {"url": "c26", "state": "unread", "tries": worker.MAX_TRIES}}
         self.assertEqual([row["url"] for row in worker.due_reports(documents, held, {})], ["a26"])
 
+    def test_a_failed_second_reading_keeps_the_figure(self):
+        """ONGC lost its figure when the download was cut off (25 Dec 2026)."""
+        repo = self.repo({"A": {"symbol": "A", "url": "a26", "state": "amount", "running": 5.0}}, [document("A", "a26")])
+        repo.put_live_rows.side_effect = lambda name, rows: repo.live_rows.return_value.update(rows)
+        for _ in range(worker.MAX_TRIES + 1):
+            worker.run(repo, limit=1, fetch=MagicMock(side_effect=ValueError("cut off")))
+        held = repo.live_rows.return_value["A"]
+        self.assertEqual((held["state"], held["running"], held["tries"], repo.put_live_rows.call_count), ("amount", 5.0, 3, 3))
+
     def test_a_refused_report_is_tried_three_times(self):
         repo = self.repo({}, [document("A", "a26")])
         with patch.object(worker, "read", return_value={"state": "nil"}), self.assertLogs(worker.logger):
