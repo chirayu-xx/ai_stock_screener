@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from screener.announcements import CATEGORY_IDS, EVENTS, classify, rating_move, read_when_neutral
+from screener.announcements import CATEGORY_IDS, EVENTS, classify, corrected, rating_move, read_when_neutral
 from workers import announcements as worker
 
 
@@ -110,6 +110,47 @@ class ClassifierTests(unittest.TestCase):
     def test_every_category_is_a_declared_one(self):
         for subject in ("Updates", "Press Release", "General Updates", "Outcome of Board Meeting", ""):
             self.assertIn(read(subject, "").category, CATEGORY_IDS)
+
+    def test_an_authoritys_order_is_not_a_customers(self):
+        for text in ("the order received from Deputy Commissioner of State Tax, Pune, Maharashtra.",  # ETERNAL, 25 Dec 2026
+                     "The Company has received Order from Office of the Commissioner (Appeals), Customs, Central Excise, Service tax and CGST, Jaipur",
+                     "receipt of order from Additional Commissioner CGST, Pune-II Commissionerate (Authority).",
+                     "Receipt of order from Asst Commissioner of Income tax",
+                     "Commercial Tax Department Order"):
+            with self.subTest(text=text):
+                self.check(read("General Updates", text), "legal", 0)
+                self.assertTrue(read_when_neutral("legal", None, "General Updates", text), "its filing says whether it is a demand")
+        demand = read("General Updates", "received order of revised demand from Deputy Commissioner (Appeals), Hosur")
+        self.assertEqual((demand.category, demand.event), ("legal", "penalty"))
+        self.check(read("General Updates", "received a certified true copy of the Order of the NCLT approving the Scheme of Amalgamation"), "deals", 0)
+        for text in ("receipt of order worth Rs. 24.48 Crores (incl. taxes) from Hindalco", "Purchase Order Worth 3.39 Crore (Inclusive of GST) from Webfil",
+                     "received a work order worth Rs. 5 crore from the Municipal Commissioner, Nashik"):
+            self.assertEqual(read("General Updates", text).event, "order_win", text)
+
+    def test_an_attached_document_is_not_an_attachment_of_assets(self):
+        subject = "Action(s) taken or orders passed"
+        self.check(read(subject, "Please find attached disclosure under Regulation 30"), "legal", 0)
+        self.check(read(subject, "Please see attachment for more details"), "legal", 0)
+        for text in ("attachment of bank accounts by the Income Tax Department", "Provisional attachment order by the ED", "SEBI has restrained the company"):
+            self.assertEqual(read(subject, text).event, "regulatory_restraint", text)
+
+    def test_a_filings_line_corrects_its_heading(self):
+        for category, direction, line, event in (
+            ("orders", 1, "Received GST demand order from Deputy Commissioner of State Tax, Pune", "penalty"),
+            ("orders", 1, "Received penalty from NSE", "penalty"),  # MARINE filed it under "Awarding of order(s)"
+            ("legal", 0, "Received penalty order from Bihar tax office for GST", "penalty"),
+            ("legal", 0, "Commissioner (Appeals) dropped the GST demand", "ruling_for_company"),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(corrected(category, direction, line).event, event)
+        for category, direction, line in (
+            ("orders", 1, "Won order from Supreme Court of India for 728 servers"),
+            ("orders", 1, "Won order from Bhavnagar Municipal Corporation for property tax system"),
+            ("legal", 0, "Settled claim with Patel-L&T Consortium"),
+            ("legal", -1, "Appeal withdrawn"),  # the heading already says what it is
+            ("orders", 1, None),
+        ):
+            self.assertIsNone(corrected(category, direction, line), line)
 
     def test_each_rule_names_its_event(self):
         cases = (

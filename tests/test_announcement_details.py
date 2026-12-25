@@ -318,6 +318,16 @@ project valued at ₹1,157.77 crore for 1,504 residential quarters across 11 tow
         self.assertEqual((stored["category"], stored["direction"], stored["event"]), ("orders", 1, "order_win"))
         self.assertEqual(stored["detail"], "₹5,000 cr · Won a US$500M data-centre order from a global hyperscaler")
 
+    def test_an_order_whose_filing_is_a_tax_demand_is_stored_as_one(self):
+        # Eternal, 25 Dec 2026: the event model read "the order received from Deputy Commissioner of State Tax" as a win.
+        repo = self.repo([self.row("ETERNAL", "https://x/e.pdf")])
+        session = mock.Mock()
+        session.post.return_value = Response(200, {"result": {"response": '{"line": "Received GST demand order from State Tax, Pune", "amount": "Rs. 50.5 crore"}'}})
+        with mock.patch.object(worker, "filing_text", return_value="Order confirming a demand of Rs. 50.5 crore. " * 10):
+            worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
+        (stored,) = repo.describe_company_announcements.call_args.args[0]
+        self.assertEqual((stored["category"], stored["direction"], stored["event"], stored["value_cr"]), ("legal", -1, "penalty", 50.5))
+
     def test_a_neutral_rating_is_read_from_its_filing_not_asked_for_an_event(self):
         row = {**self.row("SUNPHARMA", "https://x/s.pdf"), "category": "rating", "direction": 0, "event": None}
         repo = self.repo([row])

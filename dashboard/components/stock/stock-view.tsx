@@ -744,8 +744,7 @@ export function StockView({
                             in the {market.label} market on the last run, one
                             factor at a time; the figures beside it are what that
                             factor is scored on. The centre is {BLEND_LABEL}, the
-                            screener&apos;s mix of the five and the latest earnings
-                            call. Facts, not a recommendation.
+                            screener&apos;s own mix. Facts, not a recommendation.
                           </p>
                         </>
                       ) : (

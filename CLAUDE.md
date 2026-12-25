@@ -206,6 +206,13 @@ the scheduled workflows set the same flag.
   segments add up to filed revenue or total income within 1% (95% do: 232 of 244, 19 Dec 2026); the rest
   are as filed, with the company's `note` (Reliance's include GST). Insurers are not read. Nothing
   scores it.
+- **Banks' NPAs, margin and capital are in D1's `bank_quality`, read from their results filings.**
+  `workers/bank_quality.py`, a step of the daily full run, reads the BANKING filings in `quarterly_filings` it has not
+  read (hand-laid, evidence database, no model): gross and net NPA, return on assets and CET1 as filed, put in one unit
+  against the filing's own amounts and left null where they contradict it (`screener/bank_quality.py`). `nim_calc` and
+  `credit_cost` are worked out on balances interpolated between half-yearly sheets: a trend, 0-0.6 points under the
+  NIM a bank states. NBFCs file no NPAs there. A bank is judged on these and price to book, never PEG (owner, 24 Dec
+  2026). Nothing scores it.
 - **A company listed on BSE alone is screened in the NSE run as `SYMBOL.BO`.**
   `NSE_UNIVERSE_SOURCE=nse_with_bse_only` (set in the NSE screener and price
   series workflows) adds every mainboard company whose ISIN NSE does not list,
@@ -606,7 +613,8 @@ the scheduled workflows set the same flag.
   the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
   reads nothing once the table reaches retention. A positive or negative row with a filing is given one
   line of what it says (`detail`, and `value_cr`), and so is a live neutral rating, dividend or buyback
-  (`read_when_neutral`; NSE's fund-raising form too, whose kind (`qip`, `preferential_issue`, `rights_issue`) and size are its
+  (`read_when_neutral`; a legal matter too, since most headings say only "orders passed": its own line then decides the
+  impact, and overrules an "order" that is a penalty or tax demand, `corrected`; NSE's fund-raising form too, whose kind (`qip`, `preferential_issue`, `rights_issue`) and size are its
   own fields, no model): a rating's grades before and after decide an upgrade or downgrade (`rating_move`, grade
   then outlook, on one scale), a payout's price a share is shown against the last close ("12.3% above CMP",
   "1.25% of CMP"), both only as the filing prints them,
@@ -696,6 +704,17 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   left off. `sectors/{MARKET}/symbols.json` maps each member to its page and, where NSE classified it,
   its NSE industry (the stock page's sector link and the industry beside it, `stockIndustry`); a sector no longer grouped is removed from R2 after the directory is written. The screener's
   sector filter, sector models and breadth's sector groups stay on Yahoo's `sector`.
+- **Cupel's Blend is two things: the stricter one, NSE and admins only, and the mix everyone else sees.**
+  `workers/cupel_blend.py` (the NSE screener's last step, on the scores just published; Market breadth writes the industries it reads at 20:00 IST, before the scores exist) ranks
+  every rated NSE company on fourteen marks whose weights add to 100 (`screener/cupel_blend.WEIGHTS`, the owner's
+  judgement of 25 Dec 2026, not fitted to returns; no backtest gate) into `live/NSE/cupel-blend.json`. No rule
+  removes a company; unknown counts as the middle. `screener/guidance.py` reads targets from the promises ledger: a
+  figure counts only if the call prints it (checked in the call's text once, remembered in
+  `live/NSE/guidance-checks.json`), a target naming the year beats a general one, and an unguided year is the lower
+  of what peers guide and its own trend, never invented. `screener/forecast.py` makes sales, profit, the future PEG
+  (research added back) and the expected return from them. These are our estimates, so viewers never get them until
+  SEBI registration: the object gate refuses the object to a non-admin. The US and viewers keep the browser's mix
+  (`dashboard/lib/cupel-blend.mjs`), and `screener/recommendation.py` reads none of it.
 - **Industry pages are display evidence, on R2 only.** `workers/industries.py`, run by
   `tools/publish_market_breadth.py` from the breadth panels it already built, writes
   `industries/{MARKET}/{slug}.json` (the detail: level, 8-week rotation trail, members), then

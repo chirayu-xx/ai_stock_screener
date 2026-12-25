@@ -640,6 +640,11 @@ class DashboardRepository:
             )
         return rows
 
+    def annual_statements(self) -> dict[str, dict[str, Any]]:
+        """Each symbol's stored annual income statement, balance sheet and cash flow."""
+        rows = self._keyed("financial_statements", {"select": "symbol,statements", "has_data": "eq.true"}, page=500)
+        return {str(row["symbol"]): (row["statements"] or {}).get("annual") or {} for row in rows}
+
     # -- quarterly filings ----------------------------------------------------
 
     def has_rows(self, table: str) -> bool:
@@ -737,6 +742,22 @@ class DashboardRepository:
             )
         return len(rows)
 
+    def bank_quality(self) -> list[dict[str, Any]]:
+        """Every bank's stored quarters (``screener.bank_quality``); D1 only (``TABLE_BACKEND_D1``)."""
+        return self._keyed("bank_quality", {"select": "*"})
+
+    def upsert_bank_quality(self, rows: list[dict[str, Any]]) -> int:
+        """Banks' quarters (``workers.bank_quality``); D1 only (``TABLE_BACKEND_D1``)."""
+        if rows:
+            self._request(
+                "POST",
+                "bank_quality?on_conflict=market,symbol,period_end,is_consolidated",
+                json=self._stamped(rows),
+                headers={"Prefer": "resolution=merge-duplicates,return=minimal"},
+                retries=2,
+            )
+        return len(rows)
+
     def result_broadcasts_since(self, since: str) -> list[dict[str, Any]]:
         """Each stored filing first announced at or after ``since``: symbol and time only, in symbol order.
 
@@ -768,6 +789,13 @@ class DashboardRepository:
         """One quarter's results and figures (``workers.result_objects``); the figures first, as the feed names them."""
         return self._cloudflare_put(f"results-lines/{end}", lines, fields=list(line_fields)) and self._cloudflare_put(
             f"results/{end}", feed, fields=list(feed_fields))
+
+    def result_lines(self, end: str) -> list[dict[str, Any]]:
+        """Every filing's figures for the quarter ending on ``end``, from its object; [] when absent. Unreadable raises."""
+        store = self._cloudflare()
+        data = store.get(self._live_path(f"results-lines/{end}")) if store is not None else None
+        body = json.loads(data) if data else {"fields": (), "rows": ()}
+        return [dict(zip(body["fields"], row)) for row in body["rows"]]
 
     def result_first_seen(self) -> dict[tuple[str, str], str]:
         """When the bell first recorded each (symbol, quarter end) result, baselines included."""
@@ -1043,6 +1071,14 @@ class DashboardRepository:
         R2 only; an industry no longer grouped is removed. Without R2 secrets nothing is written.
         """
         return self._replace_folder("industries", industries, directory)
+
+    def industry_directory(self) -> dict[str, Any] | None:
+        """``industries/{market}/directory.json`` (workers/industries.py), or None when absent or unreadable."""
+        return self._cloudflare_json(f"industries/{self.market}/directory.json")
+
+    def put_cupel_blend(self, run_date: str, weights: dict[str, int], rows: list[dict[str, Any]]) -> bool:
+        """``live/{market}/cupel-blend.json``: every rated company by the stricter Blend (workers/cupel_blend.py)."""
+        return self._cloudflare_put("cupel-blend", rows, run_date=run_date, weights=weights)
 
     def _replace_folder(self, folder: str, bodies: dict[str, dict[str, Any]], directory: dict[str, Any]) -> bool:
         """Write ``{folder}/{market}/{name}.json`` for each body, then ``directory.json``, then remove the rest.
@@ -1673,6 +1709,15 @@ class DashboardRepository:
             for row in rows
         }
 
+    def scored_calls(self, since: str) -> list[dict[str, Any]]:
+        """Earnings calls held on or after ``since`` whose tone and outlook are both scored: symbol, date, scores.
+
+        An investor meeting is not the company's latest results call, and must not stand in for it.
+        """
+        return self._keyed("concall_feed", {
+            "select": "symbol,call_date,tone_score,outlook_score", "kind": "eq.earnings", "call_date": f"gte.{since}",
+            "tone_score": "not.is.null", "outlook_score": "not.is.null"})
+
     def replace_concall_feed(self, rows: list[dict[str, Any]], since: str, chunk_size: int = 200) -> int:
         """Write the feed's rows and drop calls older than ``since``.
 
@@ -2133,6 +2178,11 @@ class DashboardRepository:
             )
             written += len(chunk)
         return written
+
+    def valuation_bases(self) -> list[dict[str, Any]]:
+        """Each symbol's trailing year, balance sheet and shares (`screener.valuation_basis`)."""
+        return self._keyed("valuation_basis", {"select": (
+            "symbol,net_profit_ttm,book_equity,ebitda_ttm,revenue_ttm,total_debt,total_cash,period_end")})
 
     def valuation_basis_periods(
         self, symbols: Iterable[str], chunk_size: int = 100

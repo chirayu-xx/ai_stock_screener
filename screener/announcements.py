@@ -33,7 +33,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 #: Bump when a rule changes; stored rows carry the version that read them.
-CLASSIFIER_VERSION = 3
+CLASSIFIER_VERSION = 4
 
 #: (id, label), in the order the dashboard shows them.
 CATEGORIES = (
@@ -210,8 +210,17 @@ _GOVERNANCE = re.compile(
 )
 _RATING = re.compile(r"credit rating|\brating(?:s)? (?:action|outlook|agency)|\b(?:crisil|icra|care|india ratings|brickwork|acuite|infomerics)\b.{0,60}\brat", re.IGNORECASE)
 _PLEDGE = re.compile(r"pledg|encumbranc", re.IGNORECASE)
+#: An order a tax officer passed, not one a customer placed: "the order received from Deputy Commissioner of
+#: State Tax, Pune" read as Eternal's order win (25 Dec 2026).
+_TAX_ORDER = re.compile(
+    r"\bcommission(?:er(?:ate)?)?\b.{0,60}\b(?:appeals?|\w{0,2}gst|customs|excise|(?:income|state|central|commercial|services?)[- ]tax)\b|"
+    r"\b(?:income|state|central|commercial)[- ]tax\b.{0,30}\b(?:authorit|department|officer)|\btax authorit|\border-in-(?:appeal|original)\b",
+    re.IGNORECASE,
+)
+#: An order of a company-law tribunal, read by the rules after the orders' (a scheme is "deals").
+_TRIBUNAL_ORDER = re.compile(r"\bnclt\b|certified (?:true )?copy", re.IGNORECASE)
 _LEGAL = re.compile(
-    r"warning letter|import alert|form\s*483|\b483\b|observations?\b|show cause|penalt|tax demand|demand (?:notice|order)|"
+    _TAX_ORDER.pattern + r"|warning letter|import alert|form\s*483|\b483\b|observations?\b|show cause|penalt|tax demand|demand (?:notice|order)|"
     r"assessment order|adjudicat|arbitra|\bcourt\b|tribunal|\bnclat\b|\bsebi order|\brbi\b.{0,30}(?:penalt|order)|"
     r"income tax (?:search|survey|department)|\bsearch\b.{0,30}(?:income tax|operation)|\braid\b|\bgst\b.{0,40}(?:order|demand|notice)",
     re.IGNORECASE,
@@ -269,12 +278,17 @@ _SENIOR = re.compile(
 _FAVOURABLE = re.compile(
     r"in favou?r of (?:the )?company|in (?:its|our|their) favou?r|quash|set aside|zero observation|no observations?|"
     r"nil observation|\beir\b|establishment inspection report|voluntary action indicated|\bvai\b|"
-    r"closure of (?:the )?(?:warning letter|import alert)|lifted|withdrawn|\b(?:wins?|won|receives?|received)\b.{0,40}\baward\b",
+    r"closure of (?:the )?(?:warning letter|import alert)|lifted|withdrawn|\bdropped\b|\b(?:wins?|won|receives?|received)\b.{0,40}\baward\b",
     re.IGNORECASE,
 )
 _SEVERE_REGULATOR = re.compile(r"warning letter|import alert|official action indicated|\boai\b", re.IGNORECASE)
+#: Regulator's restraints. Assets attached, not a document: "please find attached" made 26 of 28 false (25 Dec 2026).
+_RESTRAINT = (
+    r"attachment of\b|(?:bank|property|provisional) attachment|attach(?:ed|es|ing) (?:the |its |our )?(?:bank|propert|asset|immovable|receivable)|"
+    r"freez|\bdebar(?!red from holding)|restrain|\bban\b|suspen"
+)
 _ADVERSE = re.compile(
-    r"penalt|demand|show cause|form\s*483|observations?|search|survey|raid|attach|freez|debar|restrain|\bban\b|suspen|"
+    r"penalt|demand|show cause|form\s*483|observations?|search|survey|raid|" + _RESTRAINT + r"|"
     r"\bfine\b|levied|impos",
     re.IGNORECASE,
 )
@@ -318,7 +332,7 @@ def _category(subject: str, text: str) -> str:
         ("insider", _INSIDER),
         ("results", _RESULTS),
     ):
-        if pattern.search(both):
+        if pattern.search(both) and not (category == "orders" and _TRIBUNAL_ORDER.search(both)):
             return category
     return "results" if subject.startswith("outcome of board meeting") else "other"
 
@@ -452,11 +466,12 @@ def payout_kind(category: str, event: str | None, subject: str, summary: str) ->
 
 
 def read_when_neutral(category: str, event: str | None, subject: str, summary: str) -> bool:
-    """A neutral filing still read: a rating (did the grade move?), a dividend or buyback (its price a share)
+    """A neutral filing still read: a rating (did the grade move?), a dividend or buyback (its price a share),
+    a legal matter (a penalty, a demand, or one dropped? most headings say only "orders passed")
     and NSE's form for an issue of securities (its kind and size, read without a model)."""
     if category == "fund_raise":
         return "xbrl" in subject.lower() and "issuance" in summary.lower()
-    return category == "rating" or payout_kind(category, event, subject, summary) is not None
+    return category in ("rating", "legal") or payout_kind(category, event, subject, summary) is not None
 
 
 def _first(text: str, rules: tuple[tuple[str, str], ...]) -> str | None:
@@ -481,7 +496,7 @@ _ADVERSE_EVENTS = (
     ("show_cause", r"show cause"),
     ("inspection_observations", r"form\s*483|observation"),
     ("tax_search", r"search|survey|raid"),
-    ("regulatory_restraint", r"attach|freez|debar|restrain|\bban\b|suspen"),
+    ("regulatory_restraint", _RESTRAINT),
     ("penalty", r"penalt|demand|\bfine\b|levied|impos"),
 )
 _ROLES = (
@@ -544,6 +559,20 @@ def _event(category: str, direction: int, subject: str, text: str) -> str | None
     if category == "management" and direction < 0:
         return _first(both, _ROLES) or "director_resigned"
     return None
+
+
+def corrected(category: str, direction: int, line: str | None) -> Reading | None:
+    """What a filing's own line says it is, when that overrules its heading; None when the heading stands.
+
+    An "order" that is a penalty or a tax demand, whatever subject the company filed it under (Marine's penalty
+    from NSE under "Awarding of order(s)", 30 Nov 2026), and the impact of a legal matter whose heading states none."""
+    text = str(line or "")
+    if not (category == "orders" and _LEGAL.search(text) or category == "legal" and not direction):
+        return None
+    impact = _direction("legal", "", text)
+    if not impact or (category == "orders" and impact > 0):
+        return None
+    return Reading("legal", impact, _event("legal", impact, "", text))
 
 
 def classify(record: dict[str, Any]) -> Reading:

@@ -1,0 +1,89 @@
+/**
+ * The stricter Cupel's Blend (screener/cupel_blend.py): every rated NSE company marked on fourteen
+ * measures and ranked, read from one object the evening job writes. It holds our own estimates, so it is
+ * an admin's alone until the service is SEBI-registered (lib/object-gate.mjs ADMIN_OBJECTS); everyone
+ * else, and the US, keeps the mix in lib/cupel-blend.mjs under the same button.
+ */
+
+import { BLEND_WEIGHTS } from "./cupel-blend.mjs";
+import { formatWeights } from "./custom-score.mjs";
+
+export const STRICT_OBJECT = "cupel-blend";
+
+/** Each mark's name and the group it is shown under; the keys are screener/cupel_blend.py WEIGHTS'. */
+export const STRICT_MEASURES = [
+  { key: "call", label: "Latest call", group: "Earnings call" },
+  { key: "momentum", label: "Share price", group: "Momentum" },
+  { key: "average", label: "200-day average", group: "Momentum" },
+  { key: "stage", label: "Price stage", group: "Momentum" },
+  { key: "industry", label: "Sub-industry", group: "Momentum" },
+  { key: "quality", label: "Business quality", group: "Quality" },
+  { key: "capital", label: "Return on new capital", group: "Quality" },
+  { key: "future_growth", label: "Future growth", group: "Growth" },
+  { key: "growth", label: "Past growth", group: "Growth" },
+  { key: "pace", label: "Pace against guidance", group: "Growth" },
+  { key: "peg", label: "Future PEG", group: "Value" },
+  { key: "return", label: "DCF return", group: "Value" },
+  { key: "value", label: "Cheapness today", group: "Value" },
+  { key: "steadiness", label: "Steadiness", group: "Steadiness" },
+];
+
+/** Who reads the stricter Blend: an admin, on NSE. */
+export function readsStrictBlend(market, admin) {
+  return admin && market === "NSE";
+}
+
+/** Whether a mix is Cupel's Blend itself, not one the viewer built. */
+export function isBlend(weights) {
+  return formatWeights(weights) === formatWeights(BLEND_WEIGHTS);
+}
+
+/** The object's rows by symbol. */
+export function strictRows(object) {
+  return new Map((object?.rows ?? []).map((row) => [row.symbol, row]));
+}
+
+/** Each company's place in the ranking, 0-100, by symbol: what the grid shows and sorts by. */
+export function strictScores(object) {
+  return new Map([...strictRows(object)].map(([symbol, row]) => [symbol, row.percentile]));
+}
+
+/**
+ * The groups, largest first, each with the measures inside it: [{ key, label, share, parts: [{ label, share }] }].
+ * A group of one measure has no parts, so blendMix's entries draw the same way.
+ */
+export function strictMix(weights) {
+  const groups = new Map();
+  for (const { key, label, group } of STRICT_MEASURES) {
+    groups.set(group, [...(groups.get(group) ?? []), { label, share: weights[key] ?? 0 }]);
+  }
+  return [...groups]
+    .map(([label, inside]) => ({
+      key: label,
+      label,
+      share: inside.reduce((sum, part) => sum + part.share, 0),
+      parts: inside.length > 1 ? inside.sort((a, b) => b.share - a.share) : [],
+    }))
+    .sort((a, b) => b.share - a.share);
+}
+
+/**
+ * What lifts and holds back a company, by points gained or lost against the middle:
+ * "Rank 5. Helped by Latest call (93) and Future PEG (88). Held back by Price stage (0)."
+ */
+export function strictText(row, weights) {
+  const moved = STRICT_MEASURES.filter(({ key }) => typeof row.marks[key] === "number")
+    .map(({ key, label }) => ({ text: `${label} (${Math.round(row.marks[key])})`, points: (weights[key] ?? 0) * (row.marks[key] - 50) }))
+    .sort((a, b) => b.points - a.points);
+  const up = moved.filter((entry) => entry.points > 0).slice(0, 3).map((entry) => entry.text);
+  const down = moved.filter((entry) => entry.points < 0).slice(-2).reverse().map((entry) => entry.text);
+  return [
+    `Rank ${row.rank}.`,
+    up.length ? `Helped by ${listed(up)}.` : null,
+    down.length ? `Held back by ${listed(down)}.` : null,
+  ].filter(Boolean).join(" ");
+}
+
+function listed(words) {
+  return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : words[0];
+}
