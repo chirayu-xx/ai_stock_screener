@@ -55,7 +55,7 @@ def due_reports(documents: list[dict[str, Any]], held: dict[str, dict[str, Any]]
         kept = held.get(row["symbol"]) or {}
         if kept.get("url") != row["url"]:
             return True
-        return kept["tries"] < MAX_TRIES if kept["state"] == "unread" else kept.get("reader") != READER
+        return (kept["state"] == "unread" or kept.get("reader") != READER) and kept.get("tries", 0) < MAX_TRIES
 
     return sorted((row for row in newest.values() if sectors.get(row["symbol"]) not in NO_RESEARCH and waiting(row)),
                   key=lambda row: row["announced_at"], reverse=True)
@@ -116,6 +116,8 @@ def _entry(row: dict[str, Any], pdf: bytes | Exception, before: dict[str, Any], 
     except Exception as exc:  # noqa: BLE001 -- as above
         tries = before.get("tries", 0) + 1 if before.get("url") == row["url"] else 1
         logger.warning("%s: annual report not read (%s), try %s of %s", row["symbol"], exc, tries, MAX_TRIES)
+        if before.get("url") == row["url"] and before["state"] != "unread":
+            return before | {"tries": tries}  # what an earlier reader made of the same report still stands
         return entry | {"state": "unread", "tries": tries}
 
 
