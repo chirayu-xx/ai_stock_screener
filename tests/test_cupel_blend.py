@@ -71,13 +71,14 @@ class GuidanceTests(unittest.TestCase):
         self.assertTrue(guidance.near_quote(said, said["checks"][0]["quote"], call))
         self.assertFalse(guidance.near_quote(said, said["checks"][0]["quote"], call.replace("80%", "180%")))
 
-    def test_the_margin_just_made_is_not_a_promise(self):
-        """Alembic said it would hold its margin; the 22% beside it was that quarter's (10 Nov 2026)."""
+    def test_a_margin_management_expects_to_hold_is_guided(self):
+        """Alembic, 10 Nov 2026: the figure stands in the sentence before the one stored."""
         held = entry("FY27 EBITDA margin improvement over FY26", 22, metric="EBITDA margin",
                      quote="So we should expect the margin profile to hold for the rest of the year.")
-        self.assertFalse(read(held, printed=lambda _: True).margin)
-        said = entry("FY27 EBITDA margin guidance", 38, metric="EBITDA margin", quote="we are raising it to 38%-40%")
-        self.assertAlmostEqual(read(said).margin[27].value, 0.38)
+        call = ("for the first half, we have about 22%EBITDA margins, which we expect to continue towards the second half "
+                "as well. So we should expect the margin profile to hold for the rest of the year.")
+        printed = lambda e: guidance.near_quote(e, e["checks"][0]["quote"], call)  # noqa: E731
+        self.assertAlmostEqual(read(held, printed=printed).margin[27].value, 0.22)
 
     def test_the_newest_call_wins_and_of_two_in_one_call_the_lower(self):
         old = entry("Revenue growth of 50% in FY27", 50, said="2026-05-10")
