@@ -155,21 +155,6 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: python -m workers.index_bars
 
-      # Cupel's stricter Blend over every rated company (workers/cupel_blend.py), after the
-      # industries above, which it reads. R2 only, admin only; no model and no site is asked anything.
-      - name: Rank by Cupel's Blend
-        if: ${{ !cancelled() && steps.archive-cache.outcome == 'success' }}
-        timeout-minutes: 12
-        env:
-          TABLE_BACKEND_D1: commitment_ledgers,concall_feed,bank_quality,${{ vars.TABLE_BACKEND_D1 }}
-          # The calls' text is in the object store.
-          OBJECT_STORE_BACKEND: ${{ secrets.R2_BUCKET && 'r2' || '' }}
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: python -m workers.cupel_blend ${{ inputs.dry_run && '--dry-run' || '' }}
-
   us:
     name: US
     if: inputs.market != 'NSE'

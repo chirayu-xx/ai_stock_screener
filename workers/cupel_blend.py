@@ -3,8 +3,8 @@
     python -m workers.cupel_blend --dry-run
     python -m workers.cupel_blend
 
-A step of the Market breadth workflow, after it writes the industries this reads. Every input is already
-stored by another job; no company site, exchange or model is asked anything. It writes ``live/NSE/cupel-blend.json``
+The last step of the NSE screener, on the run it has just published; the industries are the ones the Market
+breadth workflow wrote earlier that evening. Every input is already stored by another job; no company site, exchange or model is asked anything. It writes ``live/NSE/cupel-blend.json``
 (admin only, ``dashboard/lib/object-gate.mjs``) and ``live/NSE/guidance-checks.json``: which guided figures a call
 really prints, so a call's text is read once and not every night. Rules: `screener.cupel_blend`.
 """
@@ -36,8 +36,10 @@ SNAPSHOT_FIELDS = (
     "quality_score", "growth_score", "momentum_score", "value_score", "risk_score",
     "price_to_ma200_pct", "ma200_slope_pct", "stage",
 )
-#: A quarter's results are due 45 days after it ends, a year's 60 (SEBI LODR regulation 33).
-RESULTS_DUE_DAYS, YEAR_DUE_DAYS = 45, 60
+#: A quarter's results are due 45 days after it ends (SEBI LODR regulation 33).
+RESULTS_DUE_DAYS = 45
+#: The vendor carries a filed year weeks after its due day: until then the year before still serves.
+YEAR_DUE_DAYS = 120
 #: A target nobody has repeated for this long is taken as gone quiet.
 STANDING_DAYS = 270
 TONE_SHARE = 0.15  # dashboard/lib/custom-score.mjs callSignals
@@ -47,7 +49,7 @@ Quarters = Mapping[bool, Mapping[str, float]]
 
 
 def results_due(today: date) -> tuple[date, int]:
-    """The last quarter every company has had to file, and the last financial year (two digits)."""
+    """The last quarter every company has had to file, and the oldest financial year accounts may end in (two digits)."""
     end = _quarter_end(today - timedelta(days=RESULTS_DUE_DAYS))
     if end > today - timedelta(days=RESULTS_DUE_DAYS):
         end = _quarter_before(end)
@@ -234,6 +236,11 @@ def gather(repo, text_of: Callable[[str, str], str | None], today: date) -> tupl
     ledgers = {row["symbol"]: row["ledger"] for row in repo.commitment_timelines(None)}
     said = outlooks_said(repo.calls_since(last.isoformat()))
     heard = _newest(repo.scored_calls((today - timedelta(days=cupel_blend.CALL_MAX_AGE_DAYS)).isoformat()), "call_date")
+    needed = {"NSE industries": nse, "valuation bases": bases, "annual statements": annual, "quarterly sales": sales,
+              "promises ledgers": ledgers, "call outlooks": said, "scored calls": heard}
+    if missing := [name for name, rows in needed.items() if not rows]:
+        # Each would read as "unknown" on every company: a wrong ranking that looks like a right one.
+        raise RuntimeError(f"nothing read for {', '.join(missing)}: the last ranking stays")
     research = repo.live_rows("research-spend") or {}
     printed = Printed((repo.live_rows(CHECKS) or {}).get("NSE", {}).get("printed") or {})
 

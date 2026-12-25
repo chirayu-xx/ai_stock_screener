@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { BLEND_WEIGHTS } from "./cupel-blend.mjs";
 import { objectKey, serveObject } from "./object-gate.mjs";
-import { STRICT_MEASURES, STRICT_OBJECT, isBlend, readsStrictBlend, strictMix, strictRows, strictText } from "./strict-blend.mjs";
+import { STRICT_MEASURES, STRICT_OBJECT, isBlend, readsStrictBlend, strictMix, strictRows, strictScores, strictText } from "./strict-blend.mjs";
 
 const source = readFileSync(new URL("../../screener/cupel_blend.py", import.meta.url), "utf8");
 const WEIGHTS = Object.fromEntries(
@@ -40,6 +40,16 @@ test("a row says what lifts it and what holds it back", () => {
   assert.equal(strictText({ symbol: "A", rank: 9, marks: {} }, WEIGHTS), "Rank 9.");
   assert.equal(strictRows({ rows: [row] }).get("TERASOFT"), row);
   assert.equal(strictRows(null).size, 0);
+});
+
+test("the grid's score is the place in the ranking", () => {
+  assert.deepEqual([...strictScores({ rows: [{ symbol: "A", percentile: 99.8, score: 75 }] })], [["A", 99.8]]);
+});
+
+test("every surface that scores a run asks for the stricter Blend, or the CSV and the screen disagree", () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("./run-scores.ts"), /readStrictBlend\(market, admin\)/);
+  assert.match(read("./queries.ts"), /strictBlendScores\(market, admin, weights\)\) \?\? runScores\(/);
 });
 
 test("the gate gives the object to an admin and refuses every other viewer", async () => {

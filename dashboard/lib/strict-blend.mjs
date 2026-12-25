@@ -43,6 +43,11 @@ export function strictRows(object) {
   return new Map((object?.rows ?? []).map((row) => [row.symbol, row]));
 }
 
+/** Each company's place in the ranking, 0-100, by symbol: what the grid shows and sorts by. */
+export function strictScores(object) {
+  return new Map([...strictRows(object)].map(([symbol, row]) => [symbol, row.percentile]));
+}
+
 /**
  * The groups, largest first, each with the measures inside it: [{ key, label, share, parts: [{ label, share }] }].
  * A group of one measure has no parts, so blendMix's entries draw the same way.

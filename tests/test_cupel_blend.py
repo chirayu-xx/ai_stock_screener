@@ -2,6 +2,8 @@
 
 import unittest
 from datetime import date
+from pathlib import Path
+from unittest import mock
 
 from screener import cupel_blend, forecast, guidance
 from screener.cupel_blend import Company, Industry
@@ -68,6 +70,15 @@ class GuidanceTests(unittest.TestCase):
         self.assertFalse(guidance.in_quotes(said))
         self.assertTrue(guidance.near_quote(said, said["checks"][0]["quote"], call))
         self.assertFalse(guidance.near_quote(said, said["checks"][0]["quote"], call.replace("80%", "180%")))
+
+    def test_a_margin_management_expects_to_hold_is_guided(self):
+        """Alembic, 10 Nov 2026: the figure stands in the sentence before the one stored."""
+        held = entry("FY27 EBITDA margin improvement over FY26", 22, metric="EBITDA margin",
+                     quote="So we should expect the margin profile to hold for the rest of the year.")
+        call = ("for the first half, we have about 22%EBITDA margins, which we expect to continue towards the second half "
+                "as well. So we should expect the margin profile to hold for the rest of the year.")
+        printed = lambda e: guidance.near_quote(e, e["checks"][0]["quote"], call)  # noqa: E731
+        self.assertAlmostEqual(read(held, printed=printed).margin[27].value, 0.22)
 
     def test_the_newest_call_wins_and_of_two_in_one_call_the_lower(self):
         old = entry("Revenue growth of 50% in FY27", 50, said="2026-05-10")
@@ -264,13 +275,37 @@ class RankTests(unittest.TestCase):
         self.assertIsNone(rows[0]["peg_before_research"])
 
 
+class WorkflowTests(unittest.TestCase):
+    def test_it_ranks_the_scores_just_published(self):
+        """In Market breadth (20:00 IST) it read the evening before's: the screener starts at 20:37."""
+        workflows = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+        screener = (workflows / "daily-stock-screener.yml").read_text()
+        self.assertGreater(screener.index("-m workers.cupel_blend"), screener.index("-m workers.dashboard_publisher"))
+        self.assertNotIn("workers.cupel_blend", (workflows / "market-breadth.yml").read_text())
+
+
 class WorkerTests(unittest.TestCase):
     def test_the_quarter_and_year_every_company_has_filed(self):
         self.assertEqual(worker.results_due(date(2026, 12, 23)), (QUARTER, 26))
         self.assertEqual(worker.results_due(date(2026, 11, 10)), (date(2026, 6, 30), 26))
         self.assertEqual(worker.results_due(date(2027, 2, 14)), (date(2026, 12, 31), 26))
-        self.assertEqual(worker.results_due(date(2027, 5, 29)), (date(2027, 3, 31), 26))
-        self.assertEqual(worker.results_due(date(2027, 5, 30)), (date(2027, 3, 31), 27))
+        # The new year is asked for only once the vendor has had time to carry it.
+        self.assertEqual(worker.results_due(date(2027, 5, 30)), (date(2027, 3, 31), 26))
+        self.assertEqual(worker.results_due(date(2027, 7, 29)), (date(2027, 3, 31), 27))
+
+    def test_a_missing_input_stops_the_ranking(self):
+        """An empty read marks every company "unknown" on it: a wrong ranking that looks like a right one."""
+        rated = {"symbol": "A", "unrated_reason": None, "final_score": 50}
+        repo = mock.Mock()
+        repo.latest_snapshot_fields.return_value = ("2026-12-23", [rated])
+        repo.industry_directory.return_value = {"industries": []}
+        for read in (repo.valuation_bases, repo.result_lines, repo.bank_quality, repo.commitment_timelines,
+                     repo.calls_since, repo.scored_calls):
+            read.return_value = []
+        repo.annual_statements.return_value = {}
+        repo.nse_sectors_object.return_value = {"rows": [{"symbol": "A"}]}
+        with self.assertRaisesRegex(RuntimeError, "valuation bases, annual statements, quarterly sales, promises ledgers"):
+            worker.gather(repo, lambda symbol, day: None, TODAY)
 
     def test_sales_so_far_use_the_quarters_filed_this_year(self):
         held = books()

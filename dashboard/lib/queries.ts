@@ -3,6 +3,8 @@ import "server-only";
 import { cache } from "react";
 
 import { isAdmin } from "@/lib/auth";
+import { readLiveBody } from "@/lib/live-objects";
+import { STRICT_OBJECT, isBlend, readsStrictBlend, strictScores } from "@/lib/strict-blend.mjs";
 import { formatWeights } from "@/lib/custom-score.mjs";
 import {
   FETCH_CHUNK,
@@ -227,9 +229,10 @@ export async function getSnapshotPage(
   options: Omit<SnapshotPageOptions, "scores"> = {},
 ): Promise<{ rows: SnapshotRow[]; total: number }> {
   const supabase = await createClient();
-  return readSnapshotPage(supabase, await isAdmin(), market, runDate, filters, {
+  const admin = await isAdmin();
+  return readSnapshotPage(supabase, admin, market, runDate, filters, {
     ...options,
-    scores: (weights) => runScores(supabase, market, runDate, weights),
+    scores: async (weights) => (await strictBlendScores(market, admin, weights)) ?? runScores(supabase, market, runDate, weights),
   });
 }
 
@@ -1064,6 +1067,13 @@ export const getMarketDay = cache(
     });
   },
 );
+
+/** The stricter Cupel's Blend for an admin's own request (lib/strict-blend.mjs), as the browser's runScores gives it. */
+async function strictBlendScores(market: MarketCode, admin: boolean, weights: Record<string, number>) {
+  if (!isBlend(weights) || !readsStrictBlend(market, admin)) return null;
+  const body = await readLiveBody(market, STRICT_OBJECT).catch(() => null);
+  return body ? strictScores(body) : null;
+}
 
 /**
  * The viewer's score (lib/custom-score.mjs) for every rated row of a run; null on a failed read.

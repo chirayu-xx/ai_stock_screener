@@ -19,10 +19,3 @@ export function blendMix() {
     .map((entry) => ({ ...entry, label: labels.get(entry.key) ?? entry.key }))
     .sort((a, b) => b.share - a.share);
 }
-
-/** The mix in words: "earnings call 33%, momentum 20%, …". */
-export function blendText() {
-  return blendMix()
-    .map((entry) => `${entry.label.toLowerCase()} ${entry.share}%`)
-    .join(", ");
-}

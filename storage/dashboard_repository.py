@@ -791,9 +791,11 @@ class DashboardRepository:
             f"results/{end}", feed, fields=list(feed_fields))
 
     def result_lines(self, end: str) -> list[dict[str, Any]]:
-        """Every filing's figures for the quarter ending on ``end``, from its object; [] when absent."""
-        body = self._cloudflare_json(self._live_path(f"results-lines/{end}"))
-        return [dict(zip(body["fields"], row)) for row in body["rows"]] if body else []
+        """Every filing's figures for the quarter ending on ``end``, from its object; [] when absent. Unreadable raises."""
+        store = self._cloudflare()
+        data = store.get(self._live_path(f"results-lines/{end}")) if store is not None else None
+        body = json.loads(data) if data else {"fields": (), "rows": ()}
+        return [dict(zip(body["fields"], row)) for row in body["rows"]]
 
     def result_first_seen(self) -> dict[tuple[str, str], str]:
         """When the bell first recorded each (symbol, quarter end) result, baselines included."""

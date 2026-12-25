@@ -705,7 +705,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   its NSE industry (the stock page's sector link and the industry beside it, `stockIndustry`); a sector no longer grouped is removed from R2 after the directory is written. The screener's
   sector filter, sector models and breadth's sector groups stay on Yahoo's `sector`.
 - **Cupel's Blend is two things: the stricter one, NSE and admins only, and the mix everyone else sees.**
-  `workers/cupel_blend.py` (a step of the Market breadth workflow's NSE job, after the industries it reads) ranks
+  `workers/cupel_blend.py` (the NSE screener's last step, on the scores just published; Market breadth writes the industries it reads at 20:00 IST, before the scores exist) ranks
   every rated NSE company on fourteen marks whose weights add to 100 (`screener/cupel_blend.WEIGHTS`, the owner's
   judgement of 25 Dec 2026, not fitted to returns; no backtest gate) into `live/NSE/cupel-blend.json`. No rule
   removes a company; unknown counts as the middle. `screener/guidance.py` reads targets from the promises ledger: a
