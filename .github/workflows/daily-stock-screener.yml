@@ -365,4 +365,11 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: python -m workers.cupel_blend
+        # Once a day, so a passing failure is tried again.
+        run: |
+          for attempt in 1 2 3; do
+            python -m workers.cupel_blend && exit 0
+            sleep 45
+          done
+          echo "::warning::Cupel's Blend not ranked today: the last ranking stays."
+          exit 1

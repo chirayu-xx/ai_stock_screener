@@ -11,7 +11,7 @@
  * would bury the thing the view is about.
  */
 
-import { BLEND_LABEL, BLEND_QUERY, blendText } from "@/lib/cupel-blend.mjs";
+import { BLEND_LABEL, BLEND_QUERY } from "@/lib/cupel-blend.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { VIEW_KEYS, applyView, litViews, removeView, viewIsActive } from "@/lib/view-match.mjs";
 
@@ -41,7 +41,7 @@ export const PRESETS: readonly Preset[] = [
     id: "cupel-blend",
     group: "Score",
     label: BLEND_LABEL,
-    description: `Every stock ranked by Cupel's own mix: ${blendText()}.`,
+    description: "Every stock ranked by Cupel's own mix.",
     query: BLEND_QUERY,
     factorOnly: true,
   },

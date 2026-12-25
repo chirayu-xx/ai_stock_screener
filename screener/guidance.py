@@ -165,10 +165,15 @@ def _kind(metric: str, unit: str) -> str | None:
     return None
 
 
+def _figures_in(title: str) -> list[float]:
+    """The numbers a title states, its years and spans of time apart."""
+    bare = re.sub(r"fy\s*'?\d+|20\d\d|\(.*?\)|\d+(?:-\d+)? (?:years|quarters|months)", " ", title.lower().replace(",", ""))
+    return [float(number) for number in re.findall(r"\d+(?:\.\d+)?", bare)]
+
+
 def _lower_in_title(value: float, high: float | None, title: str) -> float:
     """Where the title and the stored figure disagree, the lower of the two."""
-    bare = re.sub(r"fy\s*'?\d+|20\d\d|\(.*?\)|\d+(?:-\d+)? (?:years|quarters|months)", " ", title.lower().replace(",", ""))
-    said = [float(number) for number in re.findall(r"\d+(?:\.\d+)?", bare)]
+    said = _figures_in(title)
     if not said or value in said or high in said:
         return value
     return min([value, *(number for number in said if value / 2 <= number <= value * 2)])
@@ -202,6 +207,9 @@ def read(
         if kind == "sales" and sales and not 0.6 <= value * CRORE / sales <= 12:
             continue
         if not printed(entry):
+            continue
+        # Near talk of holding a margin stands the quarter's own, not a promise: Alembic's 22% (10 Nov 2026).
+        if kind == "margin" and not (_figures_in(title) or in_quotes(entry)):
             continue
         if kind in ("sales", "growth"):
             value = _lower_in_title(value, entry["value_high"], title)

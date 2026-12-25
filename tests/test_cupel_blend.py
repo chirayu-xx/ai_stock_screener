@@ -3,6 +3,7 @@
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 from screener import cupel_blend, forecast, guidance
 from screener.cupel_blend import Company, Industry
@@ -69,6 +70,14 @@ class GuidanceTests(unittest.TestCase):
         self.assertFalse(guidance.in_quotes(said))
         self.assertTrue(guidance.near_quote(said, said["checks"][0]["quote"], call))
         self.assertFalse(guidance.near_quote(said, said["checks"][0]["quote"], call.replace("80%", "180%")))
+
+    def test_the_margin_just_made_is_not_a_promise(self):
+        """Alembic said it would hold its margin; the 22% beside it was that quarter's (10 Nov 2026)."""
+        held = entry("FY27 EBITDA margin improvement over FY26", 22, metric="EBITDA margin",
+                     quote="So we should expect the margin profile to hold for the rest of the year.")
+        self.assertFalse(read(held, printed=lambda _: True).margin)
+        said = entry("FY27 EBITDA margin guidance", 38, metric="EBITDA margin", quote="we are raising it to 38%-40%")
+        self.assertAlmostEqual(read(said).margin[27].value, 0.38)
 
     def test_the_newest_call_wins_and_of_two_in_one_call_the_lower(self):
         old = entry("Revenue growth of 50% in FY27", 50, said="2026-05-10")
@@ -279,8 +288,23 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(worker.results_due(date(2026, 12, 23)), (QUARTER, 26))
         self.assertEqual(worker.results_due(date(2026, 11, 10)), (date(2026, 6, 30), 26))
         self.assertEqual(worker.results_due(date(2027, 2, 14)), (date(2026, 12, 31), 26))
-        self.assertEqual(worker.results_due(date(2027, 5, 29)), (date(2027, 3, 31), 26))
-        self.assertEqual(worker.results_due(date(2027, 5, 30)), (date(2027, 3, 31), 27))
+        # The new year is asked for only once the vendor has had time to carry it.
+        self.assertEqual(worker.results_due(date(2027, 5, 30)), (date(2027, 3, 31), 26))
+        self.assertEqual(worker.results_due(date(2027, 7, 29)), (date(2027, 3, 31), 27))
+
+    def test_a_missing_input_stops_the_ranking(self):
+        """An empty read marks every company "unknown" on it: a wrong ranking that looks like a right one."""
+        rated = {"symbol": "A", "unrated_reason": None, "final_score": 50}
+        repo = mock.Mock()
+        repo.latest_snapshot_fields.return_value = ("2026-12-23", [rated])
+        repo.industry_directory.return_value = {"industries": []}
+        for read in (repo.valuation_bases, repo.result_lines, repo.bank_quality, repo.commitment_timelines,
+                     repo.calls_since, repo.scored_calls):
+            read.return_value = []
+        repo.annual_statements.return_value = {}
+        repo.nse_sectors_object.return_value = {"rows": [{"symbol": "A"}]}
+        with self.assertRaisesRegex(RuntimeError, "valuation bases, annual statements, quarterly sales, promises ledgers"):
+            worker.gather(repo, lambda symbol, day: None, TODAY)
 
     def test_sales_so_far_use_the_quarters_filed_this_year(self):
         held = books()

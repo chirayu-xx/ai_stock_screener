@@ -2,8 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-import { useShellViewer } from "@/components/browser-shell";
-import { useMarket } from "@/components/market-provider";
+import { useMarket, useShowRatings } from "@/components/market-provider";
 import { readObject } from "@/lib/browser-objects";
 import type { MarketCode } from "@/lib/markets";
 import { STRICT_OBJECT, readsStrictBlend, strictRows } from "@/lib/strict-blend.mjs";
@@ -44,7 +43,7 @@ function subscribe(listener: () => void) {
 /** The same, for a component: null until it is read, and drawn whoever read it. */
 export function useStrictBlend(): StrictBlend | null {
   const market = useMarket().code;
-  const admin = useShellViewer()?.role === "admin";
+  const admin = useShowRatings();
   useEffect(() => void readStrictBlend(market, admin), [market, admin]);
   const blend = useSyncExternalStore(subscribe, () => held, () => null);
   return readsStrictBlend(market, admin) ? blend : null;
