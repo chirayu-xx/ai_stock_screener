@@ -41,7 +41,7 @@ from screener.announcement_detail import (
     per_share_rupees,
     quoted_amount,
 )
-from screener.announcements import MODEL_EVENTS, payout_kind, rating_grade, rating_move
+from screener.announcements import MODEL_EVENTS, corrected, payout_kind, rating_grade, rating_move
 from screener.numeric import round_half_up
 
 logger = logging.getLogger(__name__)
@@ -104,7 +104,7 @@ def _strip_total(match: re.Match) -> str:
 
 
 EVENT_SYSTEM = """You read the subject and summary of one Indian stock-exchange announcement and say whether it reports one of these business events for the company:
-order_win: the company received or won an order, contract or work order from a customer.
+order_win: the company received or won an order, contract or work order from a customer (never an order passed by a tax officer, court, tribunal or regulator).
 capacity_added: the company commissioned or started production at a plant, unit, line or project.
 launch: the company launched a product.
 approval_granted: a regulator approved one of the company's products or plants (e.g. a drug approval).
@@ -244,6 +244,8 @@ def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | N
     words = clean_words(reading.get("line"))
     if words and any(name.lower() in words.lower() and name.lower() not in text.lower() for name in EXAMPLE_NAMES):
         words = None
+    if reread := corrected(row["category"], int(row.get("direction") or 0), words):
+        row = {**row, "category": reread.category, "direction": reread.direction, "event": reread.event}
     fact = None
     if row["category"] == "rating":
         row, fact = rating_fact(row, reading, text)
