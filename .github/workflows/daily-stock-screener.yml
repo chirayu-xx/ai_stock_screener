@@ -346,3 +346,23 @@ jobs:
           csv="$(ls -1 "${OUTPUT_DIR}"/advanced_analysis_*.csv | sort | tail -n 1)"
           echo "Publishing ${csv} to the dashboard read model"
           python -m workers.dashboard_publisher --csv "${csv}" --if-exists skip
+
+      - name: Rank by Cupel's Blend
+        # Cupel's stricter Blend (workers/cupel_blend.py) over the run just published, with the
+        # industries the Market breadth job wrote at 20:00 IST. In that job it ranked on the evening
+        # before's scores: this one starts at 20:37 IST. R2 only, admin only; a failure keeps the last
+        # ranking and must not fail the day's run.
+        if: success() && steps.schedule-dedupe.outputs.skip != 'true' && steps.session-guard.outputs.skip != 'true' && (github.event_name == 'schedule' || inputs.scheduled || inputs.mode == 'production')
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          TABLE_BACKEND_D1: commitment_ledgers,concall_feed,bank_quality,${{ vars.TABLE_BACKEND_D1 }}
+          # The calls' text is in the object store.
+          OBJECT_STORE_BACKEND: ${{ secrets.R2_BUCKET && 'r2' || '' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python -m workers.cupel_blend

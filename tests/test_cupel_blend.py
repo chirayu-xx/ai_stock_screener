@@ -2,6 +2,7 @@
 
 import unittest
 from datetime import date
+from pathlib import Path
 
 from screener import cupel_blend, forecast, guidance
 from screener.cupel_blend import Company, Industry
@@ -262,6 +263,15 @@ class RankTests(unittest.TestCase):
         guided = none_given()._replace(growth={None: target(0.25, title="25% a year")})
         rows = cupel_blend.rank([company("A", books=books(), guided=guided, research=60 * CRORE)], TODAY)
         self.assertIsNone(rows[0]["peg_before_research"])
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_it_ranks_the_scores_just_published(self):
+        """In Market breadth (20:00 IST) it read the evening before's: the screener starts at 20:37."""
+        workflows = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+        screener = (workflows / "daily-stock-screener.yml").read_text()
+        self.assertGreater(screener.index("-m workers.cupel_blend"), screener.index("-m workers.dashboard_publisher"))
+        self.assertNotIn("workers.cupel_blend", (workflows / "market-breadth.yml").read_text())
 
 
 class WorkerTests(unittest.TestCase):

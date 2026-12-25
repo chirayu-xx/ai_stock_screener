@@ -3,8 +3,8 @@
     python -m workers.cupel_blend --dry-run
     python -m workers.cupel_blend
 
-A step of the Market breadth workflow, after it writes the industries this reads. Every input is already
-stored by another job; no company site, exchange or model is asked anything. It writes ``live/NSE/cupel-blend.json``
+The last step of the NSE screener, on the run it has just published; the industries are the ones the Market
+breadth workflow wrote earlier that evening. Every input is already stored by another job; no company site, exchange or model is asked anything. It writes ``live/NSE/cupel-blend.json``
 (admin only, ``dashboard/lib/object-gate.mjs``) and ``live/NSE/guidance-checks.json``: which guided figures a call
 really prints, so a call's text is read once and not every night. Rules: `screener.cupel_blend`.
 """
