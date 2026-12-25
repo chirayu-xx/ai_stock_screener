@@ -106,6 +106,8 @@ test("a loss or a falling profit is said, not dashed", () => {
   assert.deepEqual(figure({ annual: made(-3, -2, -1), peRatio: -9 }, "eps_growth"), ["Profit growth", "Loss"]);
   assert.deepEqual(figure({ annual: made(-3, -2, 1), peRatio: 40 }, "eps_growth"), ["Profit growth", "Back in profit"]);
   assert.deepEqual(figure({ annual: made(9, 8, 7), peRatio: 12 }, "peg"), ["PEG", "Profit falling"]);
+  assert.deepEqual(figure({ annual: made(-3, 2, 7), peRatio: 12 }, "peg"), ["PEG", "Past loss"]);
+  assert.deepEqual(figure({ annual: made(null, null, 7), peRatio: 12 }, "peg"), ["PEG", null]);
 });
 
 test("the next years' figures are named as such, and stand in only where there are any", () => {

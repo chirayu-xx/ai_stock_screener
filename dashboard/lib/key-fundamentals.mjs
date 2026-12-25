@@ -131,12 +131,21 @@ function profitGrowth(income) {
   return latest > 0 ? "Back in profit" : "Loss";
 }
 
+/** Whether profit is reported for the latest year and the one its growth is measured from, and that one was a loss. */
+function beganInLoss(income) {
+  const values = newestFirst(income).slice(0, 4).map((p) => at(income, profitLine(income), p));
+  return values.length > 1 && !values.includes(null) && values.at(-1) <= 0;
+}
+
 /** P/E over past profit growth, or why there is none. */
 function pastPeg(peRatio, income) {
   const rate = profitCagr(income);
   const ratio = num(peRatio);
   if (ratio !== null && ratio <= 0) return "Loss";
-  return peg(ratio, rate) ?? (ratio !== null && rate !== null ? "Profit falling" : null);
+  if (ratio === null) return null;
+  if (rate !== null) return peg(ratio, rate) ?? "Profit falling";
+  // In profit now, with no rate: the first year it would be measured from was a loss.
+  return beganInLoss(income) ? "Past loss" : null;
 }
 
 /**
