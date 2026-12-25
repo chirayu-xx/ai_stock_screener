@@ -1708,9 +1708,12 @@ class DashboardRepository:
         }
 
     def scored_calls(self, since: str) -> list[dict[str, Any]]:
-        """Calls held on or after ``since`` whose tone and outlook are both scored: symbol, date and the two scores."""
+        """Earnings calls held on or after ``since`` whose tone and outlook are both scored: symbol, date, scores.
+
+        An investor meeting is not the company's latest results call, and must not stand in for it.
+        """
         return self._keyed("concall_feed", {
-            "select": "symbol,call_date,tone_score,outlook_score", "call_date": f"gte.{since}",
+            "select": "symbol,call_date,tone_score,outlook_score", "kind": "eq.earnings", "call_date": f"gte.{since}",
             "tone_score": "not.is.null", "outlook_score": "not.is.null"})
 
     def replace_concall_feed(self, rows: list[dict[str, Any]], since: str, chunk_size: int = 200) -> int:

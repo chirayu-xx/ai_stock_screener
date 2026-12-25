@@ -6,6 +6,7 @@ from datetime import date
 from screener import cupel_blend, forecast, guidance
 from screener.cupel_blend import Company, Industry
 from screener.guidance import CRORE, Target, none_given
+from storage.dashboard_repository import DashboardRepository
 from workers import cupel_blend as worker
 
 TODAY = date(2026, 12, 23)
@@ -282,6 +283,21 @@ class WorkerTests(unittest.TestCase):
         quarters = {False: {"2026-06-30": 25 * CRORE, "2026-09-30": 35 * CRORE,
                             "2025-12-31": 25 * CRORE, "2026-03-31": 25 * CRORE}}
         self.assertAlmostEqual(worker.sales_so_far(quarters, books(), QUARTER), 0.2)
+
+    def test_an_investor_meeting_does_not_replace_the_results_call(self):
+        """Coforge fell from 12th to outside the top 50 on an investor meeting (10 Dec 2026)."""
+        asked = {}
+        repo = DashboardRepository("https://example.test", "key", market="NSE")
+        repo._keyed = lambda table, params: asked.update({table: params}) or []
+        repo.scored_calls("2026-06-26")
+        self.assertEqual(asked["concall_feed"]["kind"], "eq.earnings")
+
+        def call(day, growth):
+            said = {"growth_pct": growth, "scope": "company", "growth_metric": "revenue", "period": "FY27"}
+            return {"symbol": "A", "call_date": day, "transcript_outlooks": [{"created_at": day, "extraction": {"guidance": said}}]}
+
+        found = worker.outlooks_said([call("2026-10-23", 20), call("2026-12-10", None)])
+        self.assertEqual((found["A"][0], found["A"][1]["growth_pct"]), ("2026-10-23", 20))
 
     def test_a_call_is_read_once_and_an_unreadable_one_is_asked_again(self):
         said = entry("Revenue growth of 80% in FY27", 80, quote="Yes, that is what we expect this year.")

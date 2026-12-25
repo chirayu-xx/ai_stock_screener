@@ -169,14 +169,17 @@ def _newest(rows: Iterable[dict[str, Any]], day: str) -> dict[str, dict[str, Any
 
 
 def outlooks_said(calls: Iterable[dict[str, Any]]) -> dict[str, tuple[str, dict[str, Any]]]:
-    """Each company's newest read call: its date and what it guided (``sentiment.outlook``)."""
+    """The newest call in which each company guided a growth rate: its date and what it said (``sentiment.outlook``).
+
+    A later investor meeting that gave none does not take back what the results call said.
+    """
     read = []
     for call in calls:
         outlook = max((row for row in call.get("transcript_outlooks") or [] if row.get("extraction")),
                       key=lambda row: str(row.get("created_at")), default=None)
-        if outlook:
-            read.append({"symbol": call["symbol"], "call_date": str(call["call_date"])[:10],
-                         "guidance": outlook["extraction"].get("guidance") or {}})
+        said = (outlook["extraction"].get("guidance") or {}) if outlook else {}
+        if said.get("growth_pct") is not None:
+            read.append({"symbol": call["symbol"], "call_date": str(call["call_date"])[:10], "guidance": said})
     return {symbol: (row["call_date"], row["guidance"]) for symbol, row in _newest(read, "call_date").items()}
 
 
