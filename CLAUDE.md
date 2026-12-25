@@ -206,6 +206,13 @@ the scheduled workflows set the same flag.
   segments add up to filed revenue or total income within 1% (95% do: 232 of 244, 19 Dec 2026); the rest
   are as filed, with the company's `note` (Reliance's include GST). Insurers are not read. Nothing
   scores it.
+- **Banks' NPAs, margin and capital are in D1's `bank_quality`, read from their results filings.**
+  `workers/bank_quality.py`, a step of the daily full run, reads the BANKING filings in `quarterly_filings` it has not
+  read (hand-laid, evidence database, no model): gross and net NPA, return on assets and CET1 as filed, put in one unit
+  against the filing's own amounts and left null where they contradict it (`screener/bank_quality.py`). `nim_calc` and
+  `credit_cost` are worked out on balances interpolated between half-yearly sheets: a trend, 0-0.6 points under the
+  NIM a bank states. NBFCs file no NPAs there. A bank is judged on these and price to book, never PEG (owner, 24 Dec
+  2026). Nothing scores it.
 - **A company listed on BSE alone is screened in the NSE run as `SYMBOL.BO`.**
   `NSE_UNIVERSE_SOURCE=nse_with_bse_only` (set in the NSE screener and price
   series workflows) adds every mainboard company whose ISIN NSE does not list,
