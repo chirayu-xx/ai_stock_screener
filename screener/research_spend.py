@@ -3,7 +3,8 @@
 The board's report must state it (Rule 8(3), Companies (Accounts) Rules, 2014), under technology
 absorption. Companies word it a few dozen ways, so ``read`` finds each place research money is named,
 takes the figure there with its unit, and prefers the legal section. A figure from anywhere else counts
-only when a second place in the report agrees with it.
+only when a second place in the report agrees with it. The legal section is the parent company's, so where the
+report confirms a larger one for the group, that is taken: the profit it is added back to is the group's.
 
 Amounts are Rs crore. ``running`` was charged to profit; ``capital`` (labs, machines) was not, so only
 ``running`` may be added back to a profit.
@@ -19,14 +20,16 @@ from screener.numeric import round_half_up
 RESEARCH = r"(?:research\s*(?:and|&|/)?\s*(?:product\s*)?development|\br\s?[&n]\s?d\b)"
 MENTIONS = re.compile(r"research|\br\s?&\s?d\b|technology\s+absorption", re.I)
 _ANCHOR = re.compile(
-    rf"(?:expenditures?|expenses?|amounts?|costs?|spend(?:ing)?|spent|incurred|investments?)[^.;:]{{0,50}}?{RESEARCH}"
+    rf"(?:expenditures?|expenses?|amounts?|costs?|spend(?:ing)?|spent|incurred|investments?)(?:[^.;:]|\.(?=\d)){{0,50}}?{RESEARCH}"
     rf"(?:\s*\(\s*r\s?&\s?d\s*\))?(?:\s+(?:expenditure|expenses|activities))?"
-    rf"|{RESEARCH}\s*(?:\(\s*r\s?&\s?d\s*\)\s*)?(?:expenditure|expenses?|costs?|spend)"
+    rf"|{RESEARCH}\s*(?:\(\s*r\s?&\s?d\s*\)\s*)?(?:expenditure|expenses?|costs?|spend|investments?)"
     rf"|research\s+expenditure|{RESEARCH}(?=\s+\d[\d,]*\.\d+\s+[\d-])", re.I)
 _LEGAL = re.compile(r"technology\s+absorption|foreign\s+exchange\s+earning|conservation\s+of\s+energy", re.I)
-_STOP = re.compile(r"foreign\s+exchange|technology\s+absorption,\s*adap|form\s+no|for and on behalf|corporate social|conservation of energy", re.I)
+_STOP = re.compile(r"foreign\s+exchange|repatriation|fob value|technology\s+absorption,\s*adap|form\s+no|for and on behalf|corporate social|conservation of energy", re.I)
 # The sustainability section's "percentage of R&D and capex with a green purpose" is another thing.
 _GREEN = re.compile(r"percentage of r\s?&\s?d and cap|environmental and social|social impacts?", re.I)
+# What a share issue's money is meant for, not what the year spent.
+_PROCEEDS = re.compile(r"general corporate purposes|(?:net|issue|ipo) proceeds|objects of the (?:issue|offer)|(?:pre)?payment of loan", re.I)
 _NOT_SPEND = re.compile(r"intangible|credit (?:receivable|available)|rating|does not include|in addition to", re.I)
 _NUM = r"(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
 _MONEY = r"(?:₹|`|\brs\.?|\binr\b)\s*\.?\s*"
@@ -53,6 +56,8 @@ _OTHER_PERIOD = re.compile(r"till date|to date|so far|cumulative|(?:last|past) \
 MAX_SHARE_OF_SALES = 60
 GROUP_MAX_SHARE = 30
 _AGREE = .02
+#: A sum this large is written out in rupees, whatever unit the page names elsewhere.
+WRITTEN_OUT = 1e6
 
 
 def _value(text: str) -> float:
@@ -105,13 +110,32 @@ def _percent(text: str) -> float | None:
     return None
 
 
+def _capital_within(rest: str, total: float) -> float | None:
+    """The capital part a sentence gives after its total: "(including Rs 4,687 crore on capital)"."""
+    part = re.search(
+        rf"includ[^.\d]{{0,30}}(?:{_MONEY})?{_NUM}\s*{_UNITS}[^.\d]{{0,30}}capital"
+        rf"|cap(?:ital expenditure|ex)\b[^.\d]{{0,20}}{_MONEY}{_NUM}"
+        rf"|{_MONEY}{_NUM}\s*{_UNITS}\s*(?:of|as|towards|for)\s*capital", rest, re.I)
+    capital = _value(part[1] or part[3] or part[4]) if part else None
+    return capital if capital is not None and capital <= total else None
+
+
 def _at(text: str, anchor: re.Match) -> dict[str, Any] | None:
     """What one mention of research money says: an amount, or why there is none."""
+    before = re.search(rf"{_MONEY}{_NUM}\s*{_UNITS}\s*(?:of|in|on|towards)?\s*$", text[max(0, anchor.start() - 40): anchor.start()], re.I)
+    # "Rs 24,058 mn spend on R&D"; a sum after it as well leaves it unclear which is meant.
+    if before and not re.match(rf"\W{{0,6}}{_MONEY}{_NUM}", text[anchor.end():]):
+        total = _value(before[1])
+        return _amount(total, None, total, _crore(before[2]), _percent(text[anchor.end(): anchor.end() + 90]), before[0] + anchor[0])
     if spent := re.search(rf"{_MONEY}{_NUM}\s*{_UNITS}\b", anchor[0], re.I):  # "spent Rs 37 crore for research"
-        return _amount(_value(spent[1]), None, _value(spent[1]), _crore(spent[2]), None, text[anchor.start(): anchor.end() + 200])
+        total, rest = _value(spent[1]), text[anchor.end(): anchor.end() + 160]
+        capital = _capital_within(rest, total)
+        return _amount(total - (capital or 0), capital, total, _crore(spent[2]), None, anchor[0] + rest)
     near = text[anchor.end(): anchor.end() + 520]
     stop = _STOP.search(near, 1)
-    near = near[: stop.start()] if stop and stop.start() > 3 else near
+    # A heading left empty, with the next one straight after it: that one's sum is not research.
+    empty = re.match(r"\W*(?:[a-z]\W+)?foreign\s+exchange", near, re.I)
+    near = "" if empty else near[: stop.start()] if stop and stop.start() > 3 else near
     head, zone = text[max(0, anchor.start() - 90): anchor.end()], near[:360]
     said = f"{head[-60:]}{zone}"
     unit = _crore(near[:140]) or _crore(head[-60:]) or _crore(zone) or _page_unit(text)
@@ -121,16 +145,16 @@ def _at(text: str, anchor: re.Match) -> dict[str, Any] | None:
     direct = re.match(rf"(?:[^\d₹`]|\b20\d\d(?:-\d\d)?){{0,70}}?{_MONEY}{_NUM}\s*{_UNITS}\b", near, re.I)
     if direct and not re.search(r"capital|recurring|revenue", near[: direct.start(1)], re.I):
         total = _value(direct[1])
-        rest = near[direct.end(): direct.end() + 160]
-        part = re.search(rf"includ[^.\d]{{0,30}}(?:{_MONEY})?{_NUM}\s*{_UNITS}[^.\d]{{0,30}}capital|cap(?:ital expenditure|ex)\b[^.\d]{{0,20}}{_MONEY}{_NUM}", rest, re.I)
-        capital = _value(part[1] or part[3]) if part else None
-        capital = capital if capital is not None and capital <= total else None
+        capital = _capital_within(near[direct.end(): direct.end() + 160], total)
         return _amount(total - (capital or 0), capital, total, _crore(direct[2]), percent, said)
     # A row of a statement of accounts: "Research and development expenses 19 2,797.24 3,043.16".
     row = re.match(rf"\W{{0,6}}(?:\d{{1,2}}\s+)?{_NUM}\s+(?:{_NUM}|-)(?=\s)", near)
-    if row and "." in row[1]:
+    if row and ("." in row[1] or ("," in row[1] and row[2] and "," in row[2] and _page_unit(text))):
         return _amount(_value(row[1]), None, _value(row[1]), unit, None, said)
 
+    if both := re.search(rf"standalone[^\d]{{0,30}}{_NUM}\s*consolidated[^\d]{{0,30}}{_NUM}", zone[:160], re.I):
+        total = _value(both[2])
+        return _amount(total, None, total, unit, percent, said)
     column = 2 if re.search(r"standalone.{0,40}consolidated", zone[:120], re.I) else 0
     capital = _after(r"\bcapital\b(?:\s*(?:expenditure|exp\.?|expenses|cost))?", zone, column)
     running = _after(r"\b(?:recurring|revenue|charged to (?:the )?(?:statement of )?profit (?:and|&) loss)\b(?:\s*(?:expenditure|exp\.?|expenses|nature))*", zone, column)
@@ -138,7 +162,10 @@ def _at(text: str, anchor: re.Match) -> dict[str, Any] | None:
     if re.search(r"includ\w*\s+(?:\w+\s+)?capital", zone[:140], re.I):  # one sum for both
         capital, running, total = None, None, total or capital
     if capital or running or total:
-        total = (capital or 0) + (running or 0) if total is None else total
+        parts = (capital or 0) + (running or 0)
+        if capital and running and total and total > 2 * parts:  # the total of something else, as sales
+            total = parts
+        total = parts if total is None or total < parts * (1 - _AGREE) else total  # a smaller "total" is another column's
         if running is None or running + (capital or 0) < total * (1 - _AGREE):  # a third row, or none, for the rest
             running = max(0.0, total - (capital or 0))
         return _amount(running, capital, total, unit, percent, said)
@@ -177,7 +204,7 @@ def read(pages: list[tuple[int, str]], sales: float | None = None) -> dict[str, 
         legal = bool(_LEGAL.search(text))
         for anchor in _ANCHOR.finditer(text):
             around = text[max(0, anchor.start() - 160): anchor.end() + 200]
-            if _GREEN.search(around) or (not legal and _NOT_SPEND.search(text[max(0, anchor.start() - 60): anchor.end() + 30])):
+            if _GREEN.search(around) or _PROCEEDS.search(text[max(0, anchor.start() - 300): anchor.end() + 300]) or (not legal and _NOT_SPEND.search(text[max(0, anchor.start() - 60): anchor.end() + 30])):
                 continue
             if not legal and re.match(r",(?!\s*(?:amount|of|at|which)\w*)", text[anchor.end():]):
                 continue  # one name in a list of expenses whose sum follows
@@ -187,6 +214,7 @@ def read(pages: list[tuple[int, str]], sales: float | None = None) -> dict[str, 
     money = []
     for hit in found:
         if hit["kind"] == "amount" and hit["unit"] and hit["total"]:
+            hit |= {"unit": _RUPEES} if hit["total"] >= WRITTEN_OUT else {}
             scaled = {k: None if hit[k] is None else round_half_up(hit[k] * hit["unit"], 4) for k in ("running", "capital", "total")}
             adds_up = hit["capital"] is not None and abs(hit["capital"] + hit["running"] - hit["total"]) <= _AGREE * hit["total"]
             # A drug developer may spend more than it sells; a figure in the wrong unit rarely adds up.
@@ -204,7 +232,9 @@ def read(pages: list[tuple[int, str]], sales: float | None = None) -> dict[str, 
         group = [hit for hit in money if hit["checks"] and not hit.get("loose") and hit["total"] > best["total"] * 1.1 and sales
                  and hit["total"] / sales * 100 < GROUP_MAX_SHARE and not _OTHER_PERIOD.search(hit["said"])]
         if best["legal"] and group:
-            best = max(group, key=lambda hit: (hit["checks"], hit["capital"] is not None))
+            parent, best = best, max(group, key=lambda hit: (hit["checks"], hit["capital"] is not None))
+            if best["capital"] is None and parent["capital"]:  # the group's headline sum holds at least the parent's labs
+                best = best | {"capital": parent["capital"], "running": round_half_up(best["total"] - parent["capital"], 4)}
         return {"state": "amount", **{k: best[k] for k in ("running", "capital", "total", "percent", "checks", "page", "said")}}
     for kind in ("nil", "inside", "to date", "not applicable", "no amount"):
         if hit := next((hit for hit in found if hit["legal"] and hit["kind"] == kind), None):
