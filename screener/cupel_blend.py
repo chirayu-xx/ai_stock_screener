@@ -5,7 +5,8 @@ company: a strong one can carry a weak one. Absent evidence is not a zero: an un
 middle, and one that cannot apply (a lender's pace against sales guidance) gives its weight to the rest.
 A mark resting on peers or on the past, not on what the company itself guided, counts half above the middle.
 
-The estimates inside (future PEG, expected return) are for ranking and are shown to admins only.
+The estimates inside (`ESTIMATES`) are for ranking: a viewer gets the place and the other marks (`for_viewers`),
+an admin the estimates as well.
 """
 
 from __future__ import annotations
@@ -32,6 +33,8 @@ WEIGHTS = {
     "peg": 10, "return": 2, "value": 2,
     "steadiness": 1,
 }
+#: Marks made from our own forecasts, never shown to a viewer before SEBI registration.
+ESTIMATES = {"future_growth", "peg", "return"}
 MIDDLE = 50.0
 #: The snapshot's own factor scores, spread evenly by rank.
 FACTORS = {"momentum": "momentum_score", "quality": "quality_score", "growth": "growth_score",
@@ -354,6 +357,13 @@ def rank(companies: Iterable[Company], today: date) -> list[dict[str, Any]]:
             scored.append((score, company, marks, priced, view, returns.get(symbol)))
     scored.sort(key=lambda item: (-item[0], item[1].symbol))
     return [_entry(place, len(scored), *item) for place, item in enumerate(scored, 1)]
+
+
+def for_viewers(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The ranking as every viewer may read it: each company's percentile and its marks that are not our estimates."""
+    return [{"symbol": row["symbol"], "percentile": row["percentile"],
+             "marks": {name: mark for name, mark in row["marks"].items() if name not in ESTIMATES and mark is not None}}
+            for row in rows]
 
 
 def _entry(place, count, score, company, marks, priced, view, expected) -> dict[str, Any]:

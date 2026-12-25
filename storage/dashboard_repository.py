@@ -1076,9 +1076,13 @@ class DashboardRepository:
         """``industries/{market}/directory.json`` (workers/industries.py), or None when absent or unreadable."""
         return self._cloudflare_json(f"industries/{self.market}/directory.json")
 
-    def put_cupel_blend(self, run_date: str, weights: dict[str, int], rows: list[dict[str, Any]]) -> bool:
-        """``live/{market}/cupel-blend.json``: every rated company by the stricter Blend (workers/cupel_blend.py)."""
-        return self._cloudflare_put("cupel-blend", rows, run_date=run_date, weights=weights)
+    def put_cupel_blend(
+        self, run_date: str, weights: dict[str, int], rows: list[dict[str, Any]], viewers: list[dict[str, Any]]
+    ) -> bool:
+        """``live/{market}/cupel-blend.json``, an admin's, and ``cupel-blend-viewers.json``, everyone's (workers/cupel_blend.py)."""
+        shared = {"run_date": run_date, "weights": weights}
+        return all([self._cloudflare_put("cupel-blend", rows, **shared),
+                    self._cloudflare_put("cupel-blend-viewers", viewers, **shared)])
 
     def _replace_folder(self, folder: str, bodies: dict[str, dict[str, Any]], directory: dict[str, Any]) -> bool:
         """Write ``{folder}/{market}/{name}.json`` for each body, then ``directory.json``, then remove the rest.

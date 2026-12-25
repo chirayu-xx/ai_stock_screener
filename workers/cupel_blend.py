@@ -5,7 +5,7 @@
 
 The last step of the NSE screener, on the run it has just published; the industries are the ones the Market
 breadth workflow wrote earlier that evening. Every input is already stored by another job; no company site, exchange or model is asked anything. It writes ``live/NSE/cupel-blend.json``
-(admin only, ``dashboard/lib/object-gate.mjs``) and ``live/NSE/guidance-checks.json``: which guided figures a call
+(admin only, ``dashboard/lib/object-gate.mjs``), ``live/NSE/cupel-blend-viewers.json`` (the same ranking without our estimates) and ``live/NSE/guidance-checks.json``: which guided figures a call
 really prints, so a call's text is read once and not every night. Rules: `screener.cupel_blend`.
 """
 
@@ -326,7 +326,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         return 0
     repo.put_live_rows(CHECKS, {"NSE": {"symbol": "NSE", "printed": printed.answers}})
-    return 0 if repo.put_cupel_blend(run_date, cupel_blend.WEIGHTS, rows) else 1
+    return 0 if repo.put_cupel_blend(run_date, cupel_blend.WEIGHTS, rows, cupel_blend.for_viewers(rows)) else 1
 
 
 if __name__ == "__main__":

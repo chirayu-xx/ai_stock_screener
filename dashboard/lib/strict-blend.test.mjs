@@ -4,7 +4,7 @@ import test from "node:test";
 
 import { BLEND_WEIGHTS } from "./cupel-blend.mjs";
 import { objectKey, serveObject } from "./object-gate.mjs";
-import { STRICT_MEASURES, STRICT_OBJECT, isBlend, readsStrictBlend, strictMix, strictRows, strictScores, strictText } from "./strict-blend.mjs";
+import { STRICT_MEASURES, isBlend, strictMix, strictObject, strictRows, strictScores, strictText } from "./strict-blend.mjs";
 
 const source = readFileSync(new URL("../../screener/cupel_blend.py", import.meta.url), "utf8");
 const WEIGHTS = Object.fromEntries(
@@ -27,10 +27,16 @@ test("the mix is the marks' weights by group, summing to 100", () => {
   assert.deepEqual(mix[1].parts, []);
 });
 
-test("only an admin on NSE reads it, and only for the Blend itself", () => {
-  assert.deepEqual([readsStrictBlend("NSE", true), readsStrictBlend("NSE", false), readsStrictBlend("US", true)], [true, false, false]);
+test("every NSE viewer reads the ranking, an admin with the estimates; the US has none", () => {
+  assert.deepEqual([strictObject("NSE", true), strictObject("NSE", false), strictObject("US", true), strictObject("US", false)],
+    ["cupel-blend", "cupel-blend-viewers", null, null]);
   assert.ok(isBlend({ ...BLEND_WEIGHTS }));
   assert.ok(!isBlend({ ...BLEND_WEIGHTS, m: 35 }));
+});
+
+test("a viewer's row names no rank", () => {
+  assert.equal(strictText({ symbol: "A", percentile: 99, marks: { call: 93, stage: 0 } }, WEIGHTS),
+    "Helped by Latest call (93). Held back by Price stage (0).");
 });
 
 test("a row says what lifts it and what holds it back", () => {
@@ -52,14 +58,15 @@ test("every surface that scores a run asks for the stricter Blend, or the CSV an
   assert.match(read("./queries.ts"), /strictBlendScores\(market, admin, weights\)\) \?\? runScores\(/);
 });
 
-test("the gate gives the object to an admin and refuses every other viewer", async () => {
-  assert.equal(objectKey("US", STRICT_OBJECT), null);
+test("the gate keeps the estimates for an admin and gives every viewer the ranking", async () => {
   const bucket = { get: async () => ({ body: new Response("{}").body }) };
-  const ask = (claims) => serveObject(
-    new Request(`https://cupel.in/api/objects?market=NSE&name=${STRICT_OBJECT}`, { headers: { authorization: "Bearer t" } }),
-    bucket, async () => claims);
+  const ask = async (name, claims) => (await serveObject(
+    new Request(`https://cupel.in/api/objects?market=NSE&name=${name}`, { headers: { authorization: "Bearer t" } }),
+    bucket, async () => claims)).status;
   const viewer = { sub: "u", email: "a@b.c", aud: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] };
-  assert.equal((await ask({ ...viewer, plan: "admin" })).status, 200);
-  assert.equal((await ask({ ...viewer, plan: "allowlist" })).status, 403);
-  assert.equal((await ask(null)).status, 401);
+  const [full, open] = [strictObject("NSE", true), strictObject("NSE", false)];
+  assert.equal(objectKey("US", full), null);
+  assert.equal(objectKey("US", open), null);
+  assert.deepEqual([await ask(full, { ...viewer, plan: "admin" }), await ask(full, { ...viewer, plan: "allowlist" }), await ask(full, null)], [200, 403, 401]);
+  assert.deepEqual([await ask(open, { ...viewer, plan: "allowlist" }), await ask(open, null)], [200, 401]);
 });

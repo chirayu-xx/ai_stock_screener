@@ -17,7 +17,7 @@ const scoreReads = new Map<string, Promise<Map<string, number | null> | null>>()
 
 /**
  * Every rated stock's score under `weights` for the run, by symbol; null when the read failed.
- * Cupel's Blend itself is, for an admin, the stricter one's place in the ranking (lib/strict-blend.mjs).
+ * Cupel's Blend itself is, on NSE, the stricter one's place in the ranking (lib/strict-blend.mjs).
  */
 export function runScores(
   run: { run_date: string; row_count?: number | null },

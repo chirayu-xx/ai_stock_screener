@@ -13,7 +13,7 @@ const STEPS = [
   {
     id: "blend",
     title: BLEND_LABEL,
-    body: "Our own mix of the six measures, the latest earnings call weighted most. One tap ranks every stock by it.",
+    body: "Our own mix, the latest earnings call weighted most. One tap ranks every stock by it.",
     factorOnly: true,
   },
   { id: "score", title: "Your score", body: "Set how much each measure matters to you. The list sorts by your mix." },

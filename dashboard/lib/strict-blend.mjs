@@ -1,14 +1,15 @@
 /**
  * The stricter Cupel's Blend (screener/cupel_blend.py): every rated NSE company marked on fourteen
- * measures and ranked, read from one object the evening job writes. It holds our own estimates, so it is
- * an admin's alone until the service is SEBI-registered (lib/object-gate.mjs ADMIN_OBJECTS); everyone
- * else, and the US, keeps the mix in lib/cupel-blend.mjs under the same button.
+ * measures and ranked by the evening job. Every NSE viewer reads the ranking; the estimates behind it (our
+ * own future PEG, growth and return) are in an admin's object alone until the service is SEBI-registered
+ * (lib/object-gate.mjs ADMIN_OBJECTS). The US keeps the mix in lib/cupel-blend.mjs under the same button.
  */
 
 import { BLEND_WEIGHTS } from "./cupel-blend.mjs";
 import { formatWeights } from "./custom-score.mjs";
 
-export const STRICT_OBJECT = "cupel-blend";
+const ADMIN_OBJECT = "cupel-blend";
+const VIEWER_OBJECT = "cupel-blend-viewers";
 
 /** Each mark's name and the group it is shown under; the keys are screener/cupel_blend.py WEIGHTS'. */
 export const STRICT_MEASURES = [
@@ -28,9 +29,10 @@ export const STRICT_MEASURES = [
   { key: "steadiness", label: "Steadiness", group: "Steadiness" },
 ];
 
-/** Who reads the stricter Blend: an admin, on NSE. */
-export function readsStrictBlend(market, admin) {
-  return admin && market === "NSE";
+/** The object this viewer reads the stricter Blend from; null in a market that has none. */
+export function strictObject(market, admin) {
+  if (market !== "NSE") return null;
+  return admin ? ADMIN_OBJECT : VIEWER_OBJECT;
 }
 
 /** Whether a mix is Cupel's Blend itself, not one the viewer built. */
@@ -69,7 +71,8 @@ export function strictMix(weights) {
 
 /**
  * What lifts and holds back a company, by points gained or lost against the middle:
- * "Rank 5. Helped by Latest call (93) and Future PEG (88). Held back by Price stage (0)."
+ * "Helped by Latest call (93) and Future PEG (88). Held back by Price stage (0)." A viewer's row has no
+ * mark made from our estimates, so none is named.
  */
 export function strictText(row, weights) {
   const moved = STRICT_MEASURES.filter(({ key }) => typeof row.marks[key] === "number")
@@ -78,7 +81,7 @@ export function strictText(row, weights) {
   const up = moved.filter((entry) => entry.points > 0).slice(0, 3).map((entry) => entry.text);
   const down = moved.filter((entry) => entry.points < 0).slice(-2).reverse().map((entry) => entry.text);
   return [
-    `Rank ${row.rank}.`,
+    row.rank ? `Rank ${row.rank}.` : null,
     up.length ? `Helped by ${listed(up)}.` : null,
     down.length ? `Held back by ${listed(down)}.` : null,
   ].filter(Boolean).join(" ");

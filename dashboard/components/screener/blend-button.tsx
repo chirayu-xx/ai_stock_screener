@@ -100,7 +100,7 @@ export function BlendButton() {
         <PopoverContent align="end" className="max-h-(--available-height) w-80 max-w-[calc(100vw-2rem)] gap-4 overflow-y-auto p-4">
           <div className="flex items-baseline justify-between gap-3">
             <p className="text-sm font-semibold">{BLEND_LABEL}</p>
-            {strict ? <p className="text-xs text-muted-foreground">Admin · {formatDate(strict.runDate)}</p> : null}
+            {strict ? <p className="text-xs text-muted-foreground">{formatDate(strict.runDate)}</p> : null}
           </div>
           <ul className="space-y-3" aria-label="The mix">
             {mix.map((entry) => (

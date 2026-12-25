@@ -4,7 +4,7 @@ import { cache } from "react";
 
 import { isAdmin } from "@/lib/auth";
 import { readLiveBody } from "@/lib/live-objects";
-import { STRICT_OBJECT, isBlend, readsStrictBlend, strictScores } from "@/lib/strict-blend.mjs";
+import { isBlend, strictObject, strictScores } from "@/lib/strict-blend.mjs";
 import { formatWeights } from "@/lib/custom-score.mjs";
 import {
   FETCH_CHUNK,
@@ -1068,10 +1068,10 @@ export const getMarketDay = cache(
   },
 );
 
-/** The stricter Cupel's Blend for an admin's own request (lib/strict-blend.mjs), as the browser's runScores gives it. */
+/** The stricter Cupel's Blend as this viewer may read it (lib/strict-blend.mjs), as the browser's runScores gives it. */
 async function strictBlendScores(market: MarketCode, admin: boolean, weights: Record<string, number>) {
-  if (!isBlend(weights) || !readsStrictBlend(market, admin)) return null;
-  const body = await readLiveBody(market, STRICT_OBJECT).catch(() => null);
+  const name = isBlend(weights) ? strictObject(market, admin) : null;
+  const body = name ? await readLiveBody(market, name).catch(() => null) : null;
   return body ? strictScores(body) : null;
 }
 
