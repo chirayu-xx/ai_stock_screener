@@ -35,7 +35,7 @@ export function IndustryMembers({ members, title }: { members: Member[]; title: 
     if (!run) return { page: { rows: [], total: 0 }, factorModel: false };
     const page = await readSnapshotPage(createClient(), admin, market.code, run.run_date, filters, {
       symbols,
-      scores: (weights) => runScores(run, market.code, weights),
+      scores: (weights) => runScores(run, market.code, weights, admin),
     });
     return { page, factorModel: run.factor_model_applied ?? false };
   });

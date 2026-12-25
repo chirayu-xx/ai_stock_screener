@@ -4,6 +4,8 @@ import type { MarketCode } from "@/lib/markets";
 import { formatWeights } from "@/lib/custom-score.mjs";
 import { keep, keptForRun, pageKey, readKept } from "@/lib/page-cache.mjs";
 import { readRunScores } from "@/lib/screener-reads";
+import { readStrictBlend } from "@/lib/strict-blend-reads";
+import { isBlend } from "@/lib/strict-blend.mjs";
 import { createClient } from "@/lib/supabase/client";
 
 // A custom score is worked out over the whole run (~5,000 rows read in chunks), so a page or sort
@@ -13,8 +15,25 @@ import { createClient } from "@/lib/supabase/client";
 const KEPT_FOR_MS = 60 * 60 * 1000;
 const scoreReads = new Map<string, Promise<Map<string, number | null> | null>>();
 
-/** Every rated stock's score under `weights` for the run, by symbol; null when the read failed. */
+/**
+ * Every rated stock's score under `weights` for the run, by symbol; null when the read failed.
+ * Cupel's Blend itself is, for an admin, the stricter one's place in the ranking (lib/strict-blend.mjs).
+ */
 export function runScores(
+  run: { run_date: string; row_count?: number | null },
+  market: MarketCode,
+  weights: Record<string, number>,
+  admin: boolean,
+): Promise<Map<string, number | null> | null> {
+  if (isBlend(weights)) {
+    return readStrictBlend(market, admin).then((strict) =>
+      strict ? new Map([...strict.rows].map(([symbol, row]) => [symbol, row.percentile])) : mixScores(run, market, weights),
+    );
+  }
+  return mixScores(run, market, weights);
+}
+
+function mixScores(
   run: { run_date: string; row_count?: number | null },
   market: MarketCode,
   weights: Record<string, number>,

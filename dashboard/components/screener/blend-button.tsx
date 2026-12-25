@@ -9,11 +9,41 @@ import { PendingMarker } from "@/components/nav-pending";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { BLEND_LABEL, BLEND_QUERY, blendMix } from "@/lib/cupel-blend.mjs";
+import { formatDate } from "@/lib/format";
+import { useStrictBlend } from "@/lib/strict-blend-reads";
+import { strictMix } from "@/lib/strict-blend.mjs";
 import { applyView, removeView, viewIsActive } from "@/lib/view-match.mjs";
 import { cn } from "@/lib/utils";
 
-const MIX = blendMix();
-const LARGEST = Math.max(...MIX.map((entry) => entry.share));
+
+type MixEntry = { key: string; label: string; share: number; parts?: { label: string; share: number }[] };
+
+/** One part of the mix: its share, a bar cut where its measures meet, and those measures by weight. */
+function MixRow({ entry, largest }: { entry: MixEntry; largest: number }) {
+  const parts = entry.parts?.length ? entry.parts : [entry];
+  return (
+    <li>
+      <div className="flex items-baseline justify-between text-sm">
+        <span>{entry.label}</span>
+        <span className="tabular font-semibold">{entry.share}%</span>
+      </div>
+      <div className="mt-1.5 flex h-1.5 gap-0.5" style={{ width: `${(entry.share / largest) * 100}%` }} aria-hidden>
+        {parts.map((part) => (
+          <span key={part.label} className="h-full min-w-1 rounded-full bg-brand" style={{ flex: `${part.share} 0 0` }} />
+        ))}
+      </div>
+      {entry.parts?.length ? (
+        <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+          {entry.parts.map((part) => (
+            <li key={part.label} className="whitespace-nowrap">
+              {part.label} <span className="tabular text-foreground">{part.share}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
 
 /**
  * Cupel's Blend pinned in the toolbar, beside Filters: one tap ranks the list by it, a second takes
@@ -25,6 +55,9 @@ export function BlendButton() {
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();
   const on = viewIsActive(searchParams, BLEND_QUERY);
+  const strict = useStrictBlend();
+  const mix: MixEntry[] = strict ? strictMix(strict.weights) : blendMix();
+  const largest = Math.max(...mix.map((entry) => entry.share));
 
   const toggle = () => {
     const current = new URLSearchParams(searchParams.toString());
@@ -64,20 +97,14 @@ export function BlendButton() {
         >
           <Info className="size-3.5" aria-hidden />
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-72 gap-3 p-3.5">
-          <p className="text-sm font-semibold">{BLEND_LABEL}</p>
-          <ul className="space-y-1.5" aria-label="The mix">
-            {MIX.map((entry) => (
-              <li key={entry.key} className="grid grid-cols-[6.5rem_1fr_2.5rem] items-center gap-2 text-xs">
-                <span className="text-muted-foreground">{entry.label}</span>
-                <span className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-                  <span
-                    className="block h-full rounded-full bg-brand"
-                    style={{ width: `${(entry.share / LARGEST) * 100}%` }}
-                  />
-                </span>
-                <span className="tabular text-right font-medium">{entry.share}%</span>
-              </li>
+        <PopoverContent align="end" className="max-h-(--available-height) w-80 max-w-[calc(100vw-2rem)] gap-4 overflow-y-auto p-4">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="text-sm font-semibold">{BLEND_LABEL}</p>
+            {strict ? <p className="text-xs text-muted-foreground">Admin · {formatDate(strict.runDate)}</p> : null}
+          </div>
+          <ul className="space-y-3" aria-label="The mix">
+            {mix.map((entry) => (
+              <MixRow key={entry.key} entry={entry} largest={largest} />
             ))}
           </ul>
           <Button variant={on ? "outline" : "default"} className="w-full" onClick={toggle}>
