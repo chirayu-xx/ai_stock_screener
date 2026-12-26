@@ -4,8 +4,8 @@ run-name: Reels (${{ github.event_name }})
 # Renders the reels in reels/data and saves each in Buffer as a draft. It never
 # publishes: the owner approves a draft in Buffer (tools/buffer_draft.py).
 #
-# A trial. The runner has no graphics card, so Chrome draws the 3D in software;
-# each reel is rendered with and without motion blur to see what each costs.
+# On a Mac runner: a Linux one has no graphics card, and drawing the 3D in software
+# took over 10 s a frame, which the renderer gives up on (26 Dec 2026).
 # A new workflow cannot be dispatched until it is on main, hence the push trigger.
 on:
   push:
@@ -22,14 +22,13 @@ concurrency:
 
 jobs:
   render:
-    name: ${{ matrix.reel }}, blur ${{ matrix.blur }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
+    name: Render ${{ matrix.reel }}
+    runs-on: macos-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         reel: [filing-stltech, ipo-2026-12-30]
-        blur: [1, 4]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -39,21 +38,21 @@ jobs:
           cache-dependency-path: requirements-ci.txt
       - run: python -m pip install --quiet -r requirements-ci.txt
       - name: Install FFmpeg
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+        run: command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg
       - name: Fill the template
         run: python -m tools.build_reel "$REEL"
         env: { REEL: "${{ matrix.reel }}" }
       - name: Render
         run: |
-          nproc; google-chrome --version
+          sysctl -n machdep.cpu.brand_string hw.ncpu; system_profiler SPDisplaysDataType | head -12
           npx --yes huashu-motion@0.6.1 sound "reels/out/$REEL"
-          time npx --yes huashu-motion@0.6.1 render "reels/out/$REEL" --blur "$BLUR" --workers "$(nproc)" --crf 16 --verbose --out "$PWD/$REEL.mp4"
+          time npx --yes huashu-motion@0.6.1 render "reels/out/$REEL" --blur 4 --workers 2 --crf 16 --verbose --out "$PWD/$REEL.mp4"
           npx --yes huashu-motion@0.6.1 qa "$REEL.mp4" || true
           ls -l "$REEL.mp4"
-        env: { REEL: "${{ matrix.reel }}", BLUR: "${{ matrix.blur }}" }
+        env: { REEL: "${{ matrix.reel }}" }
       - uses: actions/upload-artifact@v6
         with:
-          name: ${{ matrix.reel }}-blur${{ matrix.blur }}
+          name: ${{ matrix.reel }}
           path: ${{ matrix.reel }}.mp4
           retention-days: 7
 
@@ -72,7 +71,7 @@ jobs:
         with: { python-version: "3.12" }
       - run: python -m pip install --quiet requests==2.34.2
       - uses: actions/download-artifact@v7
-        with: { name: "${{ matrix.reel }}-blur4" }
+        with: { name: "${{ matrix.reel }}" }
       - name: Save the draft
         run: python -m tools.buffer_draft "$REEL" "$REEL.mp4"
         env:
