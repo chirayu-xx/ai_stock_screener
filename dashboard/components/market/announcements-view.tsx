@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ChevronRight, ExternalLink } from "lucide-react";
 
 import { useShellViewer } from "@/components/browser-shell";
@@ -28,6 +29,7 @@ import { readRecentAnnouncements } from "@/lib/announcement-reads";
 import { readWatchedSymbols } from "@/lib/bell-reads";
 import { readObject } from "@/lib/browser-objects";
 import { formatDateTimeIST, formatPercent } from "@/lib/format";
+import { askedEvent } from "@/lib/market-menu.mjs";
 import { marketPath } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { decodeSeries } from "@/lib/price-series.mjs";
@@ -58,7 +60,7 @@ type Loaded = {
 };
 
 /** Heading, filter rows, table: the shape of the page while it loads. */
-function AnnouncementsSkeleton() {
+export function AnnouncementsSkeleton() {
   return (
     <div className="space-y-5 px-4 py-5 sm:px-6" aria-busy="true" aria-live="polite">
       <span className="sr-only">Loading announcements…</span>
@@ -80,6 +82,7 @@ export function AnnouncementsView() {
   const market = useMarket();
   const viewer = useShellViewer();
   const nse = market.code === "NSE";
+  const search = useSearchParams().toString();
   const [attempt, setAttempt] = useState(0);
   const data = usePageData<Loaded>(nse && viewer ? pageKey(viewer.id, market.code, "announcements") : null, async () => {
     const [rows, facts, symbols, directory, indices, watched] = await Promise.all([
@@ -127,15 +130,15 @@ export function AnnouncementsView() {
         </div>
       </div>
     );
-  return <Digest data={{ ...data, rows: data.rows }} />;
+  // Keyed by the address, so another event picked in the header's menu opens it.
+  return <Digest key={search} search={search} data={{ ...data, rows: data.rows }} />;
 }
 
-function Digest({ data }: { data: Loaded & { rows: Row[] } }) {
+function Digest({ data, search }: { data: Loaded & { rows: Row[] }; search: string }) {
   const market = useMarket();
-  // Drawn only after the browser's read, never prerendered, so the URL is there to read.
-  const [kind, setKind] = useState(() => digestKindFrom(window.location.search));
+  const [kind, setKind] = useState(() => digestKindFrom(search));
   const [days, setDays] = useState(() => (kind === "all" ? 1 : 7));
-  const [event, setEvent] = useState("");
+  const [event, setEvent] = useState(() => askedEvent(search));
   const [index, setIndex] = useState("");
   const [sector, setSector] = useState("");
   const [watchedOnly, setWatchedOnly] = useState(false);

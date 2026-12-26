@@ -119,6 +119,8 @@ export function GlassTrack({
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
     const item = (event.target as Element).closest("a,button");
     if (!(item instanceof HTMLElement) || !track.current?.contains(item)) return;
+    // A tab that opens a menu (NavMenu) navigates nowhere on the press.
+    if (item.hasAttribute("aria-haspopup")) return;
     pending.current = item;
     measure(item);
     // Lifting outside the item is a cancelled tap: no navigation follows, so
@@ -150,7 +152,7 @@ export function GlassTrack({
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
       onKeyUp={(event) => {
-        if (event.key === "Enter") measure(event.target as Element);
+        if (event.key === "Enter" && !(event.target as Element).hasAttribute("aria-haspopup")) measure(event.target as Element);
       }}
     >
       {box ? (

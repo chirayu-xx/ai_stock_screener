@@ -9,6 +9,7 @@ import { HealthLink } from "@/components/health-link";
 import { NotificationBell, NotificationBellFallback } from "@/components/notifications/bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NavLink } from "@/components/nav-link";
+import { NavMenu, type NavMenuTab } from "@/components/nav-menu";
 import { SiteFooter } from "@/components/site-footer";
 import { MarketProvider } from "@/components/market-provider";
 import { MarketSwitch } from "@/components/market-switch";
@@ -16,8 +17,6 @@ import { GlassTrack } from "@/components/glass-track";
 import { GlobalSearch, GlobalSearchButton } from "@/components/global-search";
 import { SmoothDetails } from "@/components/motion";
 import { marketPath, type Market } from "@/lib/markets";
-import { MARKET_PAGES } from "@/lib/market-pages";
-import { TOOLS } from "@/lib/tools";
 import type { BellState } from "@/lib/notifications";
 import type { MarketDay } from "@/lib/market-calendar.mjs";
 import type { ScreenerRun } from "@/lib/types";
@@ -37,50 +36,60 @@ import { SignOutForm } from "@/components/sign-out-form";
  * the stocks are, and notifications -- the other thing about "what changed" --
  * sit beside it there.
  *
- * Market (movers, sectors, breadth) is a destination of its own, beside the
- * screener, with its own row of pages like Tools. Tools is one tab for several views beside the ranking
- * -- earnings calls, results, returns -- because a tab apiece would be the
- * sixth, seventh and eighth. The tab opens the first tool and stays lit on
- * all of them; the row that picks between them is SubNav, in the tools
- * layout.
+ * Market (movers, sectors, breadth) and Tools (earnings calls, results,
+ * returns) are one tab each for several pages, because a tab apiece would
+ * be the sixth, seventh and eighth. The tab opens a menu of its pages and
+ * stays lit on all of them (NavMenu).
  *
  * Markets are deliberately NOT in this list. Which market you are looking at
  * and which view you are looking at are independent axes -- every destination
  * exists in every market -- so folding them into one row would misrepresent
  * the structure and would multiply this group's length by the market count.
  */
-const TOOL_PATHS = TOOLS.map((tool) => tool.path);
-const MARKET_PATHS = MARKET_PAGES.map((page) => page.path);
-
-/*
- * Home is the market root and the screener its own tab. Movers is the sixth
- * destination, which a phone's tab bar cannot hold, so the bar leaves it out
- * (`desktopOnly`): Home's top-movers card and the footer carry it there.
- */
-const NAV: readonly { path: string; label: string; icon: typeof LayoutGrid; also?: readonly string[]; desktopOnly?: boolean }[] = [
+/** Home is the market root and the screener its own tab. A tab with a `menu` has no address of its own. */
+const NAV: readonly ({ label: string; icon: typeof LayoutGrid } & ({ path: string; menu?: undefined } | { menu: NavMenuTab }))[] = [
   { path: "", label: "Home", icon: House },
   { path: "/screener", label: "Screener", icon: LayoutGrid },
-  { path: MARKET_PATHS[0], label: "Market", icon: ChartArea, also: MARKET_PATHS },
-  { path: TOOL_PATHS[0], label: "Tools", icon: Shapes, also: TOOL_PATHS },
+  { menu: "Market", label: "Market", icon: ChartArea },
+  { menu: "Tools", label: "Tools", icon: Shapes },
   { path: "/watchlists", label: "Watchlists", icon: Bookmark },
 ];
 
-function PrimaryNav({ market, className, phone = false }: { market: Market; className: string; phone?: boolean }) {
+function PrimaryNav({
+  market,
+  viewer,
+  liveFromR2,
+  className,
+  phone = false,
+}: {
+  market: Market;
+  viewer: Viewer | null;
+  liveFromR2: boolean;
+  className: string;
+  phone?: boolean;
+}) {
   return (
     <GlassTrack label="Primary" variant="tabs" className={className}>
-      {NAV.filter((item) => !(phone && item.desktopOnly)).map(({ path, label, icon: Icon, also }) => (
-        <NavLink
-          key={path}
-          href={marketPath(market.slug, path)}
-          also={also?.map((other) => marketPath(market.slug, other))}
+      {NAV.map((item) => {
+        const { label, icon: Icon } = item;
+        const face = (
+          <>
+            <Icon className="size-4 shrink-0" aria-hidden />
+            <span className="whitespace-nowrap">{label}</span>
+          </>
+        );
+        return item.menu !== undefined ? (
+          <NavMenu key={label} tab={item.menu} slug={market.slug} viewerId={viewer?.id ?? null} admin={viewer?.role === "admin"} liveFromR2={liveFromR2} phone={phone}>
+            {face}
+          </NavMenu>
+        ) : (
           // Home is the market root, so it must match exactly or it reads
           // as active on every page in the market.
-          exact={path === ""}
-        >
-          <Icon className="size-4 shrink-0" aria-hidden />
-          <span className="whitespace-nowrap">{label}</span>
-        </NavLink>
-      ))}
+          <NavLink key={label} href={marketPath(market.slug, item.path)} exact={item.path === ""}>
+            {face}
+          </NavLink>
+        );
+      })}
     </GlassTrack>
   );
 }
@@ -210,6 +219,8 @@ export function AppFrame({
           */}
           <PrimaryNav
             market={market}
+            viewer={viewer}
+            liveFromR2={liveFromR2}
             className={cn(
               "max-md:hidden md:order-last md:-mx-3 md:h-11 md:w-[calc(100%+1.5rem)]",
               "xl:order-none xl:mx-0 xl:h-14 xl:w-auto xl:shrink-0",
@@ -313,6 +324,8 @@ export function AppFrame({
       <PrimaryNav
         phone
         market={market}
+        viewer={viewer}
+        liveFromR2={liveFromR2}
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-card px-1 pb-[env(safe-area-inset-bottom)] md:hidden"
       />
     </div>

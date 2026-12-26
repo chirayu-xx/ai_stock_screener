@@ -3,8 +3,8 @@ import { Activity, ArrowLeftRight, ArrowUpDown, ChartCandlestick, Factory, Grid3
 /**
  * The Market tab's pages: what is moving now, each index, how each sector is
  * doing, and how broad the move is. This list is what the Market tab in the header stays
- * lit for (app-shell) and what the row beneath it offers (SubNav). A new page
- * is one entry here and one folder under `app/(app)/[market]/(market)`.
+ * lit for and what its menu offers (NavMenu). A new page is one entry here, one
+ * in MENU_GROUPS (lib/market-menu.mjs) and one folder under `app/(app)/[market]/(market)`.
  *
  * A plain module for the same reason as lib/tools.ts: the header is a server
  * component and needs the array, not a client reference.

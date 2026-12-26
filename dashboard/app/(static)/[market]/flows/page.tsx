@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 
 import { FlowsView } from "@/components/market/flows-view";
-import { SubNav } from "@/components/sub-nav";
-import { MARKET_SLUGS, marketFromSlug } from "@/lib/markets";
+import { MARKET_SLUGS } from "@/lib/markets";
 
 export const metadata: Metadata = { title: "Investor flows" };
 
@@ -18,15 +17,6 @@ export function generateStaticParams() {
   return MARKET_SLUGS.map((market) => ({ market }));
 }
 
-export default async function FlowsPage({ params }: PageProps<"/[market]/flows">) {
-  const market = marketFromSlug((await params).market)!;
-  return (
-    <>
-      {/* The Market tab's row of pages, as app/(app)/[market]/(market)/layout.tsx draws it. */}
-      <div className="px-4 pt-5 sm:px-6">
-        <SubNav group="Market" market={market} admin={false} />
-      </div>
-      <FlowsView />
-    </>
-  );
+export default function FlowsPage() {
+  return <FlowsView />;
 }

@@ -5,6 +5,26 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 
+/** How an item of the primary nav looks: a link (NavLink) or a tab that opens a menu (NavMenu). */
+export function navItemClass(active: boolean) {
+  return cn(
+    "group/nav relative flex flex-1 items-center justify-center rounded-md",
+    "flex-col gap-1 px-2 py-2 text-[0.6875rem] leading-none font-medium",
+    "md:h-full md:flex-none md:flex-row md:gap-2 md:px-3 md:py-0 md:text-sm",
+    "min-h-14 md:min-h-0",
+    "transition-[color,transform] duration-(--duration-spring-bouncy) ease-(--ease-spring)",
+    "active:scale-[0.96] active:duration-(--duration-press) active:ease-out",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+    // Weight never changes with the selection, so the row does not
+    // reflow under the sliding underline; colour and the underline carry
+    // it. On the phone's tab bar the current item also takes the accent.
+    active
+      ? "text-foreground max-md:text-brand"
+      : "text-muted-foreground hover:text-foreground",
+    "[&>svg]:size-5 md:[&>svg]:hidden",
+  );
+}
+
 /**
  * Nav item that marks the current location for both sighted users (colour
  * and the underline under it) and assistive technology (aria-current),
@@ -22,16 +42,10 @@ import { cn } from "@/lib/utils";
 export function NavLink({
   href,
   exact = false,
-  also,
   onNavigate,
   children,
 }: {
   href: string;
-  /**
-   * Other paths this item is current on. The Tools tab links to the first
-   * tool and must stay lit on every other one.
-   */
-  also?: readonly string[];
   /**
    * Match the path exactly rather than by prefix.
    *
@@ -45,8 +59,7 @@ export function NavLink({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const under = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
-  const active = exact ? pathname === href : under(href) || (also ?? []).some(under);
+  const active = pathname === href || (!exact && pathname.startsWith(`${href}/`));
 
   return (
     <Link prefetch={false}
@@ -55,22 +68,7 @@ export function NavLink({
       // /ind view fed the 1102s under a burst (Nov 2026). The click shows loading.tsx and fetches.
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
-      className={cn(
-        "group/nav relative flex flex-1 items-center justify-center rounded-md",
-        "flex-col gap-1 px-2 py-2 text-[0.6875rem] leading-none font-medium",
-        "md:h-full md:flex-none md:flex-row md:gap-2 md:px-3 md:py-0 md:text-sm",
-        "min-h-14 md:min-h-0",
-        "transition-[color,transform] duration-(--duration-spring-bouncy) ease-(--ease-spring)",
-        "active:scale-[0.96] active:duration-(--duration-press) active:ease-out",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-        // Weight never changes with the selection, so the row does not
-        // reflow under the sliding underline; colour and the underline carry
-        // it. On the phone's tab bar the current item also takes the accent.
-        active
-          ? "text-foreground max-md:text-brand"
-          : "text-muted-foreground hover:text-foreground",
-        "[&>svg]:size-5 md:[&>svg]:hidden",
-      )}
+      className={navItemClass(active)}
     >
       {children}
     </Link>

@@ -181,6 +181,13 @@ Reuse these before writing a new one.
 
 - **Panel** (`components/stock/field-list.tsx` `Panel`): heading, optional ⓘ
   `info` disclosure (the only place method may be explained), children.
+- **NavMenu** (`components/nav-menu.tsx`): a header tab that holds several pages
+  (Market, Tools). It opens on hover or press and names the open page beside
+  itself; no page draws a row of sibling pages. Each page is a 15px semibold
+  link with its figure for the day; its shortcuts are 13px muted rows whose
+  names start under its name and whose figures end under its figure. A phone
+  opens the pages alone, in a bottom sheet. Figures and shortcut rules live in
+  `lib/market-menu.mjs`.
 - **SegmentedControl** (`components/segmented-control.tsx`): every set of 2-6
   exclusive choices (tabs, ranges). A segment may carry its own figure, as the
   chart's range buttons carry each range's return.

@@ -165,8 +165,8 @@ export async function readResultsSeason(db: Db, market: MarketCode, today: strin
   return { day: latest.date, count: latest.entries.length, ...profitMovers(cards, SEASON_LIMIT) };
 }
 
-/** The market's share of stocks above their 50- and 200-day averages at the last published close, in percent. */
-export async function readBreadthNow(db: Db, market: MarketCode): Promise<BreadthNow | null> {
+/** The whole market's published breadth row, decoded (lib/market-breadth.mjs). */
+export async function readMarketBreadth(db: Db, market: MarketCode): Promise<{ dates: string[]; series: Record<string, number[]> } | null> {
   const { data, error } = await db
     .from("market_breadth")
     .select("sessions, series")
@@ -175,7 +175,12 @@ export async function readBreadthNow(db: Db, market: MarketCode): Promise<Breadt
     .eq("name", "")
     .maybeSingle();
   if (error) throw new Error(error.message);
-  const decoded = decodeRow(data);
+  return decodeRow(data) as { dates: string[]; series: Record<string, number[]> } | null;
+}
+
+/** The market's share of stocks above their 50- and 200-day averages at the last published close, in percent. */
+export async function readBreadthNow(db: Db, market: MarketCode): Promise<BreadthNow | null> {
+  const decoded = await readMarketBreadth(db, market);
   if (!decoded) return null;
   const share = (key: string) => metricPoints(decoded, key, `${key}d`, "share").at(-1)?.value ?? null;
   const trend50 = metricPoints(decoded, "e50", "e50d", "share")

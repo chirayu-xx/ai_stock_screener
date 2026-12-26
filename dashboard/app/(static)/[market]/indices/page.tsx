@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 
 import { IndicesView } from "@/components/indices/indices-view";
-import { SubNav } from "@/components/sub-nav";
-import { MARKET_SLUGS, marketFromSlug } from "@/lib/markets";
+import { MARKET_SLUGS } from "@/lib/markets";
 
 export const metadata: Metadata = { title: "Indices" };
 
@@ -17,14 +16,6 @@ export function generateStaticParams() {
   return MARKET_SLUGS.map((market) => ({ market }));
 }
 
-export default async function IndicesPage({ params }: PageProps<"/[market]/indices">) {
-  const market = marketFromSlug((await params).market)!;
-  return (
-    <>
-      <div className="px-4 pt-5 sm:px-6">
-        <SubNav group="Market" market={market} admin={false} />
-      </div>
-      <IndicesView />
-    </>
-  );
+export default function IndicesPage() {
+  return <IndicesView />;
 }
