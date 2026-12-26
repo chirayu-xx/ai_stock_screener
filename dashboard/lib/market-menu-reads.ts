@@ -61,10 +61,13 @@ export async function loadMarketMenu(market: MarketCode, liveFromR2: boolean, pa
 
 /** The whole market's counts: the live ones once a session has traded since the charts, else the last close's. */
 async function readBreadth(market: MarketCode, liveFromR2: boolean) {
-  const { data } = await readLiveBreadth(market, { scope: "market", name: "" }, liveFromR2);
+  // Together: outside a session the live answer has no counts, and asking the second after it cost a second.
+  const [{ data }, published] = await Promise.all([
+    readLiveBreadth(market, { scope: "market", name: "" }, liveFromR2),
+    readMarketBreadth(createClient(), market).catch(() => null),
+  ]);
   const live = data as { session: string; counts: Record<string, number> | null } | null;
   if (live?.counts) return { session: live.session, counts: live.counts };
-  const published = await readMarketBreadth(createClient(), market);
   if (!published) return null;
   const last = published.dates.length - 1;
   return {
