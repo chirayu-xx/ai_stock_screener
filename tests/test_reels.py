@@ -25,6 +25,8 @@ from tools.reel_filing import (
     words_of,
 )
 
+RATING_TAG = KINDS["rating_upgrade"].tag
+
 
 def order(symbol, at, value, **extra):
     return {"symbol": symbol, "announced_at": f"2026-12-{at}+05:30", "event": "order_win", "category": "orders", "value": value,
@@ -133,6 +135,17 @@ class KindTests(unittest.TestCase):
                              company="Acme", read_that_day=lambda day: 9)
         self.assertEqual((story["tone"], story["amount"], story["event"]), ("down", "AA+ → AA", "Rating downgrade"))
         self.assertIn("Acme: CRISIL downgraded the rating, from AA+/Stable to AA/Stable.", story["caption"])
+
+    def test_a_subsidiarys_rating_is_not_shown_as_the_companys(self):
+        row = filed("rating_upgrade", "A-/Stable → A/Stable · India Ratings upgraded Choice Finserv's credit rating")
+        for text in ("we inform that the credit ratings assigned to our material subsidiary, Choice Finserv Private Limited, have been upgraded",
+                     "Upgraded Credit Rating of the Wholly Owned Subsidiary of Juniper Green Energy Limited"):
+            self.assertEqual(RATING_TAG(row, text), "Subsidiary's rating upgrade", text)
+            self.assertIn("The rating is a subsidiary's.", KINDS["rating_upgrade"].sentence(row, text))
+        for text in ("Ratings assigned. Analytical Approach Ind-Ra has taken a consolidated view of WESL and its 100% subsidiary to arrive at the ratings",
+                     "Crisil Ratings has combined the business and financial risk profiles of EIL and its wholly owned subsidiaries",
+                     "the long term credit rating assigned to the Company was upgraded"):
+            self.assertEqual(RATING_TAG(row, text), "Rating upgrade", text)
 
     def test_a_buyback_approved_not_one_considered_deferred_or_closed(self):
         approved = "₹965 cr (2.7% of market cap) · Buyback at ₹400 a share (21.2% above CMP) · Approved buyback of equity shares"
