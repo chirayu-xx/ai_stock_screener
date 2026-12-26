@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pymupdf
 
-from tools.buffer_post import IST, caption_for, our_channels, send, still_true, x_length
+from tools.buffer_post import IST, Buffer, caption_for, our_channels, send, still_true, x_length
 from tools.build_reel import filing_page
 from tools.reel_data import flows_story, grouped, ipo_story
 from tools.reel_filing import amount_quote, due_month, filing_story, order_figures, quoted_words, ranked, winner
@@ -296,6 +296,19 @@ class PublishTests(unittest.TestCase):
         for ends in ("error", "sending"):
             with self.assertRaisesRegex(RuntimeError, f"its status is {ends}"):
                 self.send(self.Fake(ends=ends))
+
+    def test_recent_posts_are_told_by_date_here_not_by_buffer(self):
+        asked = []
+
+        class Answering(Buffer):
+            def query(self, query, variables=None):
+                asked.append(variables["input"])
+                return {"posts": {"edges": [{"node": {"id": i, "text": "t", "status": "sent", "createdAt": at}} for i, at in (
+                    ("new", "2026-12-24T15:00:00.000Z"), ("old", "2026-12-22T15:00:00.000Z"))]}}
+
+        posts = Answering("key").recent("o", "x", self.NOW - timedelta(hours=36))
+        self.assertEqual([post["id"] for post in posts], ["new"])
+        self.assertNotIn("startDate", asked[0]["filter"])
 
     def test_only_our_own_x_and_instagram_are_used(self):
         others = [{**self.X, "name": "someone_else"}, {**self.X, "service": "linkedin"}]
