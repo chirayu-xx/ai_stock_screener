@@ -58,6 +58,9 @@ out. "Double-digit" is 10 to 10. A "4x in five years" has no yearly growth: leav
 - Growth of volumes, orders, loans, stores or customers is not sales growth. "Growth" alone, of the whole company, \
 is sales growth. Bookings, pre-sales, a share of revenue, a cost a run rate and a margin of another kind are none of these.
 - A figure for a quarter, a half year or a month is not a year's: leave it out.
+- The sentence decides. One that tells what would have been, a target since replaced, or what must happen for \
+something else to follow gives no measure. One that speaks of only some of the company is not "company", whatever the \
+line says.
 - Nothing fits: an empty list. When unsure, leave it out: a figure left out does little harm, a wrong one misleads."""
 
 SCHEMA: dict[str, Any] = {

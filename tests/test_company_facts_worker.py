@@ -42,6 +42,9 @@ class Objects(dict):
     def put(self, path, body, content_type):
         self[path] = json.loads(body)
 
+    def get(self, path):
+        return json.dumps(self[path]) if path in self else None
+
     def remove(self, paths):
         return sum(self.pop(path, None) is not None for path in paths)
 
@@ -310,6 +313,15 @@ class RunTests(unittest.TestCase):
         self.assertEqual(counts["nothing found"], 0)  # the reader was asked and found figures
         counts, _ = self.run_worker([document()], text="")
         self.assertEqual(counts["nothing found"], 1)
+
+    def test_what_a_company_plans_is_kept_beside_its_file(self):
+        guided = fact("revenue growth guidance", "20-25%", "%", "We guide revenue growth of 20-25%", "FY27") | {"kind": "guidance"}
+        reader = Reader(None, FREE, FREE, 0.0, request=lambda *a: ([guided], [{}]))
+        self.run_worker([document()], reader, text="We guide revenue growth of 20-25%")
+        worker.publish(self.repo, {"KIMS"}, INDUSTRIES)
+        [row] = self.objects["live/NSE/planned-figures.json"]["rows"]
+        [figure] = row["figures"]
+        self.assertEqual((row["symbol"], figure["value_low"], figure["value_high"], figure["due"]), ("KIMS", 20, 25, "FY27"))
 
     def test_a_document_another_size_than_its_filings_is_not_published(self):
         lakhs = [fact("revenue", "1,20,000", "Rs cr", "Revenue 1,20,000"), fact("PAT", "9,000", "Rs cr", "PAT 9,000"),

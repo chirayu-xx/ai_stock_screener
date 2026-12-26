@@ -21,7 +21,7 @@ from datetime import UTC, date, datetime, timedelta
 from threading import Lock
 from typing import Any
 
-from screener import cupel_blend, forecast, guidance
+from screener import cupel_blend, forecast, guidance, planned_figures
 from screener.cupel_blend import Company, Industry
 from screener.guidance import CRORE, Guidance, Target
 from screener.numeric import round_half_up
@@ -59,6 +59,11 @@ def results_due(today: date) -> tuple[date, int]:
         end = _quarter_before(end)
     filed = today - timedelta(days=YEAR_DUE_DAYS)
     return end, (filed.year if filed >= date(filed.year, 3, 31) else filed.year - 1) % 100
+
+
+def financial_year(day: date) -> int:
+    """The two digits of the financial year a day falls in."""
+    return (day.year + (day.month > 3)) % 100
 
 
 def standing_since(today: date) -> str:
@@ -121,8 +126,7 @@ def with_outlook(guided: Guidance, said: Mapping[str, Any], call_date: str | Non
     held, year = {*guided.growth, *guided.sales}, guidance.due_year(str(said.get("period") or "").replace(" ", ""))
     years = [year] if year else []
     if year is None:
-        called = date.fromisoformat(str(call_date))
-        this_year = (called.year + (called.month > 3)) % 100
+        this_year = financial_year(date.fromisoformat(str(call_date)))
         if not any(due is None or due > this_year for due in held):
             years = [this_year, this_year + 1]
     target = Target(said["growth_pct"] / 100, str(call_date), f"outlook {said.get('metric') or ''}")
@@ -262,7 +266,7 @@ def gather(repo, text_of: Callable[[str, str], str | None], today: date) -> tupl
         raise RuntimeError(f"nothing read for {', '.join(missing)}: the last ranking stays")
     research = repo.live_rows("research-spend") or {}
     # Absent until `workers.promise_measures` has run: the plain targets are read without it.
-    measured = repo.live_rows(MEASURES) or {}
+    measured, planned = repo.live_rows(MEASURES) or {}, repo.live_rows(planned_figures.OBJECT) or {}
     printed = Printed((repo.live_rows(CHECKS) or {}).get("NSE", {}).get("printed") or {})
 
     def guided(symbol: str) -> Guidance:
@@ -273,6 +277,10 @@ def gather(repo, text_of: Callable[[str, str], str | None], today: date) -> tupl
             ledgers.get(symbol, ()), since=standing_since(today), sales=filed[-1] if filed else None,
             names=guidance.name_words(rated[symbol]["company"], symbol), printed=printed,
             meant=lambda entry: said_here["read"].get(key_of(entry), ()), shares=said_here["parts"])
+        figures = guidance.read(
+            planned.get(symbol, {}).get("figures", ()), since=standing_since(today), sales=filed[-1] if filed else None,
+            names=set(), printed=printed, meant=lambda entry: said_here["read"].get(key_of(entry), ()), shares=said_here["parts"])
+        targets = guidance.filled(targets, figures, financial_year(today))
         day, words = said.get(symbol, (None, {}))
         return with_outlook(targets, words, day)
 
