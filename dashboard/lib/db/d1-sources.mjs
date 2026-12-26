@@ -35,6 +35,8 @@ export const SOURCES = {
   company_documents: d1("evidence", "company_documents"),
   // D1 alone (storage/d1/company_announcements.sql): one company's rows, by its index.
   company_announcements: d1("evidence", "company_announcements"),
+  // D1 alone (storage/d1/filing_details.sql): one company's segment tables, by its key.
+  filing_details: d1("evidence", "filing_details"),
   screener_history_visible: d1("history", "screener_history", { gated: true }),
   index_members: { kind: "object", table: "index_members", object: "index-members" },
   market_calendar: { kind: "object", table: "market_calendar", object: "calendar" },

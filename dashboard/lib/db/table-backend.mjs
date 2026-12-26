@@ -4,7 +4,7 @@
  * leaves out of ORDER that has a frozen Supabase twin, and a hand-laid D1-only
  * table a page reads through /api/d1 (tests/test_concall_feed.py keeps it so).
  */
-export const D1_ONLY = new Set(["concall_feed", "company_announcements"]);
+export const D1_ONLY = new Set(["concall_feed", "company_announcements", "filing_details"]);
 
 /**
  * Whether `table` is read off Supabase under the Worker's `TABLE_BACKEND`:

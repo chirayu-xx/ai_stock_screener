@@ -52,6 +52,8 @@ const OBJECTS = {
   "call-highlights-index": (market) => (market === "NSE" ? "live/NSE/call-highlights-index.json" : null),
   // One company's promises, call by call (workers/commitments.py publish_ledgers): the stock page's Timeline.
   commitments: (market, symbol) => (symbol && market === "NSE" ? `live/NSE/commitments/${symbol}.json` : null),
+  // One company's operating figures over time (workers/company_facts.py publish): the Financials tab's Drivers.
+  business: (market, symbol) => (symbol && market === "NSE" ? `business/NSE/${symbol}.json` : null),
   "sector-directory": (market) => `sectors/${market}/directory.json`,
   // One sector's page (workers/sectors.py): the stock page's peers.
   sector: (market, slug) => (slug && !SECTOR_FILES.has(slug) ? `sectors/${market}/${slug}.json` : null),
