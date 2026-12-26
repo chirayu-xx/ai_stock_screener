@@ -1,16 +1,51 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { SegmentedControl } from "@/components/segmented-control";
+import { DriversView, SegmentsView, type Segments } from "@/components/stock/business-views";
+import { readObject } from "@/lib/browser-objects";
+import { financialsViews, segmentsView } from "@/lib/business.mjs";
+import { createClient } from "@/lib/supabase/client";
 import { formatDate, MISSING } from "@/lib/format";
 import { availableViews, buildView, periodLabel, VIEWS } from "@/lib/financials.mjs";
 import type { Market } from "@/lib/markets";
 import type { FinancialStatementsRow } from "@/lib/queries";
 
-type ViewKey = keyof typeof VIEWS;
+type StatementKey = keyof typeof VIEWS;
+type ViewKey = StatementKey | "drivers" | "segments";
+type BusinessFile = Parameters<typeof DriversView>[0]["file"];
+
+const LABELS: Record<ViewKey, { label: string; short: string }> = {
+  ...VIEWS,
+  drivers: { label: "Drivers", short: "Drivers" },
+  segments: { label: "Segments", short: "Segments" },
+};
+
+/** NSE only: the company's operating figures (R2) and its newest segment table (D1 filing_details), read after paint. */
+function useBusiness(market: Market, symbol: string) {
+  const [file, setFile] = useState<BusinessFile | null>(null);
+  const [segments, setSegments] = useState<Segments | null>(null);
+  useEffect(() => {
+    if (market.code !== "NSE") return;
+    let live = true;
+    readObject<BusinessFile>(market.code, "business", symbol).then((object) => live && setFile(object));
+    createClient()
+      .from("filing_details")
+      .select("period_end, is_consolidated, period_days, segments")
+      .eq("market", "NSE")
+      .eq("symbol", symbol.toUpperCase())
+      .order("period_end", { ascending: false })
+      .limit(2)
+      .then(({ data }) => live && setSegments(data?.length ? (segmentsView(data) as Segments | null) : null));
+    return () => {
+      live = false;
+    };
+  }, [market.code, symbol]);
+  return { file, segments };
+}
 
 type Column = { period: string; label: string; source: number | null };
 
@@ -94,14 +129,15 @@ export function Financials({
   /** The run's price-bar date: staleness is judged against the data, not the viewer's clock. */
   asOf: string | null;
 }) {
+  const { file, segments } = useBusiness(market, symbol);
   const views = useMemo(
-    () => (data?.has_data ? (availableViews(data.statements) as ViewKey[]) : []),
-    [data],
+    () => financialsViews(data?.has_data ? (availableViews(data.statements) as StatementKey[]) : [], file, segments) as ViewKey[],
+    [data, file, segments],
   );
   const [view, setView] = useState<ViewKey | null>(views[0] ?? null);
   const current = view && views.includes(view) ? view : (views[0] ?? null);
 
-  if (!data || !data.has_data || !current) {
+  if (!current) {
     return (
       <div className="rounded-row border border-dashed border-border px-5 py-10 text-center">
         <p className="text-sm font-medium">
@@ -131,27 +167,35 @@ export function Financials({
               value: key,
               label: (
                 <>
-                  <span className="sm:hidden">{VIEWS[key].short}</span>
-                  <span className="hidden sm:inline">{VIEWS[key].label}</span>
+                  <span className="sm:hidden">{LABELS[key].short}</span>
+                  <span className="hidden sm:inline">{LABELS[key].label}</span>
                 </>
               ),
             }))}
           />
         </div>
-        <span className="rounded-md bg-(--control) px-3 py-1 text-xs font-medium text-muted-foreground">
-          {unitFor(market).label}
-          {current === "quarterly" || current === "profit_loss" ? " · EPS in " + market.currencySymbol : ""}
-        </span>
+        {current === "drivers" ? null : (
+          <span className="rounded-md bg-(--control) px-3 py-1 text-xs font-medium text-muted-foreground">
+            {unitFor(market).label}
+            {current === "quarterly" || current === "profit_loss" ? " · EPS in " + market.currencySymbol : ""}
+          </span>
+        )}
       </div>
 
-      <StatementTable key={current} data={data} view={current} market={market} asOf={asOf} />
+      {current === "drivers" && file ? (
+        <DriversView file={file} />
+      ) : current === "segments" && segments ? (
+        <SegmentsView segments={segments} />
+      ) : data && current !== "drivers" && current !== "segments" ? (
+        <StatementTable key={current} data={data} view={current} market={market} asOf={asOf} />
+      ) : null}
 
-      <p className="text-xs leading-relaxed text-muted-foreground">
+      {!data || current === "drivers" || current === "segments" ? null : <p className="text-xs leading-relaxed text-muted-foreground">
         As reported by {data.source}, fetched {formatDate(data.fetched_at)}.
         Growth compares each period with the one exactly a quarter or a year
         earlier; it is blank when that period was not reported or its base was
         zero or a loss. Operating profit is EBITDA.
-      </p>
+      </p>}
     </div>
   );
 }
@@ -163,7 +207,7 @@ function StatementTable({
   asOf,
 }: {
   data: FinancialStatementsRow;
-  view: ViewKey;
+  view: StatementKey;
   market: Market;
   asOf: string | null;
 }) {
