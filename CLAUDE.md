@@ -614,8 +614,7 @@ the scheduled workflows set the same flag.
   the exchange's dated index (`nse.announcements`, both boards), dated by `an_dt`, keyed by the link; it
   reads nothing once the table reaches retention. A positive or negative row with a filing is given one
   line of what it says (`detail`, and `value_cr`), and so is a live neutral rating, dividend or buyback
-  (`read_when_neutral`; a legal matter too, since most headings say only "orders passed": its own line then decides the
-  impact, and overrules an "order" that is a penalty or tax demand, `corrected`; NSE's fund-raising form too, whose kind (`qip`, `preferential_issue`, `rights_issue`) and size are its
+  (`read_when_neutral`; a legal matter or an order too, since most headings say only "orders passed" or "awarding of order"; NSE's fund-raising form too, whose kind (`qip`, `preferential_issue`, `rights_issue`) and size are its
   own fields, no model): a rating's grades before and after decide an upgrade or downgrade (`rating_move`, grade
   then outlook, on one scale), a payout's price a share is shown against the last close ("12.3% above CMP",
   "1.25% of CMP"), both only as the filing prints them,
@@ -623,12 +622,16 @@ the scheduled workflows set the same flag.
   Workers AI's free `@cf/meta/llama-3.3-70b-instruct-fp8-fast` reads the first three pages and writes the line and
   copies the figure the filing is about as written; code converts it to crore (`screener.announcement_detail.quoted_amount`;
   a figure not in the filing is dropped), because both Llama models misread Indian digit grouping when asked for crore
-  (INR 2,58,06,235 as 258, 13 Dec 2026), and rules for which figure is the size kept choosing wrong. ~42 of the free
-  10,000 neurons a day per filing (~240 a day; a weekday brings 27-44), so rows older than two days are described only 19:00-21:00 UTC,
+  (INR 2,58,06,235 as 258, 13 Dec 2026), and rules for which figure is the size kept choosing wrong. **The same reply names the event, and that is the
+  row's label** (owner, 26 Dec 2026; `MODEL_LABELS`, `decided`): the heading's rules (`classify`) only label a row until it is read, so
+  a wrong label is fixed in the prompt's meanings, not with another rule about words. Measure a change with
+  `python -m tools.announcement_label_trial` (208 filings read by hand; on the 104 kept apart the model was right on 91, wrong on 5,
+  silent on 8, the rules on 71, 17 and 16). It is never told the rules' event. Code keeps what it can prove about an order. ~60 of the free
+  10,000 neurons a day per filing (~160 a day; a weekday brings 27-44), so rows older than two days are described only 19:00-21:00 UTC,
   after the day's filings, ~120 a night (`BACKLOG_HOURS`: the allowance is held over 24 hours, so a drain
   until refused left the next day's filings waiting, 14 Dec 2026); a live row the rules leave in "other" (a press release
 titled "receipt of large customer order", BBOX, 14 Dec 2026) is first given an event by the same 70B
-from NSE's subject and summary (`MODEL_EVENTS`, ~12 neurons, 30 a run; the 8B marked 43 of 51 routine filings an event),
+from NSE's subject and summary (`HEADING_EVENTS`, ~12 neurons, 30 a run; the 8B marked 43 of 51 routine filings an event),
 and described when it names one; a backfilled one is not (owner, 14 Dec 2026); the `WORKERS_AI_API_TOKEN` secret, or the D1 token given Workers AI permission. A neutral row is
   stored with `detail` "" so the partial index `company_announcements_undescribed_idx` holds only rows
   waiting; a scan or a filing that says nothing more is stored "" too. Every reader shows the line in place
@@ -638,8 +641,8 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   the bell's rule too (`first_filed`, since an event is written once); a form whose figure (`form_figure`) equals its PDF's
   takes the PDF's line and is not read by the model (`twin_line`). A form with no PDF
   opens NSE's announcements page for the company (`filingLink`). SEBI's "Awarding of order(s)" covers an order won and one the
-  company placed (`order_placed`, neutral), so a bare one claims nothing until its filing is read, and NSE's form of it only
-  takes its PDF's reading; a penalty, demand or insolvency stayed or dropped is `ruling_for_company` (classifier 5, 26 Dec 2026).
+  company placed (`order_placed`, neutral), so a bare one claims nothing until its filing is read, and NSE's form of it alone never
+  proves a win; a penalty, demand or insolvency stayed or dropped is `ruling_for_company`.
   "Capacity addition" is a proposal (`capacity_expansion`);
   `capacity_added` is for what has started. A row shows
   its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words

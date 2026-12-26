@@ -1,11 +1,22 @@
 """Announcement categories and impact, and the worker that stores them."""
 
+import json
 import unittest
 from pathlib import Path
 
 import pandas as pd
 
-from screener.announcements import CATEGORY_IDS, EVENTS, Reading, classify, corrected, rating_move, read_when_neutral
+from screener.announcements import (
+    CATEGORY_IDS,
+    EVENTS,
+    HEADING_EVENTS,
+    MODEL_LABELS,
+    Reading,
+    classify,
+    decided,
+    rating_move,
+    read_when_neutral,
+)
 from workers import announcements as worker
 
 
@@ -134,23 +145,21 @@ class ClassifierTests(unittest.TestCase):
         for text in ("attachment of bank accounts by the Income Tax Department", "Provisional attachment order by the ED", "SEBI has restrained the company"):
             self.assertEqual(read(subject, text).event, "regulatory_restraint", text)
 
-    def test_a_filings_line_corrects_its_heading(self):
-        for category, direction, line, event in (
-            ("orders", 1, "Received GST demand order from Deputy Commissioner of State Tax, Pune", "penalty"),
-            ("orders", 1, "Received penalty from NSE", "penalty"),  # MARINE filed it under "Awarding of order(s)"
-            ("legal", 0, "Received penalty order from Bihar tax office for GST", "penalty"),
-            ("legal", 0, "Commissioner (Appeals) dropped the GST demand", "ruling_for_company"),
+    def test_the_filing_as_the_model_read_it_overrules_its_heading(self):
+        win, none = Reading("orders", 1, "order_win"), Reading("orders")
+        for rules, named, label in (
+            (win, "penalty", Reading("legal", -1, "penalty")),  # MARINE filed NSE's penalty under "Awarding of order(s)"
+            (win, "order_placed", Reading("orders", 0, "order_placed")),
+            (Reading("governance", -1, "fraud"), "launch", Reading("approvals", 1, "launch")),  # KFINTECH's anti-fraud product
+            (Reading("disruption", -1, "operations_disrupted"), "none", Reading("disruption")),  # a subsidiary's closure approved
+            (Reading("legal"), "penalty", Reading("legal", -1, "penalty")),  # "Action(s) taken or orders passed"
+            (win, "great_news", none),
+            (win, None, win),  # a reply without the field, or a scan
+            (Reading("payouts"), "buyback", Reading("payouts")),  # a follow-up of a buyback already counted
+            (Reading("rating", 1, "outlook_raised"), "none", Reading("rating", 1, "outlook_raised")),  # its grades decide
         ):
-            with self.subTest(line=line):
-                self.assertEqual(corrected(category, direction, line).event, event)
-        for category, direction, line in (
-            ("orders", 1, "Won order from Supreme Court of India for 728 servers"),
-            ("orders", 1, "Won order from Bhavnagar Municipal Corporation for property tax system"),
-            ("legal", 0, "Settled claim with Patel-L&T Consortium"),
-            ("legal", -1, "Appeal withdrawn"),  # the heading already says what it is
-            ("orders", 1, None),
-        ):
-            self.assertIsNone(corrected(category, direction, line), line)
+            with self.subTest(rules=rules, named=named):
+                self.assertEqual(decided(rules, named), label)
 
     def test_an_order_the_company_placed_is_not_an_order_win(self):
         # GLOBAL, 26 Dec 2026: SEBI's "Awarding" subject says neither, so nothing is claimed until the filing is read.
@@ -163,25 +172,19 @@ class ClassifierTests(unittest.TestCase):
         self.assertEqual(read("General Updates", "the Company has placed a purchase order worth Rs. 5 crore on Acer").event, "order_placed")
 
         placed = 'Global Education Limited (“Company”) has placed a Purchase Order on Candour India Services, Pune, for 140 units'
-        won = "IVC Logistics Limited has issued Purchase Order of Rs. 77.76 crores for Supply of 3 rakes of ACT1 wagons"  # TEXRAIL
-        for direction, line, filing, event in (
-            (0, "Won order for 140 Interactive Flat Panels from Candour India", placed, "order_placed"),
-            (1, "Awarded 153.7 MW wind power project in Madhya Pradesh to Venwind Refex Power", "", "order_placed"),
-            (0, "Ordered 24 rakes of BLSS wagons from Braithwaite & Co Ltd", "", "order_placed"),
-            (0, "Won order for 3 rakes from IVC Logistics", won, "order_win"),
-            (0, "MSEDCL ordered 1710 Solar Photovoltaic Water Pumping Systems", "The customer has awarded the contract to the Company.", "order_win"),
+        customer = "IVC Logistics Limited has issued Purchase Order of Rs. 77.76 crores for Supply of 3 rakes of ACT1 wagons"  # TEXRAIL
+        form = "NameOfTheEntityToWhichOrdersOrContractsIsAwarded: Bondada Engineering Limited"  # GIPCL's supplier
+        for line, filing, event in (
+            ("Won order for 140 Interactive Flat Panels from Candour India", placed, "order_placed"),
+            ("Won order for 3 rakes from IVC Logistics", customer, "order_win"),
+            ("MSEDCL ordered 1710 Solar Photovoltaic Water Pumping Systems", "The customer has awarded the contract to the Company.", "order_win"),
+            ("Office of Jute Commissioner revised prices of B-Twill Sacking Jute bags", "", None),  # CHEVIOT, 22 Oct 2026
+            ("NHAI terminated the contract it had ordered", "", None),
+            ("Won order for a 20MW BESS at Vadodara", form, None),
         ):
             with self.subTest(line=line):
-                reading = corrected("orders", direction, line, filing=filing)
-                self.assertEqual((reading.event, reading.direction), (event, int(event == "order_win")))
-        for line, filing in (
-            ("Signed LOI with Elekta for 10 LINAC systems", ""),
-            ("NHAI terminated the contract it had ordered", ""),
-            ("Won order for a 20MW BESS at Vadodara", "NameOfTheEntityToWhichOrdersOrContractsIsAwarded: Bondada Engineering Limited"),  # GIPCL's supplier
-            (None, ""),
-        ):
-            self.assertIsNone(corrected("orders", 0, line, filing=filing), line)
-        self.assertIsNone(corrected("orders", 0, "Won order for a reactor", event="order_placed"), "a known placed order stays one")
+                self.assertEqual(decided(Reading("orders"), "order_win", line=line, filing=filing).event, event)
+        self.assertEqual(decided(Reading("orders", 1, "order_win"), "order_win", line="JSW chose it for a ZLD plant").event, "order_win", "its heading says so too")
 
     def test_a_penalty_or_insolvency_stayed_or_dropped_is_relief(self):
         for subject, text in (
@@ -197,20 +200,13 @@ class ClassifierTests(unittest.TestCase):
                 self.assertEqual((reading.category, reading.direction, reading.event), ("legal", 1, "ruling_for_company"))
         for text in ("High Court rejected the plea for stay of the GST demand", "Company sought stay on the penalty order", "levy of penalty; appeal for waiver of fine"):
             self.assertEqual(read("General Updates", text).direction, -1, text)
-        for category, line in (("legal", "GST authorities dropped show cause notice against Sanofi"), ("governance", "NCLAT stayed CIRP process for The Hi-Tech Gears")):
-            self.assertEqual(corrected(category, -1, line), Reading("legal", 1, "ruling_for_company"), line)
-        self.assertIsNone(corrected("legal", -1, "NSE rejected waiver application for non-compliance fines"))
-        self.assertIsNone(corrected("governance", -1, "NCLT Mumbai dismissed CIRP withdrawal application", event="insolvency"))
 
     def test_a_tax_demand_or_a_fraud_is_not_a_payment_default(self):
         subject = "Delay/default in the payment of fines/penalties/dues etc. to authority"
         self.assertEqual(read(subject, subject), Reading("legal", -1, "penalty"))  # ENDURANCE, 21 Dec 2026
-        self.assertIsNone(corrected("legal", -1, "Received tax demand from Bengaluru GST office"))
-        self.assertEqual(corrected("legal", -1, "Defaulted on loans to banks").event, "payment_default", "MADHUCON filed a loan default under it")
         either = "Fraud/Default/Arrest"
         self.assertEqual(read(either, either).event, "governance_flag", "the subject names three things")
         self.assertEqual(read(either, "Fraud of BOSS SCAM").event, "fraud")
-        self.assertEqual(corrected("governance", -1, "Defaulted on loan to Bank of Baroda", event="governance_flag").event, "payment_default")
         self.assertEqual(read(either + "-XBRL", "Disclosure in relation to Default").event, "payment_default")
         reading = read("Updates", "status regarding default in payment of interest for the quarter ended 30 June 2026 with no default")
         self.assertEqual((reading.direction, reading.event), (0, None))
@@ -647,15 +643,26 @@ class MergedObjectTests(unittest.TestCase):
         self.assertEqual(worker.merged_object([kept], [{**kept, "category": "other", "direction": 0, "event": None}], since=since), [])
 
 
-class ModelEventsTests(unittest.TestCase):
-    def test_a_model_names_only_known_events_with_the_rules_own_category_and_impact(self):
-        from screener.announcements import CATEGORY_IDS, EVENTS, MODEL_EVENTS
-
-        for event, (category, direction) in MODEL_EVENTS.items():
+class ModelLabelTests(unittest.TestCase):
+    def test_a_model_names_only_known_events_each_with_a_category_an_impact_and_a_meaning(self):
+        for event, (category, direction, meaning) in MODEL_LABELS.items():
             with self.subTest(event=event):
                 self.assertIn(event, EVENTS)
                 self.assertIn(category, CATEGORY_IDS)
-                self.assertIn(direction, (1, -1))
+                self.assertIn(direction, (1, 0, -1))
+                self.assertTrue(meaning)
+        self.assertLessEqual(HEADING_EVENTS, set(MODEL_LABELS))
+
+    def test_the_rules_and_the_model_give_an_event_one_category_and_impact(self):
+        for subject, summary in (("Bagging/Receiving of orders/contracts", ""), ("Capacity addition", "a new plant"), ("Updates", "Fire incident at the plant"),
+                                 ("General Updates", "Resignation Of Statutory Auditor"), ("Updates", "Demand Notice received from State Tax"),
+                                 ("Resignation", "Resignation of Mr. X as Chief Financial Officer"), ("Updates", "receipt of final approval from USFDA for the ANDA")):
+            reading = read(subject, summary)
+            self.assertEqual((reading.category, reading.direction), MODEL_LABELS[reading.event][:2], reading.event)
+
+    def test_the_known_labels_name_real_events(self):
+        for filing in json.loads((Path(__file__).parent / "fixtures/announcements/known_labels.json").read_text()):
+            self.assertLessEqual(set(filing["truth"]), {*MODEL_LABELS, "none"}, filing["url"])
 
 
 class OnceEachTests(unittest.TestCase):

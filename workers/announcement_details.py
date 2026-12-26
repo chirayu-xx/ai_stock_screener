@@ -4,17 +4,18 @@
 newest stored rows with no line yet, ``BUDGET`` a run, downloads each filing's PDF from the
 archive, and stores ``detail`` and ``value_cr`` on the row in D1. Cloudflare Workers AI's free
 Llama 3.3 70B writes the words and copies the figure the filing is about as written; code converts
-it to crore (``screener.announcement_detail.quoted_amount``). The objects are then redrawn for the days touched, so every reader shows
+it to crore (``screener.announcement_detail.quoted_amount``). The model also names what happened, without being
+told what the heading suggests, and that is the row's label (``screener.announcements.decided``). The objects are then redrawn for the days touched, so every reader shows
 the line in place of NSE's heading. A row the rules left in "other" is first given an event by the
-same model from NSE's subject and summary alone (``MODEL_EVENTS``, ~12 neurons; 80-200 a weekday),
+same model from NSE's subject and summary alone (``HEADING_EVENTS``, ~12 neurons; 80-200 a weekday),
 and described as above when it names one. A row whose filing has no text (a scan) or says nothing
 beyond its heading is stored with an empty line and not asked again. Display evidence: nothing
 scores it.
 
-Workers AI's free allowance is 10,000 neurons a day; a filing costs about 42
-(1,290 tokens in, 38 out, 30 filings of 7-12 Dec 2026), so ~240 a day. A weekday brings 27-44
+Workers AI's free allowance is 10,000 neurons a day; a filing costs about 60
+(42 measured on 30 filings of 7-12 Dec 2026, and the event list's ~600 tokens since), so ~160 a day. A weekday brings 27-44
 (median and most, 13 Nov-12 Dec 2026), so until ``BACKLOG_FROM_HOUR`` UTC only the last
-``RECENT_DAYS`` are described and the older rows get ``BACKLOG_HOURS`` (8 runs, ~120 rows, ~5,000
+``RECENT_DAYS`` are described and the older rows get ``BACKLOG_HOURS`` (8 runs, ~120 rows, ~7,000
 neurons): worked first, they spent the day's allowance by mid-morning and the evening's filings waited
 a day; drained until refused, they left the allowance spent past 03:00 UTC the next day (14 Dec 2026),
 though the dashboard showed the new day unused, so the allowance is held over 24 hours, not reset.
@@ -41,7 +42,15 @@ from screener.announcement_detail import (
     per_share_rupees,
     quoted_amount,
 )
-from screener.announcements import MODEL_EVENTS, corrected, payout_kind, rating_grade, rating_move
+from screener.announcements import (
+    HEADING_EVENTS,
+    MODEL_LABELS,
+    Reading,
+    decided,
+    payout_kind,
+    rating_grade,
+    rating_move,
+)
 from screener.numeric import round_half_up
 
 logger = logging.getLogger(__name__)
@@ -69,7 +78,7 @@ NO_SIZE_EVENTS = frozenset({
     "auditor_resigned", "ceo_resigned", "cfo_resigned", "chair_resigned", "coo_resigned", "director_resigned", "md_resigned",
 })
 SYSTEM = """You read one Indian stock-exchange filing and report what it discloses, for an investor scanning a feed.
-Reply with JSON only: {"line": "...", "amount": "...", "parts": [], "per_share": "...", "rating_from": "...", "rating_to": "..."}
+Reply with JSON only: {"line": "...", "event": "...", "amount": "...", "parts": [], "per_share": "...", "rating_from": "...", "rating_to": "..."}
 line: one plain sentence of 60 to 90 characters saying who did what, and to what: the counterparty, person, authority or place, AND the product, \
 project, shares or plant concerned and where. Use the space: a bare "Won order" or "Board approved buyback" says nothing the heading does not. \
 Examples: "Won 3 civil packages of the 1,125 MW Dorjilung hydro project in Bhutan"; \
@@ -77,6 +86,11 @@ Examples: "Won 3 civil packages of the 1,125 MW Dorjilung hydro project in Bhuta
 Never write the total rupee value (it is shown separately), though a price per share, a face value, dates, MW and tonnes are fine; \
 never name the filing company; no opinion. A plan, proposal or board approval has not happened yet: write "To add" or "Approved", never "Added". \
 NONE if the filing says nothing beyond its heading.
+event: what happened to the filing company, as the ONE name below that the filing's own words prove, or "none". \
+Judge by what the filing says happened, not by its heading: a heading's category is often wrong. \
+A product about fraud or fire is no fraud or fire. An order terminated, a meeting, a notice of procedure, another company's trouble, \
+or anything you are unsure of is "none".
+""" + "\n".join(f"- {event}: {meaning}" for event, (_, _, meaning) in MODEL_LABELS.items()) + """
 amount: the ONE figure that is the size of what is disclosed (an order's or contract's value, a deal's consideration, a penalty or tax demand, \
 a buyback's size, an investment, a loss or damage), copied exactly as the filing writes it with its currency and unit, e.g. "INR 2,58,06,235" or "Rs. 1,861 Crore". \
 Never a price per share, a face value, share capital, turnover, or an amount received or paid so far. Empty when there is no such figure.
@@ -144,16 +158,19 @@ def clean_words(text: str | None) -> str | None:
     return words[:WORDS_CHARS] if words and words.upper() != "NONE" else None
 
 
-def model_reading(session, account: str, token: str, event: str, text: str) -> dict[str, Any]:
-    """The model's ``line``, ``amount`` and ``parts`` for a filing; raises AIRefused when Workers AI refuses."""
-    return _ask(session, account, token, MODEL, SYSTEM, f"Event: {event}\nFiling:\n{text[:TEXT_CHARS]}", 200)
+def model_reading(session, account: str, token: str, heading: str, text: str) -> dict[str, Any]:
+    """The model's ``line``, ``event``, ``amount`` and ``parts`` for a filing; raises AIRefused when Workers AI refuses.
+
+    It is given NSE's heading, never the event the rules read: told "Event: order_win", it wrote "Won order from
+    Candour" of an order GLOBAL had placed (26 Dec 2026)."""
+    return _ask(session, account, token, MODEL, SYSTEM, f"Heading: {heading}\nFiling:\n{text[:TEXT_CHARS]}", 220)
 
 
 def model_event(session, account: str, token: str, row: dict[str, Any]) -> str | None:
-    """The event the small model reads in a row's subject and summary, when it is one of ``MODEL_EVENTS``."""
+    """The event the small model reads in a row's subject and summary, when it is one of ``HEADING_EVENTS``."""
     answer = _ask(session, account, token, EVENT_MODEL, EVENT_SYSTEM, f"Subject: {row.get('subject') or ''}\nSummary: {row.get('summary') or ''}", 20)
     event = str(answer.get("event") or answer.get("line") or "").strip().lower()
-    return event if event in MODEL_EVENTS else None
+    return event if event in HEADING_EVENTS else None
 
 
 def _ask(session, account: str, token: str, model: str, system: str, user: str, max_tokens: int) -> dict[str, Any]:
@@ -230,9 +247,21 @@ def rating_fact(row: dict[str, Any], reading: dict[str, Any], text: str) -> tupl
     return row, " → ".join(shown) if moved else shown[-1]
 
 
+def heading(row: dict[str, Any]) -> str:
+    """NSE's subject and summary, once where the summary only repeats the subject."""
+    subject, summary = str(row.get("subject") or ""), str(row.get("summary") or "")
+    return subject if summary.strip(" .'").lower() in ("", subject.lower()) else f"{subject}. {summary}"
+
+
 def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | None, price: float | None = None) -> dict[str, Any]:
-    """The row with its line and figure; ``ask(event, text)`` is the model's reading; ``price`` the last close, for a payout's share of it."""
-    reading = ask(row.get("event") or row["category"], text) if len(text) >= 200 else {}
+    """The row with its line and figure; ``ask(heading, text)`` is the model's reading; ``price`` the last close, for a payout's share of it."""
+    reading = ask(heading(row), text) if len(text) >= 200 else {}
+    words = clean_words(reading.get("line"))
+    if words and any(name.lower() in words.lower() and name.lower() not in text.lower() for name in EXAMPLE_NAMES):
+        words = None
+    named = str(reading["event"]).strip().lower() if reading.get("event") else None
+    label = decided(Reading(row["category"], int(row.get("direction") or 0), row.get("event")), named, line=words, filing=text)
+    row = {**row, "category": label.category, "direction": label.direction, "event": label.event}
     # A rating's figure is the debt rated, not the event's size.
     sized = row.get("event") not in NO_SIZE_EVENTS and row["category"] != "rating"
     amount = quoted_amount(reading.get("amount"), reading.get("parts"), text) if sized else None
@@ -241,11 +270,6 @@ def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | N
     # field, 22 Dec 2026), so it only fills a gap; the model misread the other forms' bare rupees tenfold.
     if stated and (amount is None or row["category"] != "orders"):
         amount = (stated, stated)
-    words = clean_words(reading.get("line"))
-    if words and any(name.lower() in words.lower() and name.lower() not in text.lower() for name in EXAMPLE_NAMES):
-        words = None
-    if reread := corrected(row["category"], int(row.get("direction") or 0), words, event=row.get("event"), filing=text):
-        row = {**row, "category": reread.category, "direction": reread.direction, "event": reread.event}
     fact = None
     if row["category"] == "rating":
         row, fact = rating_fact(row, reading, text)
@@ -312,7 +336,7 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
                     if event is None:
                         described.append({**row, "detail": ""})
                         continue
-                    category, direction = MODEL_EVENTS[event]
+                    category, direction, _ = MODEL_LABELS[event]
                     row = {**row, "category": category, "direction": direction, "event": event}
                 cap, price = sizes.get(row["symbol"], (None, None))
                 text = None
@@ -328,7 +352,7 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
                     continue  # waits for the next run; an "other" row read now is read again then
                 asked += 1
                 text = filing_text(row["url"], Path(folder)) if text is None else text
-                described.append(describe(row, text, lambda event, body: model_reading(session, *keys, event, body),
+                described.append(describe(row, text, lambda title, body: model_reading(session, *keys, title, body),
                                           market_cap_crore=cap, price=price))
             except AIRefused as exc:
                 logger.warning("Workers AI refused (%s); the rest wait for the next run", exc)
