@@ -1,34 +1,49 @@
 name: Reels
-run-name: Reels (${{ github.event_name }})
+run-name: Reels (${{ inputs.kind || github.event_name }})
 
-# Renders the reels in reels/data and saves each in Buffer as a draft. It never
-# publishes: the owner approves a draft in Buffer (tools/buffer_draft.py).
+# One story a run, saved in Buffer as drafts; it never publishes. Instagram gets
+# the reel, X the still card, and a story with no reel (flows) the card on both
+# (tools/reel_data.py picks, tools/build_reel.py fills, tools/buffer_draft.py saves).
 #
-# On a Mac runner: a Linux one has no graphics card, and drawing the 3D in software
-# took over 10 s a frame, which the renderer gives up on (26 Dec 2026).
-# A new workflow cannot be dispatched until it is on main, hence the push trigger.
+# Dispatch-only once on main: cron-job.org calls it Monday to Friday with
+# {"ref":"main","inputs":{"kind":"ipo"}} at 03:30 UTC (09:00 IST) and
+# {"kind":"flows"} at 15:00 UTC (20:30 IST), after NSE's evening figures. A day
+# with no such story ends after the first job. Do not add a `schedule:`.
+#
+# The reel is drawn on a Mac runner: a Linux one has no graphics card, and
+# drawing the 3D in software took over 10 s a frame, which the renderer gives
+# up on (26 Dec 2026). The push trigger is the trial on this branch.
 on:
   push:
     branches: ["feat/social-reels"]
-    paths: ["reels/**", "tools/build_reel.py", ".github/workflows/reels.yml"]
+    paths: ["reels/**", "tools/build_reel.py", "tools/reel_data.py", "tools/buffer_draft.py", ".github/workflows/reels.yml"]
   workflow_dispatch:
+    inputs:
+      kind:
+        description: Story to look for
+        required: true
+        type: choice
+        options: [ipo, flows]
+      date:
+        description: Day of the story, YYYY-MM-DD (today in India when empty)
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: reels-${{ github.ref }}
-  cancel-in-progress: true
+  group: reels-${{ github.ref }}-${{ inputs.kind }}
+  cancel-in-progress: false
 
 jobs:
-  render:
-    name: Render ${{ matrix.reel }}
-    runs-on: macos-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        reel: [filing-stltech, ipo-2026-12-30]
+  pick:
+    name: Pick the story
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      names: ${{ steps.pick.outputs.names }}
+      reels: ${{ steps.pick.outputs.reels }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -37,43 +52,92 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-ci.txt
       - run: python -m pip install --quiet -r requirements-ci.txt
+      - name: Pick and fill
+        id: pick
+        env:
+          KIND: ${{ inputs.kind }}
+          DATE: ${{ inputs.date }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -n "$KIND" ]; then
+            names=$(python -m tools.reel_data "$KIND" ${DATE:+--date "$DATE"})
+          else
+            names="filing-stltech $(python -m tools.reel_data ipo --date 2026-12-30) $(python -m tools.reel_data flows --date 2026-12-24)"
+          fi
+          for name in $names; do
+            project=$(python -m tools.build_reel "$name")
+            google-chrome --headless=new --no-sandbox --hide-scrollbars --allow-file-access-from-files \
+              --window-size=1080,1350 --virtual-time-budget=5000 --screenshot="$project/card.png" "file://$project/card/index.html"
+          done
+          json() { printf '%s\n' $1 | jq -Rcn '[inputs | select(. != "")]'; }
+          echo "names=$(json "$names")" >> "$GITHUB_OUTPUT"
+          echo "reels=$(json "$names" | jq -c 'map(select(startswith("flows-") | not))')" >> "$GITHUB_OUTPUT"
+          [ -n "$names" ] || echo "::notice::No $KIND story today."
+      - uses: actions/upload-artifact@v6
+        if: steps.pick.outputs.names != '[]'
+        with:
+          name: story
+          path: |
+            reels/out
+            reels/data
+          retention-days: 7
+
+  render:
+    name: Render ${{ matrix.name }}
+    needs: pick
+    if: needs.pick.outputs.reels != '[]'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.pick.outputs.reels) }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: story, path: reels }
       - name: Install FFmpeg
         run: command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg
-      - name: Fill the template
-        run: python -m tools.build_reel "$REEL"
-        env: { REEL: "${{ matrix.reel }}" }
       - name: Render
+        env: { NAME: "${{ matrix.name }}" }
         run: |
-          sysctl -n machdep.cpu.brand_string hw.ncpu; system_profiler SPDisplaysDataType | head -12
-          npx --yes huashu-motion@0.6.1 sound "reels/out/$REEL"
-          time npx --yes huashu-motion@0.6.1 render "reels/out/$REEL" --blur 4 --workers 2 --crf 16 --verbose --out "$PWD/$REEL.mp4"
-          npx --yes huashu-motion@0.6.1 qa "$REEL.mp4" || true
-          ls -l "$REEL.mp4"
-        env: { REEL: "${{ matrix.reel }}" }
+          npx --yes huashu-motion@0.6.1 sound "reels/out/$NAME"
+          npx --yes huashu-motion@0.6.1 render "reels/out/$NAME" --blur 4 --workers 2 --crf 22 --preset slow --out "$PWD/$NAME.mp4"
+          npx --yes huashu-motion@0.6.1 qa "$NAME.mp4" || true
+          ls -l "$NAME.mp4"
       - uses: actions/upload-artifact@v6
         with:
-          name: ${{ matrix.reel }}
-          path: ${{ matrix.reel }}.mp4
+          name: video-${{ matrix.name }}
+          path: ${{ matrix.name }}.mp4
           retention-days: 7
 
   draft:
-    name: Draft ${{ matrix.reel }} in Buffer
-    needs: render
+    name: Draft ${{ matrix.name }} in Buffer
+    needs: [pick, render]
+    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.names != '[]' && needs.render.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        reel: [filing-stltech, ipo-2026-12-30]
+        name: ${{ fromJSON(needs.pick.outputs.names) }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: python -m pip install --quiet requests==2.34.2
       - uses: actions/download-artifact@v7
-        with: { name: "${{ matrix.reel }}" }
-      - name: Save the draft
-        run: python -m tools.buffer_draft "$REEL" "$REEL.mp4"
+        with: { name: story, path: reels }
+      - uses: actions/download-artifact@v7
+        if: contains(fromJSON(needs.pick.outputs.reels), matrix.name)
+        with: { name: "video-${{ matrix.name }}" }
+      - name: Save the drafts
         env:
-          REEL: ${{ matrix.reel }}
+          NAME: ${{ matrix.name }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          video=()
+          [ ! -f "$NAME.mp4" ] || video=(--video "$NAME.mp4")
+          python -m tools.buffer_draft "$NAME" --image "reels/out/$NAME/card.png" "${video[@]}"

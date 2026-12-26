@@ -1,5 +1,7 @@
 /* The reel's scenes. The bead, the hallmark and the end are the launch film's (film.js); the camera path and drawing tools are kit.js. */
-const CUT = { hook: 0, one: 4, two: R.kind === 'filing' ? 9 : 7, ...(R.kind === 'ipo' ? { three: 10 } : {}), end: 13 };
+// The middle nine seconds: a filing's two scenes, or the day's issues in equal turns.
+const TURN = R.kind === 'ipo' ? 9 / R.ipos.length : 5, TURNS = R.kind === 'ipo' ? R.ipos.map((_, i) => 4 + i * TURN) : [4, 9];
+const CUT = { hook: 0, ...Object.fromEntries(TURNS.map((t, i) => [['one', 'two', 'three', 'four'][i], t])), end: 13 };
 /** The bead drops from above the frame onto p at `at`, squashes and settles. */
 const drop = (t, at, p, r, h = 9) => {
   const k = seg(t, at - 0.45, at, E.in2), a = Math.max(0, t - at);
@@ -115,11 +117,11 @@ function shotDay(stage, bead) {
   const group = new THREE.Group(), W = 4.5, H = 4.7;
   const leaf = (d) => slab(W, H, 200, (g, w, h) => {
     box(g, 0, 0, w, h, 34, '#ffffff'); g.save(); g.beginPath(); g.roundRect(0, 0, w, h, 34); g.clip(); g.fillStyle = '#18181b'; g.fillRect(0, 0, w, 190); g.restore();
-    text(g, R.month, w / 2, 128, { size: 92, weight: 600, color: '#ffffff', align: 'center', track: -0.03 });
-    text(g, d, w / 2, 650, { size: 520, weight: 700, color: d === R.day ? '#18181b' : '#a1a1aa', align: 'center', track: -0.06 });
-    if (d === R.day) text(g, R.weekday, w / 2, 822, { size: 84, weight: 500, color: '#3f3f46', align: 'center' });
+    text(g, d.month, w / 2, 128, { size: 92, weight: 600, color: '#ffffff', align: 'center', track: -0.03 });
+    text(g, d.day, w / 2, 650, { size: 520, weight: 700, color: d === R.today ? '#18181b' : '#a1a1aa', align: 'center', track: -0.06 });
+    if (d === R.today) text(g, R.weekday, w / 2, 822, { size: 84, weight: 500, color: '#3f3f46', align: 'center' });
   }, { depth: 0.1, radius: 0.17 });
-  const today = leaf(R.day), gone = R.gone.map(leaf); group.add(today, ...gone);
+  const today = leaf(R.today), gone = R.gone.map(leaf); group.add(today, ...gone);
   const cam = path([{ t: 0, p: [2.6, 0.4, 24.5], l: [0, 0, 0], fov: 30, roll: -3 }, { t: 1.6, p: [0.6, 0.2, 22.2], l: [0, 0, 0], fov: 30, roll: -0.6 }, { t: 4, p: [-1.0, 0, 20.8], l: [0, -0.1, 0], fov: 30, roll: 0.8 }]);
   return { group, update(t) {
     stage.look({ bg: GREEN, env: 1, keyI: 1.9, rimI: 0.9, rimC: '#d9ffe6', dir: [-5, 9, 9], span: 9, aperture: 0.0011, maxblur: 0.008 });
@@ -136,24 +138,24 @@ function shotDay(stage, bead) {
 
 /* ---------------- ipo · 4–13 · one track, one stand per issue ---------------- */
 function shotIssues(stage, bead) {
-  const group = new THREE.Group(), GAP = 9, W = 5.3, H = 5.5, TOP = H - 0.35, AT = [CUT.one, CUT.two, CUT.three];
+  const group = new THREE.Group(), GAP = 9, W = 5.3, H = 5.5, TOP = H - 0.35, AT = TURNS, LAST = AT.length - 1;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 80), new THREE.MeshStandardMaterial({ color: '#0a0e0c', roughness: 0.7, envMapIntensity: 0.12 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.35; floor.receiveShadow = true; group.add(floor);
   const stands = R.ipos.map((d, i) => {
     const s = slab(W, H, 200, (g, w, h) => box(g, 0, 0, w, h, 40, '#ffffff'), { depth: 0.36, radius: 0.2 });
-    const rows = [['Price band', d.band], ['One lot', d.lot, d.shares], ['Issue size', d.size]].map(([k, v, small], n) => {
+    const rows = [['Price band', d.band], ['One lot', d.lot, d.shares], ['Issue size', d.size]].filter(([, v]) => v).map(([k, v, small], n) => {
       const row = plate(W, 1.6, 200, (g, w, h) => {
         if (n) { g.fillStyle = '#e4e4e7'; g.fillRect(70, 0, w - 140, 3); }
         text(g, k, 70, 98, { size: 62, weight: 500, color: '#52525b' });
-        text(g, v, 66, 244, { size: 158, weight: 600, color: n === 1 ? GREEN : '#18181b', track: -0.045 });
+        text(g, v, 66, 244, { size: 158, weight: 600, color: k === 'One lot' ? GREEN : '#18181b', track: -0.045 });
         if (small) text(g, small, w - 70, 98, { size: 62, weight: 500, color: '#52525b', align: 'right' });
       });
       row.position.set(0, H / 2 - 1.08 - n * 1.68, 0.2); NO_DEPTH.push(row); s.add(row); return row;
     });
     s.position.set(i * GAP, H / 2 - 0.35, 0); group.add(s); return { s, rows };
   });
-  const DRIFT = 0.35, x0 = (i) => i * GAP - 0.35, x1 = (i) => i * GAP - 0.35 + DRIFT * 2.1;
+  const REST = TURN - 0.9, DRIFT = 0.735 / REST, x0 = (i) => i * GAP - 0.35, x1 = (i) => x0(i) + DRIFT * REST;
   const camX = (t) => {
-    const i = clamp(AT.filter((a) => t >= a + 2.55).length, 0, 2), a = AT[i] + 0.45;
+    const i = clamp(AT.filter((a) => t >= a + TURN - 0.45).length, 0, LAST), a = AT[i] + 0.45;
     if (t >= a || !i) return x0(i) + DRIFT * (t - a);
     const d = 0.9, x = (t - a + d) / d, x2 = x * x, x3 = x2 * x; // Hermite, leaving and arriving at the drift's speed
     return (2 * x3 - 3 * x2 + 1) * x1(i - 1) + (x3 - 2 * x2 + x) * d * DRIFT + (3 * x2 - 2 * x3) * x0(i) + (x3 - x2) * d * DRIFT;
@@ -169,8 +171,8 @@ function shotIssues(stage, bead) {
       rows.forEach((r, j) => { const k = j ? seg(t, AT[n] + 0.1 + j * 0.25, AT[n] + 0.5 + j * 0.25, E.outExpo) : 1; r.visible = k > 0; r.material.opacity = k; r.position.x = 0.9 * (1 - k); });
     });
     const spot = (n) => [n * GAP + 1.7, TOP + 0.4, 0];
-    const p = t < AT[0] + 0.5 ? drop(t, AT[0] + 0.5, spot(0), 0.42).p : hops(AT.map((a, n) => ({ at: a + 0.5, leave: a + 2.8, p: spot(n) })), t, 2.2);
-    const since = Math.max(0, t - AT[clamp(i, 0, 2)] - 0.5);
+    const p = t < AT[0] + 0.5 ? drop(t, AT[0] + 0.5, spot(0), 0.42).p : hops(AT.map((a, n) => ({ at: a + 0.5, leave: a + TURN - 0.2, p: spot(n) })), t, 2.2);
+    const since = Math.max(0, t - AT[clamp(i, 0, LAST)] - 0.5);
     bead.set(p, 0.42, { lit: 0.6, squash: 0.28 * Math.exp(-14 * since) * (since > 0) });
   } };
 }

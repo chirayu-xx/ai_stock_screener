@@ -1,7 +1,8 @@
-"""Save a rendered reel in Buffer as a draft: ``python -m tools.buffer_draft <name> <video.mp4>``.
+"""Save a story in Buffer as drafts: ``python -m tools.buffer_draft <name> --image card.png [--video reel.mp4]``.
 
-One draft per connected channel of ours (X, Instagram). It never publishes: every post is sent with
-``saveToDraft``, and the owner approves it in Buffer. Without ``BUFFER_API_KEY`` it says so and stops.
+Instagram gets the reel, or the card when the story has none; X gets the card (owner, 26 Dec 2026). It
+never publishes: every post is sent with ``saveToDraft``, and the owner approves it in Buffer. Without
+``BUFFER_API_KEY`` it says so and stops.
 """
 
 from __future__ import annotations
@@ -21,6 +22,8 @@ API = "https://api.buffer.com"
 UPLOADS = "https://uploads.buffer.com/uploads"
 ACCOUNT = "cupel_research"
 SERVICES = ("twitter", "instagram")
+X_LIMIT = 280
+INSTAGRAM_TAGS = 5  # what Instagram's own app takes in one caption
 
 CREATE_POST = """mutation Draft($input: CreatePostInput!) {
   createPost(input: $input) {
@@ -35,23 +38,41 @@ def our_channels(channels: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [c for c in channels if c["service"] in SERVICES and c["name"].lstrip("@").lower() == ACCOUNT]
 
 
-def draft_input(channel: dict[str, Any], caption: str, asset_id: str) -> dict[str, Any]:
+def x_length(text: str) -> int:
+    """X's count: a character outside Latin and common punctuation (₹, −) counts as two."""
+    return sum(1 if ord(c) <= 4351 or 8192 <= ord(c) <= 8205 or 8208 <= ord(c) <= 8223 else 2 for c in text)
+
+
+def caption_for(service: str, caption: str, tags: list[str]) -> str:
+    """The caption and its hashtags. On X, what does not fit goes in this order: hashtags past the
+    first two, then the detail between the first line and the source, which the card shows anyway."""
+    def text(paragraphs: list[str], count: int) -> str:
+        return "\n\n".join([*paragraphs, " ".join(f"#{tag}" for tag in tags[:count])]).strip()
+
+    paragraphs = caption.split("\n\n")
+    if service == "instagram":
+        return text(paragraphs, INSTAGRAM_TAGS)
+    for kept in (paragraphs, [paragraphs[0], paragraphs[-1]]):
+        for count in range(len(tags), min(2, len(tags)) - 1, -1):
+            if x_length(text(kept, count)) <= X_LIMIT:
+                return text(kept, count)
+    raise ValueError(f"the caption is too long for X: {paragraphs[0]!r}")
+
+
+def draft_input(channel: dict[str, Any], story: dict[str, Any], asset: dict[str, Any]) -> dict[str, Any]:
     """One channel's draft. Buffer can only remind the owner to post to a personal Instagram account."""
     instagram = channel["service"] == "instagram"
     personal = instagram and channel.get("type") == "profile"
-    video: dict[str, Any] = {"id": asset_id}
-    if instagram:
-        video["metadata"] = {"thumbnailOffset": 0}
     post: dict[str, Any] = {
         "channelId": channel["id"],
-        "text": caption,
+        "text": caption_for(channel["service"], story["caption"], story["tags"]),
         "schedulingType": "notification" if personal else "automatic",
         "mode": "addToQueue",
         "saveToDraft": True,
-        "assets": [{"video": video}],
+        "assets": [asset],
     }
     if instagram:
-        post["metadata"] = {"instagram": {"type": "reel", "shouldShareToFeed": True}}
+        post["metadata"] = {"instagram": {"type": "reel" if "video" in asset else "post", "shouldShareToFeed": True}}
     return post
 
 
@@ -68,18 +89,18 @@ class Buffer:
             raise RuntimeError("; ".join(error["message"] for error in body["errors"]))
         return body["data"]
 
-    def upload(self, video: Path, organization: str) -> str:
+    def upload(self, file: Path, organization: str) -> str:
         def field(value: str) -> str:
             return base64.b64encode(value.encode()).decode()
 
         response = self.session.post(
             UPLOADS,
-            data=video.read_bytes(),
+            data=file.read_bytes(),
             headers={
                 "Tus-Resumable": "1.0.0",
                 "Content-Type": "application/offset+octet-stream",
-                "Upload-Metadata": f"filename {field(video.name)},organizationId {field(organization)}",
-                "Upload-Length": str(video.stat().st_size),
+                "Upload-Metadata": f"filename {field(file.name)},organizationId {field(organization)}",
+                "Upload-Length": str(file.stat().st_size),
             },
             timeout=300,
         )
@@ -87,7 +108,7 @@ class Buffer:
         return response.json()["id"]
 
 
-def save_drafts(buffer: Buffer, video: Path, caption: str) -> list[str]:
+def save_drafts(buffer: Buffer, story: dict[str, Any], image: Path, video: Path | None = None) -> list[str]:
     """The services a draft was saved for."""
     saved = []
     for organization in buffer.query("{ account { organizations { id } } }")["account"]["organizations"]:
@@ -97,11 +118,12 @@ def save_drafts(buffer: Buffer, video: Path, caption: str) -> list[str]:
                 {"input": {"organizationId": organization["id"]}},
             )["channels"]
         )
-        if not channels:
-            continue
-        asset = buffer.upload(video, organization["id"])
         for channel in channels:
-            result = buffer.query(CREATE_POST, {"input": draft_input(channel, caption, asset)})["createPost"]
+            if video and channel["service"] == "instagram":
+                asset = {"video": {"id": buffer.upload(video, organization["id"]), "metadata": {"thumbnailOffset": 0}}}
+            else:
+                asset = {"image": {"id": buffer.upload(image, organization["id"])}}
+            result = buffer.query(CREATE_POST, {"input": draft_input(channel, story, asset)})["createPost"]
             if "post" not in result:
                 raise RuntimeError(f"Buffer refused the {channel['service']} draft: {result.get('message')}")
             saved.append(channel["service"])
@@ -111,14 +133,15 @@ def save_drafts(buffer: Buffer, video: Path, caption: str) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("name", help="a file in reels/data, without .json")
-    parser.add_argument("video", type=Path)
+    parser.add_argument("--image", type=Path, required=True)
+    parser.add_argument("--video", type=Path)
     args = parser.parse_args()
     key = os.environ.get("BUFFER_API_KEY", "").strip()
     if not key:
         print("::notice::No BUFFER_API_KEY secret, so no draft was saved in Buffer.")
         return 0
-    caption = json.loads((REELS / "data" / f"{args.name}.json").read_text(encoding="utf-8"))["caption"]
-    saved = save_drafts(Buffer(key), args.video, caption)
+    story = json.loads((REELS / "data" / f"{args.name}.json").read_text(encoding="utf-8"))
+    saved = save_drafts(Buffer(key), story, args.image, args.video)
     print(f"::notice::Drafts saved in Buffer for: {', '.join(saved) or 'no channel'}")
     for service in set(SERVICES) - set(saved):
         print(f"::warning::{ACCOUNT} on {service} is not connected in Buffer, so it has no draft.")

@@ -881,6 +881,14 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   2026), as `Turnover - liquid / less liquid / illiquid`, and the screener's
   grade filter offers each market its own values (`dashboard/lib/screener-choices.mjs`).
 
+- **Social posts are Buffer drafts, never published by code.** The Reels workflow (`reels.yml`,
+  dispatch-only, cron-job.org: `ipo` 09:00 IST, `flows` 20:30 IST, Mon-Fri) picks a story from R2
+  (`tools/reel_data.py`), fills `reels/template/` and saves it with `tools/buffer_draft.py`: the reel
+  goes to Instagram alone, X gets the still card (owner, 26 Dec 2026). The owner approves each in
+  Buffer. Only what the exchange gave goes in: no price move, opinion or grey market premium, a
+  missing figure is left out, and a filing's quote must be found in its PDF. Rendering needs the Mac
+  runner; a Linux one has no graphics card. A filing's data file is still written by hand.
+
 ## Boundaries that matter
 
 - **The dashboard Worker is on Cloudflare Workers Free: 10 ms of CPU per

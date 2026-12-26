@@ -8,10 +8,28 @@
     "url": "https://nsearchives.nseindia.com/corporate/STLTECH_24122026190247_SE_Intimation_NSE.pdf",
     "cut_above": "Yours faithfully"
   },
-  "quote": ["“The aggregate value", "of these purchase orders", "is ~USD 108 million”"],
+  "quote": [
+    "“The aggregate value",
+    "of these purchase orders",
+    "is ~USD 108 million”"
+  ],
   "due": "Deliveries run to June 2027.",
   "what": "Optical connectivity products, for a US hyperscaler.",
-  "months": ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+  "months": [
+    "Dec",
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun"
+  ],
   "note": "Source: NSE filing, 24 Dec 2026. Not investment advice.",
-  "caption": "Sterlite Technologies: a subsidiary has won orders worth about USD 108 million (₹1,003 cr) for optical connectivity products, from a US hyperscaler. Deliveries run to June 2027.\n\nSource: NSE filing, 24 Dec 2026. Not investment advice."
+  "caption": "Sterlite Technologies: a subsidiary has won orders worth about USD 108 million (₹1,003 cr) for optical connectivity products, from a US hyperscaler. Deliveries run to June 2027.\n\nSource: NSE filing, 24 Dec 2026. Not investment advice.",
+  "tags": [
+    "STLTECH",
+    "NSE",
+    "Nifty",
+    "StockMarketIndia"
+  ]
 }

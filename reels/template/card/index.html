@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<!-- The still card of a post, 4:5, from the same data file as the reel. X gets it for every story; Instagram where there is no reel. -->
+<head>
+<meta charset="utf-8">
+<title>Cupel · Card</title>
+<style>
+@font-face { font-family: "Geist"; src: url("../assets/fonts/geist-latin.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Geist"; src: url("../assets/fonts/geist-latin-ext.woff2") format("woff2"); font-weight: 100 900; unicode-range: U+0100-02FF, U+20A0-20CF; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1080px; height: 1350px; overflow: hidden; background: #0b0f0d; color: #f5f7f5; font: 500 40px/1.25 "Geist", sans-serif; letter-spacing: -.02em; }
+main { position: relative; display: flex; flex-direction: column; width: 1080px; height: 1350px; padding: 72px 72px 60px; }
+h1 { font-size: 96px; font-weight: 600; line-height: 1.02; letter-spacing: -.045em; }
+.when { margin-top: 16px; font-size: 36px; color: #a7b0aa; }
+.up { color: #4db6ac; } .down { color: #ff8a80; }
+footer { display: flex; align-items: center; gap: 20px; margin-top: auto; font-size: 30px; color: #a7b0aa; }
+footer img { width: 56px; height: 56px; }
+footer b { font-size: 42px; font-weight: 600; letter-spacing: -.04em; color: #f5f7f5; }
+footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap: balance; }
+/* filing */
+.filing { background: #15803d; }
+.filing footer, .filing footer b { color: #f5f7f5; }
+.filing h1 { font-size: 76px; }
+.sum { margin-top: 18px; font-size: 190px; font-weight: 600; line-height: 1; letter-spacing: -.06em; white-space: nowrap; }
+.tag { align-self: flex-start; margin-top: 26px; padding: 12px 30px 14px; border-radius: 999px; background: #f5f7f5; color: #14532d; font-size: 42px; font-weight: 600; }
+.facts { margin-top: 26px; font-size: 42px; }
+.page { position: absolute; left: 96px; right: 96px; bottom: 166px; height: 490px; overflow: hidden; border-radius: 12px 12px 0 0; background: #fff; }
+.page div { position: absolute; left: 0; width: 100%; }
+.page img { display: block; width: 100%; }
+.page i { position: absolute; background: #86efac; mix-blend-mode: multiply; }
+/* ipo */
+.ipos { display: grid; gap: 20px; margin-top: 44px; }
+.ipos section { padding: 30px 36px 32px; border-radius: 28px; background: #fff; color: #18181b; }
+.ipos h2 { font-size: 50px; font-weight: 600; letter-spacing: -.035em; }
+.ipos dl { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
+.ipos dt { font-size: 28px; color: #52525b; } .ipos dd { font-size: 46px; font-weight: 600; letter-spacing: -.04em; white-space: nowrap; }
+.ipos.many section { padding: 22px 32px 24px; } .ipos.many h2 { font-size: 42px; } .ipos.many dl { margin-top: 6px; } .ipos.many dd { font-size: 40px; }
+/* flows */
+.flow { margin-top: 48px; }
+.flow p { display: flex; align-items: baseline; justify-content: space-between; }
+.flow .who { font-size: 48px; font-weight: 600; } .flow .net { font-size: 108px; font-weight: 600; line-height: 1; letter-spacing: -.055em; }
+.flow .bar { height: 18px; margin-top: 18px; border-radius: 9px; background: #1c2420; } .flow .bar i { display: block; height: 100%; border-radius: 9px; background: currentColor; }
+.flow .month { margin-top: 14px; font-size: 36px; color: #a7b0aa; }
+.deals { margin-top: 52px; padding-top: 34px; border-top: 2px solid #232c27; }
+.deals h2 { font-size: 40px; font-weight: 600; letter-spacing: -.03em; }
+.deals p { display: flex; justify-content: space-between; gap: 30px; margin-top: 18px; font-size: 42px; }
+.deals p span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .deals p span:last-child { flex: none; font-weight: 600; }
+</style>
+</head>
+<body>
+<main></main>
+<script src="../data.js"></script>
+<script>
+  const R = window.REEL, main = document.querySelector('main');
+  const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k != null)); return e; };
+  const tone = (d) => (d.sign > 0 ? 'up' : 'down');
+  main.className = R.kind;
+  if (R.kind === 'filing') {
+    const [w, h] = R.page.size, scale = 888 / w, [, y, , mh] = R.page.marks[0], shift = Math.min(Math.max(0, (y + mh) * scale - 400), h * scale - 490);
+    const sheet = el('div', '', Object.assign(new Image(), { src: '../assets/page.png' }));
+    sheet.style.top = `${-shift}px`;
+    for (const [x, my, mw, mk] of R.page.marks) { const m = el('i'); m.style.cssText = `left:${x * scale}px;top:${my * scale}px;width:${mw * scale}px;height:${mk * scale}px`; sheet.append(m); }
+    main.append(el('h1', '', R.company), el('p', 'sum', R.amount), el('p', 'tag', R.event), el('p', 'facts', `${R.what} ${R.due}`), el('div', 'page', sheet));
+  } else if (R.kind === 'ipo') {
+    const cell = (k, v) => (v ? el('div', '', el('dt', '', k), el('dd', '', v)) : null);
+    main.append(el('h1', '', R.headline), el('p', 'when', `${R.weekday}, ${R.today.day} ${R.today.month}`),
+      el('div', `ipos${R.ipos.length > 3 ? ' many' : ''}`, ...R.ipos.map((d) => el('section', '', el('h2', '', d.name), el('dl', '', cell('Price band', d.band), cell('One lot', d.lot), cell('Issue size', d.size))))));
+  } else {
+    const top = Math.max(...R.flows.map((f) => f.size));
+    main.append(el('h1', '', R.headline), el('p', 'when', R.when));
+    for (const f of R.flows) {
+      const bar = el('i'); bar.style.width = `${(100 * f.size) / top}%`;
+      main.append(el('div', 'flow', el('p', '', el('span', 'who', f.who), el('span', `net ${tone(f)}`, f.net)), el('div', `bar ${tone(f)}`, bar), el('p', 'month', el('span', '', f.monthLabel), el('span', '', f.month))));
+    }
+    if (R.deals.length) main.append(el('div', 'deals', el('h2', '', 'Big foreign bulk and block deals'), ...R.deals.map((d) => el('p', '', el('span', '', d.name), el('span', tone(d), d.net)))));
+  }
+  main.append(el('footer', '', Object.assign(new Image(), { src: '../assets/logo.svg' }), el('b', '', 'Cupel'), el('span', '', R.note)));
+</script>
+</body>
+</html>
