@@ -410,8 +410,9 @@ def quoted_words(lines: list[str]) -> str:
 
 
 def someone_elses(text: str, company: str) -> str | None:
-    """The company a filing says took the order, where that is neither this one nor said to be part of it: Evey Trans
-    won the 700 buses it then buys from Olectra, and the post had Olectra winning them (26 Dec 2026)."""
+    """The company a filing says was awarded the order, where that is neither this one nor said to be part of it: Evey
+    Trans was awarded the 700 buses it buys from Olectra. Still Olectra's order win, as its own letter has it; the
+    caption adds who was awarded it (owner, 26 Dec 2026)."""
     if winner(text) != "Order win":
         return None  # a subsidiary's or an associate's, and the post says so
     ours = {word.lower() for word in re.findall(r"[A-Za-z]{3,}", company)} - _COMMON
@@ -448,9 +449,6 @@ def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date
         if not found:
             continue
         company = name_of(row["symbol"])
-        if KINDS[row["event"]] is ORDER and (taker := someone_elses(found["text"], company)):
-            logger.warning("%s: the order went to %s, not to it", row["symbol"], taker)
-            continue
         stories.append(filing_story(row, found, company=company, read_that_day=read_that_day))
     return stories
 
@@ -459,6 +457,7 @@ def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, re
     kind, filed = KINDS[row["event"]], found["filed"]
     when = f"{filed.day} {filed.strftime('%b %Y')}"
     due = due_month(found["text"], filed) if kind is ORDER else None
+    awarded = someone_elses(found["text"], company) if kind is ORDER else None
     what = f"Buyback{_price(row)}." if kind is BUYBACK else f"{words_of(row)}."
     return {
         "kind": "filing",
@@ -474,7 +473,7 @@ def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, re
         **({"due": f"Deliveries run to {due[0]}.", "months": due[1]} if due
            else {"count": f"1 of {read_that_day(filed)} filings that day."}),
         "note": f"Source: NSE filing, {when}. Not investment advice.",
-        "caption": "\n\n".join([f"{company}: {kind.sentence(row, found['text'])}",
+        "caption": "\n\n".join([f"{company}: {kind.sentence(row, found['text'])}" + (f" It was awarded to {awarded}." if awarded else ""),
                                 f"In the filing: “{quoted_words(found['quote'])}”",
                                 f"Source: NSE filing, {when}. Not investment advice."]),
         "tags": [re.sub(r"[^A-Za-z0-9]", "", row["symbol"]), "NSE", "Nifty", "StockMarketIndia"],
