@@ -1,12 +1,14 @@
 name: Reels
 run-name: Reels (${{ inputs.run }})
 
-# One story a run, saved in Buffer as drafts; it never publishes. Instagram gets
+# The day's stories, sent to Buffer. With the REELS_AUTOPOST repository variable
+# set to "true" they are published at once, with nobody's approval (owner, 26 Dec
+# 2026); any other value saves drafts, and is the way to stop it. Instagram gets
 # the reel, X the still card, and a story with no reel (flows) the card on both
-# (tools/reel_data.py picks, tools/build_reel.py fills, tools/buffer_draft.py saves).
+# (tools/reel_data.py picks, tools/build_reel.py fills, tools/buffer_post.py sends).
 #
 # Dispatch-only: cron-job.org calls it Monday to Friday with
-# {"ref":"main","inputs":{"run":"morning"}} at 03:30 UTC (09:00 IST: the IPOs
+# {"ref":"main","inputs":{"run":"morning"}} at 03:15 UTC (08:45 IST: the IPOs
 # closing today) and {"run":"evening"} at 15:00 UTC (20:30 IST: the day's FII/DII
 # flows and its largest order win). A run with no story ends after the first
 # job. Do not add a `schedule:`.
@@ -114,12 +116,12 @@ jobs:
           path: ${{ matrix.name }}.mp4
           retention-days: 7
 
-  draft:
-    name: Draft ${{ matrix.name }} in Buffer
+  post:
+    name: Send ${{ matrix.name }} to Buffer
     needs: [pick, render]
-    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.names != '[]' && needs.render.result != 'failure' }}
+    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.names != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -133,12 +135,14 @@ jobs:
         with: { name: story, path: reels }
       - uses: actions/download-artifact@v7
         if: contains(fromJSON(needs.pick.outputs.reels), matrix.name)
+        continue-on-error: true # no reel, no silence: Instagram then gets the card
         with: { name: "video-${{ matrix.name }}" }
-      - name: Save the drafts
+      - name: Send
         env:
           NAME: ${{ matrix.name }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          REELS_AUTOPOST: ${{ vars.REELS_AUTOPOST }}
         run: |
           video=()
           [ ! -f "$NAME.mp4" ] || video=(--video "$NAME.mp4")
-          python -m tools.buffer_draft "$NAME" --image "reels/out/$NAME/card.png" "${video[@]}"
+          python -m tools.buffer_post "$NAME" --image "reels/out/$NAME/card.png" "${video[@]}"
