@@ -57,7 +57,11 @@ SECTORS = (
 # Placed by the owner over NSE's own basic industry, or where NSE gives none (27 Dec 2026). What each files as its
 # largest business: AZAD turbine airfoils, BEML dozers and dump trucks 41% (defence vehicles 35%), DYNAMATECH aircraft
 # structures 50%, MTARTECH fuel-cell equipment 70%, VINYAS electronics manufacturing; HIGHENE lists on BSE alone.
-PLACED = dict.fromkeys(("AZAD", "BEML", "DYNAMATECH", "HIGHENE.BO", "MTARTECH", "VINYAS"), "Aerospace & Defense")
+# AVALON assembles circuit boards (100%), as SYRMA and KAYNES do, which NSE has under Industrial Products.
+PLACED = {
+    **dict.fromkeys(("AZAD", "BEML", "DYNAMATECH", "HIGHENE.BO", "MTARTECH", "VINYAS"), "Aerospace & Defense"),
+    "AVALON": "Industrial Products",
+}
 LEVELS = {"macro": "macro", "sector": "sector", "industry": "industryInfo", "basic": "basicIndustry"}
 
 
