@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable, Mapping
+from datetime import date
 from typing import Any, NamedTuple
 
 SALES = {"revenue", "consolidated revenue", "annual revenue", "total revenue", "sales", "turnover", "topline", "top line"}
@@ -142,6 +143,8 @@ def _in_words(text: str, ends: set[float]) -> bool:
 
 def in_quotes(entry: dict[str, Any]) -> bool:
     """Whether a sentence stored with the target prints its figure."""
+    if entry.get("planned"):
+        return True
     ends, percent = _ends(entry), entry["unit"] == "%"
     for check in entry["checks"]:
         quote = _plain(check.get("quote"))
@@ -211,7 +214,12 @@ def standing(entries: Iterable[dict[str, Any]], since: str) -> list[dict[str, An
 
 
 def plain(entry: dict[str, Any], names: set[str]) -> str | None:
-    """The kind of a target whose own words say it, and that it is the whole company's; else None."""
+    """The kind of a target whose own words say it, and that it is the whole company's; else None.
+
+    A figure from `screener.planned_figures` is never plain: what its sentence says is for the models to judge.
+    """
+    if entry.get("planned"):
+        return None
     kind = _kind((entry["metric"] or "").lower(), (entry["unit"] or "").lower())
     return kind if kind and _of_company(entry["title"], names | (_MARGIN_GAIN if kind == "margin_gain" else set())) else None
 
@@ -250,6 +258,32 @@ def read(
             if year not in held or (target.said, -target.value) > (held[year].said, -held[year].value):
                 held[year] = target
     return found._replace(parts={name: part for name, part in parts.items() if part.sales or part.growth})
+
+
+#: A figure this many days newer than the ledger's is another quarter's word.
+NEWER_DAYS = 45
+
+
+def filled(own: Guidance, planned: Guidance, this_year: int) -> Guidance:
+    """The ledger's targets, with what only the planned figures hold, or hold from a later quarter.
+
+    Where both speak of one call the ledger is right more often: it follows a target from call to call, and a
+    figure may be the one it replaced. Undated growth fills in only where the ledger holds nothing past this year.
+    """
+    def newer(target: Target, held: Target) -> bool:
+        return (date.fromisoformat(target.said[:10]) - date.fromisoformat(held.said[:10])).days >= NEWER_DAYS
+
+    def with_new(held: dict[int | None, Target], found: dict[int | None, Target]) -> dict[int | None, Target]:
+        return held | {due: target for due, target in found.items() if due not in held or newer(target, held[due])}
+
+    later = any(due is None or due > this_year for due in (*own.sales, *own.growth))
+    growth = {due: target for due, target in planned.growth.items() if due is not None or not later}
+    parts = dict(planned.parts) | {
+        name: part if name not in planned.parts else Part(
+            part.share, with_new(part.sales, planned.parts[name].sales), with_new(part.growth, planned.parts[name].growth))
+        for name, part in own.parts.items()}
+    return Guidance(with_new(own.sales, planned.sales), with_new(own.growth, growth), with_new(own.margin, planned.margin),
+                    with_new(own.margin_gain, planned.margin_gain), with_new(own.profit, planned.profit), parts)
 
 
 def _worth(kind: str, entry: dict[str, Any], sales: float | None) -> float | None:

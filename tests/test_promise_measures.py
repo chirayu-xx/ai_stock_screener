@@ -5,7 +5,7 @@ import unittest
 from datetime import date
 from unittest import mock
 
-from screener import company_parts
+from screener import company_parts, planned_figures
 from sentiment import promise_measures
 from sentiment.outlook import ExtractionError
 from sentiment.promise_measures import Asked, agreed, key_of, request_measures
@@ -101,7 +101,7 @@ class Store:
     """What the worker reads and writes, in memory."""
 
     def __init__(self, ledgers, sectors=()):
-        self.ledgers, self.sectors, self.rows, self.written = ledgers, dict(sectors), {}, 0
+        self.ledgers, self.sectors, self.rows, self.written, self.planned = ledgers, dict(sectors), {}, 0, {}
 
     def latest_snapshot_fields(self, fields):
         return "2026-12-23", [{"symbol": symbol, "company": symbol} for symbol in self.ledgers]
@@ -119,7 +119,7 @@ class Store:
         return []
 
     def live_rows(self, name):
-        return json.loads(json.dumps(self.rows))
+        return json.loads(json.dumps(self.planned if name == planned_figures.OBJECT else self.rows))
 
     def put_live_rows(self, name, rows):
         self.rows, self.written = rows, self.written + 1
@@ -161,6 +161,17 @@ class WorkerTests(unittest.TestCase):
         models = Models()
         worker.run(Store({"A": [BOTH]}), models, TODAY, limit=5, free_left=26)
         self.assertEqual(models.asked, [])
+
+    def test_a_planned_figure_is_sorted_though_its_name_is_plain(self):
+        """Allied Blenders: "if it was not there, my EBITDA margin would have been 15%" is named as plainly as a target."""
+        store, models = Store({"A": []}), Models()
+        store.planned = {"A": {"symbol": "A", "figures": [
+            entry("revenue growth of 20-20 %", 20, id="A-f1", planned=True, part=None),
+            entry("CDMO revenue growth of 40-40 %", 40, id="A-f2", planned=True, part="CDMO")]}}
+        worker.run(store, models, TODAY, limit=5)
+        self.assertEqual(models.asked, ["A-f1"], "no split of its sales: a part's figure could not be used")
+        self.assertEqual(worker.run(store, models, TODAY, limit=5)["waiting"], 0)
+        self.assertEqual(models.asked, ["A-f1"])
 
     def test_a_new_split_asks_a_company_again(self):
         store, models = Store({"A": [BOTH, CDMO]}), Models()

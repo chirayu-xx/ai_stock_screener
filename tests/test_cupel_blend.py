@@ -411,6 +411,22 @@ class WorkerTests(unittest.TestCase):
         self.assertAlmostEqual(worker.sales_so_far(quarters, held, date(2026, 6, 30)), 0.5)
         self.assertIsNone(worker.sales_so_far(quarters, held, date(2026, 3, 31)))
 
+    def test_a_planned_figure_the_quarters_rule_out_is_dropped(self):
+        """Puravankara's bookings of Rs 11,200 crore were read as its sales: five times the first half's pace."""
+        def left(value, *, last_year=(20, 20, 30, 30)):
+            ends = ("2025-06-30", "2025-09-30", "2025-12-31", "2026-03-31")
+            quarters = {True: {"2026-06-30": 25 * CRORE, "2026-09-30": 25 * CRORE, **{
+                end: sale * CRORE for end, sale in zip(ends, last_year)}}}
+            planned = none_given()._replace(sales={27: target(value * CRORE), 28: target(900 * CRORE)})
+            return list(worker.within_reach(planned, books(), quarters, QUARTER).sales)
+
+        self.assertEqual(left(150), [27, 28])
+        self.assertEqual(left(300), [28])
+        self.assertEqual(left(40), [28], "less than it has sold already")
+        self.assertEqual(left(250, last_year=(10, 10, 40, 40)), [27, 28], "it sells late every year")
+        growth = none_given()._replace(growth={27: target(4.0)})
+        self.assertFalse(worker.within_reach(growth, books(), {True: {"2026-06-30": 25 * CRORE, "2026-09-30": 25 * CRORE}}, QUARTER).growth)
+
     def test_a_new_listing_takes_last_year_less_the_quarters_it_filed(self):
         quarters = {False: {"2026-06-30": 25 * CRORE, "2026-09-30": 35 * CRORE,
                             "2025-12-31": 25 * CRORE, "2026-03-31": 25 * CRORE}}

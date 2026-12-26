@@ -461,6 +461,12 @@ def disagrees_with_filings(facts: list[dict[str, Any]], symbol: str, filed: dict
     return len(off) >= 2 and 2 * sum(off) > len(off)
 
 
+def of_another_size(readings: list[dict[str, Any]], symbol: str, filings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The documents whose revenue and profit are another size than the company's filed ones: none of their figures is used."""
+    filed = _filed_periods(filings)
+    return [reading for reading in readings if disagrees_with_filings(reading["facts"], symbol, filed)]
+
+
 def _as_filed(point: dict[str, Any], period: str, filed: dict[str, list[dict[str, float]]]) -> bool:
     """Whether the company's EBITDA margin is near the filed ones, with or without other income; True where none is filed.
 
@@ -980,7 +986,7 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
     held = {"two values": 0, "out of line": 0, "not possible": 0, "not as filed": 0, "another's slide": 0,
             "another version's": 0, "another measure": 0, "not over": 0, "part over whole": 0, "stale": 0}
     filed = _filed_periods(filings)
-    for reading in [r for r in readings if disagrees_with_filings(r["facts"], symbol, filed)]:
+    for reading in of_another_size(readings, symbol, filings):
         readings.remove(reading)
         held["not as filed"] += len(reading["facts"])
         logger.warning("%s: %s %s left out, its revenue and profit are another size than its filings'",

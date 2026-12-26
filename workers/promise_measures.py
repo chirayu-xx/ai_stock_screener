@@ -4,7 +4,8 @@
     python -m workers.promise_measures
 
 A step of the Commitments ledger workflow, so a new call's guidance is read within the hour. Each promise is asked
-about once, of both free models (`sentiment.promise_measures`); what they agree on goes to
+about once, and so is each planned sale, margin or profit read in a call or deck (`screener.planned_figures`),
+of both free models (`sentiment.promise_measures`); what they agree on goes to
 ``live/NSE/promise-measures.json``, a row a company with the split of its sales the answers name
 (`screener.company_parts`), which `workers.cupel_blend` reads. Free only: while a pool is busy, or the day's free
 requests run low, the rest wait for the next run. Financials are left out: nothing reads their sales guidance.
@@ -23,7 +24,7 @@ from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 from typing import Any
 
-from screener import guidance
+from screener import guidance, planned_figures
 from screener.company_parts import filed_split, stated_split
 from screener.cupel_blend import FINANCIAL
 from sentiment.llm_provider import OPENROUTER, resolve_provider
@@ -48,6 +49,11 @@ _MONEY = re.compile(r"revenue|sales|top ?line|turnover|ebitda|\bpat\b|profit|mar
 SEGMENTS_SINCE_DAYS = 460
 RUN_MINUTES = 20
 WORKERS = 3
+
+
+def answerable(entry: dict[str, Any], split: dict[str, float]) -> bool:
+    """Whether an answer could be used: a figure of one part of a company needs the company's split."""
+    return entry.get("part") is None or bool(split)
 
 
 def to_sort(ledger: Iterable[dict[str, Any]], company: str | None, symbol: str, since: str) -> list[dict[str, Any]]:
@@ -84,9 +90,12 @@ def run(repo, reader: Reader, today: date, *, limit: int, free_left: int | None 
     _, snapshot = repo.latest_snapshot_fields(("company",))
     companies = {row["symbol"]: row["company"] for row in snapshot}
     sectors = {row["symbol"]: row.get("sector") for row in (repo.nse_sectors_object() or {}).get("rows", ())}
-    waiting = {row["symbol"]: found for row in repo.commitment_timelines(None)
-               if row["symbol"] in companies and sectors.get(row["symbol"]) != FINANCIAL
-               and (found := to_sort(row["ledger"], companies[row["symbol"]], row["symbol"], standing_since(today)))}
+    planned = {symbol: row["figures"] for symbol, row in (repo.live_rows(planned_figures.OBJECT) or {}).items()}
+    ledgers = {row["symbol"]: row["ledger"] for row in repo.commitment_timelines(None)}
+    waiting = {symbol: found for symbol in [*ledgers, *(planned.keys() - ledgers.keys())]
+               if symbol in companies and sectors.get(symbol) != FINANCIAL
+               and (found := to_sort([*ledgers.get(symbol, ()), *planned.get(symbol, ())], companies[symbol], symbol,
+                                     standing_since(today)))}
     stored = repo.live_rows(MEASURES) or {}
     # A promise no longer standing goes with its company's row.
     kept = {symbol: stored[symbol] | {"read": {key: stored[symbol]["read"][key] for key in map(key_of, found)
@@ -105,9 +114,10 @@ def run(repo, reader: Reader, today: date, *, limit: int, free_left: int | None 
         row = kept.get(symbol)
         if row is None or row["parts"].keys() != split.keys():
             row = {"symbol": symbol, "read": {}}  # answers name the parts they were offered
-        kept[symbol] = row | {"parts": split}
-        promises = tuple(entry for entry in waiting[symbol] if key_of(entry) not in row["read"])
-        asked.append((symbol, Asked(companies[symbol] or symbol, tuple(sorted(split)), promises)))
+        useless = {key_of(entry): [] for entry in waiting[symbol] if not answerable(entry, split)}
+        kept[symbol] = row = row | {"parts": split, "read": useless | row["read"]}
+        if promises := tuple(entry for entry in waiting[symbol] if key_of(entry) not in row["read"]):
+            asked.append((symbol, Asked(companies[symbol] or symbol, tuple(sorted(split)), promises)))
     groups = batches(asked)
     if dry_run:
         logger.info("%d promises of %d companies would be asked in %d requests a model", sum(

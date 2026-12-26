@@ -38,11 +38,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from screener import planned_figures
 from screener.business_figures import (
     business_name,
     fold,
     group_of,
     names_a_driver,
+    of_another_size,
     quarter_reported,
     said_by,
     said_in,
@@ -174,11 +176,17 @@ def read_document(reader: Reader, pool: ThreadPoolExecutor, document: dict[str, 
 
 def publish(repository, symbols, industries: dict[str, str]) -> int:
     """Rebuild each company's file from its stored readings; how many were written."""
+    # Beside the companies' files, what they plan for sales, margin and profit: a second source of guidance for
+    # Cupel's Blend (`workers.cupel_blend`), None where R2 is off.
+    held = repository.live_rows(planned_figures.OBJECT)
+    plans = dict(held or {})
     written, filings = 0, repository.quarterly_filings(sorted(symbols)) if symbols else {}
     companies: Counter = Counter()
     printed: dict[str, Counter] = defaultdict(Counter)
     for symbol in sorted(symbols):
         readings = repository.fact_readings(symbol)
+        wrong = of_another_size(readings, symbol, filings.get(symbol, []))
+        plans[symbol] = {"symbol": symbol, "figures": planned_figures.planned(symbol, [r for r in readings if r not in wrong])}
         body = fold(symbol, industries.get(symbol), readings, filings.get(symbol, []))
         if group := group_of(industries.get(symbol)):
             lists = with_its_businesses(group, said_by(readings))
@@ -190,6 +198,9 @@ def publish(repository, symbols, industries: dict[str, str]) -> int:
             repository.remove_business_object(symbol)
         else:
             written += repository.put_business_object(symbol, body)
+    plans = {symbol: row for symbol, row in plans.items() if row["figures"]}
+    if held is not None and plans != held:
+        repository.put_live_rows(planned_figures.OBJECT, plans)
     # What an industry's list lacks shows here, not when someone opens a page.
     for group, names in sorted(printed.items()):
         often = [f"{name} [{unit}] {n}" for (name, unit), n in names.most_common()

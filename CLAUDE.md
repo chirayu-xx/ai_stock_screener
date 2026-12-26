@@ -723,7 +723,10 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   promise about money (of 5,800, 26 Dec 2026, 3,200) is sorted by `workers/promise_measures.py`, hourly after the
   commitments ledger: both free models say what it measures and of the company or which part (`company_parts`: filed
   segments, else the split management states), and only what both say counts, kept in `live/NSE/promise-measures.json`
-  and asked once. The evening run logs every company forecast flat while its sales are up over 15% (`doubtful`). `screener/forecast.py` makes sales, profit, the future PEG
+  and asked once. A second source fills what the ledger lacks, or holds from an earlier quarter (`guidance.filled`):
+  the planned sales, margins and profits of the Drivers tab (`screener/planned_figures.py`, `live/NSE/planned-figures.json`,
+  written by `workers/company_facts.py`'s publish), sorted by the same two models whatever their name. A rupee target
+  with no year in its sentence is not used. The evening run logs every company forecast flat while its sales are up over 15% (`doubtful`). `screener/forecast.py` makes sales, profit, the future PEG
   (research added back) and the expected return from them. These are our estimates
   (`cupel_blend.ESTIMATES`), so a viewer never gets them before SEBI registration: every NSE viewer reads
   `live/NSE/cupel-blend-viewers.json` (percentile, mix and the other marks; owner, 25 Dec 2026), and the object gate
