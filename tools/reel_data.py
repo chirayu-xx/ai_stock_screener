@@ -178,6 +178,7 @@ def main() -> int:
     if data is None:
         logger.warning("No %s story for %s", args.kind, args.date)
         return 0
+    data["day"] = args.date.isoformat()
     name = f"{args.kind}-{args.date}"
     (REELS / "data").mkdir(exist_ok=True)
     (REELS / "data" / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

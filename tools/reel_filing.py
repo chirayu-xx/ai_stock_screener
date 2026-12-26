@@ -29,6 +29,8 @@ _SIGN_OFF = re.compile(r"^(?:(?i:yours|thanking you|thank you|digitally signed|s
 #: Money that is not an order's value: what the company pays or spends (JSW Infra's port premium, 9 Dec 2026).
 _NOT_AN_ORDER = re.compile(r"premium|invest|project cost|capex|capital expenditure|guarantee|deposit|loan|penalt|\bfees?\b|bid", re.IGNORECASE)
 _ABBREVIATION = re.compile(r"(rs|cr|approx|no|nos|ltd|pvt|co|inr|m/s|mr|ms|dr|st)\.$", re.IGNORECASE)
+#: What the site's line must say for a post nobody checks: a win, not an amendment or a cancellation.
+_WON = re.compile(r"^(?:Won|Secured|Received|Bagged)\b(?!.*\b(?:cancel|terminat|amend|withdr|reduc))", re.IGNORECASE)
 #: Not a firm order, whatever its label: Happy Forgings' "non-binding mandate" (23 Dec 2026), a memorandum of understanding.
 _NOT_FIRM = re.compile(r"non[- ]binding|memorandum of understanding|\bMoU\b|letter of intent|expression of interest", re.IGNORECASE)
 #: The winner is a subsidiary, not the company "along with its subsidiary" (KPIL, 15 Dec 2026).
@@ -60,7 +62,8 @@ def candidates(rows: list[dict[str, Any]], caps: dict[str, float], day: date) ->
     """The day's order wins worth a reel, largest against the company first; each new to the last month."""
     largest = set(sorted(caps, key=lambda symbol: -caps[symbol])[:LARGEST])
     after, until = datetime.combine(_run_before(day), RUN_AT), datetime.combine(day, RUN_AT)
-    wins = [r for r in rows if r.get("event") == "order_win" and r.get("value") and r["symbol"] in largest]
+    wins = [r for r in rows if r.get("event") == "order_win" and r.get("value") and r["symbol"] in largest
+            and _WON.match(r["title"].rpartition(" · ")[2])]
 
     def share(row: dict[str, Any]) -> float:
         return row["value"] * 1e7 / caps[row["symbol"]]
@@ -243,7 +246,7 @@ def filing_story(rows: list[dict[str, Any]], caps: dict[str, float], day: date, 
         if not found:
             continue
         filed, company = found["filed"], name_of(row["symbol"])
-        amount, _, words = row["title"].partition(" · ")
+        amount, _, words = row["title"].rpartition(" · ")
         amount = amount.split(" (")[0]
         event = winner(found["text"])
         when = f"{filed.day} {filed.strftime('%b %Y')}"

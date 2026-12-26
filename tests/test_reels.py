@@ -1,13 +1,13 @@
-"""The social posts: a story holds only what the exchange gave, a caption fits, and Buffer only ever gets drafts."""
+"""The social posts: a story holds only what the exchange gave, a caption fits, and nothing is published late or twice."""
 
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pymupdf
 
-from tools.buffer_draft import caption_for, draft_input, our_channels, save_drafts, x_length
+from tools.buffer_post import IST, caption_for, our_channels, send, still_true, x_length
 from tools.build_reel import filing_page
 from tools.reel_data import flows_story, grouped, ipo_story
 from tools.reel_filing import amount_quote, due_month, filing_story, order_figures, quoted_words, ranked, winner
@@ -36,6 +36,11 @@ class RankTests(unittest.TestCase):
         rows = [order("AAA", "15T10:00:00", 300), order("AAA", "17T10:00:00", 900), order("BBB", "17T10:00:00", 200), order("AAA", "22T10:00:00", 400)]
         self.assertEqual(self.picked(rows, date(2026, 12, 17)), ["BBB"])
         self.assertEqual(self.picked(rows, date(2026, 12, 22)), ["AAA"])
+
+    def test_only_a_plain_win_not_an_amendment_or_an_order_placed(self):
+        for words in ("Signed amendment to supply airfoils", "Placed order for panels", "Won order later cancelled", "Awarded project to Venwind"):
+            row = order("AAA", "17T10:00:00", 300) | {"title": f"₹300 cr (3.0% of market cap) · {words}"}
+            self.assertEqual(self.picked([row], date(2026, 12, 17)), [], words)
 
     def test_an_order_filed_again_is_not_news(self):
         rows = [order("AAA", "02T10:00:00", 285), order("AAA", "17T10:00:00", 284.93)]
@@ -203,56 +208,98 @@ class CaptionTests(unittest.TestCase):
         self.assertEqual(x_length("₹1–2"), 5)
 
 
-class BufferDraftTests(unittest.TestCase):
+class PublishTests(unittest.TestCase):
     X = {"id": "x", "name": "cupel_research", "service": "twitter", "type": "profile"}
     INSTAGRAM = {"id": "i", "name": "cupel_research", "service": "instagram", "type": "business"}
-    STORY = {"caption": "c", "tags": ["NSE"]}
+    STORY = {"kind": "flows", "day": "2026-12-24", "caption": "c", "tags": ["NSE"]}
+    NOW = datetime(2026, 12, 24, 20, 40, tzinfo=IST)
 
     class Fake:
-        def __init__(self, refuse=False):
-            self.refuse, self.posts = refuse, {}
+        """Buffer, holding ``held`` posts; a post it takes ends as ``ends``."""
+
+        def __init__(self, held=(), ends="sent", refuse=(), personal=False):
+            self.held, self.ends, self.refuse, self.personal, self.posts = list(held), ends, refuse, personal, {}
 
         def query(self, query, variables=None):
             if "organizations" in query:
                 return {"account": {"organizations": [{"id": "o"}]}}
             if "channels(" in query:
-                return {"channels": [BufferDraftTests.X, BufferDraftTests.INSTAGRAM]}
-            if self.refuse:
+                instagram = {**PublishTests.INSTAGRAM, "type": "profile"} if self.personal else PublishTests.INSTAGRAM
+                return {"channels": [PublishTests.X, instagram]}
+            post = variables["input"]
+            if post["channelId"] in self.refuse:
                 return {"createPost": {"message": "no"}}
-            self.posts[variables["input"]["channelId"]] = variables["input"]
-            return {"createPost": {"post": {"id": "p"}}}
+            self.posts[post["channelId"]] = post
+            self.held.append({"channel": post["channelId"], "id": "new", "text": post["text"],
+                              "status": "draft" if post["saveToDraft"] else self.ends})
+            return {"createPost": {"post": {"id": "new"}}}
+
+        def recent(self, organization, channel, since):
+            return [post for post in self.held if post["channel"] == channel]
 
         def upload(self, file, organization):
             return file.name
 
-    def test_the_reel_goes_to_instagram_alone_and_x_gets_the_card(self):
+    def send(self, buffer, story=None, *, publish=True, now=NOW, video=None):
+        return send(buffer, story or self.STORY, Path("card.png"), video, publish=publish, now=now, pause=0)
+
+    def test_published_at_once_with_the_reel_on_instagram_alone(self):
         buffer = self.Fake()
-        self.assertEqual(save_drafts(buffer, self.STORY, Path("card.png"), Path("reel.mp4")), ["twitter", "instagram"])
+        self.assertEqual(self.send(buffer, video=Path("reel.mp4")), {"twitter": "published", "instagram": "published"})
+        self.assertEqual({(p["mode"], p["saveToDraft"]) for p in buffer.posts.values()}, {("shareNow", False)})
         self.assertEqual(buffer.posts["x"]["assets"], [{"image": {"id": "card.png"}}])
         self.assertEqual(buffer.posts["i"]["assets"][0]["video"]["id"], "reel.mp4")
         self.assertEqual(buffer.posts["i"]["metadata"]["instagram"]["type"], "reel")
-        self.assertTrue(all(post["saveToDraft"] is True for post in buffer.posts.values()))
 
-    def test_a_story_with_no_reel_is_a_card_on_both(self):
+    def test_switched_off_everything_is_a_draft(self):
         buffer = self.Fake()
-        save_drafts(buffer, self.STORY, Path("card.png"))
-        self.assertEqual({post["assets"][0]["image"]["id"] for post in buffer.posts.values()}, {"card.png"})
+        self.assertEqual(self.send(buffer, publish=False), {"twitter": "draft", "instagram": "draft"})
+        self.assertTrue(all(p["saveToDraft"] is True and p["mode"] == "addToQueue" for p in buffer.posts.values()))
         self.assertEqual(buffer.posts["i"]["metadata"]["instagram"]["type"], "post")
-        self.assertTrue(all(post["saveToDraft"] is True for post in buffer.posts.values()))
 
-    def test_a_personal_instagram_account_gets_a_reminder(self):
-        asset = {"image": {"id": "a"}}
-        self.assertEqual(draft_input({**self.INSTAGRAM, "type": "profile"}, self.STORY, asset)["schedulingType"], "notification")
-        for channel in (self.INSTAGRAM, self.X):
-            self.assertEqual(draft_input(channel, self.STORY, asset)["schedulingType"], "automatic")
+    def test_another_days_story_is_never_published(self):
+        buffer = self.Fake()
+        self.assertEqual(set(self.send(buffer, now=self.NOW + timedelta(days=1)).values()), {"draft"})
+        self.assertTrue(all(p["saveToDraft"] is True for p in buffer.posts.values()))
+
+    def test_an_ipos_last_day_is_published_only_while_it_is_of_use(self):
+        story = {**self.STORY, "kind": "ipo"}
+        self.assertTrue(still_true(story, self.NOW.replace(hour=9)))
+        self.assertTrue(still_true(story, self.NOW.replace(hour=15, minute=59)))
+        self.assertFalse(still_true(story, self.NOW.replace(hour=16, minute=0)))
+
+    def test_a_post_already_there_is_not_sent_again(self):
+        buffer = self.Fake()
+        self.send(buffer)
+        buffer.posts.clear()
+        self.assertEqual(set(self.send(buffer).values()), {"already there"})
+        self.assertEqual(buffer.posts, {})
+
+    def test_a_draft_or_a_failed_post_does_not_stop_a_post(self):
+        text = caption_for("twitter", "c", ["NSE"])
+        for status in ("draft", "error"):
+            buffer = self.Fake(held=[{"channel": "x", "id": "old", "text": text, "status": status}])
+            self.assertEqual(self.send(buffer)["twitter"], "published", status)
+
+    def test_a_personal_instagram_account_gets_a_reminder_draft(self):
+        buffer = self.Fake(personal=True)
+        self.assertEqual(self.send(buffer), {"twitter": "published", "instagram": "draft"})
+        self.assertEqual((buffer.posts["i"]["schedulingType"], buffer.posts["i"]["saveToDraft"]), ("notification", True))
+
+    def test_one_channels_failure_is_told_and_does_not_stop_the_other(self):
+        buffer = self.Fake(refuse=("x",))
+        with self.assertRaisesRegex(RuntimeError, "^twitter: Buffer refused it: no$"):
+            self.send(buffer)
+        self.assertIn("i", buffer.posts)
+
+    def test_a_post_the_network_did_not_take_is_an_error(self):
+        for ends in ("error", "sending"):
+            with self.assertRaisesRegex(RuntimeError, f"its status is {ends}"):
+                self.send(self.Fake(ends=ends))
 
     def test_only_our_own_x_and_instagram_are_used(self):
         others = [{**self.X, "name": "someone_else"}, {**self.X, "service": "linkedin"}]
         self.assertEqual(our_channels([self.X, self.INSTAGRAM, *others]), [self.X, self.INSTAGRAM])
-
-    def test_a_refused_draft_is_an_error(self):
-        with self.assertRaisesRegex(RuntimeError, "refused the twitter draft: no"):
-            save_drafts(self.Fake(refuse=True), self.STORY, Path("card.png"))
 
 
 if __name__ == "__main__":

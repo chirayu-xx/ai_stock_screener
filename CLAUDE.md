@@ -887,11 +887,12 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   2026), as `Turnover - liquid / less liquid / illiquid`, and the screener's
   grade filter offers each market its own values (`dashboard/lib/screener-choices.mjs`).
 
-- **Social posts are Buffer drafts, never published by code.** The Reels workflow (`reels.yml`,
-  dispatch-only, cron-job.org: `morning` 09:00 IST, `evening` 20:30 IST, Mon-Fri) picks its stories from
-  R2 (`tools/reel_data.py`; the order win of the day by the rule in `tools/reel_filing.py`), fills `reels/template/` and saves it with `tools/buffer_draft.py`: the reel
-  goes to Instagram alone, X gets the still card (owner, 26 Dec 2026). The owner approves each in
-  Buffer. Only what the exchange gave goes in: no price move, opinion or grey market premium, a
+- **Social posts go out through Buffer, with nobody's approval while the `REELS_AUTOPOST` repository
+  variable is `true`** (owner, 26 Dec 2026; any other value saves drafts). The Reels workflow (`reels.yml`,
+  dispatch-only, cron-job.org: `morning` 08:45 IST, `evening` 20:30 IST, Mon-Fri) picks its stories from
+  R2 (`tools/reel_data.py`; the order win of the day by the rule in `tools/reel_filing.py`), fills `reels/template/` and sends it with `tools/buffer_post.py`: the reel
+  goes to Instagram alone, X gets the still card (owner, 26 Dec 2026). A post
+  is published on its own day only, an IPO's before 16:00, and never twice. Only what the exchange gave goes in: no price move, opinion or grey market premium, a
   missing figure is left out, and a filing's quote must be found in its PDF. Rendering needs the Mac
   runner; a Linux one has no graphics card.
 
