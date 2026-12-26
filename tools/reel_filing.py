@@ -51,6 +51,10 @@ _NOT_FIRM = re.compile(r"non[- ]binding|memorandum of understanding|\bMoU\b|lett
 _RELATED = re.compile(
     r"(?P<shared>\b(?:along|together|jointly) with\b[^.]{0,40}?)?\b(?P<who>subsidiary|associate|joint venture)\b[^.]{0,120}?"
     r"\b(?:has|have)\b[^.]{0,30}?\b(?:received|secured|won|bagged|been awarded)", re.IGNORECASE)
+#: The rating is a subsidiary's (Choice International's letter on Choice Finserv, 22 Dec 2026), not an agency
+#: saying it looked at the company and its subsidiaries together.
+_SUBSIDIARYS_RATING = re.compile(r"\bratings?\b(?:(?!consolidat|combined|approach)[^.]){0,200}?\b(?:of|to)\b(?:(?!consolidat|combined|approach)[^.]){0,140}?\bsubsidiary\b",
+                                 re.IGNORECASE)
 _FOREIGN_FIGURE = re.compile(r"(?:USD|US\$|\$|EUR|€|AED|SAR)\s?[\d.,]*\d\s?(?:million|billion|mn|bn)", re.IGNORECASE)
 _MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*"
 _DUE = re.compile(rf"\b(?:up ?to|until|till|completion by|completed by|delivered by|executed by)\s+(?:\d{{1,2}}(?:st|nd|rd|th)?\s+)?({_MONTH})[\s,]+(20\d\d)",
@@ -299,6 +303,12 @@ def _price(row: dict[str, Any]) -> str:
     return f" at {found.group(1)} a share" if found else ""
 
 
+def _rating_tag(row: dict[str, Any], text: str) -> str:
+    what = {"rating_upgrade": "Rating upgrade", "rating_downgrade": "Rating downgrade",
+            "outlook_raised": "Outlook raised", "outlook_lowered": "Outlook lowered"}[row["event"]]
+    return f"Subsidiary's {what.lower()}" if _SUBSIDIARYS_RATING.search(text) else what
+
+
 def _moved(row: dict[str, Any]) -> str:
     grade, outlook, new, new_outlook = rating_move(row)  # type: ignore[misc]
     return f"{grade} → {new}" if grade != new else f"{outlook} → {new_outlook}"
@@ -326,9 +336,9 @@ RATING = Kind(
     worth=lambda row: bool((move := rating_move(row)) and move[:2] != move[2:]),
     figures=rating_figures,
     headline=_moved,
-    tag=lambda row, text: {"rating_upgrade": "Rating upgrade", "rating_downgrade": "Rating downgrade",
-                           "outlook_raised": "Outlook raised", "outlook_lowered": "Outlook lowered"}[row["event"]],
-    sentence=lambda row, text: "{}, from {}/{} to {}/{}.".format(_lower(words_of(row)), *rating_move(row)),  # type: ignore[misc]
+    tag=_rating_tag,
+    sentence=lambda row, text: "{}, from {}/{} to {}/{}.".format(_lower(words_of(row)), *rating_move(row))  # type: ignore[misc]
+    + (" The rating is a subsidiary's." if _SUBSIDIARYS_RATING.search(text) else ""),
 )
 APPROVAL = Kind(
     "approval", worth=lambda row: bool(_APPROVED.match(words_of(row))), figures=approval_figures,
