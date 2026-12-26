@@ -81,9 +81,10 @@ export function FactorRose({
 }) {
   const strict = useStrictBlend();
   const added = strict?.rows.get(symbol);
-  // The Blend's largest part has no factor of its own, so on NSE the call is a sixth slice.
+  // The Blend's largest part has no factor of its own, so on NSE the call is a sixth slice: the fifth place,
+  // straight to the left, where a longer name would run out of the card.
   const factors: FactorSlice[] = market === "NSE"
-    ? [...five, { key: CALL, label: "Call", caption: "Tone and outlook of the latest earnings call", percentile: added?.marks.call ?? null, coverage: null }]
+    ? [...five.slice(0, -1), { key: CALL, label: "Call", caption: "Tone and outlook of the latest earnings call", percentile: added?.marks.call ?? null, coverage: null }, ...five.slice(-1)]
     : five;
   const [selected, setSelected] = useState(factors[0]?.key ?? "");
   const [hovered, setHovered] = useState<string | null>(null);
