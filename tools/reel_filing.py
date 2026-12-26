@@ -1,24 +1,32 @@
-"""The filing of the day: which order win a reel shows, and the words of the filing that prove it.
+"""The filings of the day: which ones a reel shows, and the words of each that prove it.
 
-The pick is a rule, never a model (owner, 26 Dec 2026): of the order wins filed since the last evening
-run by the ``LARGEST`` companies, the largest against the company's market value, at least
-``MIN_SHARE`` of it. A company shows once in ``REST_DAYS``, and an order filed again is not new. The
-amount must be found in the filing's own words and the order be a firm one, or the next is tried. Only order wins have a scene so far.
+The pick is a rule, never a model (owner, 26 Dec 2026). Of what the ``LARGEST`` companies filed since the last
+evening run it takes order wins, buybacks approved, credit ratings moved, approvals granted and capacity added
+(``KINDS``): those with a value largest first against the company's market value, then the rest by the company's
+size, one a company, ``A_DAY`` at most. The figure or name a post rests on must be found in the filing's own
+words, or the filing is passed over.
 """
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
 from screener.announcement_detail import amount_spans, form_text
 
-LARGEST = 500
+logger = logging.getLogger(__name__)
+
+LARGEST = 1000
 MIN_SHARE = 0.01
-REST_DAYS = 7
+MIN_MEGAWATTS = 50
+A_DAY = 6
+#: When the day's filings go out, best first: (days after, hour). Buffer's free plan holds ten waiting posts a channel.
+SLOTS = ((0, time(21)), (0, time(21, 45)), (0, time(22, 30)), (1, time(7, 45)), (1, time(12, 30)), (1, time(17, 30)))
 REFILED_DAYS = 30
 RUN_AT = time(20, 30)
 PAGE_HEIGHT = 490.0  # points of the page a reel shows
@@ -31,6 +39,12 @@ _NOT_AN_ORDER = re.compile(r"premium|invest|project cost|capex|capital expenditu
 _ABBREVIATION = re.compile(r"(rs|cr|approx|no|nos|ltd|pvt|co|inr|m/s|mr|ms|dr|st)\.$", re.IGNORECASE)
 #: What the site's line must say for a post nobody checks: a win, not an amendment or a cancellation.
 _WON = re.compile(r"^(?:Won|Secured|Received|Bagged)\b(?!.*\b(?:cancel|terminat|amend|withdr|reduc))", re.IGNORECASE)
+_AGENCY = r"\[?(?:CRISIL|CARE|ICRA|IND|India Ratings|ACUITE|BWR|Brickwork|Infomerics)"
+_MOVE = re.compile(r"^([A-D]{1,3}[+-]?)/(Stable|Positive|Negative) → ([A-D]{1,3}[+-]?)/(Stable|Positive|Negative) · ")
+_CAPACITY = re.compile(r"(?<![\d.,])\d[\d,]*(?:\.\d+)?\s?(?:MWh|MWp|MW|GW|GWh|MTPA|MMTPA|TPD|TPA|KLPD)\b", re.IGNORECASE)
+_BUILT = re.compile(r"^(?:Commissioned|Commenced|Started|Declared|Added|Expanded|Approved)\b", re.IGNORECASE)
+_APPROVED = re.compile(r"^(?:Received|Got)\b.*\b(?:FDA|CDSCO|DCGI|EMA|MHRA|Health Canada|ANVISA|TGA)\b.*\bapproval for\b", re.IGNORECASE)
+_VERB = re.compile(r"^(?:Won|Secured|Received|Bagged|Got|Commissioned|Commenced|Started|Declared|Added|Expanded|Approved|Upgraded)\b")
 #: Not a firm order, whatever its label: Happy Forgings' "non-binding mandate" (23 Dec 2026), a memorandum of understanding.
 _NOT_FIRM = re.compile(r"non[- ]binding|memorandum of understanding|\bMoU\b|letter of intent|expression of interest", re.IGNORECASE)
 #: The winner is a subsidiary, not the company "along with its subsidiary" (KPIL, 15 Dec 2026).
@@ -58,44 +72,52 @@ def _run_before(day: date) -> date:
     return day
 
 
+def words_of(row: dict[str, Any]) -> str:
+    """The site's line for a filing, without its figures: "Won order to supply line pipes in the USA". A rating it
+    ends on is left off: the post prints the ratings themselves, and the line may cut one short."""
+    return re.sub(r"\s+(?:at|to) [A-D]{1,3}[+-]?(?:\s*[/;].*)?$", "", row["title"].rpartition(" · ")[2])
+
+
 def candidates(rows: list[dict[str, Any]], caps: dict[str, float], day: date) -> list[dict[str, Any]]:
-    """The day's order wins worth a reel, largest against the company first; each new to the last month."""
+    """The day's filings worth a post, best first; each new to the last month, and one a company."""
     largest = set(sorted(caps, key=lambda symbol: -caps[symbol])[:LARGEST])
     after, until = datetime.combine(_run_before(day), RUN_AT), datetime.combine(day, RUN_AT)
-    wins = [r for r in rows if r.get("event") == "order_win" and r.get("value") and r["symbol"] in largest
-            and _WON.match(r["title"].rpartition(" · ")[2])]
+    known = [r for r in rows if r.get("event") in KINDS and r["symbol"] in largest and KINDS[r["event"]].worth(r)]
 
     def share(row: dict[str, Any]) -> float:
-        return row["value"] * 1e7 / caps[row["symbol"]]
+        return (row.get("value") or 0) * 1e7 / caps[row["symbol"]] if KINDS[row["event"]].valued else 0.0
 
     def refiled(row: dict[str, Any]) -> bool:
-        return any(other["symbol"] == row["symbol"] and abs(other["value"] - row["value"]) <= 0.01 * row["value"]
-                   and _filed(row) - timedelta(days=REFILED_DAYS) <= _filed(other) <= after for other in wins)
+        return any(other["symbol"] == row["symbol"] and other.get("value") and abs(other["value"] - row["value"]) <= 0.01 * row["value"]
+                   and _filed(row) - timedelta(days=REFILED_DAYS) <= _filed(other) <= after for other in known)
 
-    today = [r for r in wins if after < _filed(r) <= until and share(r) >= MIN_SHARE and not refiled(r)]
-    return sorted(today, key=lambda r: (-share(r), r["announced_at"]))
+    today = [r for r in known if after < _filed(r) <= until
+             and (not KINDS[r["event"]].valued or (share(r) >= MIN_SHARE and not refiled(r)))]
+    today.sort(key=lambda r: (-share(r), -caps[r["symbol"]], r["announced_at"]))
+    return today
 
 
 def ranked(rows: list[dict[str, Any]], caps: dict[str, float], day: date) -> list[dict[str, Any]]:
-    """``candidates`` less the companies shown in the last ``REST_DAYS``. Nothing records what was shown: the
-    rule is run again over the days before, so a rerun of a day gives the same answer."""
-    shown: dict[str, date] = {}
+    """``candidates`` less what was shown lately: a company's news of one kind rests for that kind's days. Nothing
+    records what was shown: the rule is run again over the days before, so a rerun of a day gives the same answer."""
+    shown: dict[tuple[str, str], date] = {}
 
     def rested(on: date) -> list[dict[str, Any]]:
         return [r for r in candidates(rows, caps, on)
-                if r["symbol"] not in shown or (on - shown[r["symbol"]]).days >= REST_DAYS]
+                if (seen := shown.get((r["symbol"], KINDS[r["event"]].name))) is None or (on - seen).days >= KINDS[r["event"]].rest]
 
-    past = day - timedelta(days=3 * REST_DAYS)
+    past = day - timedelta(days=REFILED_DAYS)
     while past < day:
-        if past.weekday() < 5 and (picks := rested(past)):
-            shown[picks[0]["symbol"]] = past
+        if past.weekday() < 5:
+            for row in rested(past):
+                shown[row["symbol"], KINDS[row["event"]].name] = past
         past += timedelta(days=1)
     return rested(day)
 
 
 # --- the words that prove it -----------------------------------------------
 def _bare(word: str) -> str:
-    return word.strip("“”\"'‘’()[].,;:")
+    return word.strip("“”\"'‘’()[].,;:").removesuffix("/-")
 
 
 def find_words(words: list[tuple], quote: str) -> list[int]:
@@ -118,17 +140,32 @@ def wrap(words: list[str]) -> list[str]:
     return lines
 
 
-def amount_quote(words: list[str], figures: Callable[[str], Iterator[tuple[int, int]]]) -> tuple[int, list[str]] | None:
+def _trimmed(words: str) -> str:
+    """Without the marks around them, but for a bracket whose pair is inside: "[ICRA]A+(Stable)"."""
+    def bare(text: str) -> str:  # never a lone "-": "AA-" is another rating than "AA"
+        return text.strip("“”\"'‘’.,;:").removesuffix("/-")
+
+    words = bare(words)
+    for opening, closing in ("()", "[]"):
+        if words.endswith(closing) and words.count(closing) > words.count(opening):
+            words = words[:-1]
+        if words.startswith(opening) and words.count(opening) > words.count(closing):
+            words = words[1:]
+    return bare(words)
+
+
+def amount_quote(words: list[str], figures: Callable[[str], Iterator[tuple[int, int]]],
+                 never: re.Pattern | None = None) -> tuple[int, list[str]] | None:
     """The filing's words up to and with the amount: three lines at most, the amount on the last. Where the
     amount is printed more than once, a sentence is quoted before a headline: with the lines comes how
-    much of a sentence they are."""
+    much of a sentence they are. ``never`` is what may not stand beside it."""
     text, starts, quotes = "", [], []
     for word in words:
         starts.append(len(text))
         text += f"{word} "
     for begin, end in figures(text):
         inside = [i for i, at in enumerate(starts) if at + len(words[i]) > begin and at < end]
-        amount = " ".join(words[i] for i in inside).strip("“”\"'()[].,;:")
+        amount = _trimmed(" ".join(words[i] for i in inside))
         if len(amount) > LINE:
             continue
         first, whole = inside[0], inside[0] == 0
@@ -140,7 +177,7 @@ def amount_quote(words: list[str], figures: Callable[[str], Iterator[tuple[int, 
                 break
             first -= 1
         lead = wrap([word.strip("“”\"") for word in words[first:inside[0]]])
-        if not lead or _NOT_AN_ORDER.search(" ".join(words[max(0, first - 4):inside[-1] + 5])):
+        if not lead or never and never.search(" ".join(words[max(0, first - 4):inside[-1] + 5])):
             continue
         prose = sum(word[:1].islower() for word in words[first:inside[0]])
         lead[0] = f"“{'' if whole else '…'}{lead[0]}"
@@ -176,6 +213,141 @@ def order_figures(value: float, form: str = "") -> Callable[[str], Iterator[tupl
     return spans
 
 
+def rating_move(row: dict[str, Any]) -> tuple[str, str, str, str] | None:
+    """(grade, outlook, new grade, new outlook) as the site's line gives them: "AA-/Positive → AA/Stable"."""
+    found = _MOVE.match(row["title"])
+    return found.groups() if found else None  # type: ignore[return-value]
+
+
+def rating_figures(row: dict[str, Any], form: str = "") -> Callable[[str], Iterator[tuple[int, int]]]:
+    """Where a text prints the new rating within a few words of the old one and of the move."""
+    grade, _, new, outlook = rating_move(row)  # type: ignore[misc]
+
+    def spans(text: str) -> Iterator[tuple[int, int]]:
+        for match in re.finditer(rf"{_AGENCY}[\s\]]*{re.escape(new)}(?![\w+-])(?:[\s/;(]*{outlook})?", text, re.IGNORECASE):
+            near = text[max(0, match.start() - 160):match.end() + 160]
+            if re.search(rf"{_AGENCY}[\s\]]*{re.escape(grade)}(?![\w+-])", near, re.IGNORECASE) and re.search("upgrad|downgrad|revis", near, re.IGNORECASE):
+                yield match.span()
+
+    return spans
+
+
+def capacity_of(words: str) -> str | None:
+    found = _CAPACITY.search(words)
+    return re.sub(r"\s+", " ", found.group()) if found else None
+
+
+def capacity_figures(row: dict[str, Any], form: str = "") -> Callable[[str], Iterator[tuple[int, int]]]:
+    wanted = re.sub(r"\s", "", capacity_of(words_of(row)) or "").lower()
+    return lambda text: (m.span() for m in _CAPACITY.finditer(text) if re.sub(r"\s", "", m.group()).lower() == wanted)
+
+
+def approval_figures(row: dict[str, Any], form: str = "") -> Callable[[str], Iterator[tuple[int, int]]]:
+    """Where a text names what was approved soon after the word itself; the name as long as the filing prints it."""
+    name = words_of(row).partition(" for ")[2].split()
+
+    def spans(text: str) -> Iterator[tuple[int, int]]:
+        for size in range(len(name), 0, -1):
+            wanted = " ".join(name[:size])
+            if len(wanted) > LINE or len(wanted) < 6:
+                continue
+            found = [m for m in re.finditer(re.escape(wanted), text, re.IGNORECASE)
+                     if re.search(r"approv", text[max(0, m.start() - 160):m.start()], re.IGNORECASE)]
+            if found:
+                yield from (m.span() for m in found)
+                return
+
+    return spans
+
+
+def _capacity_worth(row: dict[str, Any]) -> bool:
+    words = words_of(row)
+    figure = capacity_of(words)
+    if not figure or not _BUILT.match(words):
+        return False
+    size = float(re.sub(r"[^\d.]", "", figure))
+    return not figure.lower().endswith("mw") or size >= MIN_MEGAWATTS
+
+
+@dataclass(frozen=True)
+class Kind:
+    """What makes one kind of filing worth a post, and how the post is worded."""
+
+    name: str
+    worth: Callable[[dict[str, Any]], bool]
+    figures: Callable[..., Callable[[str], Iterator[tuple[int, int]]]]
+    headline: Callable[[dict[str, Any]], str]          # the largest words on the post
+    tag: Callable[[dict[str, Any], str], str]          # what happened, from the row and the filing's text
+    sentence: Callable[[dict[str, Any], str], str]     # after the company's name in the caption
+    rest: int = 7
+    valued: bool = False                               # ranked by its value against the company's
+    never: re.Pattern | None = None                    # beside the figure
+    voids: re.Pattern | None = None                    # anywhere in the filing
+
+
+def _amount(row: dict[str, Any]) -> str:
+    return row["title"].partition(" · ")[0].split(" (")[0]
+
+
+def _lower(words: str) -> str:
+    """A line to follow "Company: ", its first letter small unless it begins with a name (CRISIL, India Ratings)."""
+    return words if not _VERB.match(words) else words[:1].lower() + words[1:]
+
+
+def _price(row: dict[str, Any]) -> str:
+    found = re.search(r"Buyback at (₹[\d,.]+) a share", row["title"])
+    return f" at {found.group(1)} a share" if found else ""
+
+
+def _moved(row: dict[str, Any]) -> str:
+    grade, outlook, new, new_outlook = rating_move(row)  # type: ignore[misc]
+    return f"{grade} → {new}" if grade != new else f"{outlook} → {new_outlook}"
+
+
+ORDER = Kind(
+    "order", valued=True, never=_NOT_AN_ORDER, voids=_NOT_FIRM,
+    worth=lambda row: bool(row.get("value") and _WON.match(words_of(row))),
+    figures=lambda row, form="": order_figures(row["value"], form),
+    headline=_amount,
+    tag=lambda row, text: winner(text),
+    sentence=lambda row, text: f"{_lower(words_of(row))}, worth {_amount(row)}."
+    + ("" if winner(text) == "Order win" else f" {winner(text).replace('Order', 'The order was')}."),
+)
+BUYBACK = Kind(
+    "buyback", valued=True, rest=30, voids=re.compile(r"\bdefer|\bwithdraw", re.IGNORECASE),
+    worth=lambda row: bool(row.get("value") and _price(row) and words_of(row).startswith("Approved buyback")),
+    figures=lambda row, form="": order_figures(row["value"], form),
+    headline=_amount,
+    tag=lambda row, text: "Buyback approved",
+    sentence=lambda row, text: f"the board has approved a buyback of {_amount(row)}{_price(row)}.",
+)
+RATING = Kind(
+    "rating", rest=30,
+    worth=lambda row: bool((move := rating_move(row)) and move[:2] != move[2:]),
+    figures=rating_figures,
+    headline=_moved,
+    tag=lambda row, text: {"rating_upgrade": "Rating upgrade", "rating_downgrade": "Rating downgrade",
+                           "outlook_raised": "Outlook raised", "outlook_lowered": "Outlook lowered"}[row["event"]],
+    sentence=lambda row, text: "{}, from {}/{} to {}/{}.".format(_lower(words_of(row)), *rating_move(row)),  # type: ignore[misc]
+)
+APPROVAL = Kind(
+    "approval", worth=lambda row: bool(_APPROVED.match(words_of(row))), figures=approval_figures,
+    headline=lambda row: f"{'USFDA' if re.search('FDA', words_of(row)) else 'Regulator'} approval",
+    tag=lambda row, text: "Tentative approval" if re.search(r"tentative(?:ly)? approv", text, re.IGNORECASE) else "Approval granted",
+    sentence=lambda row, text: f"{_lower(words_of(row))}.",
+)
+CAPACITY = Kind(
+    "capacity", worth=_capacity_worth, figures=capacity_figures,
+    headline=lambda row: capacity_of(words_of(row)) or "",
+    tag=lambda row, text: "Capacity approved" if words_of(row).startswith("Approved") else "Capacity added",
+    sentence=lambda row, text: f"{_lower(words_of(row))}.",
+)
+#: The site's event -> its kind. An event not here is never posted.
+KINDS = {"order_win": ORDER, "buyback": BUYBACK, "approval_granted": APPROVAL, "capacity_added": CAPACITY, "capacity_expansion": CAPACITY,
+         **dict.fromkeys(("rating_upgrade", "rating_downgrade", "outlook_raised", "outlook_lowered"), RATING)}
+WORSE = {"rating_downgrade", "outlook_lowered"}
+
+
 def due_month(text: str, filed: date) -> tuple[str, list[str]] | None:
     """The month a filing says deliveries end, and the months to it; None unless it names one within the year."""
     ends = {(m.group(1)[:3].title(), int(m.group(2))) for m in _DUE.finditer(re.sub(r"\s+", " ", text))}
@@ -192,27 +364,27 @@ def due_month(text: str, filed: date) -> tuple[str, list[str]] | None:
 
 # --- the story -------------------------------------------------------------
 def proof(row: dict[str, Any], rows: Iterable[dict[str, Any]], fetch: Callable[[str], Path]) -> dict[str, Any] | None:
-    """The document, page and words that state the order's value. NSE's own form has no page to show, so
+    """The document, page and words that state what the post says. NSE's own form has no page to show, so
     the letter the company filed with it is looked for."""
     import pymupdf
 
-    form, letters = "", [row]
+    kind, form, letters = KINDS[row["event"]], "", [row]
     if row["url"].lower().endswith(".xml"):
         form = form_text(fetch(row["url"]).read_text(encoding="utf-8", errors="ignore"))
-        near = [r for r in rows if r["symbol"] == row["symbol"] and r.get("category") == "orders"
+        near = [r for r in rows if r["symbol"] == row["symbol"] and r.get("category") == row.get("category")
                 and str(r.get("url")).lower().endswith(".pdf") and abs(_filed(r) - _filed(row)) <= timedelta(days=4)]
         letters = sorted(near, key=lambda r: abs(_filed(r) - _filed(row)))
-    figures = order_figures(row["value"], form)
+    figures = kind.figures(row, form)
     for letter in letters:
         with pymupdf.open(fetch(letter["url"])) as document:
             pages = [page.get_text("words") for page in document]
             text = " ".join(w[4] for words in pages for w in words)
-            if _NOT_FIRM.search(text):
+            if kind.voids and kind.voids.search(text):
                 return None
             best: tuple[int, int, list[str]] | None = None
             for number, words in enumerate(pages):
                 size = document[number].rect
-                found = amount_quote([w[4] for w in words], figures) if size.height > size.width else None
+                found = amount_quote([w[4] for w in words], figures, kind.never) if size.height > size.width else None
                 if not found or (best and found[0] <= best[0]):
                     continue
                 try:
@@ -239,33 +411,46 @@ def winner(text: str) -> str:
     return f"Order won by {'an' if who == 'associate' else 'a'} {who}"
 
 
-def filing_story(rows: list[dict[str, Any]], caps: dict[str, float], day: date, *, name_of: Callable[[str], str],
-                 fetch: Callable[[str], Path], read_that_day: Callable[[date], int]) -> dict[str, Any] | None:
+def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date, *, name_of: Callable[[str], str],
+                   fetch: Callable[[str], Path], read_that_day: Callable[[date], int], limit: int = A_DAY) -> list[dict[str, Any]]:
+    """The day's posts, best first. A filing that cannot be read or proved is passed over, never the rest with it."""
+    stories: list[dict[str, Any]] = []
     for row in ranked(rows, caps, day):
-        found = proof(row, rows, fetch)
-        if not found:
+        if len(stories) == limit:
+            break
+        if any(story["symbol"] == row["symbol"] for story in stories):
             continue
-        filed, company = found["filed"], name_of(row["symbol"])
-        amount, _, words = row["title"].rpartition(" · ")
-        amount = amount.split(" (")[0]
-        event = winner(found["text"])
-        when = f"{filed.day} {filed.strftime('%b %Y')}"
-        due = due_month(found["text"], filed)
-        return {
-            "kind": "filing",
-            "company": company,
-            "amount": amount,
-            "event": event,
-            "proof": "Straight from the filing.",
-            "source": {"url": found["url"], "page": found["page"]},
-            "quote": found["quote"],
-            "what": f"{words}.",
-            **({"due": f"Deliveries run to {due[0]}.", "months": due[1]} if due
-               else {"count": f"1 of {read_that_day(filed)} filings that day."}),
-            "note": f"Source: NSE filing, {when}. Not investment advice.",
-            "caption": "\n\n".join([f"{company}: {words[:1].lower()}{words[1:]}, worth {amount}." + ("" if event == "Order win" else f" {event.replace('Order', 'The order was')}."),
-                                    f"In the filing: “{quoted_words(found['quote'])}”",
-                                    f"Source: NSE filing, {when}. Not investment advice."]),
-            "tags": [re.sub(r"[^A-Za-z0-9]", "", row["symbol"]), "NSE", "Nifty", "StockMarketIndia"],
-        }
-    return None
+        try:
+            found = proof(row, rows, fetch)
+        except Exception as exc:  # noqa: BLE001 -- a document refused or damaged
+            logger.warning("%s: %s not read: %s", row["symbol"], row["url"], exc)
+            continue
+        if found:
+            stories.append(filing_story(row, found, company=name_of(row["symbol"]), read_that_day=read_that_day))
+    return stories
+
+
+def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, read_that_day: Callable[[date], int]) -> dict[str, Any]:
+    kind, filed = KINDS[row["event"]], found["filed"]
+    when = f"{filed.day} {filed.strftime('%b %Y')}"
+    due = due_month(found["text"], filed) if kind is ORDER else None
+    what = f"Buyback{_price(row)}." if kind is BUYBACK else f"{words_of(row)}."
+    return {
+        "kind": "filing",
+        "symbol": row["symbol"],
+        "company": company,
+        "amount": kind.headline(row),
+        "event": kind.tag(row, found["text"]),
+        **({"tone": "down"} if row["event"] in WORSE else {}),
+        "proof": "Straight from the filing.",
+        "source": {"url": found["url"], "page": found["page"]},
+        "quote": found["quote"],
+        "what": what,
+        **({"due": f"Deliveries run to {due[0]}.", "months": due[1]} if due
+           else {"count": f"1 of {read_that_day(filed)} filings that day."}),
+        "note": f"Source: NSE filing, {when}. Not investment advice.",
+        "caption": "\n\n".join([f"{company}: {kind.sentence(row, found['text'])}",
+                                f"In the filing: “{quoted_words(found['quote'])}”",
+                                f"Source: NSE filing, {when}. Not investment advice."]),
+        "tags": [re.sub(r"[^A-Za-z0-9]", "", row["symbol"]), "NSE", "Nifty", "StockMarketIndia"],
+    }

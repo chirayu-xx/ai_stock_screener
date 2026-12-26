@@ -10,7 +10,20 @@ import pymupdf
 from tools.buffer_post import IST, Buffer, caption_for, our_channels, send, still_true, x_length
 from tools.build_reel import filing_page
 from tools.reel_data import flows_story, grouped, ipo_story
-from tools.reel_filing import amount_quote, due_month, filing_story, order_figures, quoted_words, ranked, winner
+from tools.reel_filing import (
+    A_DAY,
+    KINDS,
+    SLOTS,
+    amount_quote,
+    due_month,
+    filing_stories,
+    filing_story,
+    order_figures,
+    quoted_words,
+    ranked,
+    winner,
+    words_of,
+)
 
 
 def order(symbol, at, value, **extra):
@@ -49,7 +62,7 @@ class RankTests(unittest.TestCase):
 
 class QuoteTests(unittest.TestCase):
     def quote(self, text, value, form=""):
-        found = amount_quote(text.split(), order_figures(value, form))
+        found = amount_quote(text.split(), order_figures(value, form), KINDS["order_win"].never)
         return found and found[1]
 
     def test_the_words_up_to_the_amount(self):
@@ -85,10 +98,71 @@ class QuoteTests(unittest.TestCase):
             self.assertIsNone(due_month(text, filed), text)
 
 
+def filed(event, title, at="17T10:00:00", symbol="AAA", **extra):
+    return order(symbol, at, 300) | {"event": event, "title": title, "value": None, **extra}
+
+
+class KindTests(unittest.TestCase):
+    def worth(self, row):
+        return KINDS[row["event"]].worth(row)
+
+    def quote(self, row, text):
+        kind = KINDS[row["event"]]
+        found = amount_quote(text.split(), kind.figures(row), kind.never)
+        return found and found[1][-1]
+
+    def test_a_rating_is_shown_only_with_both_ratings_and_the_move_in_the_filing(self):
+        row = filed("rating_upgrade", "AA-/Stable → AA/Stable · CRISIL upgraded its long-term rating to AA")
+        self.assertTrue(self.worth(row))
+        self.assertEqual(self.quote(row, "The rating was upgraded from Crisil AA-/Stable to Crisil AA/Stable today"), "Crisil AA/Stable”")
+        self.assertIsNone(self.quote(row, "The rating was reaffirmed at Crisil AA/Stable today"))
+        self.assertEqual(words_of(row), "CRISIL upgraded its long-term rating")
+
+    def test_a_minus_is_never_lost_from_a_rating(self):
+        row = filed("rating_upgrade", "A+/Stable → AA-/Stable · CARE upgraded the rating")
+        self.assertEqual(self.quote(row, "facilities upgraded to ‘CARE AA-’ from ‘CARE A+’. The rest stand"), "CARE AA-”")
+        self.assertIsNone(self.quote(row, "facilities upgraded to ‘CARE AA’ from ‘CARE A+’. The rest stand"))
+
+    def test_a_rating_of_someone_else_or_with_no_move_is_not_news(self):
+        for title in ("Ba3 → Baa2 · Moody's rated Organon Baa2", "A/Positive · Upgraded to Crisil A", "AA/Stable → AA/Stable · CRISIL reaffirmed it"):
+            self.assertFalse(self.worth(filed("rating_upgrade", title)), title)
+
+    def test_a_worse_rating_is_told_apart(self):
+        row = filed("rating_downgrade", "AA+/Stable → AA/Stable · CRISIL downgraded the rating")
+        story = filing_story(row, {"filed": date(2026, 12, 17), "text": "", "url": "u", "page": 0, "quote": ["“q", "x”"]},
+                             company="Acme", read_that_day=lambda day: 9)
+        self.assertEqual((story["tone"], story["amount"], story["event"]), ("down", "AA+ → AA", "Rating downgrade"))
+        self.assertIn("Acme: CRISIL downgraded the rating, from AA+/Stable to AA/Stable.", story["caption"])
+
+    def test_a_buyback_approved_not_one_considered_deferred_or_closed(self):
+        approved = "₹965 cr (2.7% of market cap) · Buyback at ₹400 a share (21.2% above CMP) · Approved buyback of equity shares"
+        row = filed("buyback", approved, value=965)
+        self.assertTrue(self.worth(row))
+        self.assertNotIn("CMP", KINDS["buyback"].sentence(row, ""))
+        self.assertEqual(KINDS["buyback"].sentence(row, ""), "the board has approved a buyback of ₹965 cr at ₹400 a share.")
+        for title in ("Board to consider buyback of equity shares", "Board deferred buyback of equity shares", "₹736 cr (3.5% of market cap) · Closed buyback"):
+            self.assertFalse(self.worth(filed("buyback", title, value=965)), title)
+
+    def test_capacity_of_some_size_with_its_figure_in_the_filing(self):
+        row = filed("capacity_added", "Commissioned 170 MW Unit 3 of Neemuch Solar Park")
+        self.assertTrue(self.worth(row))
+        self.assertEqual(self.quote(row, "the company has commissioned the entire 170 MW capacity"), "170 MW”")
+        for title in ("Commissioned 6.3 MW wind project", "Commenced production at Rewa plant", "Resumed work on 300 MW project"):
+            self.assertFalse(self.worth(filed("capacity_added", title)), title)
+
+    def test_a_drug_approval_that_names_the_drug(self):
+        row = filed("approval_granted", "Received U.S. FDA approval for Vortioxetine Tablets")
+        self.assertTrue(self.worth(row))
+        self.assertEqual(self.quote(row, "has received final approval from the U.S. FDA for Vortioxetine Tablets, 5 mg"), "Vortioxetine Tablets”")
+        self.assertIsNone(self.quote(row, "is launching Vortioxetine Tablets, 5 mg"))
+        for title in ("Received EIR from USFDA for Moraiya plant", "US FDA completed pre-approval inspection", "Got approval for $5 billion MTN programme"):
+            self.assertFalse(self.worth(filed("approval_granted", title)), title)
+
+
 class FilingStoryTests(unittest.TestCase):
     BODY = ("The total value of these orders", "is Rs. 300 crore only.")
 
-    def story(self, body=BODY, sign="Yours faithfully,", at=300):
+    def story(self, body=BODY, sign="Yours faithfully,", at=300, rows=None):
         with tempfile.TemporaryDirectory() as folder:
             pdf, image = Path(folder) / "f.pdf", Path(folder) / "p.png"
             with pymupdf.open() as document:
@@ -98,9 +172,18 @@ class FilingStoryTests(unittest.TestCase):
                 page.insert_text((40, at), sign)
                 page.insert_text((40, at + 30), "A Person")
                 document.save(pdf)
-            story = filing_story([order("AAA", "17T10:00:00", 300)], {"AAA": 1e11}, date(2026, 12, 17),
-                                 name_of=lambda s: "Acme", fetch=lambda url: pdf, read_that_day=lambda day: 433)
+
+            def fetch(url):
+                if "bad" in url:
+                    raise OSError("refused")
+                return pdf
+
+            rows = rows or [order("AAA", "17T10:00:00", 300)]
+            stories = filing_stories(rows, {row["symbol"]: 1e11 for row in rows}, date(2026, 12, 17),
+                                     name_of=lambda s: "Acme", fetch=fetch, read_that_day=lambda day: 433)
+            story = stories[0] if stories else None
             page = story and filing_page(pdf, story["source"]["page"], quoted_words(story["quote"]), image)
+            self.stories = stories
             return story, page
 
     def test_a_story_and_its_page_cut_above_the_signature(self):
@@ -111,6 +194,15 @@ class FilingStoryTests(unittest.TestCase):
         self.assertLess(page["size"][1], 300)
         self.assertEqual(len(page["marks"]), 2)
         self.assertLessEqual(x_length(caption_for("twitter", story["caption"], story["tags"])), 280)
+
+    def test_one_a_company_and_a_refused_document_costs_only_itself(self):
+        self.story(rows=[order("AAA", "17T10:00:00", 300), order("BBB", "17T10:00:00", 300, url="https://x/bad.pdf"), order("CCC", "17T10:00:00", 300),
+                         order("AAA", "17T11:00:00", 300.5)])
+        self.assertEqual(sorted(story["symbol"] for story in self.stories), ["AAA", "CCC"])
+
+    def test_no_more_than_the_days_slots(self):
+        self.story(rows=[order(f"S{n}", "17T10:00:00", 300) for n in range(9)])
+        self.assertEqual((len(self.stories), len(SLOTS)), (A_DAY, A_DAY))
 
     def test_an_order_that_is_not_firm_is_passed_over(self):
         self.assertIsNone(self.story(body=(*self.BODY, "This is a non-binding mandate."))[0])
@@ -267,6 +359,17 @@ class PublishTests(unittest.TestCase):
         self.assertTrue(still_true(story, self.NOW.replace(hour=9)))
         self.assertTrue(still_true(story, self.NOW.replace(hour=15, minute=59)))
         self.assertFalse(still_true(story, self.NOW.replace(hour=16, minute=0)))
+
+    def test_a_filing_waits_for_its_time_and_goes_at_once_when_that_has_passed(self):
+        story = {**self.STORY, "kind": "filing", "publish_at": "2026-12-25T07:45:00+05:30"}
+        buffer = self.Fake(ends="scheduled")
+        self.assertEqual(set(self.send(buffer, story).values()), {"waiting for 25 Dec 07:45"})
+        self.assertEqual({(p["mode"], p["dueAt"], p["saveToDraft"]) for p in buffer.posts.values()}, {("customScheduled", "2026-12-25T02:15:00.000Z", False)})
+        self.assertEqual(set(self.send(buffer, story).values()), {"already there"})
+        late = self.Fake()
+        self.assertEqual(set(self.send(late, {**story, "publish_at": "2026-12-24T20:30:00+05:30"}).values()), {"published"})
+        self.assertEqual({p["mode"] for p in late.posts.values()}, {"shareNow"})
+        self.assertEqual(set(self.send(self.Fake(), story, now=self.NOW + timedelta(days=2)).values()), {"draft"})
 
     def test_a_post_already_there_is_not_sent_again(self):
         buffer = self.Fake()

@@ -12,4 +12,4 @@ npx huashu-motion@0.6.1 render reels/out/ipo-2026-12-30 --blur
 Edit `template/` and `data/`, never `out/`. Every word on screen comes from the data file: nothing is written by a model at render time.
 No price, price move, opinion or grey market premium goes in one. A filing's quote must be in the filing, or the build stops.
 `tools/buffer_post.py` sends the reel (Instagram) and the card (X) to Buffer, with hashtags: published at once when the `REELS_AUTOPOST` repository variable is `true`, else drafts.
-`.github/workflows/reels.yml` runs it all: IPOs in the morning, flows and the largest order win in the evening.
+`.github/workflows/reels.yml` runs it all: IPOs in the morning; in the evening the flows, and up to six filings spread until the next evening (`tools/reel_filing.py`: `KINDS`, `SLOTS`).

@@ -1,7 +1,7 @@
 """Send a story to Buffer: ``python -m tools.buffer_post <name> --image card.png [--video reel.mp4]``.
 
 Instagram gets the reel, or the card when the story has none; X gets the card. With ``REELS_AUTOPOST=true``
-a post is published at once, with nobody's approval (owner, 26 Dec 2026), and its delivery is waited for;
+a post is published at once, or at the time its story was given, with nobody's approval (owner, 26 Dec 2026);
 otherwise, and for a story whose moment has passed (``still_true``), it is saved as a draft. A post the
 channel already has is not sent again. Without ``BUFFER_API_KEY`` it says so and stops.
 """
@@ -67,8 +67,17 @@ def caption_for(service: str, caption: str, tags: list[str]) -> str:
     raise ValueError(f"the caption is too long for X: {paragraphs[0]!r}")
 
 
+def waits_until(story: dict[str, Any], now: datetime) -> datetime | None:
+    """The time a story was given to go out, while it is still ahead."""
+    at = story.get("publish_at") and datetime.fromisoformat(story["publish_at"])
+    return at if at and at > now + timedelta(minutes=3) else None
+
+
 def still_true(story: dict[str, Any], now: datetime) -> bool:
-    """Whether the story may be published now: on its own day, and an IPO's last day only while it is of use."""
+    """Whether the story may go out: on its own day, an IPO's last day only while it is of use, and a filing until
+    the time it was given."""
+    if waits_until(story, now):
+        return True
     return story["day"] == now.date().isoformat() and (story["kind"] != "ipo" or now.time() < IPO_UNTIL)
 
 
@@ -77,18 +86,21 @@ def is_personal(channel: dict[str, Any]) -> bool:
     return channel["service"] == "instagram" and channel.get("type") == "profile"
 
 
-def post_input(channel: dict[str, Any], story: dict[str, Any], asset: dict[str, Any], *, publish: bool) -> dict[str, Any]:
-    """One channel's post: published at once, or a draft."""
+def post_input(channel: dict[str, Any], story: dict[str, Any], asset: dict[str, Any], *, publish: bool,
+               at: datetime | None = None) -> dict[str, Any]:
+    """One channel's post: published at once, or at its time, or a draft."""
     instagram, personal = channel["service"] == "instagram", is_personal(channel)
     publish = publish and not personal
     post: dict[str, Any] = {
         "channelId": channel["id"],
         "text": caption_for(channel["service"], story["caption"], story["tags"]),
         "schedulingType": "notification" if personal else "automatic",
-        "mode": "shareNow" if publish else "addToQueue",
+        "mode": ("customScheduled" if at else "shareNow") if publish else "addToQueue",
         "saveToDraft": not publish,
         "assets": [asset],
     }
+    if publish and at:
+        post["dueAt"] = at.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     if instagram:
         post["metadata"] = {"instagram": {"type": "reel" if "video" in asset else "post", "shouldShareToFeed": True}}
     return post
@@ -152,9 +164,9 @@ def delivered(buffer: Buffer, organization: str, channel: str, post: str, since:
 
 def send(buffer: Buffer, story: dict[str, Any], image: Path, video: Path | None = None, *, publish: bool,
          now: datetime | None = None, pause: float = 15) -> dict[str, str]:
-    """What became of the story on each service: ``published``, ``draft`` or ``already there``."""
+    """What became of the story on each service: published, waiting for its time, a draft, or already there."""
     now = now or datetime.now(IST)
-    publish = publish and still_true(story, now)
+    publish, at = publish and still_true(story, now), waits_until(story, now)
     done: dict[str, str] = {}
     failed = []
     for organization in buffer.query("{ account { organizations { id } } }")["account"]["organizations"]:
@@ -180,12 +192,12 @@ def send(buffer: Buffer, story: dict[str, Any], image: Path, video: Path | None 
                     asset = {"video": {"id": buffer.upload(video, organization["id"]), "metadata": {"thumbnailOffset": 0}}}
                 else:
                     asset = {"image": {"id": buffer.upload(image, organization["id"])}}
-                result = buffer.query(CREATE_POST, {"input": post_input(channel, story, asset, publish=live)})["createPost"]
+                result = buffer.query(CREATE_POST, {"input": post_input(channel, story, asset, publish=live, at=at)})["createPost"]
                 if "post" not in result:
                     raise RuntimeError(f"Buffer refused it: {result.get('message')}")
-                if live:
+                if live and not at:
                     delivered(buffer, organization["id"], channel["id"], result["post"]["id"], since, pause=pause)
-                done[service] = "published" if live else "draft"
+                done[service] = (f"waiting for {at:%d %b %H:%M}" if at else "published") if live else "draft"
             except (RuntimeError, requests.RequestException) as exc:
                 failed.append(f"{service}: {exc}")
     if failed:

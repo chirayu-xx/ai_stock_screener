@@ -30,11 +30,11 @@
   .on-dark { color: #f5f7f5; }
   .big { top: 230px; font-size: 128px; }
   .who { top: 228px; font-size: 92px; letter-spacing: -.04em; }
-  .small { top: 228px; font-size: 68px; letter-spacing: -.035em; }
-  .sum { top: 432px; font-size: min(208px, var(--sum, 208px)); letter-spacing: -.06em; }
+  .sum { top: 432px; font-size: 208px; letter-spacing: -.06em; }
   .tag { position: absolute; left: 84px; top: 676px; margin: 0; padding: 16px 34px 18px; border-radius: 999px; background: #f5f7f5; color: #14532d; font-size: 54px; font-weight: 600; letter-spacing: -.02em; }
   /* the cover: the profile grid shows the middle 3:4 of it, from 240 px down */
-  .cover.who, .cover.small { top: 316px; } .cover.sum { top: 520px; } .cover.big { top: 300px; } .tag { top: 764px; }
+  .cover.who { top: 316px; } .cover.sum { top: 520px; } .cover.big { top: 300px; } .tag { top: 764px; }
+  .tag.down { background: #ff8a80; color: #450a0a; }
   .sub { top: 506px; font-size: 54px; font-weight: 500; letter-spacing: -.025em; line-height: 1.2; color: #c9d2cc; text-wrap: balance; }
   #e-name { left: 74px; top: 950px; font-size: 230px; letter-spacing: -.055em; }
   #e-tag { left: 86px; top: 1206px; font-size: 84px; line-height: 1.1; letter-spacing: -.04em; }
@@ -100,15 +100,19 @@ V:PAD inst=supersaw gain=0.3
 
   // ---------- words ----------
   const LINES = R.kind === 'filing'
-    ? [[`cover ${R.company.length > 40 ? 'small' : 'who'} on-dark`, R.company, 0, 3.4], ['cover sum on-dark', R.amount, 0, 3.45], ['big', R.proof, CUT.one + 0.12, CUT.one + 1.0], ['big on-dark', R.due || R.count, CUT.two + 0.3, CUT.end - 0.4], ['sub on-dark', R.what, CUT.two + 1.4, CUT.end - 0.45]]
+    ? [['cover who on-dark', R.company, 0, 3.4], ['cover sum on-dark', R.amount, 0, 3.45], ['big', R.proof, CUT.one + 0.12, CUT.one + 1.0], ['big on-dark', R.due || R.count, CUT.two + 0.3, CUT.end - 0.4], ['sub on-dark', R.what, CUT.two + 1.4, CUT.end - 0.45]]
     : [['cover big on-dark', R.headline, 0, 3.45], ...R.ipos.map((d, i) => [`${d.name.length > 24 ? 'who' : 'big'} on-dark`, d.name, TURNS[i] + 0.2, TURNS[i] + TURN - 0.35])];
   const words = document.getElementById('words');
-  if (R.amount?.length > 9) document.body.style.setProperty('--sum', `${Math.floor(1560 / R.amount.length)}px`); // a range is longer than one figure
   const split = (el, s) => { el.innerHTML = ''; for (const word of s.split(' ')) { const w = document.createElement('span'), i = document.createElement('span'); w.className = 'w'; i.textContent = word; w.append(i); el.append(w, ' '); } };
   LINES.forEach(([cls, s], i) => { const p = document.createElement('p'); p.className = `t ${cls}`; p.id = `line-${i}`; p.dataset.omId = p.id; split(p, s); words.append(p); });
-  if (R.event) { const p = document.createElement('p'); p.className = 'tag'; p.id = 'tag'; p.dataset.omId = 'tag'; p.textContent = R.event; words.append(p); }
+  if (R.event) { const p = document.createElement('p'); p.className = `tag ${R.tone || ''}`; p.id = 'tag'; p.dataset.omId = 'tag'; p.textContent = R.event; words.append(p); }
   document.querySelectorAll('[data-om-var]').forEach((el) => split(el, String(V[el.dataset.omVar])));
   document.getElementById('e-note').textContent = R.note;
+  // the name and the figure keep to one line each, as large as they fit
+  OM3.ready(FONTS.then(() => document.querySelectorAll('.cover.who, .cover.sum').forEach((el) => {
+    el.style.whiteSpace = 'nowrap'; el.style.width = 'max-content';
+    el.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(el).fontSize) * Math.min(1, 920 / el.offsetWidth))}px`;
+  })));
 
   const tl = gsap.timeline({ paused: true });
   for (const [id, at] of Object.entries(CUT)) tl.addLabel(`scene:${id}`, at);

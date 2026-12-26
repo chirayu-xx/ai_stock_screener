@@ -2,8 +2,8 @@
 
 ``ipo``: the mainboard issues that close that day, from ``live/NSE/ipos.json``. ``flows``: the session's
 FII and DII cash-market activity and the foreign bulk and block deals of ``BIG_DEAL_CRORE`` or more, from
-``live/NSE/fii-dii-flows.json`` and ``fpi-flows.json``. ``filing``: the order win ``tools/reel_filing.py``
-chooses. Prints the file's name, or nothing when the day has
+``live/NSE/fii-dii-flows.json`` and ``fpi-flows.json``. ``filing``: what ``tools/reel_filing.py`` chooses,
+each with the time it goes out. Prints the files' names, or nothing when the day has
 no such story (no issue closing, a holiday, figures not in yet). Reads R2 only. No price move and no
 opinion goes in a post, and a figure the exchange has not given is left out, never guessed.
 """
@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 
 from screener.numeric import round_half_up
 from tools.build_reel import REELS
-from tools.reel_filing import filing_story
+from tools.reel_filing import SLOTS, filing_stories
 from tools.storage_peek import readable
 
 logger = logging.getLogger(__name__)
@@ -134,7 +134,8 @@ def flows_story(rows: list[dict[str, Any]], deal_day: dict[str, Any] | None, day
     }
 
 
-def filing(day: date, read) -> dict[str, Any] | None:
+def filings(day: date, read) -> list[dict[str, Any]]:
+    """The day's filings, each with the time it goes out."""
     from screener.nse_archive import download
 
     sectors = read("sectors/NSE/weights.json")
@@ -145,18 +146,23 @@ def filing(day: date, read) -> dict[str, Any] | None:
         return next(short_name(m["c"]) for m in read(f"sectors/NSE/{slug}.json")["members"] if m["s"] == symbol)
 
     with tempfile.TemporaryDirectory() as folder:
-        return filing_story(
+        stories = filing_stories(
             read("live/NSE/announcements.json")["rows"], caps, day, name_of=name_of,
             fetch=lambda url: download(url, Path(folder)),
             read_that_day=lambda filed: len(read(f"live/NSE/announcements-day/{filed}.json")["rows"]))
+    return [{**story, "publish_at": datetime.combine(day + timedelta(days=after), at, IST).isoformat()}
+            for story, (after, at) in zip(stories, SLOTS, strict=False)]
 
 
-def story(kind: str, day: date, read) -> dict[str, Any] | None:
-    if kind == "ipo":
-        return ipo_story(read("live/NSE/ipos.json")["rows"], day)
+def stories(kind: str, day: date, read) -> dict[str, dict[str, Any]]:
+    """The day's stories of a kind, by the name of their files."""
     if kind == "filing":
-        return filing(day, read)
-    return flows_story(read("live/NSE/fii-dii-flows.json")["rows"], (read("live/NSE/fpi-flows.json").get("deal_windows") or {}).get("day"), day)
+        return {f"filing-{day}-{tag(story['symbol'])}": story for story in filings(day, read)}
+    if kind == "ipo":
+        story = ipo_story(read("live/NSE/ipos.json")["rows"], day)
+    else:
+        story = flows_story(read("live/NSE/fii-dii-flows.json")["rows"], (read("live/NSE/fpi-flows.json").get("deal_windows") or {}).get("day"), day)
+    return {f"{kind}-{day}": story} if story else {}
 
 
 def main() -> int:
@@ -174,15 +180,14 @@ def main() -> int:
             raise FileNotFoundError(f"{path} is not in R2")
         return json.loads(readable(body))
 
-    data = story(args.kind, args.date, read)
-    if data is None:
+    picked = stories(args.kind, args.date, read)
+    if not picked:
         logger.warning("No %s story for %s", args.kind, args.date)
-        return 0
-    data["day"] = args.date.isoformat()
-    name = f"{args.kind}-{args.date}"
     (REELS / "data").mkdir(exist_ok=True)
-    (REELS / "data" / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(name)
+    for name, story in picked.items():
+        body = json.dumps({**story, "day": args.date.isoformat()}, ensure_ascii=False, indent=2)
+        (REELS / "data" / f"{name}.json").write_text(f"{body}\n", encoding="utf-8")
+        print(name)
     return 0
 
 

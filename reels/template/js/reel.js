@@ -45,7 +45,7 @@ function makePage() {
   const face = new THREE.Mesh(new THREE.PlaneGeometry(PW - 0.06, PH - 0.06), mat); face.position.z = 0.036;
   g.add(body, face);
   const marks = R.page.marks.map(([x, y, w, h]) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#86efac', transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true, depthWrite: false }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: R.tone ? '#fecaca' : '#86efac', transparent: true, blending: THREE.MultiplyBlending, premultipliedAlpha: true, depthWrite: false }));
     const at = { x: -PW / 2 + x * u, y: PH / 2 - (y + h / 2) * u, w: w * u, h: h * u * 1.25 };
     m.position.z = 0.045; NO_DEPTH.push(m); g.add(m);
     return { at, show(k) { m.visible = k > 0; m.scale.set(Math.max(at.w * k, 0.001), at.h, 1); m.position.x = at.x + (at.w * k) / 2; m.position.y = at.y; } };
@@ -58,7 +58,7 @@ function shotFilingHook(stage, bead, page) {
   const group = new THREE.Group(), air = storm(44, 1.6); group.add(air.mesh);
   const cam = path([{ t: 0, p: [1.6, -0.4, 24], l: [0, 0, 0], fov: 30, roll: -3 }, { t: 2, p: [0.3, 0, 22.4], l: [0, 0, 0], fov: 30, roll: -0.6 }, { t: 4, p: [-0.4, 0, 21.4], l: [0, 0, 0], fov: 30, roll: 0.8 }]);
   return { group, page: true, update(t) {
-    stage.look({ bg: GREEN, fog: [22, 40], env: 1, keyI: 1.9, rimI: 0.9, rimC: '#d9ffe6', dir: [-5, 9, 9], span: 9, aperture: 0.0011, maxblur: 0.008 });
+    stage.look({ bg: R.tone ? DARK : GREEN, fog: [22, 40], env: 1, keyI: 1.9, rimI: 0.9, rimC: R.tone ? '#ffffff' : '#d9ffe6', dir: [-5, 9, 9], span: 9, aperture: 0.0011, maxblur: 0.008 });
     stage.pose(cam(t)); air.update(t);
     const hit = Math.max(0, t - 0.5), shake = Math.exp(-6 * hit) * Math.sin(hit * 22) * (t > 0.5), go = seg(t, 3.35, 4, E.in3);
     page.group.position.set(0.35 * Math.sin(t * 0.9) * (1 - go), -2.55 + 0.1 * Math.sin(t * 1.3) + 1.6 * go, -0.25 * shake + 14 * go);
@@ -75,7 +75,7 @@ function shotProof(stage, bead, page) {
   const card = slab(5.2, QH, 220, (g, w, h) => {
     box(g, 0, 0, w, h, 40, '#ffffff'); g.font = '600 91px Geist'; g.letterSpacing = '-3.2px';
     const fit = Math.min(91, (91 * (w - 116)) / Math.max(...R.quote.map((q) => g.measureText(q).width)));
-    R.quote.forEach((s, i) => text(g, s, 58, 126 + i * 136, { size: fit, weight: 600, color: i === R.quote.length - 1 ? GREEN : '#18181b', track: -0.035 }));
+    R.quote.forEach((s, i) => text(g, s, 58, 126 + i * 136, { size: fit, weight: 600, color: i === R.quote.length - 1 ? (R.tone ? '#c62828' : GREEN) : '#18181b', track: -0.035 }));
   }, { depth: 0.12, radius: 0.18 });
   group.add(card);
   const far = path([{ t: T, p: [1.4, -0.6, 25], l: [0, -0.1, 0] }, { t: T + 1, p: [0.4, -0.2, 22.4], l: [0, 0, 0] }, { t: T + 5, p: [0, 0, 21], l: [0, 0, 0] }]);

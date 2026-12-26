@@ -890,7 +890,9 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
 - **Social posts go out through Buffer, with nobody's approval while the `REELS_AUTOPOST` repository
   variable is `true`** (owner, 26 Dec 2026; any other value saves drafts). The Reels workflow (`reels.yml`,
   dispatch-only, cron-job.org: `morning` 08:45 IST, `evening` 20:30 IST, Mon-Fri) picks its stories from
-  R2 (`tools/reel_data.py`; the order win of the day by the rule in `tools/reel_filing.py`), fills `reels/template/` and sends it with `tools/buffer_post.py`: the reel
+  R2 (`tools/reel_data.py`; up to six filings by the rules in
+  `tools/reel_filing.py`: order wins, buybacks, ratings, approvals, capacity, one `Kind` each, posted at `SLOTS` until the
+  next evening), fills `reels/template/` and sends it with `tools/buffer_post.py`: the reel
   goes to Instagram alone, X gets the still card (owner, 26 Dec 2026). A post
   is published on its own day only, an IPO's before 16:00, and never twice. Only what the exchange gave goes in: no price move, opinion or grey market premium, a
   missing figure is left out, and a filing's quote must be found in its PDF. Rendering needs the Mac

@@ -10,7 +10,7 @@ run-name: Reels (${{ inputs.run }})
 # Dispatch-only: cron-job.org calls it Monday to Friday with
 # {"ref":"main","inputs":{"run":"morning"}} at 03:15 UTC (08:45 IST: the IPOs
 # closing today) and {"run":"evening"} at 15:00 UTC (20:30 IST: the day's FII/DII
-# flows and its largest order win). A run with no story ends after the first
+# flows and its filings). A run with no story ends after the first
 # job. Do not add a `schedule:`.
 #
 # The reel is drawn on a Mac runner: a Linux one has no graphics card, and
