@@ -135,6 +135,28 @@ class FoldTests(unittest.TestCase):
             housing | {"scope": "Bajaj Housing"}, housing, fact("aum", "5,12,000", 5.12e12, "INR"))])
         self.assertEqual([p["scope"] for p in out["drivers"][0]["parts"]], ["Bajaj Housing"])
 
+    def test_quarters_that_add_up_to_a_parts_half_year_are_the_parts(self):
+        # Pondy Oxides, Q2 FY27: the slide names Lead in a picture alone, so its tonnes were read as the company's.
+        def sold(figure, value, period, page, **more):
+            return fact("sales volume", figure, value, "tonnes", period, page=page, chart="volume", **more)
+        lead = sold("31,679", 31679, "H1 FY27", 15, scope="lead")
+        quarters = [sold("24,878", 24878, "Q2 FY26", 16, basis="standalone"), sold("15,930", 15930, "Q1 FY27", 16, basis="standalone"),
+                    sold("15,749", 15749, "Q2 FY27", 16, basis="standalone")]
+        out = fold("POCL", "Zinc", [deck(lead, *quarters)])
+        self.assertEqual(series(out, "volume", "lead"), {"Q2 FY26": 24878, "Q1 FY27": 15930, "Q2 FY27": 15749, "H1 FY27": 31679})
+        self.assertEqual([p["scope"] for p in out["drivers"][0]["parts"]], ["lead"])
+        # The company's own half year is the same, or the sum is a tonne off: nothing is settled.
+        for other in (sold("31,679", 31679, "H1 FY27", 13), sold("31,678", 31678, "H1 FY27", 15, scope="lead")):
+            facts = [other, *quarters] if other["scope"] == "lead" else [lead, other, *quarters]
+            self.assertIn("", [p["scope"] for p in fold("POCL", "Zinc", [deck(*facts)])["drivers"][0]["parts"]])
+
+    def test_new_borrowers_are_not_the_active_ones(self):
+        # Muthoot Microfin, Q2 FY27: 0.09 million new to it, beside 3.27 million in all.
+        new = fact("new-to-model borrowers", "0.09", 90000, "borrowers", "Q2 FY26", chart="borrowers", quote="NTM Client Count 0.09")
+        every = fact("active borrowers", "3.27", 3270000, "borrowers", chart="borrowers", quote="Active Clients (Mn) 3.27")
+        out = fold("MUTHOOTMF", "Microfinance Institutions", [deck(new, every)])
+        self.assertEqual(series(out, "borrowers"), {"Q2 FY27": 3270000})
+
     def test_values_whose_scale_was_lost_are_held(self):
         # M&M, Q2 FY27: 66,000 a month, then "82" and "64.5".
         lost = [fact("capacity", "66,000", 66000, "units"), fact("capacity", "64.5", 64.5, "units", "Q1 FY27"),

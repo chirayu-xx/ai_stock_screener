@@ -635,6 +635,50 @@ def _of_a_parts_slide(stated: list[tuple], drivers: dict[str, dict[str, Any]]) -
     return {id(point) for _, _, slot, number, _, point in stated if not slot[1] and (number, point["page"]) in parts}
 
 
+#: Two quarters and the half year they make.
+_HALVES = {"H1": ("Q1", "Q2"), "H2": ("Q3", "Q4")}
+
+
+def _quarters_of_a_part(facts: list[dict[str, Any]], symbol: str) -> list[dict[str, Any]]:
+    """The facts, with a slide's unnamed quarters given to the part whose half year they add up to.
+
+    Pondy Oxides names Lead and Copper in pictures, which a reader of text does not see: its lead's 15,930 and 15,749
+    tonnes were the company's, and are lead's half year, 31,679, on the slide before (Q2 FY27). A sum of four digits
+    or more that comes out exactly is no chance; a half year that is the company's own too settles nothing.
+    """
+    halves: dict[tuple, dict[str, dict[str, Any]]] = defaultdict(dict)
+    quarters: dict[tuple, dict[str, float]] = defaultdict(dict)
+    for fact in facts:
+        period = period_name(fact.get("period"))
+        if fact["kind"] != "actual" or fact["held"] or not period or fact["value_low"] != fact["value_high"] or fact["base_unit"] == "%":
+            continue
+        measure, value = (fact.get("chart") or metric_name(fact["metric"]), fact["base_unit"]), fact["value_low"]
+        part = part_name(_owner(fact), symbol)
+        if period[:2] in _HALVES:
+            halves[*measure, period, value][part] = fact
+        elif period[0] == "Q" and not part and fact.get("page"):
+            quarters[*measure, fact["page"]][period] = value
+    owners: dict[tuple, dict[str, Any]] = {}
+    for place, stated in quarters.items():
+        named: dict[str, dict[str, Any]] = {}
+        for half, (first, second) in _HALVES.items():
+            for year in {period[3:] for period in stated}:
+                pair = (stated.get(f"{first} {year}"), stated.get(f"{second} {year}"))
+                if None in pair or len(f"{sum(pair):.0f}".rstrip("0")) < 4:
+                    continue
+                parts = halves.get((*place[:2], f"{half} {year}", sum(pair)), {})
+                named |= {part: fact for part, fact in parts.items() if "" not in parts}
+        if len(named) == 1:
+            (owners[place],) = named.values()
+
+    def half_of(fact: dict[str, Any]) -> dict[str, Any] | None:
+        place = (fact.get("chart") or metric_name(fact["metric"]), fact["base_unit"], fact.get("page"))
+        return owners.get(place) if not part_name(_owner(fact), symbol) else None
+
+    # The half year's accounts are the quarters' too: "standalone" beside one and not the other is one series.
+    return [fact | {"part": _owner(half), "basis": half.get("basis")} if (half := half_of(fact)) else fact for fact in facts]
+
+
 #: Words of a measure's name a sentence says in its own way: "revenue up 10%" is a growth.
 _SAID_OTHERWISE = frozenset({"growth", "yoy", "qoq", "ratio", "total", "overall", "of", "on", "the"})
 
@@ -677,6 +721,7 @@ _NOT_THAT = re.compile(
     r"\b(?:excl(?:uding)?|incl(?:uding)?|without|before(?! exceptional)|prior year|a year ago|previous|at acquisition|acquired|commissioned|commenced|"
     r"launched|exited|signed|planned|under fit out|closures?|reserved|negotiated|pipeline|potential|peak|life ?time|ltv|cumulative|since|"
     r"till date|to date|milestone|crossed|impact|premium over|correction|accretion|surplus|provision coverage|ttm|trailing|ltm|"
+    r"new(?:ly)?[ -]to[ -]\w+|new (?:active )?(?:customers?|clients?|borrowers?|members?|subscribers?|users?|merchants?|accounts?)|"
     r"adjusted|normali[sz]ed|pre ind ?as|\d+ years?|five years?|years? average|full year average|headroom|still to be)\b", re.IGNORECASE)
 #: A month's or a pace is no period's sum.
 _OF_A_MONTH = re.compile(r"\b(?:monthly|per month|a month|run rate|annuali[sz]ed|annual)\b", re.IGNORECASE)
@@ -926,7 +971,7 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
         others = _others_slides(reading["facts"], symbol, filed)
         own = [fact for fact in reading["facts"] if fact.get("page") not in others or part_name(_owner(fact), symbol)]
         held["another's slide"] += len(reading["facts"]) - len(own)
-        readings[number] = {**reading, "facts": own}
+        readings[number] = {**reading, "facts": _quarters_of_a_part(own, symbol)}
     series: dict[tuple, list[dict[str, Any]]] = defaultdict(list)
     plans: list[dict[str, Any]] = []
     units = {driver["key"]: driver["unit"] for driver in drivers}
