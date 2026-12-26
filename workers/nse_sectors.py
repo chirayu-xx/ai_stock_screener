@@ -54,6 +54,10 @@ SECTORS = (
     "Oil Gas & Consumable Fuels", "Power", "Realty", "Services", "Telecommunication",
     "Textiles", "Utilities",
 )
+# Placed by the owner over NSE's own basic industry, or where NSE gives none (27 Dec 2026). What each files as its
+# largest business: AZAD turbine airfoils, BEML dozers and dump trucks 41% (defence vehicles 35%), DYNAMATECH aircraft
+# structures 50%, MTARTECH fuel-cell equipment 70%, VINYAS electronics manufacturing; HIGHENE lists on BSE alone.
+PLACED = dict.fromkeys(("AZAD", "BEML", "DYNAMATECH", "HIGHENE.BO", "MTARTECH", "VINYAS"), "Aerospace & Defense")
 LEVELS = {"macro": "macro", "sector": "sector", "industry": "industryInfo", "basic": "basicIndustry"}
 
 
@@ -79,7 +83,8 @@ def on_current_scheme(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any
 
     A row on the retired scheme takes the classification NSE gives the basic industry of the
     same name today ("HOSPITAL" -> "Hospital"); one with no such name is left out, as unclassified.
-    A sector is spelt as in ``SECTORS``. NSE's own JSON holds U+FFFD where a dash was lost
+    A stock in ``PLACED`` takes its named industry's the same way. A sector is spelt as in ``SECTORS``.
+    NSE's own JSON holds U+FFFD where a dash was lost
     ("Dealers\ufffd\ufffd\ufffdCommercial Vehicles"), one per byte: a run of them is written " - ".
     """
     sectors = {_words(name): name for name in SECTORS}
@@ -100,6 +105,9 @@ def on_current_scheme(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any
             out[row["symbol"]] = {**row, **levels}
         else:
             logger.info("%s is on NSE's retired scheme (%s): unclassified", row["symbol"], row.get("basic"))
+    for symbol, basic in PLACED.items():
+        if levels := today.get(sector_slug(basic)):
+            out[symbol] = {**out.get(symbol, {"symbol": symbol}), **levels}
     return out
 
 

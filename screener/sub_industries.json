@@ -19,9 +19,11 @@
   "ARYAMAN",
   "ASHIKAG",
   "ASIANHOTNR",
+  "AVALON",
   "AXTEL",
   "AZAD",
   "BCPL",
+  "BEML",
   "BENARAS",
   "BENGALASM",
   "BLACKROSE",
@@ -58,6 +60,7 @@
   "HAVISHA",
   "HEALTHX",
   "HEXATRADEX",
+  "HIGHENE.BO",
   "HINDADH",
   "HMT",
   "HVAX",
@@ -95,6 +98,7 @@
   "MOLBIO",
   "MONEYBOXX",
   "MOSCHIP",
+  "MTARTECH",
   "NARMADA",
   "NBIFIN",
   "NEAGI",
@@ -248,7 +252,8 @@
     "CYIENTDLM",
     "DCXINDIA",
     "ROSSTECH",
-    "SIKA"
+    "SIKA",
+    "VINYAS"
    ],
    "Defense Platforms & Special Materials": [
     "BDL",
@@ -259,6 +264,7 @@
    ],
    "Aerospace Parts & Tooling": [
     "AEQUS",
+    "DYNAMATECH",
     "TECHERA",
     "UNIMECH"
    ],
@@ -878,8 +884,7 @@
   },
   "Construction Vehicles": {
    "Construction Vehicles": [
-    "ACE",
-    "BEML"
+    "ACE"
    ]
   },
   "Consulting Services": {
@@ -1747,7 +1752,6 @@
    ],
    "Precision & Wear Components": [
     "AUSTENG",
-    "DYNAMATECH",
     "GALAPREC",
     "INDOMIM",
     "OMNI",
@@ -1788,8 +1792,7 @@
    ],
    "Electronics Manufacturing Services": [
     "KAYNES",
-    "SYRMA",
-    "VINYAS"
+    "SYRMA"
    ],
    "Special-Purpose Machinery": [
     "BOSS",
@@ -2339,10 +2342,6 @@
     "KECL",
     "MEIL",
     "SUPREMEPWR"
-   ],
-   "Contract & Precision Manufacturing": [
-    "AVALON",
-    "MTARTECH"
    ]
   },
   "Other Financial Services": {

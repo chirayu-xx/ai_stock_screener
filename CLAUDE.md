@@ -708,7 +708,8 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   industry) into `live/NSE/nse-sectors.json`, unclassified first, each again monthly; the publisher
   groups by it (`nse_sector_rows`) once it covers 90% of the NSE symbols, and Yahoo's until then. The object keeps NSE's
   own words; a reader that groups by them takes `nse_sectors.on_current_scheme`: a quote still on the retired scheme
-  (capitals: "TEXTILES") takes today's classification of the same-named basic industry, or counts as unclassified. A
+  (capitals: "TEXTILES") takes today's classification of the same-named basic industry, or counts as unclassified;
+  `PLACED` there holds the stocks the owner put in another industry than NSE's. A
   BSE-only name takes the NSE sector most of its Yahoo industry's classified members share, or is
   left off. `sectors/{MARKET}/symbols.json` maps each member to its page and, where NSE classified it,
   its NSE industry (the stock page's sector link and the industry beside it, `stockIndustry`); a sector no longer grouped is removed from R2 after the directory is written. The screener's

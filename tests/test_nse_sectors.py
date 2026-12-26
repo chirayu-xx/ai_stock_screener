@@ -87,6 +87,13 @@ class CurrentSchemeTests(unittest.TestCase):
         body = json.loads(b'{"symbol": "JKIPL", "sector": "Capital Goods", "basic": "Dealers\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbdCommercial Vehicles"}')
         self.assertEqual(nse_sectors.on_current_scheme([body])["JKIPL"]["basic"], "Dealers - Commercial Vehicles")
 
+    def test_a_stock_the_owner_placed_takes_that_industrys_classification(self):
+        defence = {"symbol": "HAL", "macro": "Industrials", "sector": "Capital Goods", "industry": "Aerospace & Defense", "basic": "Aerospace & Defense"}
+        mtar = {**defence, "symbol": "MTARTECH", "industry": "Electrical Equipment", "basic": "Other Electrical Equipment", "checked": "2026-12-23"}
+        found = nse_sectors.on_current_scheme([mtar, defence])
+        self.assertEqual(found["MTARTECH"], {**defence, "symbol": "MTARTECH", "checked": "2026-12-23"})
+        self.assertEqual(found["HIGHENE.BO"], {**defence, "symbol": "HIGHENE.BO"})  # BSE alone: NSE has no row for it
+
     def test_the_publisher_groups_by_the_current_scheme(self):
         from tools.publish_market_breadth import group_inputs
 
