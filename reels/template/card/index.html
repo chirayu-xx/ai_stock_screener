@@ -20,8 +20,9 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
 /* filing */
 .filing { background: #15803d; }
 .filing footer, .filing footer b { color: #f5f7f5; }
+.filing.down { background: #0b0f0d; color: #f5f7f5; } .filing.down .page i { background: #fecaca; } .filing.down .tag { background: #ff8a80; color: #450a0a; }
 .filing h1 { font-size: 76px; }
-.sum { margin-top: 18px; font-size: min(190px, var(--sum, 190px)); font-weight: 600; line-height: 1; letter-spacing: -.06em; white-space: nowrap; }
+.sum { margin-top: 18px; font-size: 190px; font-weight: 600; line-height: 1; letter-spacing: -.06em; white-space: nowrap; }
 .tag { align-self: flex-start; margin-top: 26px; padding: 12px 30px 14px; border-radius: 999px; background: #f5f7f5; color: #14532d; font-size: 42px; font-weight: 600; }
 .facts { margin-top: 26px; font-size: 42px; }
 .page { position: absolute; left: 96px; right: 96px; bottom: 166px; height: 490px; overflow: hidden; border-radius: 12px 12px 0 0; background: #fff; }
@@ -54,10 +55,9 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
   const R = window.REEL, main = document.querySelector('main');
   const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter((k) => k != null)); return e; };
   const tone = (d) => (d.sign > 0 ? 'up' : 'down');
-  main.className = R.kind;
+  main.className = `${R.kind} ${R.tone || ''}`;
   if (R.kind === 'filing') {
-    if (R.amount.length > 9) main.style.setProperty('--sum', `${Math.floor(1640 / R.amount.length)}px`);
-    const [w, h] = R.page.size, scale = 888 / w, [, y, , mh] = R.page.marks[R.page.marks.length - 1], shift = Math.min(Math.max(0, (y + mh) * scale - 400), h * scale - 490);
+        const [w, h] = R.page.size, scale = 888 / w, [, y, , mh] = R.page.marks[R.page.marks.length - 1], shift = Math.min(Math.max(0, (y + mh) * scale - 400), h * scale - 490);
     const sheet = el('div', '', Object.assign(new Image(), { src: '../assets/page.png' }));
     sheet.style.top = `${-shift}px`;
     for (const [x, my, mw, mk] of R.page.marks) { const m = el('i'); m.style.cssText = `left:${x * scale}px;top:${my * scale}px;width:${mw * scale}px;height:${mk * scale}px`; sheet.append(m); }
@@ -75,6 +75,10 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
     }
     if (R.deals.length) main.append(el('div', 'deals', el('h2', '', 'Big foreign bulk and block deals'), ...R.deals.map((d) => el('p', '', el('span', '', d.name), el('span', tone(d), d.net)))));
   }
+  document.fonts.load('600 40px Geist', 'A₹→').then(() => document.querySelectorAll('.filing h1, .sum').forEach((e) => { // one line each
+    e.style.cssText = 'white-space: nowrap; width: max-content';
+    e.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(e).fontSize) * Math.min(1, 936 / e.offsetWidth))}px`;
+  }));
   main.append(el('footer', '', Object.assign(new Image(), { src: '../assets/logo.svg' }), el('b', '', 'Cupel'), el('span', '', R.note)));
 </script>
 </body>
