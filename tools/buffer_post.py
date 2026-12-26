@@ -127,11 +127,14 @@ class Buffer:
 
 
     def recent(self, organization: str, channel: str, since: datetime) -> list[dict[str, Any]]:
-        """The channel's posts since then, with what became of each."""
+        """The channel's posts and drafts made since then, newest first, with what became of each. The dates are
+        compared here: Buffer's own ``startDate`` filter answers with no posts at all (26 Dec 2026)."""
         found = self.query(
-            "query Recent($input: PostsInput!) { posts(first: 50, input: $input) { edges { node { id text status } } } }",
-            {"input": {"organizationId": organization, "filter": {"channelIds": [channel], "startDate": since.isoformat()}}})
-        return [edge["node"] for edge in found["posts"]["edges"]]
+            "query Recent($input: PostsInput!) { posts(first: 50, input: $input) { edges { node { id text status createdAt } } } }",
+            {"input": {"organizationId": organization, "filter": {"channelIds": [channel]},
+                       "sort": [{"field": "createdAt", "direction": "desc"}]}})
+        posts = [edge["node"] for edge in found["posts"]["edges"]]
+        return [post for post in posts if datetime.fromisoformat(post["createdAt"]) >= since]
 
 
 def delivered(buffer: Buffer, organization: str, channel: str, post: str, since: datetime, *, pause: float = 15) -> None:
