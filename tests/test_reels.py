@@ -21,6 +21,7 @@ from tools.reel_filing import (
     order_figures,
     quoted_words,
     ranked,
+    someone_elses,
     winner,
     words_of,
 )
@@ -92,6 +93,14 @@ class QuoteTests(unittest.TestCase):
         self.assertEqual(winner("Tubular LLC, the US subsidiary of the Company, has secured an order"), "Order won by a subsidiary")
         self.assertEqual(winner("the Company, along with its Swedish subsidiary, LMG, has secured new orders"), "Order win")
         self.assertEqual(winner("the Company has received an order"), "Order win")
+
+    def test_another_company_awarded_the_order_is_named(self):
+        evey = "we inform you that, Evey Trans Private Limited (EVEY) has received Letter of Award from BMTC. EVEY shall procure these buses from Olectra"
+        self.assertEqual(someone_elses(evey, "Olectra Greentech"), "Evey Trans Private Limited")
+        for text, company in (("BEML Limited has received an order", "BEML"), ("the Company has received an order", "Olectra Greentech"),
+                              ("Welspun Tubular LLC, the US subsidiary of Welspun Corp Limited, has secured an order", "Welspun Corp"),
+                              ("Skipper Limited (Company) has secured new orders", "Skipper")):
+            self.assertIsNone(someone_elses(text, company), text)
 
     def test_a_delivery_month_only_when_the_filing_names_one(self):
         filed = date(2026, 12, 24)
@@ -218,6 +227,12 @@ class FilingStoryTests(unittest.TestCase):
     def test_no_more_than_the_days_slots(self):
         self.story(rows=[order(f"S{n}", "17T10:00:00", 300) for n in range(9)])
         self.assertEqual((len(self.stories), len(SLOTS)), (A_DAY, A_DAY))
+
+    def test_the_caption_says_who_was_awarded_an_order_when_it_was_another_company(self):
+        story = self.story(body=(*self.BODY, "Evey Trans Private Limited (EVEY) has received the award."))[0]
+        self.assertIn("worth ₹300 cr. It was awarded to Evey Trans Private Limited.", story["caption"])
+        self.assertEqual(story["event"], "Order win")
+        self.assertNotIn("awarded to", self.story()[0]["caption"])
 
     def test_an_order_that_is_not_firm_is_passed_over(self):
         self.assertIsNone(self.story(body=(*self.BODY, "This is a non-binding mandate."))[0])

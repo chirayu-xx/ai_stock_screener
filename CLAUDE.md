@@ -903,8 +903,8 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   next evening), fills `reels/template/` and sends it with `tools/buffer_post.py`: the reel
   goes to Instagram alone, X gets the still card (owner, 26 Dec 2026). A post
   is published on its own day only, an IPO's before 16:00, and never twice. Only what the exchange gave goes in: no price move, opinion or grey market premium, a
-  missing figure is left out, and a filing's quote must be found in its PDF. Rendering needs the Mac
-  runner; a Linux one has no graphics card. Instagram serves a reel at 720p and ~0.5 Mbit/s: judge a change on a copy
+  missing figure is left out, and a filing's quote must be found in its PDF. The reel is drawn on
+  Linux in software (`light`); a Mac runner may never come. Instagram serves a reel at 720p and ~0.5 Mbit/s: judge a change on a copy
   encoded so, keep type large and moving detail bold, and test a run with the `post` job removed
   (a dry run's drafts are real, and one was published twice).
 

@@ -13,9 +13,10 @@ run-name: Reels (${{ inputs.run }})
 # flows and its filings). A run with no story ends after the first
 # job. Do not add a `schedule:`.
 #
-# The reel is drawn on a Mac runner: a Linux one has no graphics card, and
-# drawing the 3D in software took over 10 s a frame, which the renderer gives
-# up on (26 Dec 2026). A free one can take ten minutes to come.
+# The reel is drawn on Linux with no graphics card, in software, without the
+# lens blur (`light`, reels/template/js/kit.js): about 20 minutes with four
+# steps of motion blur. A Mac runner draws the whole film, but GitHub had none
+# free on the first evening and dropped the job after 15 minutes (26 Dec 2026).
 on:
   workflow_dispatch:
     inputs:
@@ -92,8 +93,8 @@ jobs:
     name: Render ${{ matrix.name }}
     needs: pick
     if: needs.pick.outputs.reels != '[]'
-    runs-on: macos-latest
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -102,12 +103,13 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { name: story, path: reels }
       - name: Install FFmpeg
-        run: command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Render
         env: { NAME: "${{ matrix.name }}" }
         run: |
+          echo 'window.REEL.light = true;' >> "reels/out/$NAME/data.js"
           npx --yes huashu-motion@0.6.1 sound "reels/out/$NAME"
-          npx --yes huashu-motion@0.6.1 render "reels/out/$NAME" --blur 8 --workers 2 --shot png --crf 14 --preset slow --out "$PWD/$NAME.mp4"
+          npx --yes huashu-motion@0.6.1 render "reels/out/$NAME" --blur 4 --workers 2 --shot png --crf 14 --preset slow --out "$PWD/$NAME.mp4"
           npx --yes huashu-motion@0.6.1 qa "$NAME.mp4" || true
           ls -l "$NAME.mp4"
       - uses: actions/upload-artifact@v6

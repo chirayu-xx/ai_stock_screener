@@ -137,7 +137,7 @@ function makeStage(canvas) {
   composer.setPixelRatio(1); composer.setSize(W, H);
   composer.addPass(new THREE.RenderPass(scene, camera));
   const bokeh = new THREE.BokehPass(scene, camera, { focus: 10, aperture: 0.001, maxblur: 0.006 });
-  composer.addPass(bokeh);
+  if (!window.REEL?.light) composer.addPass(bokeh); // `light`: drawn without a graphics card, where the lens blur is most of the work
   composer.addPass(new THREE.OutputPass());
 
   // three's blur lets a sharp card bleed into the soft ground beside it, a ragged halo. Here a neighbour only
