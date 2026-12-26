@@ -101,6 +101,37 @@ class SubIndustryTests(unittest.TestCase):
         self.assertEqual([key for key in json.loads(DRIVERS_FILE.read_text())["common"] if key not in listed], [])
 
 
+class ApiMakerTests(unittest.TestCase):
+    """An API maker was asked only what a seller of medicines states: Aarti Pharmalabs showed 9 of 491 figures (26 Dec 2026)."""
+
+    API = "Pharmaceuticals > API & Intermediates"
+
+    def drawn(self, *facts):
+        return charted(fold("AARTIPHARM", self.API, [reading(*facts)]))
+
+    def test_it_has_its_own_charts_beside_pharmas(self):
+        self.assertEqual(group_of(self.API), "pharma+api_makers")
+        self.assertLessEqual({"part_sales", "part_share", "commercial_projects", "dmfs", "utilisation", "ebitda_margin", "rnd"},
+                             {d["key"] for d in drivers_of(group_of(self.API))})
+
+    def test_sales_are_a_named_businesss_and_never_the_companys_or_the_rest(self):
+        self.assertTrue(self.drawn(fact("CDMO sales", 276.0, "INR", scope="CDMO")))
+        for scope in ("company", "Others"):
+            self.assertFalse(self.drawn(fact("revenue", 1797.0, "INR", scope=scope)), scope)
+
+    def test_a_share_of_exports_is_not_a_share_of_sales(self):
+        for quote, shown in (("accounting for 80% of revenue", True), ("Within exports, Europe contributed 43%", False)):
+            self.assertEqual(bool(self.drawn(fact("share of revenue", 43.0, "%", scope="Europe", quote=quote))), shown, quote)
+
+    def test_a_figure_of_a_named_period_is_not_anothers(self):
+        said = {"figure": "85%", "quote": "Regulated markets contributed 85% of Q2FY27 revenues"}
+        self.assertFalse(self.drawn(fact("regulated markets share", 85.0, "%", period="Q4 FY26", **said)))
+        self.assertTrue(self.drawn(fact("regulated markets share", 85.0, "%", period="Q2 FY27", **said)))
+        # A period it is compared with says nothing.
+        self.assertTrue(self.drawn(fact("capacity utilisation", 70.0, "%", period="Q2 FY27", scope="Unit I", figure="70%",
+                                        quote="utilization stands at 70%, compared with 69% in Q1 FY27")))
+
+
 class ListTests(unittest.TestCase):
     def test_a_list_is_neither_empty_nor_a_dump(self):
         for name, group in groups().items():
@@ -172,7 +203,7 @@ class ListTests(unittest.TestCase):
             for driver in group["drivers"]:
                 unit = sample.get(driver["unit"], driver["unit"])
                 for said in driver["names"]:
-                    facts = [fact(said, 12.0, unit)]
+                    facts = [fact(said, 12.0, unit, **({"scope": "CDMO"} if driver.get("parts_only") else {}))]
                     drawn = {row[0] for row in charted(fold("X", group["industries"][0], [reading(*facts)]))}
                     self.assertIn(driver["key"], drawn, (name, said, unit))
 
