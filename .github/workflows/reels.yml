@@ -107,7 +107,7 @@ jobs:
         env: { NAME: "${{ matrix.name }}" }
         run: |
           npx --yes huashu-motion@0.6.1 sound "reels/out/$NAME"
-          npx --yes huashu-motion@0.6.1 render "reels/out/$NAME" --blur 4 --workers 2 --crf 22 --preset slow --out "$PWD/$NAME.mp4"
+          npx --yes huashu-motion@0.6.1 render "reels/out/$NAME" --blur 8 --workers 2 --shot png --crf 14 --preset slow --out "$PWD/$NAME.mp4"
           npx --yes huashu-motion@0.6.1 qa "$NAME.mp4" || true
           ls -l "$NAME.mp4"
       - uses: actions/upload-artifact@v6
