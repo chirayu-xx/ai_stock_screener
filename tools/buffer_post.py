@@ -30,7 +30,7 @@ SERVICES = ("twitter", "instagram")
 X_LIMIT = 280
 INSTAGRAM_TAGS = 5  # what Instagram's own app takes in one caption
 IPO_UNTIL = time(16)  # bidding shuts at 17:00: "closes today" an hour before is no use to anyone
-SEEN_FOR = timedelta(hours=36)
+SEEN_FOR = timedelta(days=3)
 DELIVERY_SECONDS = 600
 
 CREATE_POST = """mutation Send($input: CreatePostInput!) {

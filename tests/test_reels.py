@@ -44,8 +44,10 @@ class RankTests(unittest.TestCase):
                 order("CCC", "17T11:00:00", 99), order("ZZZ", "17T11:00:00", 5000), order("AAA", "17T12:00:00", 800, event="penalty")]
         self.assertEqual(self.picked(rows, date(2026, 12, 17)), ["BBB", "AAA"])
 
-    def test_monday_looks_back_to_friday_evening(self):
-        self.assertEqual(self.picked([order("AAA", "19T10:00:00", 300)], date(2026, 12, 21)), ["AAA"])
+    def test_a_filing_is_picked_on_one_evening_only_weekends_too(self):
+        rows = [order("AAA", "18T21:00:00", 300), order("BBB", "19T21:00:00", 300), order("CCC", "20T21:00:00", 300)]
+        picked = {day: self.picked(rows, date(2026, 12, day)) for day in range(18, 23)}
+        self.assertEqual(picked, {18: [], 19: ["AAA"], 20: ["BBB"], 21: ["CCC"], 22: []})
 
     def test_a_company_shown_rests_a_week(self):
         rows = [order("AAA", "15T10:00:00", 300), order("AAA", "17T10:00:00", 900), order("BBB", "17T10:00:00", 200), order("AAA", "22T10:00:00", 400)]

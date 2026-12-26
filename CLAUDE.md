@@ -889,7 +889,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
 
 - **Social posts go out through Buffer, with nobody's approval while the `REELS_AUTOPOST` repository
   variable is `true`** (owner, 26 Dec 2026; any other value saves drafts). The Reels workflow (`reels.yml`,
-  dispatch-only, cron-job.org: `morning` 08:45 IST, `evening` 20:30 IST, Mon-Fri) picks its stories from
+  dispatch-only, cron-job.org: `morning` 08:45 IST, `evening` 20:30 IST, every day) picks its stories from
   R2 (`tools/reel_data.py`; up to six filings by the rules in
   `tools/reel_filing.py`: order wins, buybacks, ratings, approvals, capacity, one `Kind` each, posted at `SLOTS` until the
   next evening), fills `reels/template/` and sends it with `tools/buffer_post.py`: the reel

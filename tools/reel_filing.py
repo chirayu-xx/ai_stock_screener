@@ -68,14 +68,6 @@ def _filed(row: dict[str, Any]) -> datetime:
     return datetime.fromisoformat(row["announced_at"]).replace(tzinfo=None)
 
 
-def _run_before(day: date) -> date:
-    """The weekday whose evening run came before ``day``'s."""
-    day -= timedelta(days=1)
-    while day.weekday() > 4:
-        day -= timedelta(days=1)
-    return day
-
-
 def words_of(row: dict[str, Any]) -> str:
     """The site's line for a filing, without its figures: "Won order to supply line pipes in the USA". A rating it
     ends on is left off: the post prints the ratings themselves, and the line may cut one short."""
@@ -85,7 +77,8 @@ def words_of(row: dict[str, Any]) -> str:
 def candidates(rows: list[dict[str, Any]], caps: dict[str, float], day: date) -> list[dict[str, Any]]:
     """The day's filings worth a post, best first; each new to the last month, and one a company."""
     largest = set(sorted(caps, key=lambda symbol: -caps[symbol])[:LARGEST])
-    after, until = datetime.combine(_run_before(day), RUN_AT), datetime.combine(day, RUN_AT)
+    until = datetime.combine(day, RUN_AT)
+    after = until - timedelta(days=1)  # the run is every evening, weekends too (owner, 26 Dec 2026)
     known = [r for r in rows if r.get("event") in KINDS and r["symbol"] in largest and KINDS[r["event"]].worth(r)]
 
     def share(row: dict[str, Any]) -> float:
@@ -112,9 +105,8 @@ def ranked(rows: list[dict[str, Any]], caps: dict[str, float], day: date) -> lis
 
     past = day - timedelta(days=REFILED_DAYS)
     while past < day:
-        if past.weekday() < 5:
-            for row in rested(past):
-                shown[row["symbol"], KINDS[row["event"]].name] = past
+        for row in rested(past):
+            shown[row["symbol"], KINDS[row["event"]].name] = past
         past += timedelta(days=1)
     return rested(day)
 

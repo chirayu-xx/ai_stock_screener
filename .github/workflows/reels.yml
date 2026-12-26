@@ -7,7 +7,7 @@ run-name: Reels (${{ inputs.run }})
 # the reel, X the still card, and a story with no reel (flows) the card on both
 # (tools/reel_data.py picks, tools/build_reel.py fills, tools/buffer_post.py sends).
 #
-# Dispatch-only: cron-job.org calls it Monday to Friday with
+# Dispatch-only: cron-job.org calls it every day with
 # {"ref":"main","inputs":{"run":"morning"}} at 03:15 UTC (08:45 IST: the IPOs
 # closing today) and {"run":"evening"} at 15:00 UTC (20:30 IST: the day's FII/DII
 # flows and its filings). A run with no story ends after the first
