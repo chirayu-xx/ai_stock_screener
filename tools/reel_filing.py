@@ -51,6 +51,11 @@ _NOT_FIRM = re.compile(r"non[- ]binding|memorandum of understanding|\bMoU\b|lett
 _RELATED = re.compile(
     r"(?P<shared>\b(?:along|together|jointly) with\b[^.]{0,40}?)?\b(?P<who>subsidiary|associate|joint venture)\b[^.]{0,120}?"
     r"\b(?:has|have)\b[^.]{0,30}?\b(?:received|secured|won|bagged|been awarded)", re.IGNORECASE)
+#: "Evey Trans Private Limited (EVEY) has received": who took it, by the name before the verb.
+_TOOK = re.compile(r"(?P<who>(?:[A-Z][\w&.'-]*\s+){1,6}(?:Limited|Ltd\.?|LLC|LLP|Inc\.?))\s*(?:\([^)]{1,60}\)\s*)?,?\s*(?:has|have)\s+(?:\w+ly\s+)?(?:been\s+)?"
+                   r"(?:received|secured|won|bagged|awarded)\b")
+_COMMON = {"the", "and", "private", "pvt", "limited", "ltd", "llc", "llp", "inc", "company", "india", "indian", "industries", "that", "inform", "sir",
+           "madam", "sub", "dear", "you", "our"}
 #: The rating is a subsidiary's (Choice International's letter on Choice Finserv, 22 Dec 2026), not an agency
 #: saying it looked at the company and its subsidiaries together.
 _SUBSIDIARYS_RATING = re.compile(r"\bratings?\b(?:(?!consolidat|combined|approach)[^.]){0,200}?\b(?:of|to)\b(?:(?!consolidat|combined|approach)[^.]){0,140}?\bsubsidiary\b",
@@ -404,6 +409,19 @@ def quoted_words(lines: list[str]) -> str:
     return " ".join(lines).strip("“”…")
 
 
+def someone_elses(text: str, company: str) -> str | None:
+    """The company a filing says took the order, where that is neither this one nor said to be part of it: Evey Trans
+    won the 700 buses it then buys from Olectra, and the post had Olectra winning them (26 Dec 2026)."""
+    if winner(text) != "Order win":
+        return None  # a subsidiary's or an associate's, and the post says so
+    ours = {word.lower() for word in re.findall(r"[A-Za-z]{3,}", company)} - _COMMON
+    for match in _TOOK.finditer(re.sub(r"\s+", " ", text)):
+        named = {word.lower() for word in re.findall(r"[A-Za-z]{3,}", match["who"])} - _COMMON
+        if named and not named & ours:
+            return match["who"].strip()
+    return None
+
+
 def winner(text: str) -> str:
     """The tag: who won, where the filing says it was not the company itself."""
     related = _RELATED.search(text)
@@ -427,8 +445,13 @@ def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date
         except Exception as exc:  # noqa: BLE001 -- a document refused or damaged
             logger.warning("%s: %s not read: %s", row["symbol"], row["url"], exc)
             continue
-        if found:
-            stories.append(filing_story(row, found, company=name_of(row["symbol"]), read_that_day=read_that_day))
+        if not found:
+            continue
+        company = name_of(row["symbol"])
+        if KINDS[row["event"]] is ORDER and (taker := someone_elses(found["text"], company)):
+            logger.warning("%s: the order went to %s, not to it", row["symbol"], taker)
+            continue
+        stories.append(filing_story(row, found, company=company, read_that_day=read_that_day))
     return stories
 
 

@@ -116,9 +116,46 @@ jobs:
           path: ${{ matrix.name }}.mp4
           retention-days: 7
 
+  # GitHub drops a job no Mac takes within 15 minutes (Olectra's reel, 26 Dec
+  # 2026). A reel still missing is then drawn on Linux, in software: the same
+  # film without the lens blur and with less motion blur.
+  backup:
+    name: Backup ${{ matrix.name }}
+    needs: [pick, render]
+    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.reels != '[]' && needs.render.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.pick.outputs.reels) }}
+    steps:
+      - id: made
+        uses: actions/download-artifact@v7
+        continue-on-error: true
+        with: { name: "video-${{ matrix.name }}" }
+      - uses: actions/download-artifact@v7
+        if: steps.made.outcome == 'failure'
+        with: { name: story, path: reels }
+      - name: Render
+        if: steps.made.outcome == 'failure'
+        env: { NAME: "${{ matrix.name }}" }
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          echo 'window.REEL.light = true;' >> "reels/out/$NAME/data.js"
+          npx --yes huashu-motion@0.6.1 sound "reels/out/$NAME"
+          npx --yes huashu-motion@0.6.1 render "reels/out/$NAME" --blur BLUR --workers WORKERS --shot png --crf 14 --preset slow --out "$PWD/$NAME.mp4"
+          ls -l "$NAME.mp4"
+      - uses: actions/upload-artifact@v6
+        if: steps.made.outcome == 'failure'
+        with:
+          name: video-${{ matrix.name }}
+          path: ${{ matrix.name }}.mp4
+          retention-days: 7
+
   post:
     name: Send ${{ matrix.name }} to Buffer
-    needs: [pick, render]
+    needs: [pick, render, backup]
     if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.names != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
