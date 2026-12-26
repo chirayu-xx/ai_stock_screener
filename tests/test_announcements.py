@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from screener.announcements import CATEGORY_IDS, EVENTS, classify, corrected, rating_move, read_when_neutral
+from screener.announcements import CATEGORY_IDS, EVENTS, Reading, classify, corrected, rating_move, read_when_neutral
 from workers import announcements as worker
 
 
@@ -151,6 +151,69 @@ class ClassifierTests(unittest.TestCase):
             ("orders", 1, None),
         ):
             self.assertIsNone(corrected(category, direction, line), line)
+
+    def test_an_order_the_company_placed_is_not_an_order_win(self):
+        # GLOBAL, 26 Dec 2026: SEBI's "Awarding" subject says neither, so nothing is claimed until the filing is read.
+        subject = "Awarding of order(s)/contract(s)"
+        for text in (subject, "Awarding of order(s)/contract(s) worth 2 Crores", "the Company has received a Letter of Termination from SAIL"):
+            reading = read(subject, text)
+            self.assertEqual((reading.category, reading.direction, reading.event), ("orders", 0, None), text)
+        self.assertTrue(read_when_neutral("orders", None, subject, subject))
+        self.assertEqual(read(subject, "Subex secured a contract with a leading African mobile operator").event, "order_win")
+        self.assertEqual(read("General Updates", "the Company has placed a purchase order worth Rs. 5 crore on Acer").event, "order_placed")
+
+        placed = 'Global Education Limited (“Company”) has placed a Purchase Order on Candour India Services, Pune, for 140 units'
+        won = "IVC Logistics Limited has issued Purchase Order of Rs. 77.76 crores for Supply of 3 rakes of ACT1 wagons"  # TEXRAIL
+        for direction, line, filing, event in (
+            (0, "Won order for 140 Interactive Flat Panels from Candour India", placed, "order_placed"),
+            (1, "Awarded 153.7 MW wind power project in Madhya Pradesh to Venwind Refex Power", "", "order_placed"),
+            (0, "Ordered 24 rakes of BLSS wagons from Braithwaite & Co Ltd", "", "order_placed"),
+            (0, "Won order for 3 rakes from IVC Logistics", won, "order_win"),
+            (0, "MSEDCL ordered 1710 Solar Photovoltaic Water Pumping Systems", "The customer has awarded the contract to the Company.", "order_win"),
+        ):
+            with self.subTest(line=line):
+                reading = corrected("orders", direction, line, filing=filing)
+                self.assertEqual((reading.event, reading.direction), (event, int(event == "order_win")))
+        for line, filing in (
+            ("Signed LOI with Elekta for 10 LINAC systems", ""),
+            ("NHAI terminated the contract it had ordered", ""),
+            ("Won order for a 20MW BESS at Vadodara", "NameOfTheEntityToWhichOrdersOrContractsIsAwarded: Bondada Engineering Limited"),  # GIPCL's supplier
+            (None, ""),
+        ):
+            self.assertIsNone(corrected("orders", 0, line, filing=filing), line)
+        self.assertIsNone(corrected("orders", 0, "Won order for a reactor", event="order_placed"), "a known placed order stays one")
+
+    def test_a_penalty_or_insolvency_stayed_or_dropped_is_relief(self):
+        for subject, text in (
+            ("General Updates", "Bombay High Court stays proceedings relating to proposed penalty."),  # IIFL, 23 Dec 2026
+            ("General Updates", "Stay on GST demand order received by First Games Technology"),
+            ("Pendency of Litigation(s)/dispute(s) or the outcome impacting the Company", "Droping the demand of Rs. 5,90,00,108 by the GST authority"),
+            ("General Updates", "Conclusion of GST proceedings with NIL demand, regarding the Show Cause Notice"),
+            ("Updates", "Stay Order granted by the Supreme Court on Corporate Insolvency Resolution Process (CIRP) proceedings"),
+            ("Corporate Insolvency Resolution Process", "the order passed by NCLAT setting aside the order of NCLT Ahmedabad"),
+        ):
+            with self.subTest(text=text):
+                reading = read(subject, text)
+                self.assertEqual((reading.category, reading.direction, reading.event), ("legal", 1, "ruling_for_company"))
+        for text in ("High Court rejected the plea for stay of the GST demand", "Company sought stay on the penalty order", "levy of penalty; appeal for waiver of fine"):
+            self.assertEqual(read("General Updates", text).direction, -1, text)
+        for category, line in (("legal", "GST authorities dropped show cause notice against Sanofi"), ("governance", "NCLAT stayed CIRP process for The Hi-Tech Gears")):
+            self.assertEqual(corrected(category, -1, line), Reading("legal", 1, "ruling_for_company"), line)
+        self.assertIsNone(corrected("legal", -1, "NSE rejected waiver application for non-compliance fines"))
+        self.assertIsNone(corrected("governance", -1, "NCLT Mumbai dismissed CIRP withdrawal application", event="insolvency"))
+
+    def test_a_tax_demand_or_a_fraud_is_not_a_payment_default(self):
+        subject = "Delay/default in the payment of fines/penalties/dues etc. to authority"
+        self.assertEqual(read(subject, subject), Reading("legal", -1, "penalty"))  # ENDURANCE, 21 Dec 2026
+        self.assertIsNone(corrected("legal", -1, "Received tax demand from Bengaluru GST office"))
+        self.assertEqual(corrected("legal", -1, "Defaulted on loans to banks").event, "payment_default", "MADHUCON filed a loan default under it")
+        either = "Fraud/Default/Arrest"
+        self.assertEqual(read(either, either).event, "governance_flag", "the subject names three things")
+        self.assertEqual(read(either, "Fraud of BOSS SCAM").event, "fraud")
+        self.assertEqual(corrected("governance", -1, "Defaulted on loan to Bank of Baroda", event="governance_flag").event, "payment_default")
+        self.assertEqual(read(either + "-XBRL", "Disclosure in relation to Default").event, "payment_default")
+        reading = read("Updates", "status regarding default in payment of interest for the quarter ended 30 June 2026 with no default")
+        self.assertEqual((reading.direction, reading.event), (0, None))
 
     def test_each_rule_names_its_event(self):
         cases = (

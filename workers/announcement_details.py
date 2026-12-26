@@ -244,7 +244,7 @@ def describe(row: dict[str, Any], text: str, ask, *, market_cap_crore: float | N
     words = clean_words(reading.get("line"))
     if words and any(name.lower() in words.lower() and name.lower() not in text.lower() for name in EXAMPLE_NAMES):
         words = None
-    if reread := corrected(row["category"], int(row.get("direction") or 0), words):
+    if reread := corrected(row["category"], int(row.get("direction") or 0), words, event=row.get("event"), filing=text):
         row = {**row, "category": reread.category, "direction": reread.direction, "event": reread.event}
     fact = None
     if row["category"] == "rating":
@@ -265,7 +265,7 @@ def share_issue(row: dict[str, Any], text: str, market_cap_crore: float | None) 
 
 
 def twin_line(row: dict[str, Any], text: str, described: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """A form's row with the line its PDF was given, when both state one figure for one event that India date:
+    """A form's row with its PDF's line and reading, when both state one figure for one kind of event that India date:
     the model is not asked to read a filing twice, nor given the chance to read it differently."""
     from workers.announcements import day_of, same_figure
 
@@ -274,9 +274,9 @@ def twin_line(row: dict[str, Any], text: str, described: list[dict[str, Any]]) -
         return None
     for other in described:
         if (other.get("detail") and other.get("value_cr") is not None and other["symbol"] == row["symbol"]
-                and other.get("event") == row.get("event") and day_of(other) == day_of(row)
+                and other["category"] == row["category"] and day_of(other) == day_of(row)
                 and same_figure(float(other["value_cr"]), stated)):
-            return {**row, "detail": other["detail"], "value_cr": other["value_cr"]}
+            return {**row, **{field: other.get(field) for field in ("direction", "event", "detail", "value_cr")}}
     return None
 
 
@@ -300,8 +300,8 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
     sizes = repo.market_caps_and_prices(sorted({row["symbol"] for row in pending}))
     # The forms last: each may take the line of a PDF read before it.
     pending.sort(key=announcements.is_form)
-    forms = [row for row in pending if announcements.is_form(row) and row.get("direction")]
-    earlier = repo.recent_announcements(min(announcements.day_of(row) for row in forms)) if forms else []
+    forms = [row for row in pending if announcements.is_form(row) and row["category"] != "fund_raise"]
+    earlier = repo.recent_announcements(min(announcements.day_of(row) for row in forms), every=True) if forms else []
     described = []
     with TemporaryDirectory(prefix="announcement_details_") as folder:
         asked = 0
