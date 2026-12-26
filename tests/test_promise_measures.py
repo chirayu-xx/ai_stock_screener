@@ -3,10 +3,12 @@
 import json
 import unittest
 from datetime import date
+from threading import Event
 from unittest import mock
 
 from screener import company_parts, planned_figures
 from sentiment import promise_measures
+from sentiment.llm_provider import Provider
 from sentiment.outlook import ExtractionError
 from sentiment.promise_measures import Asked, agreed, key_of, request_measures
 from storage.dashboard_repository import DashboardRepository
@@ -126,31 +128,58 @@ class Store:
 
 
 class Models:
-    free = ("one", "two")
+    """Two models; ``busy`` maps one to how many times its pool refuses first. ``asked`` is what the first was asked."""
 
-    def __init__(self, busy=False):
-        self.busy, self.asked = busy, []
+    free = tuple(Provider("openrouter", "url", "key", model) for model in ("one", "two"))
 
-    def every_free(self, group):
-        if self.busy:
+    def __init__(self, **busy):
+        self.busy, self.by_model = busy, {"one": [], "two": []}
+
+    @property
+    def asked(self):
+        return self.by_model["one"]
+
+    def one_free(self, provider, group):
+        if self.busy.get(provider.model, 0) > 0:
+            self.busy[provider.model] -= 1
             raise FreePoolBusy("busy")
         promises = [promise for one in group for promise in one.promises]
-        self.asked += [promise["id"] for promise in promises]
-        return [{key_of(promise): {("", "sales_growth"): (15.0, 18.0)} for promise in promises}] * 2
+        self.by_model[provider.model] += [promise["id"] for promise in promises]
+        return {key_of(promise): {("", "sales_growth"): (15.0, 18.0)} for promise in promises}
 
 
 class WorkerTests(unittest.TestCase):
     def test_a_promise_is_asked_about_once(self):
         store, models = Store({"A": [BOTH, entry("Revenue growth of 20% in FY27", 20)]}), Models()
-        self.assertEqual(worker.run(store, models, TODAY, limit=5)["asked"], 1)
+        self.assertEqual(worker.run(store, models, TODAY, limit=5)["sorted"], 1)
         self.assertEqual(store.rows["A"]["read"], {key_of(BOTH): [["", "sales_growth", 15.0, 18.0]]})
-        self.assertEqual(worker.run(store, models, TODAY, limit=5)["asked"], 0)
-        self.assertEqual((models.asked, store.written), (["A-1"], 1))
+        self.assertEqual(store.rows["A"]["half"], {})
+        self.assertEqual(worker.run(store, models, TODAY, limit=5)["answers"], 0)
+        self.assertEqual((models.by_model, store.written), ({"one": ["A-1"], "two": ["A-1"]}, 2))
 
-    def test_a_busy_pool_leaves_what_is_stored(self):
-        store = Store({"A": [BOTH]})
-        self.assertEqual(worker.run(store, Models(busy=True), TODAY, limit=5)["waiting"], 1)
-        self.assertEqual((store.rows, store.written), ({}, 0))
+    def test_a_busy_pool_is_asked_again_within_the_run(self):
+        waits = []
+        store, models = Store({"A": [BOTH]}), Models(one=3)
+        self.assertEqual(worker.run(store, models, TODAY, limit=5, sleep=waits.append)["waiting"], 0)
+        self.assertEqual(len(waits), 3)
+
+    def test_one_models_answers_wait_for_the_others(self):
+        """The first run (26 Dec 2026) stopped at one pool's first refusal and sorted none of 3,222 promises."""
+        store, clock, late, answered = Store({"A": [BOTH]}), [0.0], Models(one=10**6), Event()
+        late.by_model["two"] = mock.Mock(wraps=[], __iadd__=lambda held, asked: answered.set() or held)
+
+        def sleep(wait):
+            answered.wait(10)  # the clock moves on only once the other model has been asked
+            clock[0] += wait
+
+        with mock.patch.object(worker.time, "monotonic", lambda: clock[0]):
+            counts = worker.run(store, late, TODAY, limit=5, minutes=5, sleep=sleep)
+        self.assertEqual((counts["answers"], counts["waiting"]), (1, 1))
+        self.assertEqual((store.rows["A"]["read"], list(store.rows["A"]["half"])), ({}, ["two"]))
+        models = Models()
+        self.assertEqual(worker.run(store, models, TODAY, limit=5)["waiting"], 0)
+        self.assertEqual(models.by_model, {"one": ["A-1"], "two": []}, "the other is not asked twice")
+        self.assertEqual(store.rows["A"]["read"], {key_of(BOTH): [["", "sales_growth", 15.0, 18.0]]})
 
     def test_a_financial_is_not_asked_about(self):
         models = Models()
