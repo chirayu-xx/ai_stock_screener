@@ -203,7 +203,7 @@ Reuse these before writing a new one.
   promise opens its quotes in a PanelSheet. Rules in `lib/commitments.mjs`.
 - **Drivers and Segments** (`components/stock/business-views.tsx`, the Financials tab's statement switch,
   NSE): Drivers is the company's operating figures as a table like the statements', newest period right
-  and in bold, a part of the company and a length of period picked by segments, and a YoY column green or
+  and in bold, a part of the company picked by segments (a dropdown past six) and a length of period by segments, and a YoY column green or
   red by whether the move is good for that driver (grey where neither); a driver's name opens its quote and
   deck page in a PanelSheet. Plans sit under it, one list per driver. Segments is the newest filing's table
   with each segment's share as a thin grey bar. Each shows only where it has rows. Rules in `lib/business.mjs`.

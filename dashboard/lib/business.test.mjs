@@ -81,6 +81,8 @@ test("the change over a year: points of a share, the difference of a ratio, a pe
   assert.deepEqual(change("%", "down", 2.1, 3.3), { text: "-1.2 pt", tone: "good" });
   assert.deepEqual(change("INR", "up", 48277, 42016), { text: "+14.9%", tone: "good" });
   assert.deepEqual(change("INR", "down", 120, 100), { text: "+20.0%", tone: "bad" });
+  // Muthoot Microfin's 32.7 lakh clients against 90,000 read off another chart.
+  assert.equal(change("count", "up", 32.7e5, 90000), null);
   assert.deepEqual(change("days", "none", 3.43, 3.58), { text: "-0.15", tone: "none" });
   assert.deepEqual(change("beds", "up", 100, 100), { text: "0.0%", tone: "none" });
   assert.equal(change("INR", "up", 10, 0), null);

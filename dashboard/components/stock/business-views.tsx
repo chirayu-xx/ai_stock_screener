@@ -8,7 +8,7 @@ import { PanelSheet } from "@/components/panel-sheet";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
 import { SheetClose } from "@/components/ui/sheet";
-import { croreColumn, driversView, MISSING, plansView, sourceOf } from "@/lib/business.mjs";
+import { croreColumn, driversView, MISSING, MOST_BUTTONS, plansView, sourceOf } from "@/lib/business.mjs";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -59,7 +59,20 @@ export function DriversView({ file }: { file: BusinessFile }) {
     <div className="space-y-4">
       {view.parts.length > 1 || view.kinds.length > 1 ? (
         <div className="flex flex-wrap items-center gap-2">
-          {view.parts.length > 1 ? (
+          {view.parts.length > MOST_BUTTONS ? (
+            <select
+              aria-label="Part of the company"
+              value={view.part}
+              onChange={(event) => setScope(event.target.value)}
+              className="h-9 max-w-full rounded-md border bg-card px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:max-w-80"
+            >
+              {view.parts.map((part) => (
+                <option key={part.value} value={part.value}>
+                  {part.label}
+                </option>
+              ))}
+            </select>
+          ) : view.parts.length > 1 ? (
             <div className="max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <SegmentedControl<string> label="Part of the company" value={view.part} onChange={setScope} options={view.parts} />
             </div>
@@ -133,7 +146,7 @@ export function DriversView({ file }: { file: BusinessFile }) {
                   <li key={index} className="flex items-baseline justify-between gap-3 px-4 py-2 text-sm">
                     <span className="min-w-0 truncate">{item.name}</span>
                     <span className="flex shrink-0 items-baseline gap-3">
-                      <span className="text-xs text-muted-foreground">{item.period ?? MISSING}</span>
+                      {item.period ? <span className="text-xs text-muted-foreground">{item.period}</span> : null}
                       <span className="tabular font-semibold">{item.text}</span>
                     </span>
                   </li>

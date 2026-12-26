@@ -137,7 +137,7 @@ export function Financials({
   const [view, setView] = useState<ViewKey | null>(views[0] ?? null);
   const current = view && views.includes(view) ? view : (views[0] ?? null);
 
-  if (!data || !current) {
+  if (!current) {
     return (
       <div className="rounded-row border border-dashed border-border px-5 py-10 text-center">
         <p className="text-sm font-medium">
@@ -186,11 +186,11 @@ export function Financials({
         <DriversView file={file} />
       ) : current === "segments" && segments ? (
         <SegmentsView segments={segments} />
-      ) : current !== "drivers" && current !== "segments" ? (
+      ) : data && current !== "drivers" && current !== "segments" ? (
         <StatementTable key={current} data={data} view={current} market={market} asOf={asOf} />
       ) : null}
 
-      {current === "drivers" || current === "segments" ? null : <p className="text-xs leading-relaxed text-muted-foreground">
+      {!data || current === "drivers" || current === "segments" ? null : <p className="text-xs leading-relaxed text-muted-foreground">
         As reported by {data.source}, fetched {formatDate(data.fetched_at)}.
         Growth compares each period with the one exactly a quarter or a year
         earlier; it is blank when that period was not reported or its base was

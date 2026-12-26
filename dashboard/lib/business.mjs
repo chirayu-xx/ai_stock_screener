@@ -112,6 +112,8 @@ export function yearChange(now, then, driver) {
   const plain = driver.unit === "x" || driver.unit === "days";
   const difference = driver.unit === "%" || plain;
   if (!difference && then.low <= 0) return null;
+  // Past tenfold it is a different measure read under one name (Muthoot Microfin's borrowers), or a start from nothing.
+  if (!difference && (now.low > then.low * 10 || now.low * 10 < then.low)) return null;
   const change = difference ? now.low - then.low : (now.low / then.low - 1) * 100;
   const digits = difference && Math.abs(change) < 1 ? 2 : 1;
   const size = num(Math.abs(change), digits, plain ? 0 : 1);
