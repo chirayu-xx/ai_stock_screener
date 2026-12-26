@@ -637,7 +637,10 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   then a structured form (XBRL, a third of rows): `once_each` / `onceEach` show one, link the form's row to its PDF, and are
   the bell's rule too (`first_filed`, since an event is written once); a form whose figure (`form_figure`) equals its PDF's
   takes the PDF's line and is not read by the model (`twin_line`). A form with no PDF
-  opens NSE's announcements page for the company (`filingLink`). "Capacity addition" is a proposal (`capacity_expansion`);
+  opens NSE's announcements page for the company (`filingLink`). SEBI's "Awarding of order(s)" covers an order won and one the
+  company placed (`order_placed`, neutral), so a bare one claims nothing until its filing is read, and NSE's form of it only
+  takes its PDF's reading; a penalty, demand or insolvency stayed or dropped is `ruling_for_company` (classifier 5, 26 Dec 2026).
+  "Capacity addition" is a proposal (`capacity_expansion`);
   `capacity_added` is for what has started. A row shows
   its event in words (`eventLabel`), green or red by its impact (`impactTone`), never the words
   "Positive"/"Negative"; the filters are named by the events they cover. Five readers: the
