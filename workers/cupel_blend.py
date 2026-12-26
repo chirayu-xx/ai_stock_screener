@@ -48,6 +48,8 @@ TONE_SHARE = 0.15  # dashboard/lib/custom-score.mjs callSignals
 TEXT_READERS = 8
 #: Sales up this much this year do not go with a forecast of no growth.
 RISING = 0.15
+#: A planned figure for this year may need the rest of it to sell this many times as fast as it has.
+MOST_PACE = 3.0
 
 Quarters = Mapping[bool, Mapping[str, float]]
 
@@ -70,12 +72,14 @@ def standing_since(today: date) -> str:
     return (today - timedelta(days=STANDING_DAYS)).isoformat()
 
 
+def _ends_of(year: int) -> list[date]:
+    """The four quarter ends of a financial year (two digits)."""
+    return [date(1999 + year, 6, 30), date(1999 + year, 9, 30), date(1999 + year, 12, 31), date(2000 + year, 3, 31)]
+
+
 def quarters_after(year: int, last: date) -> list[str]:
     """The quarter ends of the financial year after ``year``, up to ``last``."""
-    end, found = date(2000 + year, 3, 31), []
-    while len(found) < 4 and (end := _quarter_end(end + timedelta(days=1))) <= last:
-        found.append(end.isoformat())
-    return found
+    return [end.isoformat() for end in _ends_of(year + 1) if end <= last]
 
 
 def year_before(end: str) -> str:
@@ -100,7 +104,7 @@ def sales_so_far(quarters: Quarters, books: forecast.Accounts, last: date) -> fl
     if not now:
         return None
     then = [year_before(end) for end in now]
-    rest = [year_before(end) for end in quarters_after(books.year, date(2001 + books.year, 3, 31))][len(now):]
+    rest = [year_before(end.isoformat()) for end in _ends_of(books.year + 1)][len(now):]
     for consolidated in (True, False):
         filed = quarters.get(consolidated, {})
         if not all(filed.get(end) for end in now):
@@ -113,6 +117,37 @@ def sales_so_far(quarters: Quarters, books: forecast.Accounts, last: date) -> fl
             if before > 0.075 * len(now) * books.revenue:
                 return sold / before - 1
     return None
+
+
+def year_limits(quarters: Quarters, year: int, last: date) -> tuple[float, float] | None:
+    """What a financial year's sales can still come to: what is sold, and with the rest of it at the fastest pace likely.
+
+    Of 375 targets in the ledger 98% needed under 2.7 times the first half's pace in the second (26 Dec 2026), bar
+    companies that sell late every year, which are held to their own last year.
+    """
+    now = quarters_after(year - 1, last)
+    rest = [end.isoformat() for end in _ends_of(year)][len(now):]
+    if not now or not rest:
+        return None
+    for filed in (quarters.get(True, {}), quarters.get(False, {})):
+        if all(filed.get(end) for end in now):
+            pace = sum(filed[end] for end in now) / len(now)
+            early, late = ([filed.get(year_before(end)) for end in ends] for ends in (now, rest))
+            usual = (sum(late) / len(late)) / (sum(early) / len(early)) if all(early) and all(late) else 0.0
+            return pace * len(now), pace * (len(now) + len(rest) * max(MOST_PACE, 1.5 * usual))
+    return None
+
+
+def within_reach(planned: Guidance, books: forecast.Accounts | None, quarters: Quarters, last: date) -> Guidance:
+    """The planned figures less a sales target this year's quarters rule out: bookings, or a parent's sales, read as its own."""
+    limits = year_limits(quarters, books.year + 1, last) if books else None
+    if limits is None:
+        return planned
+    year, (least, most) = books.year + 1, limits
+    return planned._replace(
+        sales={due: held for due, held in planned.sales.items() if due != year or least <= held.value <= most},
+        growth={due: held for due, held in planned.growth.items()
+                if due != year or least <= books.revenue * (1 + held.value) <= most})
 
 
 def with_outlook(guided: Guidance, said: Mapping[str, Any], call_date: str | None) -> Guidance:
@@ -269,6 +304,10 @@ def gather(repo, text_of: Callable[[str, str], str | None], today: date) -> tupl
     measured, planned = repo.live_rows(MEASURES) or {}, repo.live_rows(planned_figures.OBJECT) or {}
     printed = Printed((repo.live_rows(CHECKS) or {}).get("NSE", {}).get("printed") or {})
 
+    accounts = {symbol: forecast.accounts(annual.get(symbol) or {}, bases.get(symbol) or {}, row["market_cap"], since_year=year,
+                                          quarter_end=last, second_half=second_half(sales[symbol], year))
+                for symbol, row in rated.items()}
+
     def guided(symbol: str) -> Guidance:
         years = ((annual.get(symbol) or {}).get("income") or {}).get("rows", {}).get("revenue") or []
         filed = [value for value in years if value]
@@ -280,6 +319,7 @@ def gather(repo, text_of: Callable[[str, str], str | None], today: date) -> tupl
         figures = guidance.read(
             planned.get(symbol, {}).get("figures", ()), since=standing_since(today), sales=filed[-1] if filed else None,
             names=set(), printed=printed, meant=lambda entry: said_here["read"].get(key_of(entry), ()), shares=said_here["parts"])
+        figures = within_reach(figures, accounts[symbol], sales[symbol], last)
         targets = guidance.filled(targets, figures, financial_year(today))
         day, words = said.get(symbol, (None, {}))
         return with_outlook(targets, words, day)
@@ -290,9 +330,7 @@ def gather(repo, text_of: Callable[[str, str], str | None], today: date) -> tupl
 
     companies = []
     for symbol, row in rated.items():
-        base = bases.get(symbol) or {}
-        books = forecast.accounts(annual.get(symbol) or {}, base, row["market_cap"], since_year=year, quarter_end=last,
-                                  second_half=second_half(sales[symbol], year))
+        base, books = bases.get(symbol) or {}, accounts[symbol]
         call = heard.get(symbol) if row["transcript_scoring_eligible"] else None
         spend = research.get(symbol) or {}
         companies.append(Company(

@@ -3,7 +3,8 @@
 The stock page's Drivers tab shows these (`screener.business_figures`); here they are a second source of guidance
 beside the promises ledger (`screener.guidance`), each put in a ledger entry's shape with the sentence it stands in.
 The two agree on 92% of the 726 figures both hold (26 Dec 2026). What was measured there, and is left out here:
-accounts on another basis (10 of 16 agree) and a sentence about older guidance. The rest are not taken at their
+accounts on another basis (10 of 16 agree) and a sentence about older guidance, or of a sales
+target that names no time. The rest are not taken at their
 word: of 60 the ledger lacks, about 6 were not what they seemed ("my margin would have been 15%"), so each is
 sorted by both models like any promise (`sentiment.promise_measures`).
 """
@@ -21,6 +22,14 @@ from screener.guidance import CRORE, due_year
 OBJECT = "planned-figures"
 
 _MONEY = re.compile(r"revenue|sales|turnover|top ?line|ebitda|operating (?:profit )?margin|\bpat\b|net profit|profit after tax")
+#: What a slide's line must name. "15% CAGR" does not say of what, or whether it is past.
+_LABEL = re.compile(r"revenue|sales|turnover|top ?line|growth|margin|ebitda|\bpat\b|profit", re.IGNORECASE)
+_SALES = re.compile(r"revenue|sales|turnover|top ?line")
+#: Words that date a sentence. A rupee sales target with none agrees with the ledger 81% of the time, not 94%; for
+#: growth, margin and profit it makes no difference.
+_TIME = re.compile(
+    r"\b(?:this|current|next|coming|full|the|entire|whole|financial|fiscal|each|every|per)[- ](?:financial |fiscal )?(?:year|fiscal|fy)\b"
+    r"|\bFY|'?\b20[23]\d\b|'2\d\b|\byear[- ](?:end|on)|\bannual|\bby (?:the )?(?:end|march)|\byears?\b|\byrs\b|\bfiscal\b", re.IGNORECASE)
 #: Names that hold those words and measure something else.
 _OTHER = re.compile(r"share|mix|contribution|ratio|debt|\bper\b|volume|quarter|month|run[- ]?rate|pre-?sales|booking|% of|"
                     r"as percent|same[- ]store|capacity|potential|incremental|additional|impact|spend|cost|change|qoq")
@@ -47,17 +56,19 @@ def _said_year(quote: str, said: str) -> str | None:
     return None
 
 
-def _entry(symbol: str, fact: Mapping[str, Any], said: str) -> dict[str, Any] | None:
+def _entry(symbol: str, fact: Mapping[str, Any], said: str, deck: bool) -> dict[str, Any] | None:
     metric, quote = str(fact.get("metric") or "").lower(), " ".join(str(fact.get("quote") or "").split())
     money, low = fact.get("base_unit") == "INR", fact.get("value_low")
+    if deck and not _LABEL.search(quote):  # "~11,000 FY27E": nothing left to judge it by
+        return None
     if (fact.get("kind") not in ("guidance", "target") or fact.get("held") is not None or low is None
-            or not (money or fact.get("base_unit") == "%") or not _MONEY.search(metric) or _OTHER.search(metric)
-            or _OTHER_BASIS.search(str(fact.get("basis") or "")) or _OLDER.search(quote)):
+            or not (money and low > 0 or fact.get("base_unit") == "%") or not _MONEY.search(metric) or _OTHER.search(metric)
+            or _OTHER_BASIS.search(f"{metric} {fact.get('basis') or ''}") or _OLDER.search(quote)):
         return None
     due = fact.get("period")
     if due is None and money:  # a rate with no year is for every year; a rupee target without one says nothing
         due = _said_year(quote, said)
-    if due_year(due) == 0 or (due is None and money):
+    if due_year(due) == 0 or (due is None and money) or (money and _SALES.search(metric) and not _TIME.search(quote)):
         return None
     low, high = (value / (CRORE if money else 1) for value in (low, low if fact.get("value_high") is None else fact["value_high"]))
     part, unit = str(fact.get("part") or fact.get("scope") or "company"), "Rs crore" if money else "%"
@@ -75,6 +86,6 @@ def planned(symbol: str, readings: Iterable[Mapping[str, Any]]) -> list[dict[str
     found = {}
     for reading in readings:
         for fact in reading["facts"]:
-            if entry := _entry(symbol, fact, str(reading["filed_on"])[:10]):
+            if entry := _entry(symbol, fact, str(reading["filed_on"])[:10], reading.get("source") == "presentation"):
                 found.setdefault((entry["id"], entry["value_low"], entry["value_high"]), entry)
     return list(found.values())

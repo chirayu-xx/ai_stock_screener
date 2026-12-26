@@ -12,8 +12,8 @@ def figure(metric, low, quote, *, high=None, period="FY27", unit="%", **more):
             "base_unit": unit, "basis": None, "kind": "guidance", "held": None, "quote": quote, **more}
 
 
-def read(*facts, filed_on="2026-11-04"):
-    return planned("AARTIPHARM", [{"filed_on": filed_on, "facts": list(facts)}])
+def read(*facts, filed_on="2026-11-04", source="transcript"):
+    return planned("AARTIPHARM", [{"filed_on": filed_on, "source": source, "facts": list(facts)}])
 
 
 class PlannedTests(unittest.TestCase):
@@ -24,7 +24,7 @@ class PlannedTests(unittest.TestCase):
         self.assertEqual(found["title"], "CDMO/CMO revenue growth yoy of 40-50 %")
 
     def test_rupees_are_put_in_crore(self):
-        [found] = read(figure("revenue", 1065 * CRORE, "Rs 10,650 Mn revenue", unit="INR"))
+        [found] = read(figure("revenue", 1065 * CRORE, "Rs 10,650 Mn revenue in FY27", unit="INR"))
         self.assertEqual((found["value_low"], found["unit"]), (1065, "Rs crore"))
 
     def test_an_undated_rupee_target_takes_the_year_its_sentence_gives(self):
@@ -41,10 +41,25 @@ class PlannedTests(unittest.TestCase):
         for reason, more in (("happened", {"kind": "actual"}), ("held", {"held": "a date"}), ("half a year", {"period": "H2 FY27"}),
                              ("other accounts", {"basis": "pre-Ind AS"}), ("one entity", {"basis": "standalone"}),
                              ("replaced", {"quote": "you had guided for 8%"}), ("a ratio", {"metric": "net debt to EBITDA"}),
+                             ("with other income", {"metric": "EBITDA margin including other income"}),
                              ("a share", {"metric": "export share of revenue"})):
             with self.subTest(reason):
                 self.assertEqual(read(figure("EBITDA margin", 8, said) | more), [])
         self.assertEqual(len(read(figure("EBITDA margin", 8, said), figure("EBITDA margin", 8, said))), 1)
+
+    def test_a_slides_bare_number_is_not_taken(self):
+        """Welspun Enterprises' deck, 23 Nov 2026: "~11,000 FY27E" was read as the revenue of a company of Rs 3,600 crore."""
+        bare = figure("revenue", 11000 * CRORE, "~11,000 FY27E", unit="INR")
+        self.assertEqual(read(bare, source="presentation"), [])
+        self.assertEqual(len(read(bare | {"quote": "Revenue ~11,000 FY27E"}, source="presentation")), 1)
+        self.assertEqual(len(read(bare | {"quote": "we should be at 11,000 this year"})), 1, "on a call the question named it")
+        self.assertEqual(read(figure("revenue CAGR", 15, "15% CAGR", period=None), source="presentation"), [])
+
+    def test_a_sales_target_whose_sentence_names_no_time_is_not_dated(self):
+        """Jindal Steel, FY27 by the reader: "almost INR 1 lakh crores of the revenue, which ... is going to be achieved"."""
+        said = "almost INR 1 lakh crores of the revenue, which is going to be achieved"
+        self.assertEqual(read(figure("revenue", 100000 * CRORE, said, unit="INR")), [])
+        self.assertEqual(len(read(figure("revenue growth", 20, "we expect 20% growth"))), 1)
 
     def test_a_planned_figure_counts_only_as_the_models_read_it(self):
         entries = read(figure("EBITDA margin", 15, "if it was not there, my EBITDA margin would have been 15%"))
