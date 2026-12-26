@@ -1,0 +1,146 @@
+<!doctype html>
+<html class="tall" lang="en" data-composition-variables='[
+  {"id":"name","type":"string","label":"Product name","default":"Cupel","group":"Words"},
+  {"id":"tagIn","type":"string","label":"Tagline, first half","default":"Thousands of stocks in.","group":"Words"},
+  {"id":"tagOut","type":"string","label":"Tagline, second half","default":"A short list out.","group":"Words"},
+  {"id":"cta","type":"string","label":"Offer","default":"7-day free trial","group":"Words"},
+  {"id":"url","type":"string","label":"Address","default":"cupel.in","group":"Words"},
+  {"id":"green","type":"color","label":"Bead green","default":"#15803d","group":"Look"}
+]'>
+<head>
+<meta charset="utf-8">
+<title>Cupel · Reel</title>
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/om.js"></script>
+<script src="vendor/om-three.js"></script>
+<style id="om-fonts">
+@font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-ext.woff2") format("woff2"); font-weight: 100 900; unicode-range: U+0100-02FF, U+20A0-20CF; }
+</style>
+<style>
+  /* Words keep clear of what Reels lays over the top 220 px and the bottom 350 px. */
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0b0f0d; }
+  #film { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #f4f5f3; color: #09090b; font-family: "Geist", sans-serif; }
+  #gl { position: absolute; inset: 0; width: 1080px; height: 1920px; display: block; }
+  #flood { position: absolute; inset: 0; background: var(--green); opacity: 0; }
+  .t { position: absolute; left: 80px; width: 940px; margin: 0; font-weight: 600; letter-spacing: -.045em; line-height: 1.02; }
+  .t .w { display: inline-block; overflow: hidden; padding: .12em .05em .2em; margin: -.12em -.05em -.2em; vertical-align: top; }
+  .t .w > span { display: inline-block; will-change: transform; }
+  .on-dark { color: #f5f7f5; }
+  .big { top: 230px; font-size: 128px; }
+  .who { top: 228px; font-size: 92px; letter-spacing: -.04em; }
+  .small { top: 228px; font-size: 68px; letter-spacing: -.035em; }
+  .sum { top: 432px; font-size: min(208px, var(--sum, 208px)); letter-spacing: -.06em; }
+  .tag { position: absolute; left: 84px; top: 676px; margin: 0; padding: 16px 34px 18px; border-radius: 999px; background: #f5f7f5; color: #14532d; font-size: 54px; font-weight: 600; letter-spacing: -.02em; }
+  .sub { top: 506px; font-size: 54px; font-weight: 500; letter-spacing: -.025em; line-height: 1.2; color: #c9d2cc; text-wrap: balance; }
+  #e-name { left: 74px; top: 950px; font-size: 230px; letter-spacing: -.055em; }
+  #e-tag { left: 86px; top: 1206px; font-size: 84px; line-height: 1.1; letter-spacing: -.04em; }
+  #e-cta { position: absolute; left: 86px; top: 1430px; display: flex; align-items: center; gap: 36px; font-size: 52px; font-weight: 600; letter-spacing: -.02em; }
+  #e-cta .pill { background: var(--green); color: #fff; padding: 20px 38px 22px; border-radius: 999px; }
+  #e-note { position: absolute; left: 88px; top: 1572px; width: 900px; margin: 0; font-size: 28px; font-weight: 500; color: #52525b; }
+</style>
+</head>
+<body>
+<div id="film" data-composition-id="film" data-width="1080" data-height="1920" data-fps="30">
+  <audio id="om-sound" src="assets/sound.wav" data-start="0" data-duration="17" data-track-index="8" data-volume="1"></audio>
+  <canvas id="gl" width="1080" height="1920" data-om-id="scene" data-layout-allow-occlusion></canvas>
+  <div id="flood" data-layout-ignore></div>
+  <div id="words"></div>
+  <p class="t" id="e-name" data-om-id="e-name" data-om-var="name"></p>
+  <p class="t" id="e-tag" data-om-id="e-tag"><span data-om-var="tagIn"></span><br><span data-om-var="tagOut"></span></p>
+  <div id="e-cta" data-om-id="e-cta"><span class="pill" data-var-text="cta">7-day free trial</span><span data-var-text="url">cupel.in</span></div>
+  <p id="e-note" data-om-id="e-note"></p>
+</div>
+
+<!-- Written for this template: 120 BPM, F minor, a skipping kick and off-beat stabs. The 2/4 bar is the held breath before the end. -->
+<script type="text/vnd.abc" id="om-score">
+X:1
+T:Cupel · Reel
+M:4/4
+L:1/8
+Q:1/4=120
+K:Fm
+V:KIK inst=drums kit=pop gain=0.95
+!mark:hook! !f! C,,2 z C,, z C,, z2 | C,,2 z C,, z C,, C,,2 | !mark:one! !ff! C,,2 C,,2 C,,2 C,,2 | C,,2 C,,2 C,,2 C,, C,, | C,,2 C,,2 C,,2 C,,2 | C,,2 C,,2 C,, C,, C,,/C,,/C,,/C,,/ | [M:2/4] C,,2 z2 | [M:4/4] !mark:end! !hit! !ff! [C,,^C,]4 z4 | z8 |]
+V:CLP inst=drums kit=pop gain=0.75
+!f! z2 ^D,,2 z2 ^D,,2 | z2 ^D,,2 z2 ^D,, ^D,,/^D,,/ | z2 ^D,,2 z2 ^D,,2 | z2 ^D,,2 z ^D,, ^D,,2 | z2 ^D,,2 z2 ^D,,2 | z2 ^D,,2 !crescendo(! ^D,,/^D,,/^D,,/^D,,/ ^D,,/^D,,/^D,,/^D,,/ !crescendo)! | ^D,,2 z2 | z8 | z8 |]
+V:HAT inst=drums kit=pop gain=0.5
+!mf! z ^F,,/^F,,/ z ^A,, z ^F,,/^F,,/ z ^A,, | z ^F,,/^F,,/ z ^A,, z ^F,,/^F,,/ z ^A,, | !f! ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, | ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, | ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, | ^F,,/^F,,/^A,, ^F,,/^F,,/^A,, ^F,,/^F,,/^F,,/^F,,/ ^F,,/^F,,/^F,,/^F,,/ | z4 | z8 | z8 |]
+V:BAS inst=synbass gain=0.85
+!f! F,,2 z F,, z F,, A,,F,, | D,,2 z D,, z D,, E,,2 | !ff! F,,/F,,/ z/F,,/ F,/z/ F,, z F,, A,,F,, | D,,/D,,/ z/D,,/ D,/z/ D,, z D,, F,,D,, | A,,/A,,/ z/A,,/ A,/z/ A,, z A,, C,A,, | E,,/E,,/ z/E,,/ E,/z/ E,, z E,, G,,2 | C,,2 z2 | F,,8 | z8 |]
+V:EPN inst=epiano gain=0.65
+!mf! z [Acf]/ z/ z2 [Acf] z z2 | z [Adf]/ z/ z2 [GBe] z z2 | !f! z [Acf]/ z/ z [Acf] z2 [Acf]/ z/ z | z [Adf]/ z/ z [Adf] z2 [Adf]/ z/ z | z [Ace]/ z/ z [Ace] z2 [Ace]/ z/ z | z [GBe]/ z/ z [GBe] z2 [GBe]2 | [G=Bd]2 z2 | !ff! [FAcg]8 | z8 |]
+V:PLK inst=synpluck role=melody gain=0.75
+!f! f2 c'2 a z g2 | f z a z e2 z2 | !ff! f2 c'2 a z g2 | f z a z c'2 z2 | e'2 c'2 a z g2 | b2 g z !crescendo(! e/g/b/e'/ g'2 !crescendo)! | z4 | f2 c'2 f'4 | z8 |]
+V:PAD inst=supersaw gain=0.3
+!p! [F,CA]8 | [D,A,F]4 [E,B,G]4 | !mf! [F,CA]8 | [D,A,F]8 | [A,,E,C]8 | !crescendo(! [E,B,G]8 !crescendo)! | z4 | !f! [F,CAc]8 | z8 |]
+</script>
+<script src="data.js"></script>
+<script>const R = window.REEL;</script>
+<script src="js/kit.js"></script>
+<script src="js/film.js"></script>
+<script src="js/reel.js"></script>
+<script>
+  const V = OM.vars(), D = 17;
+  const stage = makeStage(document.getElementById('gl')), bead = makeBead(stage), hallmark = makeHallmark();
+  // the launch film's own end, played from its cut
+  const end = shotEnd(stage, bead, hallmark), endScene = { group: end.group, update: (t) => end.update(34 + t - CUT.end) };
+  let page = null, world;
+  if (R.kind === 'filing') {
+    page = makePage(); stage.scene.add(page.group);
+    world = { hook: shotFilingHook(stage, bead, page), one: shotProof(stage, bead, page), two: R.months ? shotDue(stage, bead) : shotOneOf(stage, bead, page), end: endScene };
+  } else {
+    const issues = shotIssues(stage, bead);
+    world = { ...Object.fromEntries(Object.keys(CUT).map((id) => [id, issues])), hook: shotDay(stage, bead), end: endScene };
+  }
+  stage.scene.add(hallmark, ...new Set(Object.values(world).map((s) => s.group)));
+
+  // ---------- words ----------
+  const LINES = R.kind === 'filing'
+    ? [[`${R.company.length > 40 ? 'small' : 'who'} on-dark`, R.company, 0, 3.4], ['sum on-dark', R.amount, 0, 3.45], ['big', R.proof, CUT.one + 0.15, CUT.two - 0.4], ['big on-dark', R.due || R.count, CUT.two + 0.3, CUT.end - 0.4], ['sub on-dark', R.what, CUT.two + 1.4, CUT.end - 0.45]]
+    : [['big on-dark', R.headline, 0, 3.45], ...R.ipos.map((d, i) => [`${d.name.length > 24 ? 'who' : 'big'} on-dark`, d.name, TURNS[i] + 0.2, TURNS[i] + TURN - 0.35])];
+  const words = document.getElementById('words');
+  if (R.amount?.length > 9) document.body.style.setProperty('--sum', `${Math.floor(1560 / R.amount.length)}px`); // a range is longer than one figure
+  const split = (el, s) => { el.innerHTML = ''; for (const word of s.split(' ')) { const w = document.createElement('span'), i = document.createElement('span'); w.className = 'w'; i.textContent = word; w.append(i); el.append(w, ' '); } };
+  LINES.forEach(([cls, s], i) => { const p = document.createElement('p'); p.className = `t ${cls}`; p.id = `line-${i}`; p.dataset.omId = p.id; split(p, s); words.append(p); });
+  if (R.event) { const p = document.createElement('p'); p.className = 'tag'; p.id = 'tag'; p.dataset.omId = 'tag'; p.textContent = R.event; words.append(p); }
+  document.querySelectorAll('[data-om-var]').forEach((el) => split(el, String(V[el.dataset.omVar])));
+  document.getElementById('e-note').textContent = R.note;
+
+  const tl = gsap.timeline({ paused: true });
+  for (const [id, at] of Object.entries(CUT)) tl.addLabel(`scene:${id}`, at);
+  OM3.film(stage, tl, D, null, (t) => {
+    const now = Object.keys(CUT).filter((id) => t >= CUT[id] - 1e-6).pop();
+    hallmark.visible = false;
+    for (const s of new Set(Object.values(world))) s.group.visible = s === world[now];
+    if (page) page.group.visible = !!world[now].page;
+    world[now].update(t);
+  });
+  OM3.region('bead', bead.mesh, stage, 'Bead');
+
+  const line = (sel, at, out, { gap = 0.06, dur = 0.7 } = {}) => {
+    const w = document.querySelectorAll(`${sel} .w > span`);
+    if (at > 0) tl.fromTo(w, { yPercent: 125 }, { yPercent: 0, duration: dur, ease: 'expo.out', stagger: gap }, at).set(sel, { visibility: 'hidden' }, 0).set(sel, { visibility: 'visible' }, at);
+    if (out) tl.to(w, { yPercent: -125, duration: 0.3, ease: 'power3.in', stagger: 0.02 }, out).set(sel, { visibility: 'hidden' }, out + 0.3 + 0.02 * w.length);
+  };
+  LINES.forEach(([, , at, out], i) => line(`#line-${i}`, at, out));
+  if (R.event) tl.fromTo('#tag', { scale: 1 }, { scale: 1.12, duration: 0.08, yoyo: true, repeat: 1, ease: 'power2.out' }, 0.5).to('#tag', { opacity: 0, y: -40, duration: 0.25, ease: 'power3.in' }, 3.4);
+  line('#e-name', CUT.end + 0.75, 0, { dur: 1 }); line('#e-tag', CUT.end + 0.8, 0, { dur: 1 });
+  tl.fromTo('#e-cta', { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 0.7, ease: 'expo.out' }, CUT.end + 1.4).fromTo('#e-note', { opacity: 0 }, { opacity: 1, duration: 0.4, ease: 'none' }, CUT.end + 1.5);
+  const floods = R.kind === 'filing' ? [CUT.two] : [CUT.one];
+  for (const at of floods) tl.fromTo('#flood', { opacity: 0 }, { opacity: 1, duration: 0.12, ease: 'power1.in', immediateRender: false }, at - 0.12).to('#flood', { opacity: 0, duration: 0.16, ease: 'power1.out' }, at + 0.02);
+  tl.to({}, { duration: 0.01 }, D - 0.01);
+
+  // ---------- sound: every mark sits on the frame where the thing lands ----------
+  OM.music({ bpm: 120 });
+  const fx = (list) => list.forEach(([n, at, o]) => OM.sfx(n, at, o));
+  if (R.kind === 'filing') fx([['whoosh', 0.1, { gain: 0.5 }], ['thud', 0.5, { gain: 1 }], ['paper', 1.4, { gain: 0.5, pan: -0.4 }], ['paper', 2.3, { gain: 0.5, pan: 0.4 }], ['whoosh', 3.6, { gain: 0.8 }], ['thud', 4.35, { gain: 0.7 }], ['draw', 5, { gain: 0.35, dur: 1.3 }], ['stamp', 6.65, { gain: 0.9 }], ['pop', 7, { gain: 0.7, note: 5 }], ['whoosh', 8.8, { gain: 0.8 }], ['draw', 9.2, { gain: 0.3, dur: 2.2 }], ['ding', 11.9, { gain: 0.6 }]]);
+  else fx([['paper', 0.1, { gain: 0.7, pan: -0.4 }], ['paper', 0.45, { gain: 0.7, pan: 0.4 }], ['thud', 1, { gain: 1 }], ['whoosh', 3.8, { gain: 0.8 }], ...TURNS.flatMap((a) => [['thud', a + 0.5, { gain: 0.9 }], ...[0, 1, 2].map((j) => ['tick', a + 0.3 + j * 0.25, { gain: 0.6, note: 1 + j * 2 }])]), ...TURNS.slice(1).map((a) => ['whoosh', a - 0.2, { gain: 0.45 }])]);
+  fx([['riser', 12.1, { gain: 0.5, dur: 0.9 }], ['stamp', 13, { gain: 0.9 }], ['chime', 14.1, { gain: 0.5 }]]);
+
+  window.__timelines = window.__timelines || {};
+  window.__timelines.film = tl;
+</script>
+</body>
+</html>
