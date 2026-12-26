@@ -29,6 +29,7 @@ from typing import Any
 
 from screener.numeric import round_half_up, safe_float
 from workers.fpi_flows import DEAL_DAYS, is_foreign_investor
+from workers.nse_sectors import on_current_scheme
 from workers.sectors import nse_sector_rows, sector_slug
 
 logger = logging.getLogger(__name__)
@@ -156,7 +157,7 @@ def snapshot_fields(repository: Any, rows: list[dict[str, Any]], run_date: str) 
     try:
         flows = sector_flow_vs_average((repository.fpi_flows_object() or {}).get("rows") or [], day)
         classified = ((repository.nse_sectors_object() or {}).get("rows") or []) if flows else []
-        grouped = nse_sector_rows(rows, {r["symbol"]: r for r in classified if r.get("sector")}) if classified else []
+        grouped = nse_sector_rows(rows, on_current_scheme(classified)) if classified else []
         # Rows back unchanged (no nse_industry key) mean NSE's sectors do not cover the market yet: no
         # mapping then, since Yahoo's names would match NSDL's by accident ("Financial Services").
         for row in grouped:

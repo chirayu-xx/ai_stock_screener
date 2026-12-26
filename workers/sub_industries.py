@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from screener.brsr import INDEX_REFERER, INDEX_URL, filings, read_product_lines
+from workers.nse_sectors import on_current_scheme
 
 logger = logging.getLogger(__name__)
 
@@ -424,9 +425,10 @@ def main(argv: list[str] | None = None) -> int:
     ask = asker(session, replace(resolve_provider(OPENROUTER), model=FREE_MODEL))
     products = repo.live_rows(PRODUCTS) or {}
     if args.sectors_file:
-        classified = {row["symbol"]: row for row in json.loads(args.sectors_file.read_text())["rows"]}
+        rows = json.loads(args.sectors_file.read_text())["rows"]
     else:
-        classified = {row["symbol"]: row for row in (repo.nse_sectors_object() or {}).get("rows") or []}
+        rows = (repo.nse_sectors_object() or {}).get("rows") or []
+    classified = on_current_scheme(rows)
     if args.command == "draft":
         def save(drafted):
             LIST_PATH.write_text(json.dumps(drafted, indent=1, ensure_ascii=False) + "\n")

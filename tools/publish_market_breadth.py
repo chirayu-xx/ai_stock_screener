@@ -429,10 +429,11 @@ def publish_period_movers(repository, observations, sessions, last_session, clas
 def group_inputs(repository, market):
     """``(run_date, rows, classified)``: the newest run's snapshot rows and NSE's classification.
 
-    ``classified`` is ``{symbol: nse_sectors row}`` (workers/nse_sectors.py), or None for the US
+    ``classified`` is ``{symbol: row}`` on NSE's current scheme (workers/nse_sectors.py), or None for the US
     or when the object is absent or unreadable.
     """
     from workers import industries, sectors
+    from workers.nse_sectors import on_current_scheme
 
     fields = dict.fromkeys([*sectors.SNAPSHOT_FIELDS, *industries.SNAPSHOT_FIELDS])
     run_date, rows = repository.latest_snapshot_fields(fields)
@@ -441,7 +442,7 @@ def group_inputs(repository, market):
     except Exception as exc:  # noqa: BLE001 - display evidence: an unreadable object keeps Yahoo's groups
         logger.warning("NSE sectors unreadable (%s): sector and industry pages stay on Yahoo's", exc)
         body = None
-    classified = {r["symbol"]: r for r in body.get("rows") or [] if r.get("sector")} if body else None
+    classified = on_current_scheme(body.get("rows") or []) if body else None
     return run_date, rows, classified
 
 
