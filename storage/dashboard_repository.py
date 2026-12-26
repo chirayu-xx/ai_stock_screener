@@ -742,6 +742,17 @@ class DashboardRepository:
             )
         return len(rows)
 
+    def segment_tables(self, symbols: Iterable[str], since: str) -> dict[str, list[dict[str, Any]]]:
+        """Each symbol's filed segment tables from ``since``, a company of one segment left out; D1 only."""
+        found: dict[str, list[dict[str, Any]]] = {}
+        for row in self._paged_for_symbols("filing_details", {
+                "select": "symbol,period_end,is_consolidated,segments", "period_end": f"gte.{since}",
+                "order": "symbol.asc,period_end.asc,is_consolidated.asc"}, symbols):
+            table = json.loads(row["segments"]) if isinstance(row["segments"], str) else row["segments"]
+            if table and table.get("rows"):
+                found.setdefault(row["symbol"], []).append(row | {"segments": table})
+        return found
+
     def bank_quality(self) -> list[dict[str, Any]]:
         """Every bank's stored quarters (``screener.bank_quality``); D1 only (``TABLE_BACKEND_D1``)."""
         return self._keyed("bank_quality", {"select": "*"})

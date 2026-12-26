@@ -717,8 +717,13 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   judgement of 25 Dec 2026, not fitted to returns; no backtest gate) into `live/NSE/cupel-blend.json`. No rule
   removes a company; unknown counts as the middle. `screener/guidance.py` reads targets from the promises ledger: a
   figure counts only if the call prints it (checked in the call's text once, remembered in
-  `live/NSE/guidance-checks.json`), a target naming the year beats a general one, and an unguided year is the lower
-  of what peers guide and its own trend, never invented. `screener/forecast.py` makes sales, profit, the future PEG
+  `live/NSE/guidance-checks.json`), a target naming the year beats a general one, and an unguided year is what its
+  segments guide, each by its share of sales, and for the rest the lower of what peers guide and its own trend, never
+  invented. Only plain wording is read by rule: **never add a company's wording to `guidance.py`'s lists**. Any other
+  promise about money (of 5,800, 26 Dec 2026, 3,200) is sorted by `workers/promise_measures.py`, hourly after the
+  commitments ledger: both free models say what it measures and of the company or which part (`company_parts`: filed
+  segments, else the split management states), and only what both say counts, kept in `live/NSE/promise-measures.json`
+  and asked once. The evening run logs every company forecast flat while its sales are up over 15% (`doubtful`). `screener/forecast.py` makes sales, profit, the future PEG
   (research added back) and the expected return from them. These are our estimates
   (`cupel_blend.ESTIMATES`), so a viewer never gets them before SEBI registration: every NSE viewer reads
   `live/NSE/cupel-blend-viewers.json` (percentile, mix and the other marks; owner, 25 Dec 2026), and the object gate

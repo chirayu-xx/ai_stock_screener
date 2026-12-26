@@ -47,6 +47,8 @@ test("each factor shows what the Blend adds to it, and a viewer no estimate", ()
   const admin = { marks: { ...marks, peg: 83.3, return: 60, future_growth: 43 }, ...facts, peg: 0.83, return: 9.4, growth: 12.9 };
   assert.deepEqual(texts("value", admin), [["Future PEG", "0.83×", 83], ["DCF return", "9.4%", 60]]);
   assert.deepEqual(texts("growth", admin).at(-1), ["Future sales growth", "+12.9%", 43]);
+  const peg = (profit_growth) => texts("value", { ...admin, peg: 99, profit_growth })[0][1];
+  assert.deepEqual([peg(-4.2), peg(0), peg(undefined)], ["Profit falling", "Profit not growing", "Profit not growing"]);
   const margin = { margin_now: 16.8, margin_used: 22, margin_year: 29, margin_guided: true };
   assert.deepEqual(texts("value", { ...admin, ...margin }).at(-1), ["FY29 margin, guided", "16.8% → 22.0%", null]);
   assert.deepEqual(texts("value", { ...admin, ...margin, margin_used: 16.8, margin_guided: false }).at(-1), ["FY29 margin, as today", "16.8%", null]);

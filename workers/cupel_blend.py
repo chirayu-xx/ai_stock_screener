@@ -25,12 +25,14 @@ from screener import cupel_blend, forecast, guidance
 from screener.cupel_blend import Company, Industry
 from screener.guidance import CRORE, Guidance, Target
 from screener.numeric import round_half_up
+from sentiment.promise_measures import key_of
 from workers.result_objects import HALF_YEAR_MIN_DAYS, _quarter_before, _quarter_end
 
 logger = logging.getLogger(__name__)
 
 OBJECT = "cupel-blend"
 CHECKS = "guidance-checks"
+MEASURES = "promise-measures"
 SNAPSHOT_FIELDS = (
     "company", "sector", "market_cap", "pe_ratio", "roe", "final_score", "unrated_reason", "transcript_scoring_eligible",
     "quality_score", "growth_score", "momentum_score", "value_score", "risk_score",
@@ -44,6 +46,8 @@ YEAR_DUE_DAYS = 120
 STANDING_DAYS = 270
 TONE_SHARE = 0.15  # dashboard/lib/custom-score.mjs callSignals
 TEXT_READERS = 8
+#: Sales up this much this year do not go with a forecast of no growth.
+RISING = 0.15
 
 Quarters = Mapping[bool, Mapping[str, float]]
 
@@ -55,6 +59,10 @@ def results_due(today: date) -> tuple[date, int]:
         end = _quarter_before(end)
     filed = today - timedelta(days=YEAR_DUE_DAYS)
     return end, (filed.year if filed >= date(filed.year, 3, 31) else filed.year - 1) % 100
+
+
+def standing_since(today: date) -> str:
+    return (today - timedelta(days=STANDING_DAYS)).isoformat()
 
 
 def quarters_after(year: int, last: date) -> list[str]:
@@ -103,13 +111,24 @@ def sales_so_far(quarters: Quarters, books: forecast.Accounts, last: date) -> fl
 
 
 def with_outlook(guided: Guidance, said: Mapping[str, Any], call_date: str | None) -> Guidance:
-    """Add the growth the latest call's outlook states, for a year the ledger holds no sales target for."""
-    year = guidance.due_year(str(said.get("period") or "").replace(" ", ""))
-    if (said.get("growth_pct") is None or said.get("scope") != "company" or said.get("growth_metric") != "revenue"
-            or not year or year in guided.growth or year in guided.sales):
+    """Add the growth the latest call's outlook states, for a year the ledger holds no sales target for.
+
+    One with no year ("20-25% going forward") is for this year and the next, where the ledger holds nothing past this
+    one (Sakar's "35%, this year and the coming year" was dropped, 26 Dec 2026).
+    """
+    if said.get("growth_pct") is None or said.get("scope") != "company" or said.get("growth_metric") != "revenue":
         return guided
+    held, year = {*guided.growth, *guided.sales}, guidance.due_year(str(said.get("period") or "").replace(" ", ""))
+    years = [year] if year else []
+    if year is None:
+        called = date.fromisoformat(str(call_date))
+        this_year = (called.year + (called.month > 3)) % 100
+        if not any(due is None or due > this_year for due in held):
+            years = [this_year, this_year + 1]
     target = Target(said["growth_pct"] / 100, str(call_date), f"outlook {said.get('metric') or ''}")
-    return guided._replace(growth={**guided.growth, year: target})
+    if not (new := {due: target for due in years if due not in held}):
+        return guided
+    return guided._replace(growth={**guided.growth, **new})
 
 
 def loan_growth(said: Mapping[str, Any]) -> float | None:
@@ -242,14 +261,18 @@ def gather(repo, text_of: Callable[[str, str], str | None], today: date) -> tupl
         # Each would read as "unknown" on every company: a wrong ranking that looks like a right one.
         raise RuntimeError(f"nothing read for {', '.join(missing)}: the last ranking stays")
     research = repo.live_rows("research-spend") or {}
+    # Absent until `workers.promise_measures` has run: the plain targets are read without it.
+    measured = repo.live_rows(MEASURES) or {}
     printed = Printed((repo.live_rows(CHECKS) or {}).get("NSE", {}).get("printed") or {})
 
     def guided(symbol: str) -> Guidance:
         years = ((annual.get(symbol) or {}).get("income") or {}).get("rows", {}).get("revenue") or []
         filed = [value for value in years if value]
+        said_here = measured.get(symbol) or {"parts": {}, "read": {}}
         targets = guidance.read(
-            ledgers.get(symbol, ()), since=(today - timedelta(days=STANDING_DAYS)).isoformat(),
-            sales=filed[-1] if filed else None, names=guidance.name_words(rated[symbol]["company"], symbol), printed=printed)
+            ledgers.get(symbol, ()), since=standing_since(today), sales=filed[-1] if filed else None,
+            names=guidance.name_words(rated[symbol]["company"], symbol), printed=printed,
+            meant=lambda entry: said_here["read"].get(key_of(entry), ()), shares=said_here["parts"])
         day, words = said.get(symbol, (None, {}))
         return with_outlook(targets, words, day)
 
@@ -284,6 +307,13 @@ def summary(rows: list[dict[str, Any]]) -> str:
     known = {name: sum(row["marks"].get(name) is not None for row in rows) for name in cupel_blend.WEIGHTS}
     top = ", ".join(f"{row['rank']} {row['symbol']} {row['score']}" for row in rows[:50])
     return f"{len(rows)} ranked. Known: {json.dumps(known)}. Top 50: {top}"
+
+
+def doubtful(rows: Iterable[Mapping[str, Any]], companies: Iterable[Company]) -> list[str]:
+    """Companies put down as not growing while their sales this year are well up: where guidance may have been missed."""
+    flat = {row["symbol"] for row in rows if row["growth"] is not None and row["peg"] is not None and row["peg"] >= 99}
+    return sorted(c.symbol for c in companies
+                  if c.symbol in flat and not c.guided.guides_most_sales and (c.so_far or 0) > RISING)
 
 
 def call_texts() -> Callable[[str, str], str | None]:
@@ -323,6 +353,8 @@ def main(argv: list[str] | None = None) -> int:
     run_date, companies, printed = gather(repo, call_texts(), today)
     rows = cupel_blend.rank(companies, today)
     logger.info("Run %s: %s", run_date, summary(rows))
+    if unsure := doubtful(rows, companies):
+        logger.warning("%d forecast not to grow with sales up over %d%% this year: %s", len(unsure), RISING * 100, ", ".join(unsure))
     if args.dry_run:
         return 0
     repo.put_live_rows(CHECKS, {"NSE": {"symbol": "NSE", "printed": printed.answers}})

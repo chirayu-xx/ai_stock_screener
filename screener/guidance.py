@@ -4,12 +4,16 @@ Read from the promises ledger (``sentiment.commitments``, `workers.commitments`)
 is about the whole company, still stands, and its figure is printed in the call: a model wrote the ledger,
 and a figure it made up would move a rank. Nothing here is estimated; an unguided year is simply absent.
 Years are two-digit financial years (27 is FY27); a target that names none is under ``None``.
+
+The names below are the plain ones. A target worded any other way, or about one part of the company, is read by
+two models (`sentiment.promise_measures`) and comes here as what both said (``meant``): never add a company's
+wording to the lists.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, NamedTuple
 
 SALES = {"revenue", "consolidated revenue", "annual revenue", "total revenue", "sales", "turnover", "topline", "top line"}
@@ -74,6 +78,14 @@ class Target(NamedTuple):
         return bool(_EACH_YEAR.search(self.title.lower()))
 
 
+class Part(NamedTuple):
+    """One segment that guides its own sales, and its share of the company's."""
+
+    share: float
+    sales: dict[int | None, Target]
+    growth: dict[int | None, Target]
+
+
 class Guidance(NamedTuple):
     """Targets by year: sales and profit in rupees, growth and margin as fractions."""
 
@@ -82,10 +94,16 @@ class Guidance(NamedTuple):
     margin: dict[int | None, Target]
     margin_gain: dict[int | None, Target]
     profit: dict[int | None, Target]
+    parts: Mapping[str, Part] = {}
 
     @property
     def guides_sales(self) -> bool:
         return bool(self.sales or self.growth)
+
+    @property
+    def guides_most_sales(self) -> bool:
+        """Whether its own words, for the whole or for parts that are half of it, set its sales."""
+        return self.guides_sales or sum(part.share for part in self.parts.values()) >= 0.5
 
 
 def none_given() -> Guidance:
@@ -96,7 +114,7 @@ def due_year(due: str | None) -> int | None:
     """``FY27`` or ``2027`` as 27, a span as its last year; None without a date, 0 where it is no single year."""
     if not due:
         return None
-    match = re.fullmatch(r"(?:FY\s?|20)(\d\d)", due.strip()) or re.fullmatch(
+    match = re.fullmatch(r"(?:FY\s?'?|20)(\d\d)", due.strip()) or re.fullmatch(
         r"FY\s?\d\d\s?-\s?(?:FY)?\s?(\d\d)", due.strip())
     return int(match[1]) if match else 0
 
@@ -174,6 +192,37 @@ def _lower_in_title(value: float, high: float | None, title: str) -> float:
     return min([value, *(number for number in said if value / 2 <= number <= value * 2)])
 
 
+#: A measure as `sentiment.promise_measures` names it -> the metric and unit it is read under here.
+_AS_READ = {
+    "sales": ("revenue", "rs crore"), "sales_growth": ("revenue growth", "%"), "ebitda_margin": ("ebitda margin", "%"),
+    "ebitda_margin_gain": ("ebitda margin", "bps"), "net_profit": ("net profit", "rs crore"),
+}
+Meaning = tuple[str, str, float, float]  # the part of the company ("" for all of it), the measure, its low and high end
+
+
+def standing(entries: Iterable[dict[str, Any]], since: str) -> list[dict[str, Any]]:
+    """The targets with a figure and no odd date that still stand. ``since``: the oldest call that may be the last to
+    repeat one, unless the company has held none since."""
+    entries = list(entries)
+    since = min(since, max((entry["last_call"] for entry in entries), default=since))
+    return [entry for entry in entries
+            if entry["type"] in ("guidance", "target") and entry["status"] not in CLOSED and entry["last_call"] >= since
+            and not (entry["value_low"] is None and entry["value_high"] is None) and due_year(entry["due"]) != 0]
+
+
+def plain(entry: dict[str, Any], names: set[str]) -> str | None:
+    """The kind of a target whose own words say it, and that it is the whole company's; else None."""
+    kind = _kind((entry["metric"] or "").lower(), (entry["unit"] or "").lower())
+    return kind if kind and _of_company(entry["title"], names | (_MARGIN_GAIN if kind == "margin_gain" else set())) else None
+
+
+def _as_meant(entry: dict[str, Any], meanings: Iterable[Meaning]) -> Iterable[tuple[str, str, dict[str, Any]]]:
+    for part, measure, low, high in meanings:
+        if measure in _AS_READ:
+            metric, unit = _AS_READ[measure]
+            yield part, _kind(metric, unit), entry | {"value_low": low, "value_high": high, "metric": metric, "unit": unit}
+
+
 def read(
     entries: Iterable[dict[str, Any]],
     *,
@@ -181,32 +230,35 @@ def read(
     sales: float | None,
     names: set[str],
     printed: Callable[[dict[str, Any]], bool],
+    meant: Callable[[dict[str, Any]], Iterable[Meaning]] = lambda entry: (),
+    shares: Mapping[str, float] | None = None,
 ) -> Guidance:
-    """The targets that still stand. ``since``: the oldest call that may be the last to repeat one, unless the
-    company has held none since. ``sales``: its last year's, in rupees, to refuse a target of another size.
+    """The targets that still stand (`standing`). ``sales``: its last year's, in rupees, to refuse a target of another
+    size. ``meant``: what a target the plain rules cannot read says; ``shares``: each segment's share of sales.
     The newest call wins a year; of two said in one call, the lower. The low end of a range is what is taken."""
-    entries = list(entries)
-    since = min(since, max((entry["last_call"] for entry in entries), default=since))
-    found = none_given()
-    for entry in entries:
-        value = entry["value_low"] if entry["value_low"] is not None else entry["value_high"]
-        kind = _kind((entry["metric"] or "").lower(), (entry["unit"] or "").lower())
-        year, title = due_year(entry["due"]), entry["title"]
-        if (kind is None or value is None or year == 0 or entry["type"] not in ("guidance", "target")
-                or entry["status"] in CLOSED or entry["last_call"] < since):
-            continue
-        if not _of_company(title, names | (_MARGIN_GAIN if kind == "margin_gain" else set())):
-            continue
-        if kind == "margin_gain" and not 0 < value <= 1000:
-            continue
-        if kind == "sales" and sales and not 0.6 <= value * CRORE / sales <= 12:
-            continue
-        if not printed(entry):
-            continue
-        if kind in ("sales", "growth"):
-            value = _lower_in_title(value, entry["value_high"], title)
-        scale = CRORE if kind in ("sales", "profit") else 1e-4 if kind == "margin_gain" else 0.01
-        target, held = Target(value * scale, entry["last_call"], title), getattr(found, kind).get(year)
-        if held is None or (target.said, -target.value) > (held.said, -held.value):
-            getattr(found, kind)[year] = target
-    return found
+    found, parts = none_given(), {name: Part(share, {}, {}) for name, share in (shares or {}).items()}
+    for entry in standing(entries, since):
+        own = plain(entry, names)
+        for part, kind, said in [("", own, entry)] if own else _as_meant(entry, meant(entry)):
+            if part and (part not in parts or kind not in ("sales", "growth")):
+                continue
+            size = sales and sales * (parts[part].share if part else 1)
+            if (value := _worth(kind, said, size)) is None or not printed(said):
+                continue
+            held = getattr(parts[part] if part else found, kind)
+            target, year = Target(value, entry["last_call"], entry["title"]), due_year(entry["due"])
+            if year not in held or (target.said, -target.value) > (held[year].said, -held[year].value):
+                held[year] = target
+    return found._replace(parts={name: part for name, part in parts.items() if part.sales or part.growth})
+
+
+def _worth(kind: str, entry: dict[str, Any], sales: float | None) -> float | None:
+    """The figure in rupees or as a fraction; None for one of an impossible size."""
+    value = entry["value_low"] if entry["value_low"] is not None else entry["value_high"]
+    if kind == "margin_gain" and not 0 < value <= 1000:
+        return None
+    if kind == "sales" and sales and not 0.6 <= value * CRORE / sales <= 12:
+        return None
+    if kind in ("sales", "growth"):
+        value = _lower_in_title(value, entry["value_high"], entry["title"])
+    return value * (CRORE if kind in ("sales", "profit") else 1e-4 if kind == "margin_gain" else 0.01)

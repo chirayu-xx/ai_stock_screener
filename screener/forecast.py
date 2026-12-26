@@ -1,8 +1,8 @@
 """Three years of sales and profit for a company, from what it guides and what it has done.
 
 Used only to rank (`screener.cupel_blend`); never shown to a viewer as a forecast. The order of trust, for a
-year: a target that names the year; a general one ("25% a year"); the way to a later year's sales target; and
-where nobody has guided it, the lower of what its peers guide and its own trend, held to 30% a year.
+year: a target that names the year; a general one ("25% a year"); the way to a later year's sales target; what its
+segments guide, each by its share of sales; and where nobody has guided it, the lower of what its peers guide and its own trend, held to 30% a year.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
-from screener.guidance import Guidance, Target
+from screener.guidance import Guidance, Part, Target
 
 TREND_CAP = 0.30
 #: Years after the last filed one.
@@ -156,34 +156,47 @@ def _newest_lowest(offers: list[tuple[str, float]]) -> float:
     return min(value for said, value in offers if said == newest)
 
 
+def _guided_sales(guided: Guidance | Part, before: float, year: int, last: int) -> float | None:
+    """Sales in ``year`` by its own targets: one naming the year, else a general one, else the way to a later one."""
+    named = [(guided.sales[year].said, guided.sales[year].value)] if year in guided.sales else []
+    named += [_grown(guided.growth[year], before)] if year in guided.growth else []
+    general = [_grown(target, before) for due, target in guided.growth.items() if due is None or (
+        due > year and (target.spans_years or due >= last))]
+    towards = [(target.said, before * (target.value / before) ** (1 / (due - year + 1)))
+               for due, target in guided.sales.items() if due and due > year and target.value > 0]
+    offers = named or general or towards
+    return _newest_lowest(offers) if offers else None
+
+
 def sales_path(books: Accounts, guided: Guidance, fallback: float | None) -> tuple[dict[int, float], int]:
     """Sales by year to three ahead, and how many of those years its own guidance gave.
 
     ``fallback``: growth for the first year if it guides none (its peers', or its own trend). After the last
     guided year growth fades to the lower of the fallback and its own trend. The first year is at least the
-    twelve months already sold.
+    twelve months already sold. In a year the whole company is not guided for, a segment that is guided takes its
+    own growth and the rest of the company the unguided rate.
     """
-    first = books.year + 1
+    first, last = books.year + 1, books.year + AHEAD
     sales, own, grew = {books.year: books.revenue}, 0, 0.0
-    for year in range(first, first + AHEAD):
+    held = {name: part.share * books.revenue for name, part in guided.parts.items()}
+    for year in range(first, last + 1):
         before = sales[year - 1]
-        named = [(guided.sales[year].said, guided.sales[year].value)] if year in guided.sales else []
-        named += [_grown(guided.growth[year], before)] if year in guided.growth else []
-        general = [_grown(target, before) for due, target in guided.growth.items() if due is None or (
-            due > year and (target.spans_years or due >= books.year + AHEAD))]
-        towards = [(target.said, before * (target.value / before) ** (1 / (due - year + 1)))
-                   for due, target in guided.sales.items() if due and due > year and target.value > 0]
-        offers = named or general or towards
-        if offers:
-            sales[year] = _newest_lowest(offers)
+        stated = _guided_sales(guided, before, year, last)
+        by_part = {name: _guided_sales(part, held[name], year, last) for name, part in guided.parts.items()}
+        usual = min((rate for rate in (fallback, books.trend) if rate is not None), default=0.10)
+        if year == first and fallback is not None:
+            rate = fallback
+        elif year == first or grew < 0:
+            rate = usual
+        else:
+            rate = min(grew, usual)
+        rest = max(0.0, before - sum(held.values()))
+        held = {name: held[name] * (1 + rate) if value is None else value for name, value in by_part.items()}
+        if stated is not None:
+            sales[year] = stated
             own += 1
         else:
-            usual = min((rate for rate in (fallback, books.trend) if rate is not None), default=0.10)
-            if year == first:
-                rate = usual if fallback is None else fallback
-            else:
-                rate = min(grew, usual) if grew >= 0 else usual
-            sales[year] = before * (1 + rate)
+            sales[year] = rest * (1 + rate) + sum(held.values())
         grew = sales[year] / before - 1
         if year == first and books.same_basis and books.revenue <= sales[year] < books.trailing_revenue:
             sales[year] = books.trailing_revenue
@@ -266,7 +279,7 @@ def outlook(books: Accounts, guided: Guidance, peer: float | None, research: flo
     for due in sorted(due for due in guided.profit if due and last - 1 <= due <= last + 1):
         profit, year = guided.profit[due].value, due
     now = books.trailing_profit
-    result = Outlook(guided.guides_sales, sales, (sales[last] / books.revenue) ** (1 / AHEAD) - 1, None, None, None)
+    result = Outlook(guided.guides_most_sales, sales, (sales[last] / books.revenue) ** (1 / AHEAD) - 1, None, None, None)
     if not profit or not now or profit <= 0 or now <= 0 or not books.market_cap:
         return result
     growth, pe = (profit / now) ** (1 / books.years_to(year)) - 1, books.market_cap / now
