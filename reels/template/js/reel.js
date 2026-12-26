@@ -70,8 +70,9 @@ function shotFilingHook(stage, bead, page) {
 function shotProof(stage, bead, page) {
   const group = new THREE.Group(), T = CUT.one, QH = 0.42 + R.quote.length * 0.62;
   const card = slab(5.2, QH, 220, (g, w, h) => {
-    box(g, 0, 0, w, h, 40, '#ffffff');
-    R.quote.forEach((s, i) => text(g, s, 58, 126 + i * 136, { size: 91, weight: 600, color: i === R.quote.length - 1 ? GREEN : '#18181b', track: -0.035 }));
+    box(g, 0, 0, w, h, 40, '#ffffff'); g.font = '600 91px Geist'; g.letterSpacing = '-3.2px';
+    const fit = Math.min(91, (91 * (w - 116)) / Math.max(...R.quote.map((q) => g.measureText(q).width)));
+    R.quote.forEach((s, i) => text(g, s, 58, 126 + i * 136, { size: fit, weight: 600, color: i === R.quote.length - 1 ? GREEN : '#18181b', track: -0.035 }));
   }, { depth: 0.12, radius: 0.18 });
   group.add(card);
   const cam = path([{ t: T, p: [1.4, -0.6, 25], l: [0, -0.1, 0], fov: 30, roll: 1.6 }, { t: T + 1, p: [0.4, -0.2, 22.4], l: [0, 0, 0], fov: 30, roll: 0.2 }, { t: T + 2.6, p: [-0.3, -0.1, 21.4], l: [0, -0.05, 0], fov: 30, roll: 0 }, { t: T + 5, p: [-0.7, 0, 20.6], l: [0, -0.1, 0], fov: 30, roll: 0 }]);
@@ -81,8 +82,8 @@ function shotProof(stage, bead, page) {
     stage.pose(cam(t));
     page.group.position.set(0, lerp(-6, -0.75, land), lerp(4, 0, land) - 1.4 * clamp(up)); page.group.rotation.set(-0.06 * (1 - land), -0.12 + 0.05 * s, 0); page.group.scale.setScalar(1);
     page.group.updateMatrixWorld();
-    const m = page.marks[0]; page.marks.forEach((q) => q.show(read));
-    const on = new THREE.Vector3(m.at.x + m.at.w * read, m.at.y, 0.3).applyMatrix4(page.group.matrixWorld);
+    const m = page.marks[page.marks.length - 1]; page.marks.forEach((q, i) => q.show(clamp(read * page.marks.length - i))); const last = clamp(read * page.marks.length - page.marks.length + 1);
+    const on = new THREE.Vector3(m.at.x + m.at.w * last, m.at.y, 0.3).applyMatrix4(page.group.matrixWorld);
     card.visible = up > 0.001; card.scale.set(lerp(0.45, 1, up), lerp(0.1, 1, up), 1); card.position.set(0, lerp(on.y, -3.3, up), lerp(0.4, 1.5, up)); card.rotation.set(0, 0.1 * (1 - up) - 0.05 + 0.02 * (s - 2.5), 0);
     const fall = seg(s, 0.62, 1.0, E.in2), q = hops([{ at: T, leave: T + 2.29, p: on.toArray() }, { at: T + 2.5, leave: T + 2.3, p: on.toArray() }, { at: T + 3, p: [2.1, -3.3 + QH / 2 + 0.36, 1.5] }], t, 1.3);
     if (s < 1) q[1] += 8 * (1 - fall);
@@ -109,6 +110,21 @@ function shotDue(stage, bead) {
     lines.forEach((m, i) => { const on = seg(k * n, i - 0.3, i + 0.1); m.material.opacity = lerp(0.35, 1, on); });
     const a = Math.max(0, s - 2.5);
     bead.set([bar.position.x, 0.34 + 0.62 + 0.45 * hop(clamp(a / 0.4)) * (a < 0.4), bar.position.z - len + 0.55], 0.62, { lit: 0.7, squash: 0.2 * Math.exp(-14 * Math.max(0, a - 0.4)) * (a > 0.4) });
+  } };
+}
+
+/* ---------------- filing · 9–13 · where no month is given: the day's filings, and the one the bead picks out ---------------- */
+function shotOneOf(stage, bead, page) {
+  const group = new THREE.Group(), T = CUT.two, air = storm(130, 2.6); group.add(air.mesh);
+  const cam = path([{ t: T, p: [-1.8, -0.8, 25], l: [0, -0.6, 0], fov: 30, roll: 3 }, { t: T + 1.6, p: [-0.4, -0.3, 23], l: [0, -0.4, 0], fov: 30, roll: 0.6 }, { t: T + 4, p: [0.5, -0.2, 21.6], l: [0, -0.4, 0], fov: 30, roll: 0 }]);
+  return { group, page: true, update(t) {
+    const s = t - T, up = spring(s - 0.5, 1.4, 5), seat = s > 1.4;
+    stage.look({ bg: DARK, fog: [20, 36], env: 0.5, keyI: 0.9, rimI: 1.4, rimC: '#7df0a8', dir: [-5, 9, 9], span: 9, aperture: 0.0011, maxblur: 0.008 });
+    stage.pose(cam(t)); air.update(t + 2);
+    page.group.position.set(0, lerp(-9, -2.9, up) + 0.06 * Math.sin(t * 1.3), lerp(-6, 0.6, up)); page.group.rotation.set(-0.12, 0.2 - 0.06 * s, 0.03); page.group.scale.setScalar(0.86);
+    page.marks.forEach((m) => m.show(1)); page.group.updateMatrixWorld();
+    const b = drop(t, T + 1.5, new THREE.Vector3(1.75, page.PH / 2 + 0.4, 0.05).applyMatrix4(page.group.matrixWorld).toArray(), s > 1.05 ? 0.42 : 0, 4);
+    bead.set(b.p, b.r, { lit: 0.8, squash: seat ? b.squash : 0 });
   } };
 }
 

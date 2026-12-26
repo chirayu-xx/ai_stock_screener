@@ -49,5 +49,4 @@ dashboard/.dev.vars
 
 # Rendered reels
 reels/out/
-reels/data/ipo-*.json
-reels/data/flows-*.json
+reels/data/

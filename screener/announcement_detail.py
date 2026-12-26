@@ -24,8 +24,8 @@ _UNIT_CRORE = {"crore": 1.0, "cr": 1.0, "lakh": 0.01, "lac": 0.01, "million": 0.
 MIN_CRORE = 0.001
 
 
-def rupee_amounts(text: str) -> list[tuple[int, float, float]]:
-    """Every rupee figure in ``text`` as (position, low, high) in crore; high equals low but for a range."""
+def amount_spans(text: str) -> list[tuple[int, int, float, float]]:
+    """Every rupee figure in ``text`` as (start, end, low, high) in crore; high equals low but for a range."""
     found = []
     for match in _AMOUNT.finditer(text):
         try:
@@ -36,8 +36,13 @@ def rupee_amounts(text: str) -> list[tuple[int, float, float]]:
         unit = (match.group(3) or "").lower().rstrip("s")
         scale = _UNIT_CRORE[unit] if unit else 1e-7
         if low * scale >= MIN_CRORE and high >= low:
-            found.append((match.start(), low * scale, high * scale))
+            found.append((match.start(), match.end(), low * scale, high * scale))
     return found
+
+
+def rupee_amounts(text: str) -> list[tuple[int, float, float]]:
+    """``amount_spans`` as (position, low, high)."""
+    return [(start, low, high) for start, _, low, high in amount_spans(text)]
 
 
 #: How far after a foreign-currency figure its rupee equivalent may be printed: "(~₹5,000 crore)" and a word or two.

@@ -21,7 +21,7 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
 .filing { background: #15803d; }
 .filing footer, .filing footer b { color: #f5f7f5; }
 .filing h1 { font-size: 76px; }
-.sum { margin-top: 18px; font-size: 190px; font-weight: 600; line-height: 1; letter-spacing: -.06em; white-space: nowrap; }
+.sum { margin-top: 18px; font-size: min(190px, var(--sum, 190px)); font-weight: 600; line-height: 1; letter-spacing: -.06em; white-space: nowrap; }
 .tag { align-self: flex-start; margin-top: 26px; padding: 12px 30px 14px; border-radius: 999px; background: #f5f7f5; color: #14532d; font-size: 42px; font-weight: 600; }
 .facts { margin-top: 26px; font-size: 42px; }
 .page { position: absolute; left: 96px; right: 96px; bottom: 166px; height: 490px; overflow: hidden; border-radius: 12px 12px 0 0; background: #fff; }
@@ -56,11 +56,12 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
   const tone = (d) => (d.sign > 0 ? 'up' : 'down');
   main.className = R.kind;
   if (R.kind === 'filing') {
-    const [w, h] = R.page.size, scale = 888 / w, [, y, , mh] = R.page.marks[0], shift = Math.min(Math.max(0, (y + mh) * scale - 400), h * scale - 490);
+    if (R.amount.length > 9) main.style.setProperty('--sum', `${Math.floor(1640 / R.amount.length)}px`);
+    const [w, h] = R.page.size, scale = 888 / w, [, y, , mh] = R.page.marks[R.page.marks.length - 1], shift = Math.min(Math.max(0, (y + mh) * scale - 400), h * scale - 490);
     const sheet = el('div', '', Object.assign(new Image(), { src: '../assets/page.png' }));
     sheet.style.top = `${-shift}px`;
     for (const [x, my, mw, mk] of R.page.marks) { const m = el('i'); m.style.cssText = `left:${x * scale}px;top:${my * scale}px;width:${mw * scale}px;height:${mk * scale}px`; sheet.append(m); }
-    main.append(el('h1', '', R.company), el('p', 'sum', R.amount), el('p', 'tag', R.event), el('p', 'facts', `${R.what} ${R.due}`), el('div', 'page', sheet));
+    main.append(el('h1', '', R.company), el('p', 'sum', R.amount), el('p', 'tag', R.event), el('p', 'facts', [R.what, R.due].filter(Boolean).join(' ')), el('div', 'page', sheet));
   } else if (R.kind === 'ipo') {
     const cell = (k, v) => (v ? el('div', '', el('dt', '', k), el('dd', '', v)) : null);
     main.append(el('h1', '', R.headline), el('p', 'when', `${R.weekday}, ${R.today.day} ${R.today.month}`),

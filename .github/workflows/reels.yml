@@ -1,29 +1,31 @@
 name: Reels
-run-name: Reels (${{ inputs.kind || github.event_name }})
+run-name: Reels (${{ inputs.run || github.event_name }})
 
 # One story a run, saved in Buffer as drafts; it never publishes. Instagram gets
 # the reel, X the still card, and a story with no reel (flows) the card on both
 # (tools/reel_data.py picks, tools/build_reel.py fills, tools/buffer_draft.py saves).
 #
 # Dispatch-only once on main: cron-job.org calls it Monday to Friday with
-# {"ref":"main","inputs":{"kind":"ipo"}} at 03:30 UTC (09:00 IST) and
-# {"kind":"flows"} at 15:00 UTC (20:30 IST), after NSE's evening figures. A day
-# with no such story ends after the first job. Do not add a `schedule:`.
+# {"ref":"main","inputs":{"run":"morning"}} at 03:30 UTC (09:00 IST: the IPOs
+# closing today) and {"run":"evening"} at 15:00 UTC (20:30 IST: the day's FII/DII
+# flows and its largest order win). A run with no story ends after the first
+# job. Do not add a `schedule:`.
 #
 # The reel is drawn on a Mac runner: a Linux one has no graphics card, and
 # drawing the 3D in software took over 10 s a frame, which the renderer gives
-# up on (26 Dec 2026). The push trigger is the trial on this branch.
+# up on (26 Dec 2026). The push trigger is the trial on this branch: it renders
+# past days and saves nothing in Buffer.
 on:
   push:
     branches: ["feat/social-reels"]
-    paths: ["reels/**", "tools/build_reel.py", "tools/reel_data.py", "tools/buffer_draft.py", ".github/workflows/reels.yml"]
+    paths: ["reels/**", "tools/build_reel.py", "tools/reel_*.py", "tools/buffer_draft.py", ".github/workflows/reels.yml"]
   workflow_dispatch:
     inputs:
-      kind:
-        description: Story to look for
+      run:
+        description: Stories to look for
         required: true
         type: choice
-        options: [ipo, flows]
+        options: [morning, evening]
       date:
         description: Day of the story, YYYY-MM-DD (today in India when empty)
         required: false
@@ -33,7 +35,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: reels-${{ github.ref }}-${{ inputs.kind }}
+  group: reels-${{ github.ref }}-${{ inputs.run }}
   cancel-in-progress: false
 
 jobs:
@@ -55,18 +57,22 @@ jobs:
       - name: Pick and fill
         id: pick
         env:
-          KIND: ${{ inputs.kind }}
+          RUN: ${{ inputs.run }}
           DATE: ${{ inputs.date }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
-          if [ -n "$KIND" ]; then
-            names=$(python -m tools.reel_data "$KIND" ${DATE:+--date "$DATE"})
-          else
-            names="filing-stltech $(python -m tools.reel_data ipo --date 2026-12-30) $(python -m tools.reel_data flows --date 2026-12-24)"
-          fi
+          names=""
+          pick() {  # one story that cannot be read must not cost the run the others
+            names="$names $(python -m tools.reel_data "$@")" || echo "::error::The $1 story could not be read; see the log."
+          }
+          case "$RUN" in
+            morning) pick ipo ${DATE:+--date "$DATE"} ;;
+            evening) pick flows ${DATE:+--date "$DATE"}; pick filing ${DATE:+--date "$DATE"} ;;
+            *) pick filing --date 2026-12-17; pick flows --date 2026-12-24 ;;
+          esac
           for name in $names; do
             project=$(python -m tools.build_reel "$name")
             google-chrome --headless=new --no-sandbox --hide-scrollbars --allow-file-access-from-files \
@@ -75,7 +81,7 @@ jobs:
           json() { printf '%s\n' $1 | jq -Rcn '[inputs | select(. != "")]'; }
           echo "names=$(json "$names")" >> "$GITHUB_OUTPUT"
           echo "reels=$(json "$names" | jq -c 'map(select(startswith("flows-") | not))')" >> "$GITHUB_OUTPUT"
-          [ -n "$names" ] || echo "::notice::No $KIND story today."
+          [ -n "${names// /}" ] || echo "::notice::No story this $RUN."
       - uses: actions/upload-artifact@v6
         if: steps.pick.outputs.names != '[]'
         with:
@@ -116,7 +122,7 @@ jobs:
   draft:
     name: Draft ${{ matrix.name }} in Buffer
     needs: [pick, render]
-    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.names != '[]' && needs.render.result != 'failure' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.pick.result == 'success' && needs.pick.outputs.names != '[]' && needs.render.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:

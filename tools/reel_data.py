@@ -1,8 +1,9 @@
-"""Pick a day's story and write its data file: ``python -m tools.reel_data ipo|flows [--date YYYY-MM-DD]``.
+"""Pick a day's story and write its data file: ``python -m tools.reel_data ipo|flows|filing [--date YYYY-MM-DD]``.
 
 ``ipo``: the mainboard issues that close that day, from ``live/NSE/ipos.json``. ``flows``: the session's
 FII and DII cash-market activity and the foreign bulk and block deals of ``BIG_DEAL_CRORE`` or more, from
-``live/NSE/fii-dii-flows.json`` and ``fpi-flows.json``. Prints the file's name, or nothing when the day has
+``live/NSE/fii-dii-flows.json`` and ``fpi-flows.json``. ``filing``: the order win ``tools/reel_filing.py``
+chooses. Prints the file's name, or nothing when the day has
 no such story (no issue closing, a holiday, figures not in yet). Reads R2 only. No price move and no
 opinion goes in a post, and a figure the exchange has not given is left out, never guessed.
 """
@@ -13,6 +14,7 @@ import argparse
 import json
 import logging
 import re
+import tempfile
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -21,6 +23,7 @@ from zoneinfo import ZoneInfo
 
 from screener.numeric import round_half_up
 from tools.build_reel import REELS
+from tools.reel_filing import filing_story
 from tools.storage_peek import readable
 
 logger = logging.getLogger(__name__)
@@ -131,25 +134,44 @@ def flows_story(rows: list[dict[str, Any]], deal_day: dict[str, Any] | None, day
     }
 
 
+def filing(day: date, read) -> dict[str, Any] | None:
+    from screener.nse_archive import download
+
+    sectors = read("sectors/NSE/weights.json")
+    caps = {member[0]: member[1] for sector in sectors.values() for member in sector["members"] if member[1]}
+
+    def name_of(symbol: str) -> str:
+        slug = read("sectors/NSE/symbols.json")["symbols"][symbol]
+        return next(short_name(m["c"]) for m in read(f"sectors/NSE/{slug}.json")["members"] if m["s"] == symbol)
+
+    with tempfile.TemporaryDirectory() as folder:
+        return filing_story(
+            read("live/NSE/announcements.json")["rows"], caps, day, name_of=name_of,
+            fetch=lambda url: download(url, Path(folder)),
+            read_that_day=lambda filed: len(read(f"live/NSE/announcements-day/{filed}.json")["rows"]))
+
+
 def story(kind: str, day: date, read) -> dict[str, Any] | None:
     if kind == "ipo":
-        return ipo_story(read("ipos")["rows"], day)
-    return flows_story(read("fii-dii-flows")["rows"], (read("fpi-flows").get("deal_windows") or {}).get("day"), day)
+        return ipo_story(read("live/NSE/ipos.json")["rows"], day)
+    if kind == "filing":
+        return filing(day, read)
+    return flows_story(read("live/NSE/fii-dii-flows.json")["rows"], (read("live/NSE/fpi-flows.json").get("deal_windows") or {}).get("day"), day)
 
 
 def main() -> int:
     from storage.object_backend import r2_from_env
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("kind", choices=["ipo", "flows"])
+    parser.add_argument("kind", choices=["ipo", "flows", "filing"])
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(IST).date())
     args = parser.parse_args()
     store = r2_from_env(read_only=True)
 
-    def read(name: str) -> dict[str, Any]:
-        body = store.get(f"live/NSE/{name}.json")
+    def read(path: str) -> dict[str, Any]:
+        body = store.get(path)
         if body is None:
-            raise FileNotFoundError(f"live/NSE/{name}.json is not in R2")
+            raise FileNotFoundError(f"{path} is not in R2")
         return json.loads(readable(body))
 
     data = story(args.kind, args.date, read)
@@ -157,7 +179,8 @@ def main() -> int:
         logger.warning("No %s story for %s", args.kind, args.date)
         return 0
     name = f"{args.kind}-{args.date}"
-    Path(REELS / "data" / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (REELS / "data").mkdir(exist_ok=True)
+    (REELS / "data" / f"{name}.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(name)
     return 0
 

@@ -1,6 +1,5 @@
 """The social posts: a story holds only what the exchange gave, a caption fits, and Buffer only ever gets drafts."""
 
-import json
 import tempfile
 import unittest
 from datetime import date
@@ -9,35 +8,119 @@ from pathlib import Path
 import pymupdf
 
 from tools.buffer_draft import caption_for, draft_input, our_channels, save_drafts, x_length
-from tools.build_reel import REELS, filing_page, quoted_words
+from tools.build_reel import filing_page
 from tools.reel_data import flows_story, grouped, ipo_story
+from tools.reel_filing import amount_quote, due_month, filing_story, order_figures, quoted_words, ranked, winner
 
 
-class FilingPageTests(unittest.TestCase):
-    def page(self, quote, cut="Yours faithfully"):
+def order(symbol, at, value, **extra):
+    return {"symbol": symbol, "announced_at": f"2026-12-{at}+05:30", "event": "order_win", "category": "orders", "value": value,
+            "title": f"₹{value:,.0f} cr (9.0% of market cap) · Won order for cables", "url": f"https://x/{symbol}{at[:2]}.pdf", **extra}
+
+
+class RankTests(unittest.TestCase):
+    CAPS = {"AAA": 1e11, "BBB": 1e11, "CCC": 1e11}  # Rs 10,000 cr each: 1% is Rs 100 cr
+
+    def picked(self, rows, day):
+        return [r["symbol"] for r in ranked(rows, self.CAPS, day)]
+
+    def test_largest_against_the_company_since_the_last_evening_run(self):
+        rows = [order("AAA", "17T10:00:00", 300), order("BBB", "16T21:00:00", 500), order("CCC", "17T21:00:00", 900),
+                order("CCC", "17T11:00:00", 99), order("ZZZ", "17T11:00:00", 5000), order("AAA", "17T12:00:00", 800, event="penalty")]
+        self.assertEqual(self.picked(rows, date(2026, 12, 17)), ["BBB", "AAA"])
+
+    def test_monday_looks_back_to_friday_evening(self):
+        self.assertEqual(self.picked([order("AAA", "19T10:00:00", 300)], date(2026, 12, 21)), ["AAA"])
+
+    def test_a_company_shown_rests_a_week(self):
+        rows = [order("AAA", "15T10:00:00", 300), order("AAA", "17T10:00:00", 900), order("BBB", "17T10:00:00", 200), order("AAA", "22T10:00:00", 400)]
+        self.assertEqual(self.picked(rows, date(2026, 12, 17)), ["BBB"])
+        self.assertEqual(self.picked(rows, date(2026, 12, 22)), ["AAA"])
+
+    def test_an_order_filed_again_is_not_news(self):
+        rows = [order("AAA", "02T10:00:00", 285), order("AAA", "17T10:00:00", 284.93)]
+        self.assertEqual(self.picked(rows, date(2026, 12, 17)), [])
+
+
+class QuoteTests(unittest.TestCase):
+    def quote(self, text, value, form=""):
+        found = amount_quote(text.split(), order_figures(value, form))
+        return found and found[1]
+
+    def test_the_words_up_to_the_amount(self):
+        self.assertEqual(self.quote("Dear Sir, We won it. The total value of these orders is Rs. 1,481 crore (approx).", 1481),
+                         ["“The total value of these", "orders is", "Rs. 1,481 crore”"])
+
+    def test_a_sentence_before_a_headline_and_a_cut_one_is_marked(self):
+        text = "ACME Bags Order Worth ₹2,200 Crore Today. The company has now secured a very prestigious order valued at approx. ₹2,200 crore"
+        self.assertEqual(self.quote(text, 2200), ["“…a very prestigious order", "valued at approx.", "₹2,200 crore”"])
+
+    def test_the_foreign_figure_the_form_gives(self):
+        self.assertEqual(self.quote("Their value is ~USD 108 million in all", 1002.9, "BroadConsideration: Approximately USD 108 million"),
+                         ["“Their value is", "~USD 108 million”"])
+        self.assertIsNone(self.quote("Their value is ~USD 109 million in all", 1002.9, "BroadConsideration: Approximately USD 108 million"))
+
+    def test_money_the_company_pays_is_not_an_order(self):
+        self.assertIsNone(self.quote("awarded at an upfront premium of ₹1,500 crore for thirty years", 1500))
+
+    def test_no_amount_no_quote(self):
+        self.assertIsNone(self.quote("The company won an order of Rs. 90 crore", 1500))
+
+    def test_who_won(self):
+        self.assertEqual(winner("Tubular LLC, the US subsidiary of the Company, has secured an order"), "Order won by a subsidiary")
+        self.assertEqual(winner("the Company, along with its Swedish subsidiary, LMG, has secured new orders"), "Order win")
+        self.assertEqual(winner("the Company has received an order"), "Order win")
+
+    def test_a_delivery_month_only_when_the_filing_names_one(self):
+        filed = date(2026, 12, 24)
+        self.assertEqual(due_month("deliveries scheduled up to June 2027. Up to June 2027", filed),
+                         ("June 2027", ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun"]))
+        self.assertEqual(due_month("with completion by October 2027", filed)[1], ["Dec", "Feb", "Apr", "Jun", "Aug", "Oct"])
+        for text in ("24 months from signing", "until December 2032", "up to June 2027 and up to May 2027", "Yet to be decided"):
+            self.assertIsNone(due_month(text, filed), text)
+
+
+class FilingStoryTests(unittest.TestCase):
+    BODY = ("The total value of these orders", "is Rs. 300 crore only.")
+
+    def story(self, body=BODY, sign="Yours faithfully,", at=300):
         with tempfile.TemporaryDirectory() as folder:
             pdf, image = Path(folder) / "f.pdf", Path(folder) / "p.png"
             with pymupdf.open() as document:
                 page = document.new_page()
-                page.insert_text((40, 100), "The value of these orders is USD 108 million.")
-                page.insert_text((40, 300), "Yours faithfully,")
-                page.insert_text((40, 330), "A Person")
+                for n, line in enumerate(body):
+                    page.insert_text((40, 100 + 14 * n), line)
+                page.insert_text((40, at), sign)
+                page.insert_text((40, at + 30), "A Person")
                 document.save(pdf)
-            return filing_page(pdf, quote, cut, image)
+            story = filing_story([order("AAA", "17T10:00:00", 300)], {"AAA": 1e11}, date(2026, 12, 17),
+                                 name_of=lambda s: "Acme", fetch=lambda url: pdf, read_that_day=lambda day: 433)
+            page = story and filing_page(pdf, story["source"]["page"], quoted_words(story["quote"]), image)
+            return story, page
 
-    def test_the_quote_is_marked_and_the_signature_cut_off(self):
-        page = self.page(quoted_words(["“The value of", "these orders", "is USD 108 million”"]))
-        self.assertEqual(len(page["marks"]), 1)
+    def test_a_story_and_its_page_cut_above_the_signature(self):
+        story, page = self.story()
+        self.assertEqual(story["quote"], ["“The total value of these", "orders is", "Rs. 300 crore”"])
+        self.assertEqual((story["amount"], story["event"], story["count"]), ("₹300 cr", "Order win", "1 of 433 filings that day."))
+        self.assertIn("Acme: won order for cables, worth ₹300 cr.", story["caption"])
         self.assertLess(page["size"][1], 300)
+        self.assertEqual(len(page["marks"]), 2)
+        self.assertLessEqual(x_length(caption_for("twitter", story["caption"], story["tags"])), 280)
+
+    def test_an_order_that_is_not_firm_is_passed_over(self):
+        self.assertIsNone(self.story(body=(*self.BODY, "This is a non-binding mandate."))[0])
+
+    def test_words_under_a_signature_are_not_shown(self):
+        self.assertIsNone(self.story(at=80)[0])
 
     def test_words_the_filing_does_not_carry_stop_the_build(self):
-        for quote in ("USD 109 million", "A Person"):
+        with tempfile.TemporaryDirectory() as folder:
+            pdf = Path(folder) / "f.pdf"
+            with pymupdf.open() as document:
+                document.new_page().insert_text((40, 100), "The value is USD 108 million.")
+                document.save(pdf)
             with self.assertRaises(ValueError):
-                self.page(quote)
-
-    def test_a_page_whose_signature_cannot_be_found_stops_the_build(self):
-        with self.assertRaises(ValueError):
-            self.page("USD 108 million", cut="Thanking you")
+                filing_page(pdf, 0, "USD 109 million", Path(folder) / "p.png")
 
 
 class IpoStoryTests(unittest.TestCase):
@@ -118,11 +201,6 @@ class CaptionTests(unittest.TestCase):
 
     def test_a_rupee_sign_counts_twice_on_x(self):
         self.assertEqual(x_length("₹1–2"), 5)
-
-    def test_every_kept_story_fits_x(self):
-        for path in (REELS / "data").glob("filing-*.json"):
-            story = json.loads(path.read_text(encoding="utf-8"))
-            self.assertLessEqual(x_length(caption_for("twitter", story["caption"], story["tags"])), 280, path.name)
 
 
 class BufferDraftTests(unittest.TestCase):
