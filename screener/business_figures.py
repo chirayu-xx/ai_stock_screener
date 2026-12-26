@@ -733,6 +733,18 @@ _ONE_ORDER = re.compile(r"\b(?:an|one|single|repeat|maiden|first) order (?!book|
 _TOO_FEW = ({"order"}, {"bed"})
 
 
+#: "Within exports, Europe contributed 43%" is 43% of exports, not of sales (Supriya, Q2 FY27).
+_SHARE_OF_A_PART = re.compile(r"\bwithin (?:the |our )?(?:exports?|domestic|api|formulations?|cdmo|international)\b", re.IGNORECASE)
+_OF_A_PERIOD = r"\s*of\s+((?:Q[1-4]|H[12]|9M|FY)[ -]?(?:FY)?[ -]?'?\d{2}(?:\d{2})?)\b"
+
+
+def _dated_otherwise(fact: dict[str, Any], period: str | None) -> bool:
+    """Whether the figure is "85% of Q2FY27 revenues" and was read as another period's (Alivus, as Q4 FY26). A period
+    anywhere else in the sentence is often the one it is compared with."""
+    said = re.search(re.escape(str(fact["figure"])) + _OF_A_PERIOD, str(fact["quote"]), re.IGNORECASE)
+    return bool(said and period) and period_name(said[1]) not in (None, period)
+
+
 def _name_words(text: str) -> set[str]:
     """The words of a name, one form for one and many: "Net NPAs" and "net npa"."""
     return {word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
@@ -814,6 +826,12 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             planned = fact["kind"] != "actual"
             period = period_name(fact["period"])
             part, written = _scope(fact, symbol, driver)
+            if driver.get("parts_only") and (part in ("", "other") or _SHARE_OF_A_PART.search(fact["quote"])):
+                held["another measure"] += 1  # the company's own sales are its quarterly results
+                continue
+            if not planned and _dated_otherwise(fact, period):
+                held["another measure"] += 1
+                continue
             if not listed and _of_another_measure(fact, driver, part):
                 held["another measure"] += 1
                 continue

@@ -419,9 +419,10 @@ class PossibleTests(unittest.TestCase):
         for group in groups().values():
             for driver in group["drivers"]:
                 unit = units.get(driver["unit"], driver["unit"])
+                part = {"scope": "CDMO"} if driver.get("parts_only") else {}
 
-                def shown(value, driver=driver, unit=unit, group=group):
-                    out = fold("X", group["industries"][0], [reading(fact(driver["names"][0], value, unit))])
+                def shown(value, driver=driver, unit=unit, group=group, part=part):
+                    out = fold("X", group["industries"][0], [reading(fact(driver["names"][0], value, unit, **part))])
                     return driver["key"] in {key for key, *_ in charted(out)}
 
                 with self.subTest(driver=driver["key"], industry=group["industries"][0]):
