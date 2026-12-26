@@ -322,7 +322,7 @@ project valued at ₹1,157.77 crore for 1,504 residential quarters across 11 tow
         # Eternal, 25 Dec 2026: the event model read "the order received from Deputy Commissioner of State Tax" as a win.
         repo = self.repo([self.row("ETERNAL", "https://x/e.pdf")])
         session = mock.Mock()
-        session.post.return_value = Response(200, {"result": {"response": '{"line": "Received GST demand order from State Tax, Pune", "amount": "Rs. 50.5 crore"}'}})
+        session.post.return_value = Response(200, {"result": {"response": '{"line": "Received GST demand order from State Tax, Pune", "event": "penalty", "amount": "Rs. 50.5 crore"}'}})
         with mock.patch.object(worker, "filing_text", return_value="Order confirming a demand of Rs. 50.5 crore. " * 10):
             worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
         (stored,) = repo.describe_company_announcements.call_args.args[0]
@@ -334,7 +334,7 @@ project valued at ₹1,157.77 crore for 1,504 residential quarters across 11 tow
         pdf, form = ({**self.row("BONDADA", f"https://x/b.{kind}"), **awarding} for kind in ("pdf", "xml"))
         repo = self.repo([form, pdf])
         session = mock.Mock()
-        session.post.return_value = Response(200, {"result": {"response": '{"line": "Won order for EPC from Avudari", "amount": "Rs. 81.60 crore"}'}})
+        session.post.return_value = Response(200, {"result": {"response": '{"line": "Won order for EPC from Avudari", "event": "order_win", "amount": "Rs. 81.60 crore"}'}})
         texts = {"https://x/b.pdf": "The Company has awarded purchase orders to Avudari Engineering Limited for Rs. 81.60 crore. " * 4,
                  "https://x/b.xml": "AmountOfTheOrdersOrContracts: 816000000"}
         with mock.patch.object(worker, "filing_text", side_effect=lambda url, _: texts[url]):
@@ -342,7 +342,7 @@ project valued at ₹1,157.77 crore for 1,504 residential quarters across 11 tow
         stored = repo.describe_company_announcements.call_args.args[0]
         self.assertEqual([(row["direction"], row["event"], row["value_cr"]) for row in stored], [(0, "order_placed", 81.6)] * 2)
         self.assertEqual(session.post.call_count, 1)
-        self.assertTrue(session.post.call_args.kwargs["json"]["messages"][1]["content"].startswith("Event: orders"), "no win suggested to the model")
+        self.assertTrue(session.post.call_args.kwargs["json"]["messages"][1]["content"].startswith("Heading: Awarding of order(s)/contract(s)\n"), "never the event the rules read")
         self.assertTrue(repo.recent_announcements.call_args_list[0].kwargs["every"], "a placed order is neutral, and still its form's twin")
 
     def test_a_neutral_rating_is_read_from_its_filing_not_asked_for_an_event(self):
