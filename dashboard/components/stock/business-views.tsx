@@ -3,6 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 
+import { DataTable } from "@/components/data-table";
 import { PanelSheet } from "@/components/panel-sheet";
 import { SegmentedControl } from "@/components/segmented-control";
 import { Button } from "@/components/ui/button";
@@ -31,16 +32,13 @@ export type Segments = {
   rows: { name: string; revenue: number | null; share: number; profit: number | null; margin: number | null; capital: number | null }[];
 };
 
-const HEAD = "border-b border-border bg-[color-mix(in_oklab,var(--muted)_55%,var(--card))] px-4 py-2.5 text-xs whitespace-nowrap";
-const CELL = "tabular border-b border-border/60 px-4 py-2.5 text-right whitespace-nowrap";
-const HOVER = "transition-colors group-hover:bg-[color-mix(in_oklab,var(--muted)_40%,var(--card))]";
 const TONE = { good: "text-positive", bad: "text-negative", none: "text-muted-foreground" } as const;
 
 /** Latest period on the right, as in the statements: start scrolled there. */
 function useScrolledRight(key: unknown) {
   const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const el = scroller.current;
+    const el = scroller.current?.querySelector('[data-slot="table-container"]');
     if (el) el.scrollLeft = el.scrollWidth;
   }, [key]);
   return scroller;
@@ -73,62 +71,55 @@ export function DriversView({ file }: { file: BusinessFile }) {
       ) : null}
 
       {rows.length ? (
-        <div ref={scroller} className="overflow-x-auto rounded-row border border-(--panel-edge)">
-          <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
-            <caption className="sr-only">Drivers, {view.parts.find((part) => part.value === view.part)?.label}</caption>
-            <thead>
-              <tr>
-                <th scope="col" className={cn(HEAD, "sticky left-0 z-10 min-w-[11rem] text-left font-medium text-muted-foreground")}>
-                  Driver
-                </th>
-                {view.columns.map((period, index) => (
-                  <th
-                    key={period}
-                    scope="col"
-                    className={cn(HEAD, "text-right", index === view.columns.length - 1 ? "font-semibold text-foreground" : "font-medium text-muted-foreground")}
+        <div ref={scroller}>
+          <DataTable
+            caption={`Drivers, ${view.parts.find((part) => part.value === view.part)?.label}`}
+            rows={rows}
+            rowKey={(row) => `${row.key}-${row.basis ?? ""}`}
+            columns={[
+              {
+                id: "driver",
+                label: "Driver",
+                className: "min-w-[11rem] whitespace-nowrap",
+                cell: (row) => (
+                  <button
+                    type="button"
+                    onClick={() => setShown(row)}
+                    aria-label={`${row.label}: where it was stated`}
+                    className="-my-2 w-full py-2.5 text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                   >
-                    {period}
-                  </th>
-                ))}
-                <th scope="col" className={cn(HEAD, "text-right font-medium text-muted-foreground")}>
-                  YoY
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={`${row.key}-${row.basis ?? ""}`} className="group">
-                  <th scope="row" className={cn("sticky left-0 z-10 border-b border-border/60 bg-card p-0 text-left font-medium whitespace-nowrap", HOVER)}>
-                    <button
-                      type="button"
-                      onClick={() => setShown(row)}
-                      aria-label={`${row.label}: where it was stated`}
-                      className="w-full px-4 py-2.5 text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
-                    >
-                      {row.label}
-                      {row.basis ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">{row.basis}</span> : null}
-                    </button>
-                  </th>
-                  {row.cells.map((text, index) => (
-                    <td
-                      key={view.columns[index]}
-                      className={cn(
-                        CELL,
-                        HOVER,
-                        text === MISSING && "text-muted-foreground/50",
-                        index === row.cells.length - 1 && text !== MISSING && "font-semibold",
-                      )}
-                    >
-                      {text}
-                    </td>
-                  ))}
-                  <td className={cn(CELL, HOVER, "text-xs", row.change ? TONE[row.change.tone] : "text-muted-foreground/50")}>
-                    {row.change?.text ?? MISSING}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    {row.label}
+                    {row.basis ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">{row.basis}</span> : null}
+                  </button>
+                ),
+              },
+              ...view.columns.map((period, index) => ({
+                id: period,
+                label: period,
+                numeric: true,
+                className: "whitespace-nowrap",
+                cell: (row: DriverRow) => (
+                  <span
+                    className={cn(
+                      row.cells[index] === MISSING && "text-muted-foreground/50",
+                      index === view.columns.length - 1 && row.cells[index] !== MISSING && "font-semibold",
+                    )}
+                  >
+                    {row.cells[index]}
+                  </span>
+                ),
+              })),
+              {
+                id: "yoy",
+                label: "YoY",
+                numeric: true,
+                className: "whitespace-nowrap",
+                cell: (row) => (
+                  <span className={row.change ? TONE[row.change.tone] : "text-muted-foreground/50"}>{row.change?.text ?? MISSING}</span>
+                ),
+              },
+            ]}
+          />
         </div>
       ) : null}
 
@@ -209,44 +200,36 @@ export function SegmentsView({ segments }: { segments: Segments }) {
         <span className="font-medium text-foreground">{segments.period}</span> · {segments.basis}
         {segments.differs ? " · does not add up to filed revenue" : ""}
       </p>
-      <div className="overflow-x-auto rounded-row border border-(--panel-edge)">
-        <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
-          <caption className="sr-only">Segments, {segments.period}, ₹ Cr</caption>
-          <thead>
-            <tr>
-              <th scope="col" className={cn(HEAD, "sticky left-0 z-10 min-w-[11rem] text-left font-medium text-muted-foreground")}>
-                Segment
-              </th>
-              {["Revenue", "Share", "Result", "Margin", "Capital employed"].map((label) => (
-                <th key={label} scope="col" className={cn(HEAD, "text-right font-medium text-muted-foreground")}>
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {segments.rows.map((row, index) => (
-              <tr key={`${row.name}-${index}`} className="group">
-                <th scope="row" className={cn("sticky left-0 z-10 max-w-[16rem] truncate border-b border-border/60 bg-card px-4 py-2.5 text-left font-medium", HOVER)} title={row.name}>
-                  {row.name}
-                </th>
-                <td className={cn(CELL, HOVER, "font-semibold")}>{columns.revenue[index]}</td>
-                <td className={cn(CELL, HOVER)}>
-                  <span className="inline-flex items-center gap-2">
-                    <span aria-hidden className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
-                      <span className="block h-full rounded-full bg-foreground/40" style={{ width: `${Math.min(100, row.share)}%` }} />
-                    </span>
-                    {pct(row.share)}
-                  </span>
-                </td>
-                <td className={cn(CELL, HOVER)}>{columns.profit[index]}</td>
-                <td className={cn(CELL, HOVER)}>{pct(row.margin)}</td>
-                <td className={cn(CELL, HOVER)}>{columns.capital[index]}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        caption={`Segments, ${segments.period}, ₹ Cr`}
+        rows={segments.rows.map((row, index) => ({ ...row, index }))}
+        rowKey={(row) => `${row.name}-${row.index}`}
+        columns={[
+          {
+            id: "segment",
+            label: "Segment",
+            className: "min-w-[11rem] max-w-[16rem]",
+            cell: (row) => <span className="block truncate" title={row.name}>{row.name}</span>,
+          },
+          { id: "revenue", label: "Revenue", numeric: true, cell: (row) => <span className="font-semibold">{columns.revenue[row.index]}</span> },
+          {
+            id: "share",
+            label: "Share",
+            numeric: true,
+            cell: (row) => (
+              <span className="inline-flex items-center gap-2">
+                <span aria-hidden className="h-1.5 w-12 overflow-hidden rounded-full bg-muted">
+                  <span className="block h-full rounded-full bg-foreground/40" style={{ width: `${Math.min(100, row.share)}%` }} />
+                </span>
+                {pct(row.share)}
+              </span>
+            ),
+          },
+          { id: "result", label: "Result", numeric: true, cell: (row) => columns.profit[row.index] },
+          { id: "margin", label: "Margin", numeric: true, cell: (row) => pct(row.margin) },
+          { id: "capital", label: "Capital employed", numeric: true, cell: (row) => columns.capital[row.index] },
+        ]}
+      />
     </div>
   );
 }
