@@ -12,7 +12,8 @@ segment), so each series is tried in turn until one answers.
 
 The result is the R2 object ``live/NSE/nse-sectors.json`` (one row per symbol,
 its own store, no table), which ``tools/publish_market_breadth.py`` reads to
-group the sector pages (``workers/sectors.nse_sector_rows``). A BSE-only name
+group the sector and industry pages. It holds the names as NSE states them; a reader
+that groups by them takes ``on_current_scheme``. A BSE-only name
 (``SYMBOL.BO``) has no NSE quote and is not asked. Display evidence only:
 nothing scores on it.
 """
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import logging
+import re
 import time
 from collections.abc import Callable, Iterable
 from datetime import date, timedelta
@@ -41,9 +43,9 @@ RETRY_PAUSE_SECONDS = 10.0
 REQUEST_PAUSE_SECONDS = 0.4
 MAINBOARD_SERIES = ("EQ", "BE", "BZ")
 SME_SERIES = ("SM", "ST", "SZ")
-# NSE's sectors since its 2023 classification: the 22 the sector pages are. A few quotes
-# still carry a retired name (AUTOMOBILE, CONSUMER GOODS, HEALTHCARE SERVICES, 22 Nov 2026),
-# which the pages treat as unclassified.
+# NSE's sectors since its 2023 classification: the 22 the sector pages are. The quote of a
+# stock "Permitted to trade" (listed elsewhere) can still carry the scheme before it, in
+# capitals: AUTOMOBILE, TEXTILES, SERVICES (10 stocks, 27 Dec 2026). See ``on_current_scheme``.
 SECTORS = (
     "Automobile and Auto Components", "Capital Goods", "Chemicals", "Construction",
     "Construction Materials", "Consumer Durables", "Consumer Services", "Diversified",
@@ -52,6 +54,14 @@ SECTORS = (
     "Oil Gas & Consumable Fuels", "Power", "Realty", "Services", "Telecommunication",
     "Textiles", "Utilities",
 )
+# Placed by the owner over NSE's own basic industry, or where NSE gives none (27 Dec 2026). What each files as its
+# largest business: AZAD turbine airfoils, BEML dozers and dump trucks 41% (defence vehicles 35%), DYNAMATECH aircraft
+# structures 50%, MTARTECH fuel-cell equipment 70%, VINYAS electronics manufacturing; HIGHENE lists on BSE alone.
+# AVALON assembles circuit boards (100%), as SYRMA and KAYNES do, which NSE has under Industrial Products.
+PLACED = {
+    **dict.fromkeys(("AZAD", "BEML", "DYNAMATECH", "HIGHENE.BO", "MTARTECH", "VINYAS"), "Aerospace & Defense"),
+    "AVALON": "Industrial Products",
+}
 LEVELS = {"macro": "macro", "sector": "sector", "industry": "industryInfo", "basic": "basicIndustry"}
 
 
@@ -60,6 +70,49 @@ def classification(quote: dict[str, Any]) -> dict[str, str] | None:
     info = (quote or {}).get("secInfo") or {}
     out = {key: str(info.get(field) or "").strip() for key, field in LEVELS.items()}
     return out if out["sector"] else None
+
+
+def _words(name: str) -> tuple[str, ...]:
+    """A name without its punctuation, which NSE varies; case is kept, since it tells the two schemes apart."""
+    return tuple(re.findall(r"\w+", name))
+
+
+def sector_slug(name: str) -> str:
+    """'Oil, Gas & Consumable Fuels' -> 'oil-gas-consumable-fuels' (lib/indices.mjs' rule)."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower().replace("&", "")).strip("-")
+
+
+def on_current_scheme(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """``{symbol: row}`` for the stocks NSE's current scheme classifies: what a page may group by.
+
+    A row on the retired scheme takes the classification NSE gives the basic industry of the
+    same name today ("HOSPITAL" -> "Hospital"); one with no such name is left out, as unclassified.
+    A stock in ``PLACED`` takes its named industry's the same way. A sector is spelt as in ``SECTORS``.
+    NSE's own JSON holds U+FFFD where a dash was lost
+    ("Dealers\ufffd\ufffd\ufffdCommercial Vehicles"), one per byte: a run of them is written " - ".
+    """
+    sectors = {_words(name): name for name in SECTORS}
+    out: dict[str, dict[str, Any]] = {}
+    retired, today = [], {}
+    for row in rows:
+        row = {key: re.sub(r"\s*\ufffd+\s*", " - ", value) if isinstance(value, str) else value
+               for key, value in row.items()}
+        sector = sectors.get(_words(row.get("sector") or ""))
+        if sector:
+            out[row["symbol"]] = {**row, "sector": sector}
+            if row.get("basic"):
+                today.setdefault(sector_slug(row["basic"]), {**{level: row.get(level) for level in LEVELS}, "sector": sector})
+        elif row.get("sector"):
+            retired.append(row)
+    for row in retired:
+        if levels := today.get(sector_slug(row.get("basic") or "")):
+            out[row["symbol"]] = {**row, **levels}
+        else:
+            logger.info("%s is on NSE's retired scheme (%s): unclassified", row["symbol"], row.get("basic"))
+    for symbol, basic in PLACED.items():
+        if levels := today.get(sector_slug(basic)):
+            out[symbol] = {**out.get(symbol, {"symbol": symbol}), **levels}
+    return out
 
 
 def classify(quote: Callable[[str, str], dict[str, Any]], symbol: str, sme: bool) -> dict[str, str] | None:

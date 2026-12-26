@@ -3,7 +3,6 @@
 import json
 import unittest
 from datetime import date, timedelta
-from unittest import mock
 
 import numpy as np
 
@@ -212,25 +211,6 @@ class NseSectorRowsTests(unittest.TestCase):
         rows.append({"symbol": "X.BO", "industry": "Electrical Equipment"})
         out = {row["symbol"]: row["sector"] for row in sectors.nse_sector_rows(rows, classified)}
         self.assertIsNone(out["X.BO"])  # 2 Capital Goods against 2 Power: no majority
-
-    def test_two_spellings_of_one_sector_are_one_sector(self):
-        classified = {
-            **self.CLASSIFIED,
-            "BHEL": {"sector": "CAPITAL GOODS", "industry": "Electrical Equipment"},
-        }
-        out = {row["symbol"]: row["sector"] for row in sectors.nse_sector_rows(self.ROWS, classified)}
-        self.assertEqual(out["BHEL"], "Capital Goods")  # the spelling most of its stocks carry
-        self.assertEqual(out["POWERX.BO"], "Capital Goods")
-
-    def test_a_retired_sector_name_is_not_a_sector(self):
-        classified = {
-            **self.CLASSIFIED,
-            "OLDCO": {"sector": "AUTOMOBILE", "industry": "Auto Components"},
-        }
-        rows = [*self.ROWS, {"symbol": "OLDCO", "sector": "Consumer Cyclical", "industry": "Electrical Equipment"}]
-        with mock.patch.object(sectors, "NSE_SECTOR_COVERAGE", 0.5):  # 4 of 5 is this sample's coverage
-            out = {row["symbol"]: row["sector"] for row in sectors.nse_sector_rows(rows, classified)}
-        self.assertEqual(out["OLDCO"], "Capital Goods")  # placed by its industry, as an unclassified name
 
     def test_rows_stay_on_yahoo_until_nse_covers_the_market(self):
         partial = {"TDPOWERSYS": self.CLASSIFIED["TDPOWERSYS"]}

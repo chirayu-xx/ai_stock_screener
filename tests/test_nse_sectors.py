@@ -58,6 +58,49 @@ class ClassifyTests(unittest.TestCase):
             nse_sectors.classify(quote, "TDPOWERSYS", sme=False)
 
 
+class CurrentSchemeTests(unittest.TestCase):
+    """What the pages may group by (faults seen in industries/NSE/directory.json, 24 Dec 2026)."""
+
+    HOSPITAL = {"symbol": "APOLLOHOSP", "macro": "Healthcare", "sector": "Healthcare", "industry": "Healthcare Services", "basic": "Hospital"}
+
+    def test_a_retired_name_takes_todays_classification_of_the_same_industry(self):
+        retired = {"symbol": "KOVAI", "macro": "HEALTHCARE", "sector": "HEALTHCARE SERVICES", "industry": "HEALTHCARE SERVICES",
+                   "basic": "HOSPITAL", "checked": "2026-12-23"}
+        found = nse_sectors.on_current_scheme([retired, self.HOSPITAL])
+        self.assertEqual(found["KOVAI"], {**self.HOSPITAL, "symbol": "KOVAI", "checked": "2026-12-23"})
+
+    def test_a_retired_name_nse_no_longer_uses_is_unclassified(self):
+        # The second one's sector differs from today's "Textiles" in its capitals alone.
+        retired = [
+            {"symbol": "BIMETAL", "macro": "MANUFACTURING", "sector": "AUTOMOBILE", "industry": "AUTO ANCILLARIES", "basic": "AUTO ANCILLARIES"},
+            {"symbol": "SAMBANDAM", "macro": "CONSUMER", "sector": "TEXTILES", "industry": "TEXTILES - COTTON", "basic": "SPINNING-COTTON/BLENDED"},
+        ]
+        unclassified = {"symbol": "GONE", "checked": "2026-12-23"}
+        self.assertEqual(list(nse_sectors.on_current_scheme([*retired, unclassified, self.HOSPITAL])), ["APOLLOHOSP"])
+
+    def test_punctuation_is_not_another_scheme(self):
+        found = nse_sectors.on_current_scheme([{"symbol": "ONGC", "sector": "Oil, Gas & Consumable Fuels"}])
+        self.assertEqual(found["ONGC"]["sector"], "Oil Gas & Consumable Fuels")
+
+    def test_a_dash_nse_lost_is_written_again(self):
+        # NSE's JSON itself holds the three replacement characters, one for each byte of the dash.
+        body = json.loads(b'{"symbol": "JKIPL", "sector": "Capital Goods", "basic": "Dealers\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbdCommercial Vehicles"}')
+        self.assertEqual(nse_sectors.on_current_scheme([body])["JKIPL"]["basic"], "Dealers - Commercial Vehicles")
+
+    def test_a_stock_the_owner_placed_takes_that_industrys_classification(self):
+        defence = {"symbol": "HAL", "macro": "Industrials", "sector": "Capital Goods", "industry": "Aerospace & Defense", "basic": "Aerospace & Defense"}
+        mtar = {**defence, "symbol": "MTARTECH", "industry": "Electrical Equipment", "basic": "Other Electrical Equipment", "checked": "2026-12-23"}
+        found = nse_sectors.on_current_scheme([mtar, defence])
+        self.assertEqual(found["MTARTECH"], {**defence, "symbol": "MTARTECH", "checked": "2026-12-23"})
+        self.assertEqual(found["HIGHENE.BO"], {**defence, "symbol": "HIGHENE.BO"})  # BSE alone: NSE has no row for it
+
+    def test_the_publisher_groups_by_the_current_scheme(self):
+        from tools.publish_market_breadth import group_inputs
+
+        repo = Repo({"rows": [{"symbol": "BIMETAL", "sector": "AUTOMOBILE", "basic": "AUTO ANCILLARIES"}, self.HOSPITAL]})
+        self.assertEqual(list(group_inputs(repo, "NSE")[2]), ["APOLLOHOSP"])
+
+
 class DueTests(unittest.TestCase):
     def test_never_asked_first_then_the_oldest_stale_check_and_no_bse_names(self):
         held = {
