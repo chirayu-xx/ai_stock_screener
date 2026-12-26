@@ -9,12 +9,15 @@ const drop = (t, at, p, r, h = 9) => {
 };
 const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3(), Q4 = new THREE.Quaternion(), S3 = new THREE.Vector3(), EU = new THREE.Euler();
 
-/** A stream of filings in the air. They keep out of the words, which sit above `top`. */
+/**
+ * A stream of filings in the air. They keep out of the words, which sit above `top`. Few, with bold lines:
+ * Instagram shows a reel at 720p and some 0.5 Mbit/s, and fine moving detail turned the whole frame to mush.
+ */
 function storm(n, top) {
   const rnd = OM.random(23), sheet = canvasTexture(362, 512, (g) => {
     g.fillStyle = '#fbfcfb'; g.fillRect(0, 0, 362, 512);
-    g.fillStyle = '#2b2f2d'; g.fillRect(40, 44, 150, 15);
-    g.fillStyle = '#c3c9c5'; for (let y = 100; y < 470; y += 21) g.fillRect(40, y, 282 - ((y * 37) % 5) * 26, 7);
+    g.fillStyle = '#2b2f2d'; g.fillRect(40, 48, 170, 30);
+    g.fillStyle = '#c3c9c5'; for (let y = 130; y < 450; y += 62) g.fillRect(40, y, 282 - ((y * 37) % 5) * 26, 24);
   });
   const geo = new THREE.PlaneGeometry(1.55, 2.19, 10, 2), a = geo.attributes.position;
   for (let i = 0; i < a.count; i += 1) a.setZ(i, 0.16 * Math.sin((a.getX(i) / 1.55) * Math.PI + 0.5));
@@ -52,7 +55,7 @@ function makePage() {
 
 /* ---------------- filing · 0–4 · the page comes out of the storm ---------------- */
 function shotFilingHook(stage, bead, page) {
-  const group = new THREE.Group(), air = storm(90, 2.2); group.add(air.mesh);
+  const group = new THREE.Group(), air = storm(44, 1.6); group.add(air.mesh);
   const cam = path([{ t: 0, p: [1.6, -0.4, 24], l: [0, 0, 0], fov: 30, roll: -3 }, { t: 2, p: [0.3, 0, 22.4], l: [0, 0, 0], fov: 30, roll: -0.6 }, { t: 4, p: [-0.4, 0, 21.4], l: [0, 0, 0], fov: 30, roll: 0.8 }]);
   return { group, page: true, update(t) {
     stage.look({ bg: GREEN, fog: [22, 40], env: 1, keyI: 1.9, rimI: 0.9, rimC: '#d9ffe6', dir: [-5, 9, 9], span: 9, aperture: 0.0011, maxblur: 0.008 });
@@ -75,19 +78,26 @@ function shotProof(stage, bead, page) {
     R.quote.forEach((s, i) => text(g, s, 58, 126 + i * 136, { size: fit, weight: 600, color: i === R.quote.length - 1 ? GREEN : '#18181b', track: -0.035 }));
   }, { depth: 0.12, radius: 0.18 });
   group.add(card);
-  const cam = path([{ t: T, p: [1.4, -0.6, 25], l: [0, -0.1, 0], fov: 30, roll: 1.6 }, { t: T + 1, p: [0.4, -0.2, 22.4], l: [0, 0, 0], fov: 30, roll: 0.2 }, { t: T + 2.6, p: [-0.3, -0.1, 21.4], l: [0, -0.05, 0], fov: 30, roll: 0 }, { t: T + 5, p: [-0.7, 0, 20.6], l: [0, -0.1, 0], fov: 30, roll: 0 }]);
+  const far = path([{ t: T, p: [1.4, -0.6, 25], l: [0, -0.1, 0] }, { t: T + 1, p: [0.4, -0.2, 22.4], l: [0, 0, 0] }, { t: T + 5, p: [0, 0, 21], l: [0, 0, 0] }]);
+  const [first, last] = [page.marks[0].at, page.marks[page.marks.length - 1].at];
+  const left = Math.min(first.x, last.x), right = Math.max(first.x + first.w, last.x + last.w), cx = (left + right) / 2, cy = (first.y + last.y) / 2;
+  const NEAR = clamp((right - left) * 3.75, 11.8, 17); // the whole quote in frame, however wide it runs
   return { group, page: true, update(t) {
-    const s = t - T, land = seg(s, 0, 0.5, E.out4), read = seg(s, 1.0, 2.3, E.sine), up = spring(s - 2.5, 1.5, 5.5);
-    stage.look({ bg: LIGHT, env: 1.05, keyI: 2, rimI: 0.8, dir: [-5, 8, 9], span: 9, aperture: 0.0008, maxblur: 0.006 });
-    stage.pose(cam(t));
-    page.group.position.set(0, lerp(-6, -0.75, land), lerp(4, 0, land) - 1.4 * clamp(up)); page.group.rotation.set(-0.06 * (1 - land), -0.12 + 0.05 * s, 0); page.group.scale.setScalar(1);
+    const s = t - T, land = seg(s, 0, 0.5, E.out4), zoom = seg(s, 0.95, 1.75, E.io3), read = seg(s, 1.65, 2.55, E.sine), up = spring(s - 2.7, 1.5, 5.5), c = far(t);
+    stage.look({ bg: LIGHT, env: 1.05, keyI: 2, rimI: 0.8, dir: [-5, 8, 9], span: 9, aperture: 0.0005, maxblur: 0.004 });
+    page.group.position.set(0, lerp(-6, -0.75, land), lerp(4, 0, land)); page.group.rotation.set(-0.06 * (1 - land), -0.1 * (1 - zoom), 0); page.group.scale.setScalar(1);
     page.group.updateMatrixWorld();
-    const m = page.marks[page.marks.length - 1]; page.marks.forEach((q, i) => q.show(clamp(read * page.marks.length - i))); const last = clamp(read * page.marks.length - page.marks.length + 1);
-    const on = new THREE.Vector3(m.at.x + m.at.w * last, m.at.y, 0.3).applyMatrix4(page.group.matrixWorld);
-    card.visible = up > 0.001; card.scale.set(lerp(0.45, 1, up), lerp(0.1, 1, up), 1); card.position.set(0, lerp(on.y, -3.3, up), lerp(0.4, 1.5, up)); card.rotation.set(0, 0.1 * (1 - up) - 0.05 + 0.02 * (s - 2.5), 0);
-    const fall = seg(s, 0.62, 1.0, E.in2), q = hops([{ at: T, leave: T + 2.29, p: on.toArray() }, { at: T + 2.5, leave: T + 2.3, p: on.toArray() }, { at: T + 3, p: [2.1, -3.3 + QH / 2 + 0.36, 1.5] }], t, 1.3);
-    if (s < 1) q[1] += 8 * (1 - fall);
-    bead.set(q, s < 0.6 ? 0 : 0.3, { squash: 0.28 * Math.exp(-14 * Math.max(0, s - 3)) * (s > 3), lit: 0.15 });
+    // in until the sentence can be read on a phone, the line a little above the middle and the quote below it
+    const at = new THREE.Vector3(cx, cy, 0).applyMatrix4(page.group.matrixWorld), look = [at.x, at.y - 0.5, 0], near = NEAR - 0.18 * Math.max(0, s - 1.75), mix3 = (a, b) => a.map((v, n) => lerp(v, b[n], zoom));
+    const pose = { p: mix3(c.p, [look[0], look[1], near]), l: mix3(c.l, look), fov: 30, roll: 1.6 * (1 - land) };
+    stage.pose(pose);
+    const k = stage.dist / 21, m = page.marks[page.marks.length - 1], lines = page.marks.length;
+    page.marks.forEach((q, i) => q.show(clamp(read * lines - i)));
+    const on = new THREE.Vector3(m.at.x + m.at.w * clamp(read * lines - lines + 1), m.at.y, 0.2).applyMatrix4(page.group.matrixWorld), cardY = pose.l[1] - 2.0 * k;
+    card.visible = up > 0.001; card.scale.set(lerp(0.45, 1, up) * k, lerp(0.1, 1, up) * k, k); card.position.set(pose.l[0], lerp(on.y, cardY, up), lerp(0.2, 0.7, up)); card.rotation.set(0, 0.1 * (1 - up), 0);
+    const fall = seg(s, 1.38, 1.62, E.in2), q = hops([{ at: T, leave: T + 2.6, p: on.toArray() }, { at: T + 3.2, p: [pose.l[0] + 2.0 * k, cardY + (QH / 2 + 0.36) * k, 0.75] }], t, 0.8);
+    if (s < 1.62) q[1] += 4 * (1 - fall);
+    bead.set(q, s < 1.38 ? 0 : 0.34 * k, { squash: 0.28 * Math.exp(-14 * Math.max(0, s - 3.2)) * (s > 3.2), lit: 0.15 });
   } };
 }
 
@@ -115,7 +125,7 @@ function shotDue(stage, bead) {
 
 /* ---------------- filing · 9–13 · where no month is given: the day's filings, and the one the bead picks out ---------------- */
 function shotOneOf(stage, bead, page) {
-  const group = new THREE.Group(), T = CUT.two, air = storm(130, 2.6); group.add(air.mesh);
+  const group = new THREE.Group(), T = CUT.two, air = storm(56, 2.6); group.add(air.mesh);
   const cam = path([{ t: T, p: [-1.8, -0.8, 25], l: [0, -0.6, 0], fov: 30, roll: 3 }, { t: T + 1.6, p: [-0.4, -0.3, 23], l: [0, -0.4, 0], fov: 30, roll: 0.6 }, { t: T + 4, p: [0.5, -0.2, 21.6], l: [0, -0.4, 0], fov: 30, roll: 0 }]);
   return { group, page: true, update(t) {
     const s = t - T, up = spring(s - 0.5, 1.4, 5), seat = s > 1.4;

@@ -33,6 +33,8 @@
   .small { top: 228px; font-size: 68px; letter-spacing: -.035em; }
   .sum { top: 432px; font-size: min(208px, var(--sum, 208px)); letter-spacing: -.06em; }
   .tag { position: absolute; left: 84px; top: 676px; margin: 0; padding: 16px 34px 18px; border-radius: 999px; background: #f5f7f5; color: #14532d; font-size: 54px; font-weight: 600; letter-spacing: -.02em; }
+  /* the cover: the profile grid shows the middle 3:4 of it, from 240 px down */
+  .cover.who, .cover.small { top: 316px; } .cover.sum { top: 520px; } .cover.big { top: 300px; } .tag { top: 764px; }
   .sub { top: 506px; font-size: 54px; font-weight: 500; letter-spacing: -.025em; line-height: 1.2; color: #c9d2cc; text-wrap: balance; }
   #e-name { left: 74px; top: 950px; font-size: 230px; letter-spacing: -.055em; }
   #e-tag { left: 86px; top: 1206px; font-size: 84px; line-height: 1.1; letter-spacing: -.04em; }
@@ -98,8 +100,8 @@ V:PAD inst=supersaw gain=0.3
 
   // ---------- words ----------
   const LINES = R.kind === 'filing'
-    ? [[`${R.company.length > 40 ? 'small' : 'who'} on-dark`, R.company, 0, 3.4], ['sum on-dark', R.amount, 0, 3.45], ['big', R.proof, CUT.one + 0.15, CUT.two - 0.4], ['big on-dark', R.due || R.count, CUT.two + 0.3, CUT.end - 0.4], ['sub on-dark', R.what, CUT.two + 1.4, CUT.end - 0.45]]
-    : [['big on-dark', R.headline, 0, 3.45], ...R.ipos.map((d, i) => [`${d.name.length > 24 ? 'who' : 'big'} on-dark`, d.name, TURNS[i] + 0.2, TURNS[i] + TURN - 0.35])];
+    ? [[`cover ${R.company.length > 40 ? 'small' : 'who'} on-dark`, R.company, 0, 3.4], ['cover sum on-dark', R.amount, 0, 3.45], ['big', R.proof, CUT.one + 0.12, CUT.one + 1.0], ['big on-dark', R.due || R.count, CUT.two + 0.3, CUT.end - 0.4], ['sub on-dark', R.what, CUT.two + 1.4, CUT.end - 0.45]]
+    : [['cover big on-dark', R.headline, 0, 3.45], ...R.ipos.map((d, i) => [`${d.name.length > 24 ? 'who' : 'big'} on-dark`, d.name, TURNS[i] + 0.2, TURNS[i] + TURN - 0.35])];
   const words = document.getElementById('words');
   if (R.amount?.length > 9) document.body.style.setProperty('--sum', `${Math.floor(1560 / R.amount.length)}px`); // a range is longer than one figure
   const split = (el, s) => { el.innerHTML = ''; for (const word of s.split(' ')) { const w = document.createElement('span'), i = document.createElement('span'); w.className = 'w'; i.textContent = word; w.append(i); el.append(w, ' '); } };
@@ -135,7 +137,7 @@ V:PAD inst=supersaw gain=0.3
   // ---------- sound: every mark sits on the frame where the thing lands ----------
   OM.music({ bpm: 120 });
   const fx = (list) => list.forEach(([n, at, o]) => OM.sfx(n, at, o));
-  if (R.kind === 'filing') fx([['whoosh', 0.1, { gain: 0.5 }], ['thud', 0.5, { gain: 1 }], ['paper', 1.4, { gain: 0.5, pan: -0.4 }], ['paper', 2.3, { gain: 0.5, pan: 0.4 }], ['whoosh', 3.6, { gain: 0.8 }], ['thud', 4.35, { gain: 0.7 }], ['draw', 5, { gain: 0.35, dur: 1.3 }], ['stamp', 6.65, { gain: 0.9 }], ['pop', 7, { gain: 0.7, note: 5 }], ['whoosh', 8.8, { gain: 0.8 }], ['draw', 9.2, { gain: 0.3, dur: 2.2 }], ['ding', 11.9, { gain: 0.6 }]]);
+  if (R.kind === 'filing') fx([['whoosh', 0.1, { gain: 0.5 }], ['thud', 0.5, { gain: 1 }], ['paper', 1.4, { gain: 0.5, pan: -0.4 }], ['paper', 2.3, { gain: 0.5, pan: 0.4 }], ['whoosh', 3.6, { gain: 0.8 }], ['thud', 4.35, { gain: 0.7 }], ['slide', 5.1, { gain: 0.5 }], ['draw', 5.55, { gain: 0.35, dur: 1 }], ['stamp', 6.85, { gain: 0.9 }], ['pop', 7.2, { gain: 0.7, note: 5 }], ['whoosh', 8.8, { gain: 0.8 }], ['draw', 9.2, { gain: 0.3, dur: 2.2 }], ['ding', 11.9, { gain: 0.6 }]]);
   else fx([['paper', 0.1, { gain: 0.7, pan: -0.4 }], ['paper', 0.45, { gain: 0.7, pan: 0.4 }], ['thud', 1, { gain: 1 }], ['whoosh', 3.8, { gain: 0.8 }], ...TURNS.flatMap((a) => [['thud', a + 0.5, { gain: 0.9 }], ...[0, 1, 2].map((j) => ['tick', a + 0.3 + j * 0.25, { gain: 0.6, note: 1 + j * 2 }])]), ...TURNS.slice(1).map((a) => ['whoosh', a - 0.2, { gain: 0.45 }])]);
   fx([['riser', 12.1, { gain: 0.5, dur: 0.9 }], ['stamp', 13, { gain: 0.9 }], ['chime', 14.1, { gain: 0.5 }]]);
 
