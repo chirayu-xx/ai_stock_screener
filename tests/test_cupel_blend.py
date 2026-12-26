@@ -23,8 +23,8 @@ def entry(title, low, *, high=None, unit="%", metric="revenue growth", due="FY27
     }
 
 
-def read(*entries, sales=100 * CRORE, printed=guidance.in_quotes, names=frozenset()):
-    return guidance.read(entries, since="2026-04-01", sales=sales, names=set(names), printed=printed)
+def read(*entries, sales=100 * CRORE, printed=guidance.in_quotes, names=frozenset(), **sorted_as):
+    return guidance.read(entries, since="2026-04-01", sales=sales, names=set(names), printed=printed, **sorted_as)
 
 
 def books(revenue=(60, 72, 85, 100), profit=10, *, trailing=110, cap=300, **basis):
@@ -44,6 +44,10 @@ def books(revenue=(60, 72, 85, 100), profit=10, *, trailing=110, cap=300, **basi
     return forecast.accounts(
         {"income": {"periods": years, "rows": income}, "balance": {"periods": years, "rows": sheet}},
         row, cap * CRORE, since_year=26, quarter_end=QUARTER)
+
+
+def part(share, *, growth=None, sales=None):
+    return guidance.Part(share, sales or {}, growth or {})
 
 
 def target(value, said="2026-11-05", title="Revenue growth"):
@@ -94,15 +98,50 @@ class GuidanceTests(unittest.TestCase):
         self.assertFalse(read(lone).sales)
         self.assertEqual(read(lone, sales=4000 * CRORE).sales[27].value, 5000 * CRORE)
 
+    def test_words_no_rule_knows_are_read_as_the_models_say(self):
+        """Aarti Pharmalabs, 4 Nov 2026: read as no guidance, its future PEG said its profit was falling."""
+        said = entry("15-18% growth in revenue and EBITDA for next 3-4 years", 15, high=18,
+                     metric="revenue and EBITDA growth", due="FY30")
+        self.assertEqual(read(said), none_given())
+        found = read(said, meant=lambda entry: [["", "sales_growth", 15, 18], ["", "ebitda_growth", 15, 18]])
+        self.assertAlmostEqual(found.growth[30].value, 0.15)
+        self.assertFalse(read(said, meant=lambda entry: [["", "sales_growth", 25, 25]]).growth, "not in the call")
+
+    def test_a_segment_is_read_apart_from_the_company(self):
+        said = entry("Electronics division revenue growth of ~40% in FY27", 40)
+        meant = lambda entry: [["Electronics", "sales_growth", 40, 40]]  # noqa: E731
+        found = read(said, meant=meant, shares={"Electronics": 0.5, "Railway": 0.5})
+        self.assertFalse(found.guides_sales)
+        self.assertEqual(list(found.parts), ["Electronics"])
+        self.assertAlmostEqual(found.parts["Electronics"].growth[27].value, 0.40)
+        self.assertFalse(read(said, meant=meant).parts, "a split that no longer names it")
+
+    def test_a_segments_rupee_target_is_sized_against_the_segment(self):
+        said = entry("CDMO revenue of Rs 20 crore in FY27", 20, unit="Rs crore", metric="CDMO revenue")
+        meant = lambda entry: [["CDMO", "sales", 20, 20]]  # noqa: E731
+        self.assertEqual(read(said, meant=meant, shares={"CDMO": 0.13}).parts["CDMO"].sales[27].value, 20 * CRORE)
+        self.assertFalse(read(said, meant=meant, shares={"CDMO": 0.9}).parts)
+
     def test_due_dates(self):
-        self.assertEqual([guidance.due_year(due) for due in ("FY27", "2027", "FY27-FY29", None, "next year")],
-                         [27, 27, 29, None, 0])
+        self.assertEqual([guidance.due_year(due) for due in ("FY27", "FY'27", "2027", "FY27-FY29", None, "next year")],
+                         [27, 27, 27, 29, None, 0])
 
     def test_an_outlook_fills_only_a_year_the_ledger_leaves_empty(self):
         said = {"growth_pct": 15, "scope": "company", "growth_metric": "revenue", "period": "FY 27"}
         self.assertAlmostEqual(worker.with_outlook(none_given(), said, "2026-11-05").growth[27].value, 0.15)
         held = read(entry("Revenue growth of 40% in FY27", 40))
         self.assertIs(worker.with_outlook(held, said, "2026-11-05"), held)
+
+    def test_an_outlook_with_no_year_is_for_this_year_and_the_next(self):
+        """Sakar, 2 Nov 2026: FY27 in rupees in the ledger, and "35% ... in this year and the coming year"."""
+        said = {"growth_pct": 35, "scope": "company", "growth_metric": "revenue", "period": None}
+        this_year = read(entry("Revenue growth of 40% in FY27", 40))
+        found = worker.with_outlook(this_year, said, "2026-11-02").growth
+        self.assertEqual({due: round(target.value, 2) for due, target in found.items()}, {27: 0.40, 28: 0.35})
+        later = read(entry("Revenue growth of 20% in FY28", 20, due="FY28"))
+        self.assertIs(worker.with_outlook(later, said, "2026-11-02"), later)
+        half = said | {"period": "H2 FY27"}
+        self.assertIs(worker.with_outlook(this_year, half, "2026-11-02"), this_year)
 
 
 class SalesPathTests(unittest.TestCase):
@@ -135,6 +174,30 @@ class SalesPathTests(unittest.TestCase):
         self.assertAlmostEqual(books(revenue=(80, 100)).trend, 0.25)
         self.assertIsNone(books(revenue=(100,)).trend)
         self.assertEqual(books(revenue=(120, 110, 105, 100), trailing=100).trend, 0.0)
+
+
+    def test_guided_segments_add_up_to_the_companys_sales(self):
+        """Amber guides each division and no total: 47% at 40%, 6% at 15% and 47% at 20% is 29% in all."""
+        held = books(trailing=100)
+        parts = {"Electronics": part(0.47, growth={27: target(0.40)}), "Railway": part(0.06, growth={27: target(0.15)}),
+                 "Consumer": part(0.47, growth={27: target(0.20)})}
+        guided = none_given()._replace(parts=parts)
+        sales, own = forecast.sales_path(held, guided, 0.05)
+        self.assertAlmostEqual(sales[27] / held.revenue - 1, 0.291)
+        self.assertEqual(own, 0, "its own total is still not guided")
+        self.assertTrue(guided.guides_most_sales)
+
+    def test_the_rest_of_the_company_grows_at_the_unguided_rate(self):
+        held = books(trailing=100)
+        guided = none_given()._replace(parts={"CDMO": part(0.13, growth={27: target(0.40)})})
+        sales, _ = forecast.sales_path(held, guided, 0.0)
+        self.assertAlmostEqual(sales[27] / held.revenue - 1, 0.052)
+        self.assertFalse(guided.guides_most_sales)
+
+    def test_the_companys_own_figure_beats_its_segments(self):
+        held = books(trailing=100)
+        guided = none_given()._replace(growth={27: target(0.15)}, parts={"CDMO": part(0.5, growth={27: target(0.40)})})
+        self.assertAlmostEqual(forecast.sales_path(held, guided, 0.0)[0][27] / held.revenue - 1, 0.15)
 
 
 class OutlookTests(unittest.TestCase):
@@ -334,6 +397,12 @@ class WorkerTests(unittest.TestCase):
         repo.nse_sectors_object.return_value = {"rows": [{"symbol": "A"}]}
         with self.assertRaisesRegex(RuntimeError, "valuation bases, annual statements, quarterly sales, promises ledgers"):
             worker.gather(repo, lambda symbol, day: None, TODAY)
+
+    def test_a_flat_forecast_beside_rising_sales_is_named(self):
+        rows = [{"symbol": symbol, "growth": 0.0, "peg": 99.0} for symbol in "ABC"]
+        guided = none_given()._replace(growth={27: target(0.0)})
+        held = [Company("A", {}, so_far=0.42), Company("B", {}, so_far=0.05), Company("C", {}, so_far=0.42, guided=guided)]
+        self.assertEqual(worker.doubtful(rows, held), ["A"])
 
     def test_sales_so_far_use_the_quarters_filed_this_year(self):
         held = books()

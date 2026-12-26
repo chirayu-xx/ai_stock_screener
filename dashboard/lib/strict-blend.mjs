@@ -91,6 +91,12 @@ const ROTATION = { leading: "Leading", improving: "Improving", weakening: "Weake
 const signed = (value) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(1)}%`;
 const percent = (value) => `${value.toFixed(1)}%`;
 
+/** 99 is the worker's mark for profit that does not grow (screener/forecast.py peg_of): falling, or flat within half a percent. */
+function futurePeg(row) {
+  if (row.peg < 99) return `${row.peg.toFixed(2)}×`;
+  return row.profit_growth < -0.5 ? "Profit falling" : "Profit not growing";
+}
+
 /**
  * What the Blend adds to each factor (lib/types.ts FACTOR_BLOCKS keys): the figure behind each mark. Future
  * growth, the PEG, the return and the margin they rest on are our own estimates, in an admin's row alone.
@@ -111,7 +117,7 @@ const ADDED = {
     { mark: "future_growth", label: "Future sales growth", from: "growth", text: (row) => signed(row.growth) },
   ],
   value: [
-    { mark: "peg", label: "Future PEG", from: "peg", text: (row) => (row.peg >= 99 ? "Profit falling" : `${row.peg.toFixed(2)}×`) },
+    { mark: "peg", label: "Future PEG", from: "peg", text: futurePeg },
     { mark: "return", label: "DCF return", from: "return", text: (row) => percent(row.return) },
     {
       // No mark of its own: what the two above rest on.

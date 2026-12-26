@@ -54,7 +54,7 @@ jobs:
   read:
     name: NSE
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 110
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -107,3 +107,14 @@ jobs:
         run: |
           python -m workers.commitments --limit "$LIMIT" --max-cost "$MAX_COST" ${DRY_RUN} ${PUBLISH_ALL} \
             ${SYMBOLS:+--symbols $SYMBOLS}
+
+      - name: Sort the promises plain rules cannot read
+        # Which measure, of the company or which part (workers/promise_measures.py), for Cupel's Blend.
+        # Both free models, nothing paid; what a busy pool refuses waits for the next hour's run.
+        if: ${{ !cancelled() && !inputs.dry_run && !inputs.publish_all }}
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          TABLE_BACKEND_D1: commitment_ledgers,filing_details,fact_readings,${{ vars.TABLE_BACKEND_D1 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python -m workers.promise_measures --minutes 10
