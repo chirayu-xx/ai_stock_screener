@@ -225,6 +225,10 @@ class Reader:
                 self.sleep(BUSY_WAIT_SECONDS)
         raise AssertionError("unreachable")
 
+    def one_free(self, provider: Provider, *args) -> Any:
+        """One free model's own answer, for a caller that keeps it till the other's; `FreePoolBusy` while its pool is."""
+        return self._ask_free(provider, args)
+
     def every_free(self, *args) -> list[Any]:
         """Each free model's own answer to one question, where two must agree; `FreePoolBusy` while one is busy."""
         return [self._ask_free(provider, args) for provider in self.free]

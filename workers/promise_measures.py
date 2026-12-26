@@ -8,7 +8,7 @@ about once, and so is each planned sale, margin or profit read in a call or deck
 of both free models (`sentiment.promise_measures`); what they agree on goes to
 ``live/NSE/promise-measures.json``, a row a company with the split of its sales the answers name
 (`screener.company_parts`), which `workers.cupel_blend` reads. Free only: while a pool is busy, or the day's free
-requests run low, the rest wait for the next run. Financials are left out: nothing reads their sales guidance.
+requests run low, the rest wait for the next run; one model's answers are kept until the other's come. Financials are left out: nothing reads their sales guidance.
 """
 
 from __future__ import annotations
@@ -18,19 +18,20 @@ import logging
 import re
 import time
 from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
-from itertools import accumulate
+from itertools import accumulate, zip_longest
+from threading import Semaphore
 from typing import Any
 
 from screener import guidance, planned_figures
 from screener.company_parts import filed_split, stated_split
 from screener.cupel_blend import FINANCIAL
-from sentiment.llm_provider import OPENROUTER, resolve_provider
+from sentiment.llm_provider import OPENROUTER, Provider, resolve_provider
 from sentiment.promise_measures import PROMISES_A_REQUEST, Asked, agreed, key_of, request_measures
 from workers.commitments import (
-    BUSY_PAUSE_SECONDS,
+    BUSY_WAIT_SECONDS,
     FREE_MODEL,
     FREE_RESERVE,
     SECOND_FREE_MODEL,
@@ -47,7 +48,7 @@ UNITS = {"%", "bps", "basis points", "rs crore"}
 _MONEY = re.compile(r"revenue|sales|top ?line|turnover|ebitda|\bpat\b|profit|margin|income|growth|cagr")
 #: Five quarters back: the last four are filed by then.
 SEGMENTS_SINCE_DAYS = 460
-RUN_MINUTES = 20
+RUN_MINUTES = 25
 WORKERS = 3
 
 
@@ -84,73 +85,111 @@ def batches(asked: list[tuple[str, Asked]]) -> list[list[tuple[str, Asked]]]:
     return found
 
 
+def _settle(row: dict[str, Any], models: list[str]) -> None:
+    """Move what every model has now answered out of ``half`` and into ``read``: what they agree on."""
+    halves = [{key: {(part, measure): (low, high) for part, measure, low, high in given}
+               for key, given in row["half"].get(model, {}).items()} for model in models]
+    found = agreed(halves)
+    row["read"] |= found
+    row["half"] = {model: left for model, answers in row["half"].items()
+                   if model in models and (left := {key: given for key, given in answers.items() if key not in found})}
+
+
+def _patiently(reader: Reader, provider: Provider, group, deadline: float, sleep):
+    """One model's answer for a group, its busy pool asked again until ``deadline``."""
+    while True:
+        if time.monotonic() > deadline:
+            raise FreePoolBusy("left for the next run")
+        try:
+            return reader.one_free(provider, [one for _, one in group])
+        except FreePoolBusy:
+            sleep(BUSY_WAIT_SECONDS)
+
+
 def run(repo, reader: Reader, today: date, *, limit: int, free_left: int | None = None,
-        deadline: float | None = None, dry_run: bool = False) -> dict[str, int]:
-    """Ask up to ``limit`` requests' worth of promises and store what was agreed; counts of what happened."""
+        minutes: float = RUN_MINUTES, dry_run: bool = False, sleep=time.sleep) -> dict[str, int]:
+    """Ask each model up to ``limit`` requests' worth of promises and keep every answer; counts of what happened.
+
+    Each model goes on by itself and what it says is kept until the other has said its own: one pool is busy for hours
+    while the other answers (the first run, 26 Dec 2026, stopped at the first refusal and sorted nothing).
+    """
+    deadline = time.monotonic() + minutes * 60
     _, snapshot = repo.latest_snapshot_fields(("company",))
     companies = {row["symbol"]: row["company"] for row in snapshot}
     sectors = {row["symbol"]: row.get("sector") for row in (repo.nse_sectors_object() or {}).get("rows", ())}
     planned = {symbol: row["figures"] for symbol, row in (repo.live_rows(planned_figures.OBJECT) or {}).items()}
     ledgers = {row["symbol"]: row["ledger"] for row in repo.commitment_timelines(None)}
-    waiting = {symbol: found for symbol in [*ledgers, *(planned.keys() - ledgers.keys())]
+    waiting = {symbol: {key_of(entry): entry for entry in found} for symbol in [*ledgers, *(planned.keys() - ledgers.keys())]
                if symbol in companies and sectors.get(symbol) != FINANCIAL
                and (found := to_sort([*ledgers.get(symbol, ()), *planned.get(symbol, ())], companies[symbol], symbol,
                                      standing_since(today)))}
     stored = repo.live_rows(MEASURES) or {}
-    # A promise no longer standing goes with its company's row.
-    kept = {symbol: stored[symbol] | {"read": {key: stored[symbol]["read"][key] for key in map(key_of, found)
-                                              if key in stored[symbol]["read"]}}
+    # A promise no longer standing goes with its answers.
+    kept = {symbol: stored[symbol] | {
+        "read": {key: said for key, said in stored[symbol]["read"].items() if key in found},
+        "half": {model: {key: said for key, said in answers.items() if key in found}
+                 for model, answers in stored[symbol].get("half", {}).items()}}
             for symbol, found in waiting.items() if symbol in stored}
-    new = [symbol for symbol, found in waiting.items() if len(kept.get(symbol, {"read": ()})["read"]) < len(found)]
-    counts = {"standing": sum(map(len, waiting.values())), "companies to ask": len(new), "asked": 0, "agreed": 0,
-              "failed": 0, "waiting": 0}
+    new = [symbol for symbol, found in waiting.items() if symbol not in kept or found.keys() - kept[symbol]["read"].keys()]
+    counts = {"standing": sum(map(len, waiting.values())), "companies to ask": len(new), "answers": 0, "failed": 0}
     if free_left is not None:
         limit = min(limit, max(0, (free_left - FREE_RESERVE) // len(reader.free)))
-    asked = []
+
     # Only the companies this run can ask about are looked up.
     before = [0, *accumulate(len(waiting[symbol]) for symbol in new)]
     turn = [symbol for symbol, ahead in zip(new, before) if dry_run or ahead < limit * PROMISES_A_REQUEST]
     for symbol, split in splits_of(repo, turn, today).items():
         row = kept.get(symbol)
         if row is None or row["parts"].keys() != split.keys():
-            row = {"symbol": symbol, "read": {}}  # answers name the parts they were offered
-        useless = {key_of(entry): [] for entry in waiting[symbol] if not answerable(entry, split)}
-        kept[symbol] = row = row | {"parts": split, "read": useless | row["read"]}
-        if promises := tuple(entry for entry in waiting[symbol] if key_of(entry) not in row["read"]):
-            asked.append((symbol, Asked(companies[symbol] or symbol, tuple(sorted(split)), promises)))
-    groups = batches(asked)
+            row = {"symbol": symbol, "read": {}, "half": {}}  # answers name the parts they were offered
+        useless = {key: [] for key, entry in waiting[symbol].items() if not answerable(entry, split)}
+        kept[symbol] = row | {"parts": split, "read": useless | row["read"]}
+
+    def groups_for(model: str) -> list[list[tuple[str, Asked]]]:
+        asked = []
+        for symbol in turn:
+            row = kept[symbol]
+            if left := tuple(entry for key, entry in waiting[symbol].items()
+                             if key not in row["read"] and key not in row["half"].get(model, {})):
+                asked.append((symbol, Asked(companies[symbol] or symbol, tuple(sorted(row["parts"])), left)))
+        return batches(asked)
+
     if dry_run:
-        logger.info("%d promises of %d companies would be asked in %d requests a model", sum(
-            len(one.promises) for _, one in asked), len(asked), len(groups))
+        logger.info("Requests a run would send, by model: %s", {p.model: len(groups_for(p.model)) for p in reader.free})
         return counts
-    busy = False
 
-    def ask(group):
-        if busy or (deadline is not None and time.monotonic() > deadline):
-            raise FreePoolBusy("left for the next run")
-        return agreed(reader.every_free([one for _, one in group]))
+    models = [provider.model for provider in reader.free]
+    with ThreadPoolExecutor(WORKERS * len(models)) as pool:
+        # A model's requests keep to its own workers, so that one waiting on a busy pool holds none of the other's.
+        lanes = {model: Semaphore(WORKERS) for model in models}
 
-    with ThreadPoolExecutor(WORKERS) as pool:
-        for group, answer in [(group, pool.submit(ask, group)) for group in groups[:limit]]:
+        def ask(provider, group):
+            with lanes[provider.model]:
+                return _patiently(reader, provider, group, deadline, sleep)
+
+        sent = {pool.submit(ask, provider, group): (provider.model, group)
+                for turns in zip_longest(*(groups_for(provider.model)[:limit] for provider in reader.free))
+                for provider, group in zip(reader.free, turns) if group}
+        for answer in as_completed(sent):
+            model, group = sent[answer]
             try:
                 found = answer.result()
-            except FreePoolBusy as exc:
-                busy = True
-                logger.warning("%d companies wait: %s", len(group), exc)
+            except FreePoolBusy:
                 continue
             except Exception as exc:  # one request's failure is left for the next run
                 counts["failed"] += 1
-                logger.error("%s not sorted: %s", ", ".join(symbol for symbol, _ in group), str(exc)[:300])
+                logger.error("%s not sorted by %s: %s", ", ".join(symbol for symbol, _ in group), model, str(exc)[:300])
                 continue
             for symbol, one in group:
-                read = {key: found[key] for key in map(key_of, one.promises) if key in found}
-                kept[symbol]["read"] |= read
-                counts["asked"] += len(read)
-                counts["agreed"] += sum(map(bool, read.values()))
-    counts["waiting"] = counts["standing"] - sum(len(row["read"]) for row in kept.values())
-    # A company none of whose promises were answered is asked whole next time.
-    kept = {symbol: row for symbol, row in kept.items() if row["read"]}
-    if kept != stored:
+                said = {key: [[*what, *figure] for what, figure in found[key].items()]
+                        for key in map(key_of, one.promises) if key in found}
+                kept[symbol]["half"].setdefault(model, {}).update(said)
+                counts["answers"] += len(said)
+                _settle(kept[symbol], models)
+            repo.put_live_rows(MEASURES, kept)  # as it goes: a run cut off keeps what it has
+    counts["sorted"] = sum(len(row["read"]) for row in kept.values())
+    counts["waiting"] = counts["standing"] - counts["sorted"]
+    if kept != stored and not counts["answers"]:
         repo.put_live_rows(MEASURES, kept)
     return counts
 
@@ -169,9 +208,9 @@ def main(argv: list[str] | None = None) -> int:
 
     session, paid = requests.Session(), resolve_provider(OPENROUTER)
     reader = Reader(session, replace(paid, model=FREE_MODEL), paid, 0.0, second=replace(paid, model=SECOND_FREE_MODEL),
-                    request=request_measures, busy_pause=BUSY_PAUSE_SECONDS)
+                    request=request_measures, busy_pause=BUSY_WAIT_SECONDS)
     counts = run(DashboardRepository.from_environment("NSE"), reader, datetime.now(UTC).date(), limit=args.limit,
-                 free_left=free_requests_left(session, paid), deadline=time.monotonic() + args.minutes * 60,
+                 free_left=free_requests_left(session, paid), minutes=args.minutes,
                  dry_run=args.dry_run)
     logger.info("Promises sorted: %s", counts)
     return 0
