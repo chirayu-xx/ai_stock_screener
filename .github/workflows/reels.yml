@@ -1,0 +1,80 @@
+name: Reels
+run-name: Reels (${{ github.event_name }})
+
+# Renders the reels in reels/data and saves each in Buffer as a draft. It never
+# publishes: the owner approves a draft in Buffer (tools/buffer_draft.py).
+#
+# A trial. The runner has no graphics card, so Chrome draws the 3D in software;
+# each reel is rendered with and without motion blur to see what each costs.
+# A new workflow cannot be dispatched until it is on main, hence the push trigger.
+on:
+  push:
+    branches: ["feat/social-reels"]
+    paths: ["reels/**", "tools/build_reel.py", ".github/workflows/reels.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reels-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: ${{ matrix.reel }}, blur ${{ matrix.blur }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        reel: [filing-stltech, ipo-2026-12-30]
+        blur: [1, 4]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - run: python -m pip install --quiet -r requirements-ci.txt
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: Fill the template
+        run: python -m tools.build_reel "$REEL"
+        env: { REEL: "${{ matrix.reel }}" }
+      - name: Render
+        run: |
+          nproc; google-chrome --version
+          npx --yes huashu-motion@0.6.1 sound "reels/out/$REEL"
+          time npx --yes huashu-motion@0.6.1 render "reels/out/$REEL" --blur "$BLUR" --workers "$(nproc)" --crf 16 --verbose --out "$PWD/$REEL.mp4"
+          npx --yes huashu-motion@0.6.1 qa "$REEL.mp4" || true
+          ls -l "$REEL.mp4"
+        env: { REEL: "${{ matrix.reel }}", BLUR: "${{ matrix.blur }}" }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.reel }}-blur${{ matrix.blur }}
+          path: ${{ matrix.reel }}.mp4
+          retention-days: 7
+
+  draft:
+    name: Draft ${{ matrix.reel }} in Buffer
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        reel: [filing-stltech, ipo-2026-12-30]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12" }
+      - run: python -m pip install --quiet requests==2.34.2
+      - uses: actions/download-artifact@v7
+        with: { name: "${{ matrix.reel }}-blur4" }
+      - name: Save the draft
+        run: python -m tools.buffer_draft "$REEL" "$REEL.mp4"
+        env:
+          REEL: ${{ matrix.reel }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}

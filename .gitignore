@@ -46,3 +46,6 @@ graphify-out/
 dashboard/.open-next/
 dashboard/.wrangler/
 dashboard/.dev.vars
+
+# Rendered reels
+reels/out/
