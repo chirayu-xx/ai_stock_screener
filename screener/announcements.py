@@ -7,7 +7,8 @@ ranking (docs/Review/p12_announcements_preregistration.md).
 
 A reading comes from two fields every NSE announcement carries, in the API and
 in the archive's feed alike: the subject the company chose (``desc``) and the
-exchange's one-line summary (``attchmntText``). The PDF is not read. Since 2023
+exchange's one-line summary (``attchmntText``). That is the label until the PDF is read, minutes later: then
+the event the model names there decides (``decided``), because a heading is often filed wrong. Since 2023
 SEBI's subjects name most material events ("Bagging/Receiving of
 orders/contracts"); before that most sat under "Updates" or "Press Release",
 so a generic subject is read from the summary text.
@@ -33,7 +34,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 #: Bump when a rule changes; stored rows carry the version that read them.
-CLASSIFIER_VERSION = 4
+CLASSIFIER_VERSION = 6
 
 #: (id, label), in the order the dashboard shows them.
 CATEGORIES = (
@@ -64,7 +65,7 @@ NOT_STORED = frozenset({"routine"})
 #: Every event id a row can carry: ``classify``'s, and the kinds of share issue NSE's fund-raising form
 #: names (screener.announcement_detail.fund_raise). Tests keep dashboard/lib/announcements.mjs equal.
 EVENTS = (
-    "order_win", "capacity_added", "capacity_expansion", "operations_resumed", "project_delayed",
+    "order_win", "order_placed", "capacity_added", "capacity_expansion", "operations_resumed", "project_delayed",
     "qip", "preferential_issue", "rights_issue",
     "approval_granted", "launch", "patent", "approval_withdrawn",
     "operations_disrupted", "strike",
@@ -80,15 +81,59 @@ EVENTS = (
 )
 
 
-#: Events a model may name for a filing these rules leave in "other", each with the category and
-#: impact the rules give it (workers.announcement_details). A press release's own title is often the
-#: only words that say what happened: "Press release on receipt of large customer order" (BBOX, 14 Dec 2026).
-MODEL_EVENTS = {
-    "order_win": ("orders", 1), "capacity_added": ("capacity", 1), "launch": ("approvals", 1),
-    "approval_granted": ("approvals", 1), "patent": ("approvals", 1),
-    "operations_disrupted": ("disruption", -1), "penalty": ("legal", -1),
-    "payment_default": ("governance", -1), "insolvency": ("governance", -1), "fraud": ("governance", -1),
+#: What the model that reads a filing may name (workers.announcement_details): each event's category, impact and
+#: meaning. Not here, so never asked: a rating's move (its grades decide), the kinds of share issue (NSE's form does),
+#: and the two flags only a subject gives (``governance_flag``, ``trading_suspended``).
+MODEL_LABELS = {
+    "order_win": ("orders", 1, "the company or its subsidiary won or received an order, contract or letter of award from a customer"),
+    "order_placed": ("orders", 0, "the company or its subsidiary is the buyer: it placed the order or awarded the contract to a supplier or contractor"),
+    "capacity_added": ("capacity", 1, "a new plant, line, unit or project has started operating or been completed"),
+    "capacity_expansion": ("capacity", 1, "new capacity is only planned, approved or under construction"),
+    "operations_resumed": ("capacity", 1, "operations that had stopped have restarted"),
+    "project_delayed": ("capacity", 0, "a project is delayed"),
+    "approval_granted": ("approvals", 1, "a regulator or government body granted the company a product approval, licence or permission"),
+    "approval_withdrawn": ("approvals", -1, "a licence or approval was withdrawn, cancelled or surrendered"),
+    "launch": ("approvals", 1, "the company launched a product, service or project"),
+    "patent": ("approvals", 1, "a patent was granted (not merely applied for)"),
+    "operations_disrupted": ("disruption", -1, "a fire, flood, accident or closure stopped or damaged the company's own operations"),
+    "strike": ("disruption", -1, "a strike or lockout at the company"),
+    "auditor_resigned": ("governance", -1, "the statutory auditor resigned"),
+    "payment_default": ("governance", -1, "the company failed to repay a loan, or to pay interest or redemption money, when due"),
+    "insolvency": ("governance", -1, "the company or its subsidiary is in an insolvency process, or was admitted to one"),
+    "fraud": ("governance", -1, "a fraud on, in or by the company, a forensic audit of it, or an arrest of its people"),
+    "results_delayed": ("governance", -1, "the company is late with its financial results"),
+    "buyback": ("payouts", 1, "the company is buying back its own shares"),
+    "bonus": ("payouts", 1, "a bonus share issue"),
+    "stock_split": ("payouts", 1, "a split of the company's shares"),
+    "dividend": ("payouts", 0, "a dividend"),
+    "open_offer": ("deals", 1, "an open offer for the company's shares"),
+    "delisting_offer": ("deals", 1, "an offer to delist the company's shares"),
+    "pledge_invoked": ("pledge", -1, "a lender took pledged shares"),
+    "pledge_released": ("pledge", 1, "a pledge on shares was released"),
+    "shares_pledged": ("pledge", -1, "shares were pledged"),
+    "ruling_for_company": ("legal", 1, "a court, tribunal or authority decided for the company: a penalty, tax demand, notice or insolvency stayed, dropped, quashed or set aside"),
+    "clean_inspection": ("legal", 1, "a regulator's inspection ended with no observations, or was closed"),
+    "action_lifted": ("legal", 1, "a regulator lifted a suspension, ban, warning or attachment"),
+    "award": ("legal", 1, "the company was given an award"),
+    "regulator_warning": ("legal", -1, "a regulator sent a warning letter or import alert"),
+    "penalty": ("legal", -1, "an authority or exchange imposed or confirmed a fine, penalty or tax demand on the company"),
+    "show_cause": ("legal", -1, "the company received a show-cause notice, and no order has been passed yet"),
+    "inspection_observations": ("legal", -1, "a drug regulator's inspection ended with observations (Form 483)"),
+    "tax_search": ("legal", -1, "a search, survey or inspection by tax or investigating officers at the company"),
+    "regulatory_restraint": ("legal", -1, "a regulator suspended, restrained or debarred the company, or attached or froze its assets"),
+    "ceo_resigned": ("management", -1, "the CEO resigned"),
+    "md_resigned": ("management", -1, "the managing director resigned"),
+    "cfo_resigned": ("management", -1, "the CFO resigned"),
+    "coo_resigned": ("management", -1, "the COO resigned"),
+    "chair_resigned": ("management", -1, "the chairperson resigned"),
+    "director_resigned": ("management", -1, "another director resigned"),
 }
+#: The ones asked of a filing's heading alone, where these rules leave it in "other". A press release's own title is
+#: often the only words that say what happened: "Press release on receipt of large customer order" (BBOX, 14 Dec 2026).
+HEADING_EVENTS = frozenset({
+    "order_win", "capacity_added", "launch", "approval_granted", "patent", "operations_disrupted", "penalty",
+    "payment_default", "insolvency", "fraud",
+})
 
 
 @dataclass(frozen=True)
@@ -178,6 +223,7 @@ _SUBJECT_CATEGORY = {
     "suspension of trading": "governance",
     "fraud/default/arrest": "governance",
     "statement on impact of audit qualifications": "governance",
+    "delay/default in the payment of fines/penalties/dues etc. to authority": "legal",  # a fine or demand, not a loan unpaid
 }
 _ROUTINE_SUBJECT = re.compile(
     r"trading window|newspaper|share certificate|registrar|certificate under|regulation 74|address change|"
@@ -204,10 +250,12 @@ _PREFIX = re.compile(r"^.*?has (?:informed|submitted to) the exchange\s*(?:about
 # --- text rules for a generic subject, first match wins --------------------
 _GOVERNANCE = re.compile(
     r"resign\w*\s+(?:of\s+)?(?:the\s+)?(?:joint\s+)?(?:statutory|secretarial|internal)?\s*auditors?|auditors?\s+(?:has|have)\s+resigned|"
-    r"default\w*\s+(?:in|on)\s+(?:the\s+)?(?:re)?payment|forensic audit|\bfraud\b|insolvency resolution|admitted.{0,40}(?:nclt|insolvency)|"
+    r"default\w*\s+(?:in|on)\s+(?:the\s+)?(?:re)?payment(?!s?\s+of\s+(?:the\s+)?(?:fines|penalt|dues))|forensic audit|\bfraud\b|insolvency resolution|admitted.{0,40}(?:nclt|insolvency)|"
     r"delay(?:ed)? in (?:submission|declaration) of (?:the )?financial results|suspension of trading",
     re.IGNORECASE,
 )
+#: "status regarding default in payment of interest ... with no default" (VARDMNPOLY, 6 Jul 2026).
+_NO_DEFAULT = re.compile(r"\bno default", re.IGNORECASE)
 _RATING = re.compile(r"credit rating|\brating(?:s)? (?:action|outlook|agency)|\b(?:crisil|icra|care|india ratings|brickwork|acuite|infomerics)\b.{0,60}\brat", re.IGNORECASE)
 _PLEDGE = re.compile(r"pledg|encumbranc", re.IGNORECASE)
 #: An order a tax officer passed, not one a customer placed: "the order received from Deputy Commissioner of
@@ -236,6 +284,18 @@ _ORDER = re.compile(
     r"letters? of (?:award|acceptance)|\bl\.?o\.?a\.?\b|lowest bidder|\bl-?1 bidder",
     re.IGNORECASE,
 )
+#: The company as the buyer: "the Company has placed a Purchase Order on Candour India" (GLOBAL, 26 Dec 2026),
+#: not a customer that has: "IVC Logistics Limited has issued Purchase Order" (TEXRAIL, 12 Aug 2026).
+_PLACED = re.compile(
+    r"(?:\bwe|\b(?:the|our) company|[(\"“”']company)\b\W{1,4}(?:has|have)\s+(?:placed|awarded|issued)\b"
+    r"[^.]{0,80}?\b(?:orders?|contracts?|letters? of \w+)\b(?![^.]{0,80}\b(?:to|on|upon|with)\s+(?:us\b|(?:the|our)\s+company\b))",
+    re.IGNORECASE,
+)
+#: NSE's form for an awarded order names its other side in this one field, customer and supplier alike (East Coast
+#: Railways for ABINFRA, Bondada for GIPCL, 18 Dec 2026): the model can only guess, so the form alone proves no win.
+_FORM_OTHER_SIDE = "NameOfTheEntityToWhichOrdersOrContractsIsAwarded"
+_WON = re.compile(r"receiv|receipt|secur|\bbagged\b|\bbags\b(?=.{0,40}\b(?:order|contract))|\bw[io]ns?\b|\bgot\b|\bordered\b", re.IGNORECASE)
+_ENDED = re.compile(r"terminat|cancel|short-?\s?clos", re.IGNORECASE)
 _DELAY = re.compile(r"\bdelay|postpone|defer", re.IGNORECASE)
 _RESUMPTION = re.compile(r"resum\w* (?:of )?(?:commercial )?(?:production|operations?)|restart\w*", re.IGNORECASE)
 _DISRUPTION = re.compile(
@@ -281,6 +341,21 @@ _FAVOURABLE = re.compile(
     r"closure of (?:the )?(?:warning letter|import alert)|lifted|withdrawn|\bdropped\b|\b(?:wins?|won|receives?|received)\b.{0,40}\baward\b",
     re.IGNORECASE,
 )
+#: A penalty, demand or insolvency stayed, dropped or set aside is relief, whatever its heading's other words:
+#: "Bombay High Court stays proceedings relating to proposed penalty" read as a new penalty (IIFL, 23 Dec 2026).
+_BURDEN = r"(?:penalt|\bfines?\b|demand|show cause|insolvency|\bcirp\b|tax liability)"
+_RELIEF = re.compile(
+    rf"(?:\bstay(?:s|ed)?\b|\bdrop+(?:s|ed|ing)?\b(?! in\b)|quash|\bset(?:s|ting)? aside|\bwaive[sd]\b|waiver of)[^.]{{0,100}}?{_BURDEN}|"
+    rf"{_BURDEN}[^.]{{0,100}}?\b(?:stayed|dropped|quashed|waived|set(?:ting)? aside)\b|"
+    r"\bnil demand|demand to nil|closure of (?:the )?(?:corporate insolvency|cirp)",
+    re.IGNORECASE,
+)
+#: Relief refused or only asked for.
+_NO_RELIEF = re.compile(
+    r"\b(?:reject|refus|dismiss|declin|denied|vacat)|"
+    r"(?:seek\w*|sought|(?:appl\w+|request\w*|petition|plea|appeal) for)\s+(?:\w+\s+){0,3}(?:stay|waiver|quash|setting aside|dropping)",
+    re.IGNORECASE,
+)
 _SEVERE_REGULATOR = re.compile(r"warning letter|import alert|official action indicated|\boai\b", re.IGNORECASE)
 #: Regulator's restraints. Assets attached, not a document: "please find attached" made 26 of 28 false (25 Dec 2026).
 _RESTRAINT = (
@@ -299,12 +374,20 @@ def summary_text(record: dict[str, Any]) -> str:
     return _PREFIX.sub("", text, count=1).strip().strip("'\"").strip()
 
 
+def _won(text: str) -> bool:
+    return bool(_WON.search(text)) and not _ENDED.search(text)
+
+
+def _relieved(text: str) -> bool:
+    return bool(_RELIEF.search(text)) and not _NO_RELIEF.search(text)
+
+
 def _category(subject: str, text: str) -> str:
     """Where an announcement belongs, before its direction is read."""
     both = f"{subject} {text}"
     # A governance red flag wins whatever subject it was filed under.
     if _GOVERNANCE.search(both):
-        return "governance"
+        return "legal" if _relieved(both) else "governance"
     if subject in _SUBJECT_CATEGORY:
         category = _SUBJECT_CATEGORY[subject]
         if category == "insider" and _PLEDGE.search(both):
@@ -340,6 +423,10 @@ def _category(subject: str, text: str) -> str:
 def _direction(category: str, subject: str, text: str) -> int:
     both = f"{subject} {text}"
     if category == "orders":
+        # SEBI's "Awarding of order(s)" is the company giving an order, but most companies file the ones they won
+        # under it (17 of 189 were placed, Jun-Dec 2026): a bare heading says neither until its filing is read.
+        if _PLACED.search(text) or (subject.startswith("awarding") and not _won(text)):
+            return 0
         return 1
     if category == "capacity":
         if _DELAY.search(both):
@@ -356,7 +443,7 @@ def _direction(category: str, subject: str, text: str) -> int:
     if category == "disruption":
         return -1
     if category == "governance":
-        return -1
+        return 0 if _NO_DEFAULT.search(text) else -1
     if category == "payouts":
         if _FOLLOW_UP.search(both):
             return 0
@@ -378,7 +465,7 @@ def _direction(category: str, subject: str, text: str) -> int:
             return 1
         return -1
     if category == "legal":
-        if _FAVOURABLE.search(both):
+        if _relieved(both) or _FAVOURABLE.search(both):
             return 1
         if _SEVERE_REGULATOR.search(both):
             return -1
@@ -467,11 +554,12 @@ def payout_kind(category: str, event: str | None, subject: str, summary: str) ->
 
 def read_when_neutral(category: str, event: str | None, subject: str, summary: str) -> bool:
     """A neutral filing still read: a rating (did the grade move?), a dividend or buyback (its price a share),
-    a legal matter (a penalty, a demand, or one dropped? most headings say only "orders passed")
+    a legal matter (a penalty, a demand, or one dropped? most headings say only "orders passed"),
+    an order (won or placed?)
     and NSE's form for an issue of securities (its kind and size, read without a model)."""
     if category == "fund_raise":
         return "xbrl" in subject.lower() and "issuance" in summary.lower()
-    return category in ("rating", "legal") or payout_kind(category, event, subject, summary) is not None
+    return category in ("rating", "legal", "orders") or payout_kind(category, event, subject, summary) is not None
 
 
 def _first(text: str, rules: tuple[tuple[str, str], ...]) -> str | None:
@@ -487,6 +575,9 @@ _GOVERNANCE_EVENTS = (
     ("results_delayed", r"delay|non-submission"),
     ("trading_suspended", r"suspension of trading"),
 )
+#: SEBI's subject for any of the three: which one is in the summary or the filing, never the subject.
+_FRAUD_OR_DEFAULT = "fraud/default/arrest"
+_FRAUD_OR_DEFAULT_EVENTS = (("fraud", r"fraud|forensic|arrest"), ("payment_default", r"default"))
 _FAVOURABLE_EVENTS = (
     ("award", r"\baward\b"),
     ("clean_inspection", r"observation|\beir\b|establishment inspection|voluntary action|\bvai\b"),
@@ -513,7 +604,9 @@ def _event(category: str, direction: int, subject: str, text: str) -> str | None
     """What happened, by the rule that set the category and direction; None where the category is enough."""
     both = f"{subject} {text}"
     if category == "orders":
-        return "order_win"
+        if direction:
+            return "order_win"
+        return "order_placed" if _PLACED.search(text) else None
     if category == "capacity":
         if not direction:
             return "project_delayed"
@@ -529,6 +622,11 @@ def _event(category: str, direction: int, subject: str, text: str) -> str | None
     if category == "disruption":
         return "strike" if re.search(r"\bstrike|lock-?out", both, re.IGNORECASE) else "operations_disrupted"
     if category == "governance":
+        if not direction:
+            return None
+        if subject.startswith(_FRAUD_OR_DEFAULT):
+            said = "" if text.lower().startswith(_FRAUD_OR_DEFAULT) else text
+            return _first(said, _FRAUD_OR_DEFAULT_EVENTS) or "governance_flag"
         return _first(both, _GOVERNANCE_EVENTS) or "governance_flag"
     if category == "payouts":
         if _FOLLOW_UP.search(both):
@@ -552,7 +650,7 @@ def _event(category: str, direction: int, subject: str, text: str) -> str | None
         return "pledge_invoked" if re.search(r"invo(?:k|cation)", both, re.IGNORECASE) else "shares_pledged"
     if category == "legal" and direction:
         if direction > 0:
-            return _first(both, _FAVOURABLE_EVENTS) or "ruling_for_company"
+            return "ruling_for_company" if _relieved(both) else _first(both, _FAVOURABLE_EVENTS) or "ruling_for_company"
         if _SEVERE_REGULATOR.search(both):
             return "regulator_warning"
         return _first(both, _ADVERSE_EVENTS) or "penalty"
@@ -561,18 +659,24 @@ def _event(category: str, direction: int, subject: str, text: str) -> str | None
     return None
 
 
-def corrected(category: str, direction: int, line: str | None) -> Reading | None:
-    """What a filing's own line says it is, when that overrules its heading; None when the heading stands.
+def decided(rules: Reading, named: str | None, *, line: str | None = None, filing: str = "") -> Reading:
+    """The label of a filing the model has read: the event it names, whatever the heading suggested.
 
-    An "order" that is a penalty or a tax demand, whatever subject the company filed it under (Marine's penalty
-    from NSE under "Awarding of order(s)", 30 Nov 2026), and the impact of a legal matter whose heading states none."""
-    text = str(line or "")
-    if not (category == "orders" and _LEGAL.search(text) or category == "legal" and not direction):
-        return None
-    impact = _direction("legal", "", text)
-    if not impact or (category == "orders" and impact > 0):
-        return None
-    return Reading("legal", impact, _event("legal", impact, "", text))
+    On the 104 filings kept apart (tests/fixtures/announcements/known_labels.json; tools.announcement_label_trial,
+    26 Dec 2026) this was right on 91, wrong on 5 and silent on 8; ``classify`` alone on 71, 17 and 16. Code keeps what it can prove about an order: the filing's own words that the company placed
+    it, and that a win the heading does not state is one the model's line states too. "none" is a neutral row; no
+    answer leaves the heading's reading. A rating's grades and a payout's follow-ups are decided by their own rules."""
+    if named is None or rules.category in ("rating", "payouts", "fund_raise"):
+        return rules
+    if named == "order_win":
+        if _PLACED.search(filing):
+            named = "order_placed"
+        elif rules.event != "order_win" and (_FORM_OTHER_SIDE in filing or not _won(str(line or ""))):
+            named = "none"
+    if named not in MODEL_LABELS:
+        return Reading(rules.category)
+    category, direction, _ = MODEL_LABELS[named]
+    return Reading(category, direction, named)
 
 
 def classify(record: dict[str, Any]) -> Reading:

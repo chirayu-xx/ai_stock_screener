@@ -57,6 +57,7 @@ const GROUP_OF = new Map(ANNOUNCEMENT_GROUPS.flatMap((group) => group.categories
  */
 export const EVENTS = {
   order_win: "Order win",
+  order_placed: "Order placed",
   capacity_added: "Capacity added",
   capacity_expansion: "Capacity expansion",
   operations_resumed: "Operations resumed",
