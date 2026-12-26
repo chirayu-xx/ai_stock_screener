@@ -37,6 +37,14 @@ export const LIVE_DENOMINATORS: Record<string, string> = {
 
 type Group = { scope: "market" | "sector" | "industry"; name: string };
 
+/** One group's live counts, once: the hook's request, and the header menu's. */
+export async function readLiveBreadth(market: MarketCode, group: Group, fromR2: boolean): Promise<{ data: unknown; error: unknown }> {
+  if (fromR2) return liveApi({ market, kind: "breadth", scope: group.scope, name: group.name });
+  return lazyClient()
+    .then((client) => client.rpc("live_breadth", { p_market: market, p_scope: group.scope, p_name: group.name }))
+    .catch(importFailed);
+}
+
 function share(counts: Record<string, number> | null | undefined, key: string) {
   const total = counts?.[LIVE_DENOMINATORS[key]];
   const count = counts?.[key];
@@ -60,17 +68,7 @@ export function useLiveBreadth(market: MarketCode, group: Group): LiveBreadth | 
     const tick = async () => {
       clearTimeout(timer);
       if (document.visibilityState !== "visible") return;
-      const { data: fresh, error } = fromR2
-        ? await liveApi({ market, kind: "breadth", scope: group.scope, name: group.name })
-        : await lazyClient()
-            .then((client) =>
-              client.rpc("live_breadth", {
-                p_market: market,
-                p_scope: group.scope,
-                p_name: group.name,
-              }),
-            )
-            .catch(importFailed);
+      const { data: fresh, error } = await readLiveBreadth(market, { scope: group.scope, name: group.name }, fromR2);
       if (stopped) return;
       // A failed read keeps the last counts; the next poll tries again.
       if (!error && fresh) {

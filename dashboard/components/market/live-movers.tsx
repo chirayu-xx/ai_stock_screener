@@ -25,6 +25,7 @@ import {
   type LiveMover,
 } from "@/lib/live-market";
 import { indexSlug } from "@/lib/indices.mjs";
+import { askedIndex } from "@/lib/market-menu.mjs";
 import { MOVER_PERIODS, periodMovers } from "@/lib/period-movers.mjs";
 import { marketPath, type Market } from "@/lib/markets";
 import { importFailed, lazyClient, liveApi } from "@/lib/supabase/lazy-client";
@@ -78,10 +79,13 @@ function usePublishedMovers(market: Market, wanted: boolean): { loaded: boolean;
 
 export function LiveMovers({
   market,
+  asked = null,
   initial,
   failed = false,
 }: {
   market: Market;
+  /** The index the address names (`?index=nifty-bank`), shown until another is picked. */
+  asked?: string | null;
   initial: LiveMarket | null;
   /** The server's read failed, as opposed to finding no quotes. */
   failed?: boolean;
@@ -98,7 +102,8 @@ export function LiveMovers({
   const [side, setSide] = useState<Side>("gainers");
 
   const indices = (live ? data?.indices : closed?.indices) ?? [];
-  const index = indices.find((entry) => entry.name === chosen) ?? indices[0];
+  const shown = chosen ?? askedIndex(asked, indices);
+  const index = indices.find((entry) => entry.name === shown) ?? indices[0];
   const label = MOVER_PERIODS.find((entry) => entry.value === period)?.label ?? "";
   const over = PERIOD_PHRASE[period];
 

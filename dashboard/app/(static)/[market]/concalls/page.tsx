@@ -3,8 +3,7 @@ import { Suspense } from "react";
 
 import { ConcallsSkeleton } from "@/components/concalls/concalls-skeleton";
 import { ConcallsView } from "@/components/concalls/concalls-view";
-import { ToolsNav } from "@/components/tools-nav";
-import { MARKET_SLUGS, marketFromSlug } from "@/lib/markets";
+import { MARKET_SLUGS } from "@/lib/markets";
 
 export const metadata: Metadata = { title: "Concalls" };
 
@@ -16,13 +15,10 @@ export function generateStaticParams() {
   return MARKET_SLUGS.map((market) => ({ market }));
 }
 
-export default async function ConcallsPage({ params }: PageProps<"/[market]/concalls">) {
+export default function ConcallsPage() {
   return (
-    <>
-      <ToolsNav market={marketFromSlug((await params).market)!} />
-      <Suspense fallback={<ConcallsSkeleton />}>
-        <ConcallsView />
-      </Suspense>
-    </>
+    <Suspense fallback={<ConcallsSkeleton />}>
+      <ConcallsView />
+    </Suspense>
   );
 }

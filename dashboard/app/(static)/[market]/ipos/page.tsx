@@ -3,8 +3,7 @@ import { Suspense } from "react";
 
 import { IposSkeleton } from "@/components/ipos/ipos-skeleton";
 import { IposView } from "@/components/ipos/ipos-view";
-import { ToolsNav } from "@/components/tools-nav";
-import { MARKET_SLUGS, marketFromSlug } from "@/lib/markets";
+import { MARKET_SLUGS } from "@/lib/markets";
 
 export const metadata: Metadata = { title: "IPOs" };
 
@@ -16,13 +15,10 @@ export function generateStaticParams() {
   return MARKET_SLUGS.map((market) => ({ market }));
 }
 
-export default async function IposPage({ params }: PageProps<"/[market]/ipos">) {
+export default function IposPage() {
   return (
-    <>
-      <ToolsNav market={marketFromSlug((await params).market)!} />
-      <Suspense fallback={<IposSkeleton />}>
-        <IposView />
-      </Suspense>
-    </>
+    <Suspense fallback={<IposSkeleton />}>
+      <IposView />
+    </Suspense>
   );
 }

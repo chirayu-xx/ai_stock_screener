@@ -71,7 +71,8 @@ export function GlobalSearchButton() {
       onClick={openSearch}
       className={cn(
         "text-muted-foreground hover:text-foreground",
-        "lg:mr-1.5 lg:w-56 lg:justify-start lg:gap-2 lg:border-input lg:bg-muted/60 lg:px-2.5 lg:font-normal lg:hover:bg-muted",
+        // Narrower where the bar holds the tabs and an open page's name in one row ("Market / Announcements").
+        "lg:mr-1.5 lg:w-56 xl:max-[87.5rem]:w-40 lg:justify-start lg:gap-2 lg:border-input lg:bg-muted/60 lg:px-2.5 lg:font-normal lg:hover:bg-muted",
       )}
       aria-label="Search stocks and indices"
       aria-keyshortcuts="Meta+K Control+K"
@@ -79,7 +80,7 @@ export function GlobalSearchButton() {
     >
       <Search className="size-4" aria-hidden />
       <span className="hidden text-sm lg:inline">Search stocks…</span>
-      <kbd className="ml-auto hidden rounded-[4px] border bg-card px-1.5 text-[10px] leading-4 font-medium text-muted-foreground lg:inline">
+      <kbd className="ml-auto hidden rounded-[4px] border bg-card px-1.5 text-[10px] leading-4 font-medium text-muted-foreground lg:inline xl:max-[87.5rem]:hidden">
         ⌘K
       </kbd>
     </Button>

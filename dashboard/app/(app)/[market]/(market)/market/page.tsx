@@ -18,7 +18,7 @@ const BREADTH_KEYS = ["sector", "industry", "list", "range", "unit"];
  * The Market tab's first page: each index's movers, today's from the
  * five-minute quotes and the week's to the year's from the close
  * (components/market/live-movers.tsx). Sectors and breadth
- * are the tab's other pages ((market)/layout.tsx).
+ * are the tab's other pages (lib/market-pages.ts).
  */
 export default async function MarketPage({ params, searchParams }: PageProps<"/[market]/market">) {
   const market = marketFromSlug((await params).market)!;
@@ -34,14 +34,15 @@ export default async function MarketPage({ params, searchParams }: PageProps<"/[
       {/* Streamed, so the page never waits on the read: the skeleton holds
           its place until it lands. */}
       <Suspense fallback={<LiveMoversSkeleton />}>
-        <LiveMoversSection market={market} />
+        <LiveMoversSection market={market} index={typeof query.index === "string" ? query.index : null} />
       </Suspense>
     </div>
   );
 }
 
 /** Today's movers, read on the server and kept current in the browser. */
-async function LiveMoversSection({ market }: { market: Market }) {
+async function LiveMoversSection({ market, index }: { market: Market; index: string | null }) {
   const { live, failed } = await getLiveMarket(market.code);
-  return <LiveMovers market={market} initial={live} failed={failed} />;
+  // Keyed, so another index picked in the header's menu opens it over one picked on the page.
+  return <LiveMovers key={index} market={market} asked={index} initial={live} failed={failed} />;
 }

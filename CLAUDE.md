@@ -1122,7 +1122,9 @@ dashboard/    Next.js front end, with its own README; routes are nested
               under /[market] (/ind, /us; /nse redirects). Concalls, Results and Returns
               share the header's Tools tab (`lib/tools.ts`, the `(tools)` route group);
               Today's movers (/market), Sectors and Breadth share the Market tab
-              (`lib/market-pages.ts`, the `(market)` route group)
+              (`lib/market-pages.ts`, the `(market)` route group). Each tab opens a menu
+              of its pages (`components/nav-menu.tsx`); Market's reads its figures from
+              the pages' own R2 objects when opened, never before (`lib/market-menu-reads.ts`)
 ```
 
 ## Gotchas

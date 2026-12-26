@@ -164,6 +164,11 @@ export function formatDate(value: string | null | undefined): string {
   });
 }
 
+/** A session date beside a figure, where the year is not in question: "24 Dec". */
+export function formatDayMonth(value: string): string {
+  return new Date(value).toLocaleDateString(EN_IN, { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
 export function formatDateTimeIST(value: string | null | undefined): string {
   if (isMissing(value)) return MISSING;
   const parsed = new Date(value);
