@@ -1,0 +1,6 @@
+# The narrator of the reels (tools/reel_voice.py): Kokoro on the CPU. Only the
+# Reels workflow's render job installs this, on its own. Deliberately outside
+# requirements.in: nothing in the scoring path imports it. Edit this file, then
+# regenerate the lock (see its header).
+kokoro-onnx==0.7.0
+soundfile>=0.13.0

@@ -9,6 +9,7 @@ npx huashu-motion@0.6.1 sound reels/out/ipo-2026-12-30
 npx huashu-motion@0.6.1 render reels/out/ipo-2026-12-30 --blur
 ```
 
+`tools/reel_voice.py` adds the narration (Kokoro `af_heart`, `requirements-voice.txt`); its lines are rules over the data file.
 Edit `template/` and `data/`, never `out/`. Every word on screen comes from the data file: nothing is written by a model at render time.
 No price, price move, opinion or grey market premium goes in one. A filing's quote must be in the filing, or the build stops.
 `tools/buffer_post.py` sends the reel (Instagram) and the card (X) to Buffer, with hashtags: published at once when the `REELS_AUTOPOST` repository variable is `true`, else drafts.

@@ -102,7 +102,10 @@ def post_input(channel: dict[str, Any], story: dict[str, Any], asset: dict[str, 
     if publish and at:
         post["dueAt"] = at.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     if instagram:
-        post["metadata"] = {"instagram": {"type": "reel" if "video" in asset else "post", "shouldShareToFeed": True}}
+        reel = "video" in asset
+        post["metadata"] = {"instagram": {"type": "reel" if reel else "post", "shouldShareToFeed": True}}
+        if reel:  # its narrator is a synthetic voice, which Instagram asks to be told
+            post["metadata"]["instagram"]["isAiGenerated"] = True
     return post
 
 
