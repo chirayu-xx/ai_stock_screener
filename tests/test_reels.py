@@ -25,6 +25,7 @@ from tools.reel_filing import (
     winner,
     words_of,
 )
+from tools.reel_voice import Cue, cues, detail, fitted, grade, headline, spoken
 
 RATING_TAG = KINDS["rating_upgrade"].tag
 
@@ -330,6 +331,58 @@ class CaptionTests(unittest.TestCase):
         self.assertEqual(x_length("₹1–2"), 5)
 
 
+class VoiceTests(unittest.TestCase):
+    STORY = {"kind": "filing", "company": "Acme Industries", "amount": "₹2,534 cr", "event": "Order win",
+             "what": "Won order for 700 buses from the city.", "count": "1 of 419 filings that day."}
+
+    def test_figures_units_ratings_and_initials_are_said_in_words(self):
+        for written, said in (
+            ("₹2,534 cr", "2534 crore rupees"), ("₹2,000–2,500 cr", "2000 to 2500 crore rupees"), ("₹425 a share", "425 rupees a share"),
+            ("170 MW of new capacity", "170 megawatts of new capacity"), ("170 MW Unit 3", "170 megawatt Unit 3"), ("30 mtpa", "30 million tonnes a year"),
+            ("U.S. FDA approval", "U S F D A approval"), ("BEML and GAIL", "B E M L and Gail"), ("L&T", "L and T"), ("8X8", "8 by 8"), ("Basel-III bonds", "Basel 3 bonds"),
+        ):
+            self.assertEqual(spoken(written), said)
+        self.assertEqual([grade(r) for r in ("AAA", "AA-", "A+", "BBB", "BB+")], ["triple A", "double A minus", "A plus", "triple B", "double B plus"])
+
+    def test_the_headline_says_what_happened_and_to_whom(self):
+        for change, said in (
+            ({}, "Acme Industries has won an order worth ₹2,534 cr."),
+            ({"event": "Order won by a subsidiary"}, "A subsidiary of Acme Industries has won an order worth ₹2,534 cr."),
+            ({"event": "Buyback approved"}, "Acme Industries has approved a buyback of ₹2,534 cr."),
+            ({"event": "Rating downgrade", "amount": "AA → AA-"}, "Acme Industries' credit rating has been downgraded."),
+            ({"event": "Subsidiary's rating upgrade", "amount": "A- → A"}, "The credit rating of a subsidiary of Acme Industries has been upgraded."),
+            ({"event": "Outlook raised", "amount": "Negative → Stable"}, "Acme Industries' rating outlook has been raised."),
+            ({"event": "Tentative approval", "amount": "USFDA approval"}, "Acme Industries has received tentative approval from the USFDA."),
+            ({"event": "Capacity approved", "amount": "30 mtpa"}, "Acme Industries has approved 30 mtpa of new capacity."),
+        ):
+            self.assertEqual(headline({**self.STORY, **change})[0], said)
+
+    def test_the_detail_is_a_sentence(self):
+        for what, said in (
+            ("Won order for 700 buses from the city.", ("It's for 700 buses from the city.", "It's for 700 buses.")),
+            ("Won order from ONGC for gas services.", ("It's from ONGC for gas services.", "It's from ONGC.")),
+            ("Won order from Virginia, USA, for transformers.", ("It's from Virginia, USA, for transformers.", "It's from Virginia, USA.")),
+            ("Won supply order from US hyperscaler.", ("It won a supply order from US hyperscaler.",)),
+            ("Won AI contract with Quantum.", ("It won an AI contract with Quantum.",)),
+            ("Received U.S. FDA approval for Vortioxetine Tablets.", ("It's for Vortioxetine Tablets.",)),
+            ("Buyback at ₹425 a share.", ("The price is ₹425 a share.",)),
+            ("CRISIL upgraded Bank of India's bonds.", ("CRISIL upgraded Bank of India's bonds.",)),
+        ):
+            self.assertEqual(detail({"what": what}), said)
+
+    def test_a_line_gives_way_to_a_shorter_one_and_never_runs_over(self):
+        lines = [Cue(0, 4, ("x" * 50, "x" * 30)), Cue(3, 6, ("y" * 90,)), Cue(5, 9, ("z" * 20,))]
+        said = fitted(lines, lambda text, speed: len(text) / 10 / speed)
+        self.assertEqual([(start, text[0], len(text), speed) for start, text, speed in said], [(0, "x", 30, 1.0), (5, "z", 20, 1.0)])
+
+    def test_every_kind_has_its_lines(self):
+        self.assertEqual(len(cues(self.STORY)), 4)
+        ipo = {"kind": "ipo", "headline": "2 mainboard IPOs close today.", "ipos": [{"name": "Oswal Cables", "band": "₹100–106"}, {"name": "New One"}]}
+        self.assertEqual([cue.texts[0] for cue in cues(ipo)[:3]], ["2 mainboard IPOs close today.", "Oswal Cables, at up to 106 rupees a share.", "New One."])
+        ipo["ipos"] *= 2
+        self.assertEqual(cues(ipo)[1].texts, ("Oswal Cables.",))
+
+
 class PublishTests(unittest.TestCase):
     X = {"id": "x", "name": "cupel_research", "service": "twitter", "type": "profile"}
     INSTAGRAM = {"id": "i", "name": "cupel_research", "service": "instagram", "type": "business"}
@@ -372,6 +425,7 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(buffer.posts["x"]["assets"], [{"image": {"id": "card.png"}}])
         self.assertEqual(buffer.posts["i"]["assets"][0]["video"]["id"], "reel.mp4")
         self.assertEqual(buffer.posts["i"]["metadata"]["instagram"]["type"], "reel")
+        self.assertIs(buffer.posts["i"]["metadata"]["instagram"]["isAiGenerated"], True)
 
     def test_switched_off_everything_is_a_draft(self):
         buffer = self.Fake()
