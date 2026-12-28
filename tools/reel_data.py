@@ -1,9 +1,10 @@
-"""Pick a day's story and write its data file: ``python -m tools.reel_data ipo|flows|filing [--date YYYY-MM-DD]``.
+"""Pick a day's story and write its data file: ``python -m tools.reel_data ipo|flows|filing|issues [--date YYYY-MM-DD]``.
 
 ``ipo``: the mainboard issues that close that day, from ``live/NSE/ipos.json``. ``flows``: the session's
 FII and DII cash-market activity and the foreign bulk and block deals of ``BIG_DEAL_CRORE`` or more, from
 ``live/NSE/fii-dii-flows.json`` and ``fpi-flows.json``. ``filing``: what ``tools/reel_filing.py`` chooses,
-each with the time it goes out. Prints the files' names, or nothing when the day has
+each with the time it goes out; with ``--next``, the best one not sent yet, to go out at once. ``issues``: the hour's
+IPO card, for an hour with no filing (``issue_stories``). Prints the files' names, or nothing when the day has
 no such story (no issue closing, a holiday, figures not in yet). Reads R2 only. No price move and no
 opinion goes in a post, and a figure the exchange has not given is left out, never guessed.
 """
@@ -15,14 +16,14 @@ import json
 import logging
 import re
 import tempfile
-from collections.abc import Iterable
-from datetime import date, datetime, timedelta
+from collections.abc import Callable, Iterable
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from screener.numeric import round_half_up
-from tools.build_reel import REELS
+from tools.build_reel import REELS, SENT
 from tools.reel_filing import SLOTS, filing_stories
 from tools.storage_peek import readable
 
@@ -32,6 +33,8 @@ IST = ZoneInfo("Asia/Kolkata")
 SHOWN_ISSUES = 4
 SHOWN_DEALS = 3
 BIG_DEAL_CRORE = 100
+BIDS_FROM = time(12)              # bidding opens at 10:00, and an hour of it says little
+STALE_BIDS = timedelta(minutes=90)
 _LEGAL_FORM = re.compile(r"\s*(\(India\))?\s*(Limited|Ltd\.?)$", re.IGNORECASE)
 
 
@@ -60,6 +63,19 @@ def tag(words: str) -> str:
     return re.sub(r"[^A-Za-z0-9]", "", words.removesuffix(".BO"))
 
 
+def offer(issue: dict[str, Any]) -> dict[str, str]:
+    """An issue's terms in words; one the exchange has not given is left out."""
+    low, high, lot, size = (issue.get(k) for k in ("price_low", "price_high", "lot_size", "issue_size"))
+    shown = {"name": short_name(issue["company"])}
+    if high:
+        shown["band"] = f"₹{plain(low)}–{plain(high)}" if low and low != high else f"₹{plain(high)}"
+    if high and lot:
+        shown |= {"lot": f"₹{grouped(lot * high)}", "shares": f"{grouped(lot)} shares"}
+    if size:
+        shown["size"] = f"₹{grouped(size / 1e7)} cr"
+    return shown
+
+
 def ipo_story(issues: Iterable[dict[str, Any]], day: date) -> dict[str, Any] | None:
     closing = [i for i in issues if i.get("board") == "Mainboard" and i.get("close_date") == day.isoformat()]
     if not closing:
@@ -70,18 +86,7 @@ def ipo_story(issues: Iterable[dict[str, Any]], day: date) -> dict[str, Any] | N
     def leaf(when: date) -> dict[str, str]:
         return {"day": str(when.day), "month": when.strftime("%B")}
 
-    def card(issue: dict[str, Any]) -> dict[str, str]:
-        low, high, lot, size = (issue.get(k) for k in ("price_low", "price_high", "lot_size", "issue_size"))
-        shown = {"name": short_name(issue["company"])}
-        if high:
-            shown["band"] = f"₹{plain(low)}–{plain(high)}" if low and low != high else f"₹{plain(high)}"
-        if high and lot:
-            shown |= {"lot": f"₹{grouped(lot * high)}", "shares": f"{grouped(lot)} shares"}
-        if size:
-            shown["size"] = f"₹{grouped(size / 1e7)} cr"
-        return shown
-
-    cards = [card(issue) for issue in closing]
+    cards = [offer(issue) for issue in closing]
     lines = [f"{c['name']}: {c['band']}" if "band" in c else c["name"] for c in cards]
     closes = "mainboard IPO closes" if count == 1 else "mainboard IPOs close"
     return {
@@ -96,6 +101,84 @@ def ipo_story(issues: Iterable[dict[str, Any]], day: date) -> dict[str, Any] | N
                                 "Source: NSE. Not investment advice."]),
         "tags": [*(tag(c["name"]) for c in cards[:SHOWN_DEALS]), "IPO", "NSE"],
     }
+
+
+def times(value: float | None) -> str | None:
+    return None if value is None else f"{round_half_up(value, 2):.2f}x"
+
+
+def issue_stories(issues: Iterable[dict[str, Any]], now: datetime) -> dict[str, dict[str, Any]]:
+    """The IPO cards that are true at this hour, by name, the ones that are news once a day first: who lists, opens
+    and closes next, then the bids so far, which are new each hour. Mainboard only. A listing's price is never in one."""
+    mainboard = sorted((i for i in issues if i.get("board") == "Mainboard"), key=lambda issue: -(issue.get("issue_size") or 0))
+    today, tomorrow = now.date(), now.date() + timedelta(days=1)
+    trading = now.time() < time(16)
+
+    def on(field: str, day: date) -> list[dict[str, Any]]:
+        return [i for i in mainboard if i.get(field) == day.isoformat()]
+
+    def bids_at(issue: dict[str, Any]) -> datetime | None:
+        """When the exchange gave the issue's bids, while they are still the latest."""
+        at = issue.get("subscription_as_of") and datetime.fromisoformat(issue["subscription_as_of"])
+        return at if at and issue.get("subscription_total") is not None and at.date() == today and now - at <= STALE_BIDS else None
+
+    def terms(issue: dict[str, Any]) -> list[tuple[str, str | None]]:
+        shown = offer(issue)
+        return [("Price band", shown.get("band")), ("One lot", shown.get("lot")), ("Issue size", shown.get("size"))]
+
+    def listing(issue: dict[str, Any]) -> list[tuple[str, str | None]]:
+        price = issue.get("issue_price") or issue.get("price_high")
+        return [("Issue price", price and f"₹{plain(price)}"), ("Subscribed", times(issue.get("subscription_total"))), terms(issue)[2]]
+
+    def closing(issue: dict[str, Any]) -> list[tuple[str, str | None]]:
+        return [*terms(issue)[:2], ("Subscribed so far", times(issue["subscription_total"]) if bids_at(issue) else None)]
+
+    def bids(issue: dict[str, Any]) -> list[tuple[str, str | None]]:
+        by = {row["category"]: row.get("times") for row in issue.get("subscription") or []}
+        return [("Total", times(issue["subscription_total"])), *((who, times(by.get(who))) for who in ("QIB", "NII", "Retail"))]
+
+    def count(n: int, verb: str, when: str) -> str:
+        return f"{n} mainboard {'IPO' if n == 1 else 'IPOs'} {verb}{'s' if n == 1 else ''} {when}."
+
+    def dated(day: date) -> str:
+        return f"{day.strftime('%A')}, {day.day} {day.strftime('%B')}"
+
+    found: dict[str, dict[str, Any]] = {}
+
+    def add(name: str, group: list[dict[str, Any]], headline: str, when: str, cells: Callable[..., list[tuple[str, str | None]]],
+            told: str) -> None:
+        """One card; ``told`` is the cell the caption gives beside each name."""
+        if not group:
+            return
+        shown = [{"name": short_name(i["company"]), "cells": [[k, v] for k, v in cells(i) if v]} for i in group]
+        lines = [": ".join([s["name"], *(f"issue price {v}" if k == "Issue price" else v for k, v in s["cells"] if k == told)]) for s in shown]
+        found[f"issues-{name}"] = {
+            "kind": "issues", "headline": headline, "when": when, "issues": shown[:SHOWN_ISSUES],
+            "note": "Source: NSE. Not investment advice.",
+            "caption": "\n\n".join([f"{headline.rstrip('.')}: {when}.", "\n".join(lines), "Source: NSE. Not investment advice."]),
+            "tags": [*(tag(s["name"]) for s in shown[:SHOWN_DEALS]), "IPO", "NSE"],
+        }
+
+    if trading:
+        lists = on("listing_date", today)
+        add(f"{today}-lists", lists, "1 company lists on NSE today." if len(lists) == 1 else f"{len(lists)} companies list on NSE today.",
+            dated(today), listing, "Issue price")
+        opens = on("open_date", today)
+        add(f"{today}-opens", opens, count(len(opens), "open", "today"), dated(today), terms, "Price band")
+    closes = on("close_date", tomorrow)
+    add(f"{today}-closes", closes, count(len(closes), "close", "tomorrow"), dated(tomorrow), closing, "Price band")
+    ahead = next((day for day in (today + timedelta(days=n) for n in (1, 2, 3)) if on("open_date", day)), None)
+    if ahead:  # named by the day they open, so a weekend tells it once
+        nexts = on("open_date", ahead)
+        add(f"{ahead}-ahead", nexts, count(len(nexts), "open", "tomorrow" if ahead == tomorrow else f"on {ahead.strftime('%A')}"),
+            f"{ahead.day} {ahead.strftime('%B')}", terms, "Price band")
+    if now.time() >= BIDS_FROM:
+        bidding = [i for i in mainboard if (i.get("open_date") or "9") <= today.isoformat() <= (i.get("close_date") or "0") and bids_at(i)]
+        if bidding:
+            at = min(filter(None, map(bids_at, bidding)))
+            clock = f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
+            add(f"{today}-bids-{at:%H%M}", bidding, "IPO subscription so far", f"{today.day} {today.strftime('%B')}, {clock}", bids, "Total")
+    return found
 
 
 def flows_story(rows: list[dict[str, Any]], deal_day: dict[str, Any] | None, day: date) -> dict[str, Any] | None:
@@ -134,8 +217,8 @@ def flows_story(rows: list[dict[str, Any]], deal_day: dict[str, Any] | None, day
     }
 
 
-def filings(day: date, read) -> list[dict[str, Any]]:
-    """The day's filings, each with the time it goes out."""
+def filings(day: date, read, sent: Callable[[str], bool], *, at_once: bool = False) -> dict[str, dict[str, Any]]:
+    """The day's filings not sent yet, by name: each with the time it goes out, or the best one, to go out at once."""
     from screener.nse_archive import download
 
     sectors = read("sectors/NSE/weights.json")
@@ -145,19 +228,28 @@ def filings(day: date, read) -> list[dict[str, Any]]:
         slug = read("sectors/NSE/symbols.json")["symbols"][symbol]
         return next(short_name(m["c"]) for m in read(f"sectors/NSE/{slug}.json")["members"] if m["s"] == symbol)
 
+    def name(symbol: str) -> str:
+        return f"filing-{day}-{tag(symbol)}"
+
     with tempfile.TemporaryDirectory() as folder:
-        stories = filing_stories(
+        found = filing_stories(
             read("live/NSE/announcements.json")["rows"], caps, day, name_of=name_of,
             fetch=lambda url: download(url, Path(folder)),
-            read_that_day=lambda filed: len(read(f"live/NSE/announcements-day/{filed}.json")["rows"]))
-    return [{**story, "publish_at": datetime.combine(day + timedelta(days=after), at, IST).isoformat()}
-            for story, (after, at) in zip(stories, SLOTS, strict=False)]
+            read_that_day=lambda filed: len(read(f"live/NSE/announcements-day/{filed}.json")["rows"]),
+            sent=lambda symbol: sent(name(symbol)), **({"limit": 1} if at_once else {}))
+    if at_once:
+        return {name(story["symbol"]): story for story in found}
+    return {name(story["symbol"]): {**story, "publish_at": datetime.combine(day + timedelta(days=after), at, IST).isoformat()}
+            for story, (after, at) in zip(found, SLOTS, strict=False)}
 
 
-def stories(kind: str, day: date, read) -> dict[str, dict[str, Any]]:
+def stories(kind: str, day: date, read, sent: Callable[[str], bool], *, at_once: bool = False, now: datetime | None = None) -> dict[str, dict[str, Any]]:
     """The day's stories of a kind, by the name of their files."""
     if kind == "filing":
-        return {f"filing-{day}-{tag(story['symbol'])}": story for story in filings(day, read)}
+        return filings(day, read, sent, at_once=at_once)
+    if kind == "issues":
+        cards = issue_stories(read("live/NSE/ipos.json")["rows"], datetime.combine(day, (now or datetime.now(IST)).time(), IST))
+        return dict(next(([item] for item in cards.items() if not sent(item[0])), []))
     if kind == "ipo":
         story = ipo_story(read("live/NSE/ipos.json")["rows"], day)
     else:
@@ -169,8 +261,9 @@ def main() -> int:
     from storage.object_backend import r2_from_env
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("kind", choices=["ipo", "flows", "filing"])
+    parser.add_argument("kind", choices=["ipo", "flows", "filing", "issues"])
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(IST).date())
+    parser.add_argument("--next", action="store_true", help="filing: only the best one not sent yet, to go out at once")
     args = parser.parse_args()
     store = r2_from_env(read_only=True)
 
@@ -180,7 +273,7 @@ def main() -> int:
             raise FileNotFoundError(f"{path} is not in R2")
         return json.loads(readable(body))
 
-    picked = stories(args.kind, args.date, read)
+    picked = stories(args.kind, args.date, read, lambda name: store.get(SENT.format(name)) is not None, at_once=args.next)
     if not picked:
         logger.warning("No %s story for %s", args.kind, args.date)
     (REELS / "data").mkdir(exist_ok=True)

@@ -2,9 +2,9 @@
 
 The pick is a rule, never a model (owner, 26 Dec 2026). Of what the ``LARGEST`` companies filed since the last
 evening run it takes order wins, buybacks approved, credit ratings moved, approvals granted and capacity added
-(``KINDS``): those with a value largest first against the company's market value, then the rest by the company's
-size, one a company, ``A_DAY`` at most. The figure or name a post rests on must be found in the filing's own
-words, or the filing is passed over.
+(``KINDS``): those with a value (``worth_telling``) largest first against the company's market value, then the rest
+by the company's size, one a company. An hourly run takes the best one not yet sent, the evening run what is left
+(``SLOTS``). The figure or name a post rests on must be found in the filing's own words, or the filing is passed over.
 """
 
 from __future__ import annotations
@@ -21,12 +21,13 @@ from screener.announcement_detail import amount_spans, form_text
 
 logger = logging.getLogger(__name__)
 
-LARGEST = 1000
+LARGEST = 2000
 MIN_SHARE = 0.01
+ANY_COMPANY_CRORE = 100  # news at any company: ABB's order of Rs 271 crore is 0.2% of it (21 Dec 2026)
+MIN_CRORE = 25           # 1% of the smallest companies is an order of Rs 4 crore
 MIN_MEGAWATTS = 50
-A_DAY = 6
-#: When the day's filings go out, best first: (days after, hour). Buffer's free plan holds ten waiting posts a channel.
-SLOTS = ((0, time(21)), (0, time(21, 45)), (0, time(22, 30)), (1, time(7, 45)), (1, time(12, 30)), (1, time(17, 30)))
+#: When the filings the hourly runs left go out, best first: (days after, hour). The next day's own runs start at 10:00.
+SLOTS = ((0, time(21)), (0, time(21, 45)), (0, time(22, 30)), (1, time(7, 45)))
 REFILED_DAYS = 30
 RUN_AT = time(20, 30)
 PAGE_HEIGHT = 490.0  # points of the page a reel shows
@@ -43,7 +44,7 @@ _AGENCY = r"\[?(?:CRISIL|CARE|ICRA|IND|India Ratings|ACUITE|BWR|Brickwork|Infome
 _MOVE = re.compile(r"^([A-D]{1,3}[+-]?)/(Stable|Positive|Negative) → ([A-D]{1,3}[+-]?)/(Stable|Positive|Negative) · ")
 _CAPACITY = re.compile(r"(?<![\d.,])\d[\d,]*(?:\.\d+)?\s?(?:MWh|MWp|MW|GW|GWh|MTPA|MMTPA|TPD|TPA|KLPD)\b", re.IGNORECASE)
 _BUILT = re.compile(r"^(?:Commissioned|Commenced|Started|Declared|Added|Expanded|Approved)\b", re.IGNORECASE)
-_APPROVED = re.compile(r"^(?:Received|Got)\b.*\b(?:FDA|CDSCO|DCGI|EMA|MHRA|Health Canada|ANVISA|TGA)\b.*\bapproval for\b", re.IGNORECASE)
+_APPROVED = re.compile(r"^(?:Received|Got)\b.*\b(?:(?:US)?FDA|CDSCO|DCGI|EMA|MHRA|Health Canada|ANVISA|TGA)\b.*\bapproval for\b", re.IGNORECASE)
 _VERB = re.compile(r"^(?:Won|Secured|Received|Bagged|Got|Commissioned|Commenced|Started|Declared|Added|Expanded|Approved|Upgraded)\b")
 #: Not a firm order, whatever its label: Happy Forgings' "non-binding mandate" (23 Dec 2026), a memorandum of understanding.
 _NOT_FIRM = re.compile(r"non[- ]binding|memorandum of understanding|\bMoU\b|letter of intent|expression of interest", re.IGNORECASE)
@@ -79,6 +80,13 @@ def words_of(row: dict[str, Any]) -> str:
     return re.sub(r"\s+(?:at|to) [A-D]{1,3}[+-]?(?:\s*[/;].*)?$", "", row["title"].rpartition(" · ")[2])
 
 
+def worth_telling(value: float, cap: float) -> bool:
+    """Whether a value (Rs crore) is news at a company of this market value (Rs): large for it, or large for anyone.
+    One above the whole company is left for a person to judge: BLUECLOUDS' Rs 1,425 crore, 111% of it (22 Dec 2026)."""
+    share = value * 1e7 / cap
+    return share <= 1 and (value >= ANY_COMPANY_CRORE or (value >= MIN_CRORE and share >= MIN_SHARE))
+
+
 def candidates(rows: list[dict[str, Any]], caps: dict[str, float], day: date) -> list[dict[str, Any]]:
     """The day's filings worth a post, best first; each new to the last month, and one a company."""
     largest = set(sorted(caps, key=lambda symbol: -caps[symbol])[:LARGEST])
@@ -94,7 +102,7 @@ def candidates(rows: list[dict[str, Any]], caps: dict[str, float], day: date) ->
                    and _filed(row) - timedelta(days=REFILED_DAYS) <= _filed(other) <= after for other in known)
 
     today = [r for r in known if after < _filed(r) <= until
-             and (not KINDS[r["event"]].valued or (share(r) >= MIN_SHARE and not refiled(r)))]
+             and (not KINDS[r["event"]].valued or (worth_telling(r["value"], caps[r["symbol"]]) and not refiled(r)))]
     today.sort(key=lambda r: (-share(r), -caps[r["symbol"]], r["announced_at"]))
     return today
 
@@ -433,13 +441,15 @@ def winner(text: str) -> str:
 
 
 def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date, *, name_of: Callable[[str], str],
-                   fetch: Callable[[str], Path], read_that_day: Callable[[date], int], limit: int = A_DAY) -> list[dict[str, Any]]:
-    """The day's posts, best first. A filing that cannot be read or proved is passed over, never the rest with it."""
+                   fetch: Callable[[str], Path], read_that_day: Callable[[date], int], limit: int = len(SLOTS),
+                   sent: Callable[[str], bool] = lambda symbol: False) -> list[dict[str, Any]]:
+    """The day's posts, best first, but for the companies already ``sent`` today. A filing that cannot be read or
+    proved is passed over, never the rest with it."""
     stories: list[dict[str, Any]] = []
     for row in ranked(rows, caps, day):
         if len(stories) == limit:
             break
-        if any(story["symbol"] == row["symbol"] for story in stories):
+        if any(story["symbol"] == row["symbol"] for story in stories) or sent(row["symbol"]):
             continue
         try:
             found = proof(row, rows, fetch)
