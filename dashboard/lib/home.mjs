@@ -108,6 +108,14 @@ export function fewWatched(symbols) {
   return new Set(symbols).size <= FEW_WATCHED;
 }
 
+/** Heat tiles on Home: past this a long watchlist ran 25 rows down the page. The rest are on Watchlists. */
+export const TILES_SHOWN = 24;
+
+/** What the tiles hold: every other stock, or the largest moves among more than are shown. */
+export function tilesLabel(/** @type {number} */ count) {
+  return count > TILES_SHOWN ? "Largest moves" : "The rest";
+}
+
 /** The reads (lib/home-data.ts loadHome) each Home card is drawn from. */
 const CARD_READS = {
   watchlist: ["watched"],

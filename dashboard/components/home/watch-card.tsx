@@ -6,6 +6,7 @@ import { useHomeSignals } from "@/components/home/use-home-signals";
 import { WatchChips, WatchCount } from "@/components/home/watch-chips";
 import { useMarket } from "@/components/market-provider";
 import type { HomeData } from "@/lib/home-data";
+import { tilesLabel } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { cn } from "@/lib/utils";
 
@@ -35,11 +36,12 @@ export function WatchCard({ data, volumes, failed, className }: {
       more={{ href: marketPath(market.slug, "/watchlists"), label: "All watchlists" }}
       className={className}
     >
+      {rows.length > told.length ? <h3 className={cn(CARD_GROUP, "tabular")}>{`New signals · ${told.length} of ${rows.length}`}</h3> : null}
       {told.length ? <SignalsList rows={told} label={label} /> : null}
       {failed ? <LoadError what="Some updates" className={told.length ? "mt-3" : "mb-3"} /> : null}
       {rest.length ? (
         <>
-          {told.length ? <h3 className={cn(CARD_GROUP, "pb-2 pt-4")}>The rest</h3> : null}
+          {told.length ? <h3 className={cn(CARD_GROUP, "pb-2 pt-4")}>{tilesLabel(rest.length)}</h3> : null}
           <WatchChips symbols={rest} />
         </>
       ) : null}
