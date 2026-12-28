@@ -1,0 +1,31 @@
+name: NSE .in probe
+# Throwaway: does the quote give the opening price on a company's listing day? Reads only.
+on:
+  push:
+    branches: [diag/listing-quote]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements-ci.txt }
+      - run: python -m pip install --quiet -r requirements-ci.txt
+      - run: |
+          python - <<'PY'
+          import json, tempfile
+          from workers.nse_sectors import Exchange
+          from workers.upcoming_events import open_session
+          with tempfile.TemporaryDirectory() as folder:
+              nse = Exchange(lambda: open_session(folder))
+              for symbol, series in (("ANJALILAB", "EQ"), ("ANJALILAB", "BE"), ("CARLINDIA", "EQ"), ("HARITIND", "SM"), ("HARITIND", "ST")):
+                  try:
+                      q = nse.quote(symbol, series)
+                      print("QUOTE", symbol, series, json.dumps({"meta": q.get("metaData"), "at": q.get("lastUpdateTime"), "listed": (q.get("secInfo") or {}).get("listingDate"), "last": (q.get("orderBook") or {}).get("lastPrice")}))
+                  except Exception as exc:
+                      print("QUOTE", symbol, series, type(exc).__name__, str(exc)[:200])
+              nse.close()
+          PY
