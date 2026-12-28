@@ -13,7 +13,7 @@
  */
 
 import { readsOffSupabase } from "./db/table-backend.mjs";
-import { batcher, D1_BINDINGS, runPlan, SOURCES } from "./db/d1-sources.mjs";
+import { batcher, D1_BINDINGS, nearest, runPlan, SOURCES } from "./db/d1-sources.mjs";
 import { withoutVerdict } from "./ratings.mjs";
 import { shellAccess } from "./shell-access.mjs";
 
@@ -67,11 +67,11 @@ export async function serveD1(request, env, verify, setting, cache, ctx) {
   const reads = Array.isArray(body?.reads) ? body.reads : null;
   if (!reads || reads.length > MAX_READS) return reply(400, { error: "bad request" });
 
-  const query = batcher((database) => {
+  const query = batcher(nearest((database) => {
     const db = env[D1_BINDINGS[database]];
     if (!db) throw new Error(`no D1 binding ${D1_BINDINGS[database]}`);
     return db;
-  });
+  }));
   const objectRows = async (market, object) => {
     const file = await env.MARKET_DATA?.get(`live/${market}/${object}.json`);
     return file ? (JSON.parse(await file.text()).rows ?? []) : null;

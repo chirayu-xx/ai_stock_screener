@@ -51,9 +51,11 @@ export function volumeMultiple(volumes) {
  */
 export function homeSignals({ today, snapshot = [], volumes = {}, shareholding = [], deals = [], events = [], seenAt = null, upcoming = [] }) {
   const rows = new Map();
+  // The run names every watched stock it holds; a deal, a volume or a coming date names none.
+  const names = new Map(snapshot.map((row) => [row.symbol, row.company ?? null]));
   const add = (symbol, company, signal, fresh = false) => {
     const row = rows.get(symbol) ?? { symbol, company: null, fresh: false, signals: [] };
-    row.company ??= company ?? null;
+    row.company ??= company ?? names.get(symbol) ?? null;
     row.fresh ||= fresh;
     row.signals.push(signal);
     rows.set(symbol, row);

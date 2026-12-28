@@ -5,7 +5,7 @@ import { SignalsList } from "@/components/home/signals-list";
 import { useHomeSignals } from "@/components/home/use-home-signals";
 import { WatchChips, WatchCount } from "@/components/home/watch-chips";
 import { useMarket } from "@/components/market-provider";
-import type { HomeData } from "@/lib/home-data";
+import type { HomeData, HomeNews } from "@/lib/home-data";
 import { tilesLabel } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { cn } from "@/lib/utils";
@@ -17,15 +17,17 @@ const NEWS_SHOWN = 6;
  * The watched stocks: those with something new listed first, the rest as tiles, so a stock is in
  * the card once.
  */
-export function WatchCard({ data, volumes, failed, className }: {
+export function WatchCard({ data, news, volumes, failed, className }: {
   data: HomeData;
+  /** Null until it lands: the card draws without it. */
+  news: HomeNews | null;
   volumes: Record<string, number[]>;
   /** One of the reads behind the signals failed, so the news may be short. */
   failed: boolean;
   className?: string;
 }) {
   const market = useMarket();
-  const { rows, label } = useHomeSignals(data, volumes);
+  const { rows, label } = useHomeSignals(data, news, volumes);
   const told = rows.slice(0, NEWS_SHOWN);
   const names = new Set(told.map((row) => row.symbol));
   const rest = data.watched.filter((symbol) => !names.has(symbol));

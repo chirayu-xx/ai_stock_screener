@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { boundedPlan, MAX_ROWS, serveD1, tablesCookie, tablesSetting } from "./d1-gate.mjs";
+import { nearest } from "./db/d1-sources.mjs";
 import { withBrowserTables } from "./db/browser-tables.mjs";
 
 const DDL = `
@@ -142,4 +143,16 @@ test("a failed read is not kept", async () => {
   const { results } = await (await serveD1(request, { D1_CORE: core }, async () => viewer(), "d1", cache, { waitUntil: () => undefined })).json();
   assert.ok(results[0].error);
   assert.deepEqual(puts, []);
+});
+
+test("a read may be answered by the nearest copy, one session a database, so a tick stays one batch", () => {
+  const asked = [];
+  const session = { prepare() {}, batch() {} };
+  const core = { withSession: (from) => (asked.push(from), session) };
+  const plain = {};
+  const db = nearest((name) => (name === "core" ? core : plain));
+  assert.equal(db("core"), session);
+  assert.equal(db("core"), session);
+  assert.deepEqual(asked, ["first-unconstrained"]);
+  assert.equal(db("evidence"), plain, "a binding without sessions is read as it is");
 });

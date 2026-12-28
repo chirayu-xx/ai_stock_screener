@@ -15,7 +15,7 @@ import { ResultsSeasonCard } from "@/components/home/results-season-card";
 import { StartWatchingCard } from "@/components/home/start-watching-card";
 import { WatchCard } from "@/components/home/watch-card";
 import { useMarket } from "@/components/market-provider";
-import { loadHome, loadHomeMarket, loadHomeObjects, type HomeData, type HomeMarket, type HomeObjects } from "@/lib/home-data";
+import { loadHome, loadHomeMarket, loadHomeNews, loadHomeObjects, type HomeData, type HomeMarket, type HomeNews, type HomeObjects } from "@/lib/home-data";
 import { failedCards, fewWatched, homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
@@ -67,6 +67,8 @@ export function HomeView() {
     part(read);
     return null;
   });
+  // The news D1 holds, last: the page is whole without it.
+  const news = usePageData<HomeNews>(viewer ? pageKey(viewer.id, market.code, "home-news") : null, () => loadHomeNews(createClient(), market.code, marketToday(market)));
   const live = movers?.live ?? null;
   const monthly = movers?.monthly ?? {};
   // The watched symbols come from Home's own read (kept or fresh), so this pass adds no table read.
@@ -84,7 +86,7 @@ export function HomeView() {
   }, [market.slug]);
 
   if (!data) return <HomeSkeleton />;
-  const failed = failedCards(data.failed);
+  const failed = failedCards([...(data.failed ?? []), ...(news?.failed ?? [])]);
   const watching = data.watched.length > 0;
   // A short watchlist leaves room under it, which the movers take.
   const moversUp = fewWatched(data.watched);
@@ -95,12 +97,12 @@ export function HomeView() {
     <WatchedProvider symbols={data.watched}>
       <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
         <h1 className="sr-only">Home</h1>
-        <BriefStrip data={data} volumes={volumes} live={breadth} />
+        <BriefStrip data={data} news={news} volumes={volumes} live={breadth} />
         <LastDayIposCard market={market} rows={objects?.lastDay ?? []} />
         <div className={ROW}>
           <div className={COLUMN}>
             {watching ? (
-              <WatchCard data={data} volumes={volumes} failed={failed.signals} className={moversUp ? undefined : "flex-1"} />
+              <WatchCard data={data} news={news} volumes={volumes} failed={failed.signals} className={moversUp ? undefined : "flex-1"} />
             ) : failed.watchlist ? (
               <HomeCard title="Watchlist">
                 <LoadError what="Your watchlist" />

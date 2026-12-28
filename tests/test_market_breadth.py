@@ -168,6 +168,20 @@ class BuildRowsTests(unittest.TestCase):
         self.assertGreaterEqual(series["bb"][-1], 1)
         self.assertEqual(series["bbd"][-1], 3)
 
+    def test_home_gets_the_last_sessions_of_the_market_and_first_indices(self):
+        days = [date(2026, 1, 1) + timedelta(days=n) for n in range(100)]
+        counts = {key: list(range(100)) for key in ("n", "e20", "e50", "e50d", "e200", "e200d")}
+        market = mb._series_row("market", "", None, days, counts)
+        indices = [mb._series_row("index", f"I{n}", None, days, {"c": [n * 1000 + k for k in range(100)]}, position=n) for n in (5, 0, 1, 2, 3)]
+        sector = mb._series_row("sector", "Energy", None, days, counts)
+        rows = mb.home_rows([sector, *indices, market])
+        self.assertEqual([(row["scope"], row["name"]) for row in rows], [("market", ""), ("index", "I0"), ("index", "I1"), ("index", "I2"), ("index", "I3")])
+        self.assertEqual(mb.decode_sessions(rows[0]["sessions"]), days[-mb.HOME_SESSIONS:])
+        series = json.loads(rows[0]["series"])
+        self.assertEqual(set(series), {"e50", "e50d", "e200", "e200d"})
+        self.assertEqual(mb.undelta(series["e50"]), list(range(60, 100)))
+        self.assertEqual(mb.undelta(json.loads(rows[2]["series"])["c"])[-1], 1099)
+
     def test_index_rows_are_ordered_levels_in_hundredths(self):
         rows = self.build(
             index_points=[("B", {SESSIONS[0]: 10.005, SESSIONS[1]: 11.0}), ("Empty", {})]

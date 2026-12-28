@@ -111,8 +111,26 @@ export async function countUnread(
   return count ?? 0;
 }
 
+/**
+ * `read` shared by everyone who asks while it is under way: the header and Home open together and
+ * each read the bell and the watchlists (28 Dec 2026: three watchlist reads and two of the bell).
+ * Nothing is kept once it lands, so a later read is a fresh one.
+ */
+const underWay = new Map<string, Promise<unknown>>();
+function once<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const asked = underWay.get(key) as Promise<T> | undefined;
+  if (asked) return asked;
+  const promise = read().finally(() => underWay.delete(key));
+  underWay.set(key, promise);
+  return promise;
+}
+
 /** Every symbol on any of the viewer's lists in this market, read straight from one client. */
-export async function readWatchedSymbols(db: SupabaseClient, market: MarketCode): Promise<string[]> {
+export function readWatchedSymbols(db: SupabaseClient, market: MarketCode): Promise<string[]> {
+  return once(`watched:${market}`, () => queryWatchedSymbols(db, market));
+}
+
+async function queryWatchedSymbols(db: SupabaseClient, market: MarketCode): Promise<string[]> {
   const { data, error } = await db.from("watchlists").select("watchlist_items(symbol)").eq("market", market);
   if (error) throw new Error(error.message);
   const rows = (data ?? []) as unknown as { watchlist_items: { symbol: string }[] | null }[];
@@ -121,10 +139,10 @@ export async function readWatchedSymbols(db: SupabaseClient, market: MarketCode)
 
 /** The bell's state read straight from one client (the browser shell); every read degrades to nothing. */
 export function readBellState(db: SupabaseClient, market: MarketCode): Promise<BellState> {
-  return bellState({
+  return once(`bell:${market}`, () => bellState({
     seenAt: () => querySeenAt(db, market),
     watched: () => readWatchedSymbols(db, market),
     events: async (query) => (await queryEvents(db, market, query)).rows,
     unread: (seenAt, symbols) => countUnread(db, market, seenAt, symbols),
-  }).catch((): BellState => ({ events: [], unread: 0, seenAt: null, watching: false })) as Promise<BellState>;
+  }).catch((): BellState => ({ events: [], unread: 0, seenAt: null, watching: false })) as Promise<BellState>);
 }

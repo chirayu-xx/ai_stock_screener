@@ -48,6 +48,25 @@ export const BOOLEANS = new Set(["has_data", "is_consolidated", "baseline", "has
   "portfolio_actionable", "stage2_entry_censored", "advance_age_censored", "is_sme"]);
 
 /**
+ * A binding's nearest copy: a session that may start on any replica (D1 read replication, on since
+ * 28 Dec 2026). The primary is in Asia and a request from India is served in Europe, so each read was
+ * 0.6-3 s. A copy can trail the primary by moments, which every read here allows. One session per
+ * binding, so the reads of one tick still go as one batch. Without replicas it is the primary.
+ *
+ * @template T
+ * @param {(database: string) => T} bindingFor
+ * @returns {(database: string) => T}
+ */
+export function nearest(bindingFor) {
+  const sessions = new Map();
+  return (database) => {
+    const db = /** @type {any} */ (bindingFor(database));
+    if (!sessions.has(db)) sessions.set(db, typeof db.withSession === "function" ? db.withSession("first-unconstrained") : db);
+    return sessions.get(db);
+  };
+}
+
+/**
  * `query(database, sql, args)` over D1 bindings, where statements asked for in the same tick
  * go to D1 as one batch: a page's Promise.all of reads is one query against the Free plan's
  * 50 a request. A failed batch is retried statement by statement, so one bad read fails alone.

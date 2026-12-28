@@ -66,3 +66,13 @@ test("signalLabel words each kind with the caller's formatters", () => {
   assert.equal(signalLabel({ kind: "due", date: "2026-12-08" }, format), "Results due d(2026-12-08)");
   assert.match(signalLabel({ kind: "results", period: "2026-09-30" }, format), /^Results · /);
 });
+
+test("a signal without a name of its own takes the run's", () => {
+  const rows = homeSignals({
+    today: "2026-12-28",
+    snapshot: [{ symbol: "A", company: "Alpha Ltd" }, { symbol: "B", company: "Beta Ltd" }],
+    deals: [{ symbol: "A", net: 5, last: "2026-12-24" }],
+    upcoming: [{ symbol: "B", kind: "call", event_date: "2026-12-29" }],
+  });
+  assert.deepEqual(rows.map((row) => [row.symbol, row.company]).sort(), [["A", "Alpha Ltd"], ["B", "Beta Ltd"]]);
+});

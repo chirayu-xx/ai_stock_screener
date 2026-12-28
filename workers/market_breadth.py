@@ -279,6 +279,27 @@ def _series_row(scope, name, parent, sessions, arrays, *, members=None, position
     }
 
 
+#: Sessions kept for Home: its breadth line draws 22, its index tiles' month reaches back 31 days.
+HOME_SESSIONS = 40
+HOME_INDICES = 4
+HOME_KEYS = {"market": ("e50", "e50d", "e200", "e200d", "hi", "lo", "hld"), "index": ("c",)}  # hi, lo: the header menu
+
+
+def home_rows(rows):
+    """The published rows Home and the header menu draw -- the market's and the first indices' -- cut to their last sessions.
+
+    Whole, they are ten years of every measure: 182 KB for a month's lines (28 Dec 2026)."""
+    indices = sorted((row for row in rows if row["scope"] == "index"), key=lambda row: row["position"])[:HOME_INDICES]
+    out = []
+    for row in [*(row for row in rows if row["scope"] == "market"), *indices]:
+        series = json.loads(row["series"])
+        arrays = {key: undelta(series[key])[-HOME_SESSIONS:] for key in HOME_KEYS[row["scope"]] if key in series}
+        kept = _series_row(row["scope"], row["name"], row["parent"], decode_sessions(row["sessions"])[-HOME_SESSIONS:], arrays,
+                           position=row["position"])
+        out.append({key: kept[key] for key in ("scope", "name", "position", "sessions", "series")})
+    return out
+
+
 def group_row(scope, name, parent, sessions, counts, members):
     """Encode one group, trimming the sessions before any member traded."""
     active = np.flatnonzero(counts["n"] > 0)

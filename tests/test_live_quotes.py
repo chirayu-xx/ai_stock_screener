@@ -110,6 +110,17 @@ class FakeRepo:
     def put_live_market_object(self, answer):
         self.live_movers = answer
 
+    breadth = None
+    live_breadth_object = None
+
+    def live_breadth(self):
+        if isinstance(self.breadth, Exception):
+            raise self.breadth
+        return self.breadth
+
+    def put_live_breadth_object(self, answer):
+        self.live_breadth_object = answer
+
     bar_names = ()
 
     def index_bar_names(self):
@@ -411,6 +422,15 @@ class RunTests(unittest.TestCase):
         run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
         index = repo.live_movers["indices"][0]
         self.assertEqual([row["rated"] for row in index["gainers"] + index["losers"]], [True, False, True])
+
+    def test_stores_the_live_breadth_once_per_run_and_never_fails_it(self):
+        for breadth, stored in (({"session": "2026-10-16", "counts": {"e50": 3}}, True), ({"session": None}, False), (RuntimeError("slow"), False)):
+            repo = FakeRepo(snapshot=["AAA"])
+            repo.breadth = breadth
+            fetch, _ = fetcher({"AAA.NS": quote(101)})
+            summary = run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
+            self.assertEqual(summary["status"], "written")
+            self.assertEqual(repo.live_breadth_object, breadth if stored else None)
 
     def test_a_failing_movers_read_still_writes_the_quotes(self):
         repo = FakeRepo(snapshot=["AAA"])
