@@ -3,7 +3,7 @@
 Instagram gets the reel, or the card when the story has none; X gets the card. With ``REELS_AUTOPOST=true``
 a post is published at once, or at the time its story was given, with nobody's approval (owner, 26 Dec 2026);
 otherwise, and for a story whose moment has passed (``still_true``), it is saved as a draft. A post the
-channel already has is not sent again. Without ``BUFFER_API_KEY`` it says so and stops.
+channel already has is not sent again, and a story sent is marked in R2 for ``tools/reel_data.py``. Without ``BUFFER_API_KEY`` it says so and stops.
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from tools.build_reel import REELS
+from storage.object_backend import r2_from_env
+from tools.build_reel import REELS, SENT
 
 API = "https://api.buffer.com"
 UPLOADS = "https://uploads.buffer.com/uploads"
@@ -32,6 +33,7 @@ INSTAGRAM_TAGS = 5  # what Instagram's own app takes in one caption
 IPO_UNTIL = time(16)  # bidding shuts at 17:00: "closes today" an hour before is no use to anyone
 SEEN_FOR = timedelta(days=3)
 DELIVERY_SECONDS = 600
+POLL_SECONDS = 60
 
 CREATE_POST = """mutation Send($input: CreatePostInput!) {
   createPost(input: $input) {
@@ -141,53 +143,60 @@ class Buffer:
         return response.json()["id"]
 
 
-    def recent(self, organization: str, channel: str, since: datetime) -> list[dict[str, Any]]:
-        """The channel's posts and drafts made since then, newest first, with what became of each. The dates are
-        compared here: Buffer's own ``startDate`` filter answers with no posts at all (26 Dec 2026)."""
+    def look(self, organization: str, since: datetime) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """The organization's channels, and its posts and drafts made since then, newest first, with what became of each:
+        one request for both, since the free plan allows about 65 a day. The dates are compared here: Buffer's own
+        ``startDate`` filter answers with no posts at all (26 Dec 2026)."""
         found = self.query(
-            "query Recent($input: PostsInput!) { posts(first: 50, input: $input) { edges { node { id text status createdAt } } } }",
-            {"input": {"organizationId": organization, "filter": {"channelIds": [channel]},
-                       "sort": [{"field": "createdAt", "direction": "desc"}]}})
-        posts = [edge["node"] for edge in found["posts"]["edges"]]
-        return [post for post in posts if datetime.fromisoformat(post["createdAt"]) >= since]
+            """query Look($channels: ChannelsInput!, $posts: PostsInput!) {
+              channels(input: $channels) { id name service type }
+              posts(first: 50, input: $posts) { edges { node { id text status createdAt channelId } } }
+            }""",
+            {"channels": {"organizationId": organization},
+             "posts": {"organizationId": organization, "sort": [{"field": "createdAt", "direction": "desc"}]}})
+        posts = [edge["node"] for edge in found["posts"]["edges"] or []]
+        return found["channels"], [post for post in posts if datetime.fromisoformat(post["createdAt"]) >= since]
 
 
-def delivered(buffer: Buffer, organization: str, channel: str, post: str, since: datetime, *, pause: float = 15) -> None:
-    """Wait until Buffer has published the post; an error if it could not, or has not in time."""
-    status = "sending"
+class NotSent(RuntimeError):
+    """A channel did not get the story; ``done`` says what became of it on the others."""
+
+    def __init__(self, message: str, done: dict[str, str]) -> None:
+        super().__init__(message)
+        self.done = done
+
+
+def undelivered(buffer: Buffer, organization: str, sending: dict[str, str], since: datetime, *, pause: float) -> dict[str, str]:
+    """Wait until Buffer has published the posts (service: post id); those it could not, or has not in time, with their status."""
+    status = dict.fromkeys(sending, "sending")
     for _ in range(int(DELIVERY_SECONDS / pause) if pause else 3):
-        status = next((p["status"] for p in buffer.recent(organization, channel, since) if p["id"] == post), status)
-        if status == "sent":
-            return
-        if status == "error":
-            break
         clock.sleep(pause)
-    raise RuntimeError(f"Buffer has not published the post: its status is {status}")
+        now = {post["id"]: post["status"] for post in buffer.look(organization, since)[1]}
+        status = {service: now.get(post, status[service]) for service, post in sending.items()}
+        if all(state in ("sent", "error") for state in status.values()):
+            break
+    return {service: state for service, state in status.items() if state != "sent"}
 
 
 def send(buffer: Buffer, story: dict[str, Any], image: Path, video: Path | None = None, *, publish: bool,
-         now: datetime | None = None, pause: float = 15) -> dict[str, str]:
+         now: datetime | None = None, pause: float = POLL_SECONDS) -> dict[str, str]:
     """What became of the story on each service: published, waiting for its time, a draft, or already there."""
     now = now or datetime.now(IST)
+    since = now - SEEN_FOR
     publish, at = publish and still_true(story, now), waits_until(story, now)
     done: dict[str, str] = {}
     failed = []
     for organization in buffer.query("{ account { organizations { id } } }")["account"]["organizations"]:
-        channels = our_channels(
-            buffer.query(
-                "query Channels($input: ChannelsInput!) { channels(input: $input) { id name service type } }",
-                {"input": {"organizationId": organization["id"]}},
-            )["channels"]
-        )
-        for channel in channels:
-            service, since = channel["service"], now - SEEN_FOR
+        channels, posts = buffer.look(organization["id"], since)
+        sending: dict[str, str] = {}
+        for channel in our_channels(channels):
+            service = channel["service"]
             live = publish and not is_personal(channel)
             print(f"{service}: {channel.get('type')} account" + (", which Buffer cannot post to by itself" if is_personal(channel) else ""))
             caption = caption_for(service, story["caption"], story["tags"]).strip()
             # a draft waiting there is not a post: publishing goes ahead of it
-            same = [p for p in buffer.recent(organization["id"], channel["id"], since)
-                    if (p["text"] or "").strip() == caption and p["status"] != "error" and not (live and p["status"] == "draft")]
-            if same:
+            if any(p["channelId"] == channel["id"] and (p["text"] or "").strip() == caption and p["status"] != "error"
+                   and not (live and p["status"] == "draft") for p in posts):
                 done[service] = "already there"
                 continue
             try:  # one channel's failure must not cost the other its post
@@ -199,13 +208,27 @@ def send(buffer: Buffer, story: dict[str, Any], image: Path, video: Path | None 
                 if "post" not in result:
                     raise RuntimeError(f"Buffer refused it: {result.get('message')}")
                 if live and not at:
-                    delivered(buffer, organization["id"], channel["id"], result["post"]["id"], since, pause=pause)
+                    sending[service] = result["post"]["id"]
                 done[service] = (f"waiting for {at:%d %b %H:%M}" if at else "published") if live else "draft"
             except (RuntimeError, requests.RequestException) as exc:
                 failed.append(f"{service}: {exc}")
+        if sending:
+            for service, status in undelivered(buffer, organization["id"], sending, since, pause=pause).items():
+                if status == "error":  # one still on its way may yet arrive: it is not to be sent twice
+                    del done[service]
+                failed.append(f"{service}: Buffer has not published the post: its status is {status}")
     if failed:
-        raise RuntimeError("; ".join(failed))
+        raise NotSent("; ".join(failed), done)
     return done
+
+
+def mark_sent(name: str, done: dict[str, str]) -> None:
+    """Tell the next run this story is out, so it picks another. Without the mark it is picked again, and found
+    "already there": a wasted render, never a second post."""
+    try:
+        r2_from_env().put(SENT.format(name), json.dumps(done).encode(), "application/json")
+    except (ValueError, RuntimeError, requests.RequestException) as exc:
+        print(f"::warning::{name} is out, but not marked as sent: {exc}")
 
 
 def main() -> int:
@@ -222,7 +245,14 @@ def main() -> int:
     publish = os.environ.get("REELS_AUTOPOST", "").strip().lower() == "true"
     if publish and not still_true(story, datetime.now(IST)):
         print(f"::warning::{args.name} is no longer true today, so it is a draft, not a post.")
-    done = send(Buffer(key), story, args.image, args.video, publish=publish)
+    try:
+        done = send(Buffer(key), story, args.image, args.video, publish=publish)
+    except NotSent as exc:
+        if exc.done:
+            mark_sent(args.name, exc.done)
+        raise
+    if done:
+        mark_sent(args.name, done)
     print(f"::notice::{args.name}: " + (", ".join(f"{service} {what}" for service, what in done.items()) or "no channel of ours in Buffer"))
     for service in set(SERVICES) - set(done):
         print(f"::warning::{ACCOUNT} on {service} is not connected in Buffer, so it has no post.")

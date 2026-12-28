@@ -19,6 +19,8 @@ from tools.reel_filing import find_words, page_window, quoted_words
 
 REELS = Path(__file__).resolve().parent.parent / "reels"
 PAGE_DPI = 260
+#: The R2 object that says a story was sent (tools/buffer_post.py writes it), so the next run picks another.
+SENT = "social/sent/{}.json"
 
 
 def filing_page(pdf: Path, number: int, quote: str, image: Path) -> dict[str, Any]:

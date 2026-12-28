@@ -9,9 +9,13 @@ run-name: Reels (${{ inputs.run }})
 #
 # Dispatch-only: cron-job.org calls it every day with
 # {"ref":"main","inputs":{"run":"morning"}} at 03:15 UTC (08:45 IST: the IPOs
-# closing today) and {"run":"evening"} at 15:00 UTC (20:30 IST: the day's FII/DII
-# flows and its filings). A run with no story ends after the first
-# job. Do not add a `schedule:`.
+# closing today), {"run":"hourly"} at 35 past 4 to 13 UTC (10:05 to 19:05 IST: the
+# best filing not sent yet, or else an IPO card) and {"run":"evening"} at 15:00 UTC
+# (20:30 IST: the day's FII/DII flows and the filings the hourly runs left). A run
+# with no story ends after the first job. Do not add a `schedule:`.
+#
+# Buffer's free plan allows 1,000 API requests a channel in 30 days, about 65 a day
+# for our two; a story sent at once takes five or six (tools/buffer_post.py).
 #
 # The reel is drawn on Linux with no graphics card, in software, without the
 # lens blur (`light`, reels/template/js/kit.js): about 20 minutes with four
@@ -24,7 +28,7 @@ on:
         description: Stories to look for
         required: true
         type: choice
-        options: [morning, evening]
+        options: [morning, hourly, evening]
       date:
         description: Day of the story, YYYY-MM-DD (today in India when empty)
         required: false
@@ -33,8 +37,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: reels-${{ github.ref }}-${{ inputs.run }}
+concurrency:  # one run at a time: each picks from what the one before has not sent
+  group: reels-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -69,6 +73,9 @@ jobs:
           }
           case "$RUN" in
             morning) pick ipo ${DATE:+--date "$DATE"} ;;
+            hourly)
+              pick filing --next ${DATE:+--date "$DATE"}
+              [ -n "${names// /}" ] || pick issues ${DATE:+--date "$DATE"} ;;
             evening) pick flows ${DATE:+--date "$DATE"}; pick filing ${DATE:+--date "$DATE"} ;;
           esac
           for name in $names; do
@@ -78,7 +85,7 @@ jobs:
           done
           json() { printf '%s\n' $1 | jq -Rcn '[inputs | select(. != "")]'; }
           echo "names=$(json "$names")" >> "$GITHUB_OUTPUT"
-          echo "reels=$(json "$names" | jq -c 'map(select(startswith("flows-") | not))')" >> "$GITHUB_OUTPUT"
+          echo "reels=$(json "$names" | jq -c 'map(select(startswith("filing-") or startswith("ipo-")))')" >> "$GITHUB_OUTPUT"
           [ -n "${names// /}" ] || echo "::notice::No story this $RUN."
       - uses: actions/upload-artifact@v6
         if: steps.pick.outputs.names != '[]'
@@ -169,6 +176,10 @@ jobs:
           NAME: ${{ matrix.name }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           REELS_AUTOPOST: ${{ vars.REELS_AUTOPOST }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
           video=()
           [ ! -f "$NAME.mp4" ] || video=(--video "$NAME.mp4")

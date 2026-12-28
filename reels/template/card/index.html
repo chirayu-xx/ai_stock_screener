@@ -36,6 +36,10 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
 .ipos dl { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 14px; }
 .ipos dt { font-size: 28px; color: #52525b; } .ipos dd { font-size: 46px; font-weight: 600; letter-spacing: -.04em; white-space: nowrap; }
 .ipos.many section { padding: 22px 32px 24px; } .ipos.many h2 { font-size: 42px; } .ipos.many dl { margin-top: 6px; } .ipos.many dd { font-size: 40px; }
+/* the hourly IPO card: whatever cells its issues have */
+.issues h1 { text-wrap: balance; }
+.issues section { padding: 30px 36px 32px; } .issues .many section { padding: 22px 32px 24px; }
+.issues dl { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; }
 /* flows */
 .flow { margin-top: 48px; }
 .flow p { display: flex; align-items: baseline; justify-content: space-between; }
@@ -66,6 +70,9 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
     const cell = (k, v) => (v ? el('div', '', el('dt', '', k), el('dd', '', v)) : null);
     main.append(el('h1', '', R.headline), el('p', 'when', `${R.weekday}, ${R.today.day} ${R.today.month}`),
       el('div', `ipos${R.ipos.length > 3 ? ' many' : ''}`, ...R.ipos.map((d) => el('section', '', el('h2', '', d.name), el('dl', '', cell('Price band', d.band), cell('One lot', d.lot), cell('Issue size', d.size))))));
+  } else if (R.kind === 'issues') {
+    main.append(el('h1', '', R.headline), el('p', 'when', R.when),
+      el('div', `ipos${R.issues.length > 3 ? ' many' : ''}`, ...R.issues.map((d) => el('section', '', el('h2', '', d.name), el('dl', '', ...d.cells.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v))))))));
   } else {
     const top = Math.max(...R.flows.map((f) => f.size));
     main.append(el('h1', '', R.headline), el('p', 'when', R.when));

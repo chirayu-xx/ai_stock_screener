@@ -1,17 +1,20 @@
 """The social posts: a story holds only what the exchange gave, a caption fits, and nothing is published late or twice."""
 
+import json
+import os
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 import pymupdf
 
-from tools.buffer_post import IST, Buffer, caption_for, our_channels, send, still_true, x_length
-from tools.build_reel import filing_page
-from tools.reel_data import flows_story, grouped, ipo_story
+from tools import buffer_post
+from tools.buffer_post import IST, Buffer, NotSent, caption_for, our_channels, send, still_true, x_length
+from tools.build_reel import SENT, filing_page
+from tools.reel_data import flows_story, grouped, ipo_story, issue_stories, stories
 from tools.reel_filing import (
-    A_DAY,
     KINDS,
     SLOTS,
     amount_quote,
@@ -24,6 +27,7 @@ from tools.reel_filing import (
     someone_elses,
     winner,
     words_of,
+    worth_telling,
 )
 from tools.reel_voice import Cue, cues, detail, fitted, grade, headline, spoken
 
@@ -60,6 +64,10 @@ class RankTests(unittest.TestCase):
         for words in ("Signed amendment to supply airfoils", "Placed order for panels", "Won order later cancelled", "Awarded project to Venwind"):
             row = order("AAA", "17T10:00:00", 300) | {"title": f"₹300 cr (3.0% of market cap) · {words}"}
             self.assertEqual(self.picked([row], date(2026, 12, 17)), [], words)
+
+    def test_an_order_is_news_when_large_for_the_company_or_for_anyone(self):
+        for value, cap_crore, told in ((271, 135_500, True), (99, 135_500, False), (30, 2_000, True), (24, 500, False), (1_425, 1_287, False), (403, 461, True)):
+            self.assertIs(worth_telling(value, cap_crore * 1e7), told, (value, cap_crore))
 
     def test_an_order_filed_again_is_not_news(self):
         rows = [order("AAA", "02T10:00:00", 285), order("AAA", "17T10:00:00", 284.93)]
@@ -180,6 +188,8 @@ class KindTests(unittest.TestCase):
         self.assertTrue(self.worth(row))
         self.assertEqual(self.quote(row, "has received final approval from the U.S. FDA for Vortioxetine Tablets, 5 mg"), "Vortioxetine Tablets”")
         self.assertIsNone(self.quote(row, "is launching Vortioxetine Tablets, 5 mg"))
+        for agency in ("USFDA", "US FDA", "FDA"):
+            self.assertTrue(self.worth(filed("approval_granted", f"Received {agency} approval for Riociguat Tablets")), agency)
         for title in ("Received EIR from USFDA for Moraiya plant", "US FDA completed pre-approval inspection", "Got approval for $5 billion MTN programme"):
             self.assertFalse(self.worth(filed("approval_granted", title)), title)
 
@@ -187,7 +197,7 @@ class KindTests(unittest.TestCase):
 class FilingStoryTests(unittest.TestCase):
     BODY = ("The total value of these orders", "is Rs. 300 crore only.")
 
-    def story(self, body=BODY, sign="Yours faithfully,", at=300, rows=None):
+    def story(self, body=BODY, sign="Yours faithfully,", at=300, rows=None, **options):
         with tempfile.TemporaryDirectory() as folder:
             pdf, image = Path(folder) / "f.pdf", Path(folder) / "p.png"
             with pymupdf.open() as document:
@@ -205,7 +215,7 @@ class FilingStoryTests(unittest.TestCase):
 
             rows = rows or [order("AAA", "17T10:00:00", 300)]
             stories = filing_stories(rows, {row["symbol"]: 1e11 for row in rows}, date(2026, 12, 17),
-                                     name_of=lambda s: "Acme", fetch=fetch, read_that_day=lambda day: 433)
+                                     name_of=lambda s: "Acme", fetch=fetch, read_that_day=lambda day: 433, **options)
             story = stories[0] if stories else None
             page = story and filing_page(pdf, story["source"]["page"], quoted_words(story["quote"]), image)
             self.stories = stories
@@ -227,7 +237,12 @@ class FilingStoryTests(unittest.TestCase):
 
     def test_no_more_than_the_days_slots(self):
         self.story(rows=[order(f"S{n}", "17T10:00:00", 300) for n in range(9)])
-        self.assertEqual((len(self.stories), len(SLOTS)), (A_DAY, A_DAY))
+        self.assertEqual(len(self.stories), len(SLOTS))
+
+    def test_an_hourly_run_takes_the_best_not_sent_yet(self):
+        rows = [order("AAA", "17T10:00:00", 300), order("BBB", "17T11:00:00", 300), order("CCC", "17T12:00:00", 300)]
+        self.story(rows=rows, limit=1, sent=lambda symbol: symbol == "AAA")
+        self.assertEqual([story["symbol"] for story in self.stories], ["BBB"])
 
     def test_the_caption_says_who_was_awarded_an_order_when_it_was_another_company(self):
         story = self.story(body=(*self.BODY, "Evey Trans Private Limited (EVEY) has received the award."))[0]
@@ -284,6 +299,59 @@ class IpoStoryTests(unittest.TestCase):
     def test_the_days_before_a_month_begins_keep_their_own_month(self):
         story = ipo_story([{**self.ISSUE, "close_date": "2027-01-01"}], date(2027, 1, 1))
         self.assertEqual(story["gone"], [{"day": "30", "month": "December"}, {"day": "31", "month": "December"}])
+
+
+class IssueStoriesTests(unittest.TestCase):
+    """The hour's IPO card: Tuesday 29 December 2026, with an issue in its bidding."""
+
+    OPEN = {**IpoStoryTests.ISSUE, "open_date": "2026-12-28", "subscription_total": 1.5, "subscription_as_of": "2026-12-29T13:45:00+05:30",
+            "subscription": [{"category": "QIB", "times": 0.0}, {"category": "NII", "times": 118.52}, {"category": "bNII", "times": 9.0}]}
+
+    def cards(self, *issues, at="2026-12-29T14:05"):
+        return issue_stories([{**self.OPEN, **issue} for issue in issues], datetime.fromisoformat(at).replace(tzinfo=IST))
+
+    def test_what_is_news_once_a_day_comes_before_the_bids(self):
+        cards = self.cards({}, {"open_date": "2026-12-29", "close_date": "2026-12-31"}, {"open_date": "2026-12-22", "close_date": "2026-12-24", "listing_date": "2026-12-29"},
+                           {"open_date": "2027-01-01", "close_date": "2027-01-05"})
+        self.assertEqual(list(cards), ["issues-2026-12-29-lists", "issues-2026-12-29-opens", "issues-2026-12-29-closes",
+                                       "issues-2027-01-01-ahead", "issues-2026-12-29-bids-1345"])
+        self.assertEqual([card["headline"] for card in cards.values()],
+                         ["1 company lists on NSE today.", "1 mainboard IPO opens today.", "1 mainboard IPO closes tomorrow.",
+                          "1 mainboard IPO opens on Friday.", "IPO subscription so far"])
+
+    def test_the_bids_by_investor_with_a_figure_not_given_left_out(self):
+        card = self.cards({})["issues-2026-12-29-bids-1345"]
+        self.assertEqual(card["issues"], [{"name": "Oswal Cables", "cells": [["Total", "1.50x"], ["QIB", "0.00x"], ["NII", "118.52x"]]}])
+        self.assertEqual(card["caption"], "IPO subscription so far: 29 December, 1:45 PM.\n\nOswal Cables: 1.50x\n\nSource: NSE. Not investment advice.")
+
+    def test_no_bids_before_noon_nor_old_ones_nor_yesterdays(self):
+        for issue, at in (({"subscription_as_of": "2026-12-29T11:00:00+05:30"}, "2026-12-29T11:05"), ({}, "2026-12-29T15:30"),
+                          ({"subscription_as_of": "2026-12-28T19:00:00+05:30"}, "2026-12-29T12:05"), ({"subscription_total": None}, "2026-12-29T14:05")):
+            self.assertFalse([name for name in self.cards(issue, at=at) if "bids" in name], (issue, at))
+
+    def test_a_listing_never_gives_the_price_it_listed_at(self):
+        listed = {"listing_date": "2026-12-29", "close_date": "2026-12-24", "issue_price": 106.0, "listing_open": 151.5, "listing_close": 149.0, "gmp": 40}
+        card = self.cards(listed)["issues-2026-12-29-lists"]
+        self.assertEqual(card["issues"][0]["cells"], [["Issue price", "₹106"], ["Subscribed", "1.50x"], ["Issue size", "₹435 cr"]])
+        self.assertIn("Oswal Cables: issue price ₹106", card["caption"])
+        self.assertNotRegex(json.dumps(card), "151|149|40")
+        self.assertEqual(self.cards(listed, at="2026-12-29T16:05"), {})
+
+    def test_mainboard_alone_and_every_caption_fits_x(self):
+        self.assertEqual(self.cards({"board": "SME"}), {})
+        many = self.cards(*({"company": f"A Company With A Long Name {n} Limited", "open_date": "2026-12-29"} for n in range(7)))
+        for card in many.values():
+            self.assertLessEqual(x_length(caption_for("twitter", card["caption"], card["tags"])), 280)
+            self.assertEqual(len(card["issues"]), 4)
+
+    def test_a_run_takes_the_first_card_not_sent_yet(self):
+        def pick(sent):
+            return list(stories("issues", date(2026, 12, 29), lambda path: {"rows": [self.OPEN]}, sent.__contains__,
+                                now=datetime(2026, 12, 29, 14, 5, tzinfo=IST)))
+
+        self.assertEqual(pick([]), ["issues-2026-12-29-closes"])
+        self.assertEqual(pick(["issues-2026-12-29-closes"]), ["issues-2026-12-29-bids-1345"])
+        self.assertEqual(pick(["issues-2026-12-29-closes", "issues-2026-12-29-bids-1345"]), [])
 
 
 class FlowsStoryTests(unittest.TestCase):
@@ -394,23 +462,24 @@ class PublishTests(unittest.TestCase):
 
         def __init__(self, held=(), ends="sent", refuse=(), personal=False):
             self.held, self.ends, self.refuse, self.personal, self.posts = list(held), ends, refuse, personal, {}
+            self.requests = 0
 
         def query(self, query, variables=None):
+            self.requests += 1
             if "organizations" in query:
                 return {"account": {"organizations": [{"id": "o"}]}}
-            if "channels(" in query:
-                instagram = {**PublishTests.INSTAGRAM, "type": "profile"} if self.personal else PublishTests.INSTAGRAM
-                return {"channels": [PublishTests.X, instagram]}
             post = variables["input"]
             if post["channelId"] in self.refuse:
                 return {"createPost": {"message": "no"}}
             self.posts[post["channelId"]] = post
-            self.held.append({"channel": post["channelId"], "id": "new", "text": post["text"],
+            self.held.append({"channelId": post["channelId"], "id": f"new-{post['channelId']}", "text": post["text"],
                               "status": "draft" if post["saveToDraft"] else self.ends})
-            return {"createPost": {"post": {"id": "new"}}}
+            return {"createPost": {"post": {"id": f"new-{post['channelId']}"}}}
 
-        def recent(self, organization, channel, since):
-            return [post for post in self.held if post["channel"] == channel]
+        def look(self, organization, since):
+            self.requests += 1
+            instagram = {**PublishTests.INSTAGRAM, "type": "profile"} if self.personal else PublishTests.INSTAGRAM
+            return [PublishTests.X, instagram], list(self.held)
 
         def upload(self, file, organization):
             return file.name
@@ -465,7 +534,7 @@ class PublishTests(unittest.TestCase):
     def test_a_draft_or_a_failed_post_does_not_stop_a_post(self):
         text = caption_for("twitter", "c", ["NSE"])
         for status in ("draft", "error"):
-            buffer = self.Fake(held=[{"channel": "x", "id": "old", "text": text, "status": status}])
+            buffer = self.Fake(held=[{"channelId": "x", "id": "old", "text": text, "status": status}])
             self.assertEqual(self.send(buffer)["twitter"], "published", status)
 
     def test_a_personal_instagram_account_gets_a_reminder_draft(self):
@@ -475,27 +544,64 @@ class PublishTests(unittest.TestCase):
 
     def test_one_channels_failure_is_told_and_does_not_stop_the_other(self):
         buffer = self.Fake(refuse=("x",))
-        with self.assertRaisesRegex(RuntimeError, "^twitter: Buffer refused it: no$"):
+        with self.assertRaisesRegex(NotSent, "^twitter: Buffer refused it: no$") as caught:
             self.send(buffer)
         self.assertIn("i", buffer.posts)
+        self.assertEqual(caught.exception.done, {"instagram": "published"})
 
     def test_a_post_the_network_did_not_take_is_an_error(self):
         for ends in ("error", "sending"):
             with self.assertRaisesRegex(RuntimeError, f"its status is {ends}"):
                 self.send(self.Fake(ends=ends))
 
+    def test_a_failed_post_may_be_sent_again_but_not_one_still_on_its_way(self):
+        for ends, done in (("error", {}), ("sending", {"twitter": "published", "instagram": "published"})):
+            with self.assertRaises(NotSent) as caught:
+                self.send(self.Fake(ends=ends))
+            self.assertEqual(caught.exception.done, done)
+
+    def test_a_story_costs_five_requests_of_buffers_sixty_five_a_day(self):
+        now, later = self.Fake(), self.Fake(ends="scheduled")
+        self.send(now)
+        self.send(later, {**self.STORY, "kind": "filing", "publish_at": "2026-12-25T07:45:00+05:30"})
+        self.assertEqual((now.requests, later.requests), (5, 4))
+
+    def test_a_story_sent_is_marked_for_the_next_run_and_one_that_failed_everywhere_is_not(self):
+        class Store:
+            def __init__(self):
+                self.held = {}
+
+            def put(self, path, body, content_type):
+                self.held[path] = json.loads(body)
+
+        story = {**self.STORY, "day": datetime.now(IST).date().isoformat()}
+        for refuse, marked in (((), {"twitter": "published", "instagram": "published"}), (("x",), {"instagram": "published"}), (("x", "i"), None)):
+            store = Store()
+            with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {"BUFFER_API_KEY": "k", "REELS_AUTOPOST": "true"}), \
+                    mock.patch.object(buffer_post, "REELS", Path(folder)), mock.patch.object(buffer_post, "Buffer", lambda key, r=refuse: self.Fake(refuse=r)), \
+                    mock.patch.object(buffer_post, "r2_from_env", lambda s=store: s), mock.patch.object(buffer_post.clock, "sleep"), \
+                    mock.patch("sys.argv", ["buffer_post", "issues-1", "--image", "card.png"]):
+                (Path(folder) / "data").mkdir()
+                (Path(folder) / "data" / "issues-1.json").write_text(json.dumps(story), encoding="utf-8")
+                if refuse:
+                    with self.assertRaises(NotSent):
+                        buffer_post.main()
+                else:
+                    self.assertEqual(buffer_post.main(), 0)
+            self.assertEqual(store.held, {SENT.format("issues-1"): marked} if marked else {})
+
     def test_recent_posts_are_told_by_date_here_not_by_buffer(self):
         asked = []
 
         class Answering(Buffer):
             def query(self, query, variables=None):
-                asked.append(variables["input"])
-                return {"posts": {"edges": [{"node": {"id": i, "text": "t", "status": "sent", "createdAt": at}} for i, at in (
+                asked.append(variables["posts"])
+                return {"channels": [], "posts": {"edges": [{"node": {"id": i, "text": "t", "status": "sent", "createdAt": at}} for i, at in (
                     ("new", "2026-12-24T15:00:00.000Z"), ("old", "2026-12-22T15:00:00.000Z"))]}}
 
-        posts = Answering("key").recent("o", "x", self.NOW - timedelta(hours=36))
+        _, posts = Answering("key").look("o", self.NOW - timedelta(hours=36))
         self.assertEqual([post["id"] for post in posts], ["new"])
-        self.assertNotIn("startDate", asked[0]["filter"])
+        self.assertNotIn("startDate", json.dumps(asked))
 
     def test_only_our_own_x_and_instagram_are_used(self):
         others = [{**self.X, "name": "someone_else"}, {**self.X, "service": "linkedin"}]
