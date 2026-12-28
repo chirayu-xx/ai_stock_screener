@@ -116,7 +116,12 @@ def on_current_scheme(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any
 
 
 def classify(quote: Callable[[str, str], dict[str, Any]], symbol: str, sme: bool) -> dict[str, str] | None:
-    """The symbol's classification from the first series NSE quotes it under, or None.
+    """The symbol's classification, or None."""
+    return from_quote(quote, symbol, sme, classification)
+
+
+def from_quote(quote: Callable[[str, str], dict[str, Any]], symbol: str, sme: bool, read: Callable[[dict[str, Any]], Any]) -> Any:
+    """What ``read`` finds in the quote of the first series NSE quotes the symbol under that has it, or None.
 
     A series the symbol does not trade in answers with an empty body or a 404,
     which the client raises as a decode or lookup error or as a ConnectionError
@@ -125,7 +130,7 @@ def classify(quote: Callable[[str, str], dict[str, Any]], symbol: str, sme: bool
     """
     for series in (*SME_SERIES, *MAINBOARD_SERIES) if sme else (*MAINBOARD_SERIES, *SME_SERIES):
         try:
-            found = classification(quote(symbol, series))
+            found = read(quote(symbol, series))
         except (ValueError, KeyError, IndexError, TypeError):
             continue
         except ConnectionError as exc:

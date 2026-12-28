@@ -20,7 +20,8 @@ All of it is NSE's public JSON, read with the session our other NSE workers use:
 * The tracker's table (below) also gives each issue's size in rupees, anchor portion
   included (``issue_size``): NSE states it only as prose.
 
-The listing day's open and close come from that day's bhavcopy.
+The listing day's open comes from the stock's own quote once it trades (10:00), and
+both open and close from that day's bhavcopy the day after.
 
 Rows go to the D1 table ``ipo_issues`` (``storage/d1/ipo_issues.sql``, routed
 with ``TABLE_BACKEND_D1``) and the whole set to ``live/NSE/ipos.json``, which
@@ -456,6 +457,34 @@ def _listing_bars(day: date) -> dict[str, tuple[float | None, float | None]]:
             for r in frame.to_dict("records")}
 
 
+def opening_price(quote: dict[str, Any], day: date) -> float | None:
+    """What the stock opened at on its first day, from its quote; None unless ``day`` is that day and it has traded."""
+    listed, asked = (quote.get("secInfo") or {}).get("listingDate"), quote.get("lastUpdateTime")
+    if any(_date(str(stamp or "").split(" ")[0]) != day.isoformat() for stamp in (listed, asked)):
+        return None
+    return safe_float((quote.get("metaData") or {}).get("open")) or None
+
+
+def _opening_prices(issues: list[tuple[str, bool]], day: date) -> dict[str, float]:
+    """The opening price of each issue (symbol, whether SME) that lists on ``day``, once it has traded."""
+    from tempfile import TemporaryDirectory
+
+    from workers.nse_sectors import Exchange, from_quote
+    from workers.upcoming_events import open_session
+
+    found = {}
+    with TemporaryDirectory(prefix="ipos_") as folder:
+        exchange = Exchange(lambda: open_session(folder))
+        try:
+            for symbol, sme in issues:
+                price = _try(f"{symbol} quote", lambda s=symbol, m=sme: from_quote(exchange.quote, s, m, lambda q: opening_price(q, day)))
+                if price:
+                    found[symbol] = price
+        finally:
+            exchange.close()
+    return found
+
+
 def _gmp_page() -> str | None:
     if os.getenv("IPO_GMP_ENABLED", "").lower() != "true":
         return None
@@ -520,6 +549,7 @@ def run(
     today: date | None = None,
     fetch: Callable[[str], Any] | None = None,
     bars: Callable[[date], dict] = _listing_bars,
+    opening_prices: Callable[[list[tuple[str, bool]], date], dict[str, float]] = _opening_prices,
     gmp_page: Callable[[], str | None] = _gmp_page,
     issue_page: Callable[[str], str] = _issue_page,
     rhp_pdf: Callable[[str], bytes] = _rhp_pdf,
@@ -563,6 +593,12 @@ def run(
         if detail is not None:
             _merge(row, parse_detail(detail))
             row["detail_read"] = 1
+
+    listing = [(row["symbol"], row.get("board") == "SME") for row in rows.values()
+               if row.get("listing_date") == iso and row.get("listing_open") is None]
+    if listing:
+        for symbol, price in (_try("opening prices", lambda: opening_prices(listing, today)) or {}).items():
+            _merge(rows[symbol], {"listing_open": price})
 
     pending = sorted({row["listing_date"] for row in rows.values()
                       if row.get("listing_date") and row["listing_date"] < iso and not row.get("listing_checked")},

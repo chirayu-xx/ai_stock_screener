@@ -771,7 +771,8 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   the Quarterly filings workflow, on when the `IPO_CENTRE_ENABLED` repository variable is
   `true`) reads NSE's current, upcoming and past issues (mainboard and SME), each issue's
   combined NSE+BSE book by category (`ipo-active-category`) and its detail (lot, registrar,
-  RHP), and the listing day's open and close from that day's bhavcopy, into the D1 table
+  RHP), the listing day's open from the stock's own quote once it trades (`opening_price`; the hourly
+  post's listing premium), and its open and close from that day's bhavcopy the day after, into the D1 table
   `ipo_issues` (`storage/d1/ipo_issues.sql`, hand-laid, no Supabase twin; `TABLE_BACKEND_D1`)
   and `live/NSE/ipos.json`, which the Tools tab's IPOs page reads. Nothing about IPOs goes
   to Supabase. A field once read is never overwritten with nothing (an SME's book reads
@@ -904,12 +905,12 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   picks its stories from R2 (`tools/reel_data.py`). An hourly run sends the best filing not sent yet, by the rules in
   `tools/reel_filing.py` (the top 2,000 companies; order wins, buybacks, ratings, approvals, capacity, one `Kind` each;
   an order of 1% of the company or Rs 100 crore, none under Rs 25 crore or above the whole company), and with none, an IPO
-  card (`issue_stories`: who lists, opens and closes, then the bids so far; never a listing's price); the evening sends the
+  card (`issue_stories`: who listed and at what premium over its issue price, who opens and closes, then the bids so far); the evening sends the
   flows and the filings left, at `SLOTS`. A story sent is marked in R2 (`social/sent/{name}.json`), which is how the next run
   picks another. Buffer's free plan allows about 65 API requests a day for two channels, and a story takes five: add no
   polling. It fills `reels/template/` and sends it with `tools/buffer_post.py`: the reel
   goes to Instagram alone, X gets the still card (owner, 26 Dec 2026). A post
-  is published on its own day only, an IPO's before 16:00, and never twice. Only what the exchange gave goes in: no price move, opinion or grey market premium, a
+  is published on its own day only, an IPO's before 16:00, and never twice. Only what the exchange gave goes in: no price move (but a listing's opening price against its issue price; owner, 28 Dec 2026), opinion or grey market premium, a
   missing figure is left out, and a filing's quote must be found in its PDF. The reel is drawn on
   Linux in software (`light`); a Mac runner may never come. `tools/reel_voice.py` narrates it by rule with
   Kokoro's `af_heart` (owner's voice, 27 Dec 2026), told to Instagram as AI made. Instagram serves a reel at 720p and ~0.5 Mbit/s: judge a change on a copy

@@ -40,6 +40,15 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
 .issues h1 { text-wrap: balance; }
 .issues section { padding: 30px 36px 32px; } .issues .many section { padding: 22px 32px 24px; }
 .issues dl { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; }
+.issues dd.up { color: #15803d; } .issues dd.down { color: #b91c1c; }
+/* one or two issues: the same facts, larger, so the card is never half empty */
+.issues .one section { padding: 44px 56px 48px; } .issues .one h2 { font-size: 64px; }
+.issues .one dl { grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 36px 32px; margin-top: 30px; }
+.issues .one dt { font-size: 36px; } .issues .one dd { font-size: 76px; line-height: 1.1; }
+.issues .one dl:has(.lead) { grid-template-columns: repeat(3, auto); justify-content: space-between; } .issues .one dl:has(.lead) div:not(.lead) dd { font-size: 60px; }
+.issues .one .lead { grid-column: 1 / -1; } .issues .one .lead dd { font-size: 176px; line-height: 1; letter-spacing: -.06em; }
+.issues .many dt { font-size: 25px; } .issues .two section { padding: 32px 44px 36px; } .issues .two h2 { font-size: 56px; }
+.issues .two dl { grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 18px 24px; margin-top: 18px; } .issues .two dd { font-size: 60px; line-height: 1.1; }
 /* flows */
 .flow { margin-top: 48px; }
 .flow p { display: flex; align-items: baseline; justify-content: space-between; }
@@ -72,7 +81,7 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
       el('div', `ipos${R.ipos.length > 3 ? ' many' : ''}`, ...R.ipos.map((d) => el('section', '', el('h2', '', d.name), el('dl', '', cell('Price band', d.band), cell('One lot', d.lot), cell('Issue size', d.size))))));
   } else if (R.kind === 'issues') {
     main.append(el('h1', '', R.headline), el('p', 'when', R.when),
-      el('div', `ipos${R.issues.length > 3 ? ' many' : ''}`, ...R.issues.map((d) => el('section', '', el('h2', '', d.name), el('dl', '', ...d.cells.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v))))))));
+      el('div', `ipos ${['', 'one', 'two', ''][R.issues.length] ?? 'many'}`, ...R.issues.map((d) => el('section', '', el('h2', '', d.name), el('dl', '', ...d.cells.map(([k, v, tone]) => el('div', tone ? 'lead' : '', el('dt', '', k), el('dd', tone, v))))))));
   } else {
     const top = Math.max(...R.flows.map((f) => f.size));
     main.append(el('h1', '', R.headline), el('p', 'when', R.when));

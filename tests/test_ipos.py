@@ -92,9 +92,9 @@ def no_rhp(url):
     raise RuntimeError("404")
 
 
-def run(repo, payloads=PAYLOADS, today=TODAY, page=GMP_PAGE, bars=None, rhp_pdf=no_rhp):
+def run(repo, payloads=PAYLOADS, today=TODAY, page=GMP_PAGE, bars=None, rhp_pdf=no_rhp, opening_prices=lambda *_: {}):
     return ipos.run(repo, today=today, fetch=fetch_from(payloads),
-                    bars=bars or (lambda day: {"VPFL": (89.3, 84.8)}), gmp_page=lambda: page,
+                    bars=bars or (lambda day: {"VPFL": (89.3, 84.8)}), gmp_page=lambda: page, opening_prices=opening_prices,
                     issue_page=lambda path: ISSUE_PAGE if "crystal-crop" in path else "<html></html>",
                     rhp_pdf=rhp_pdf)
 
@@ -239,6 +239,17 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(ipos.gmp_fields({**issue, "open_date": "2026-12-01"}, tracker), {})
 
 
+class OpeningPriceTests(unittest.TestCase):
+    def test_only_the_listing_days_own_quote_and_only_once_it_has_traded(self):
+        def quote(listed="28-Dec-2026 00:00:00", asked="28-Dec-2026 11:16:52", opened=807.4):  # Anjali Labtech, 28 Dec 2026
+            return {"metaData": {"open": opened, "previousClose": 539}, "secInfo": {"listingDate": listed}, "lastUpdateTime": asked}
+
+        day = date(2026, 12, 28)
+        self.assertEqual(ipos.opening_price(quote(), day), 807.4)
+        for other in (quote(opened=0), quote(opened=None), quote(listed="24-Dec-2026 00:00:00"), quote(asked="24-Dec-2026 16:00:00"), {}):
+            self.assertIsNone(ipos.opening_price(other, day))
+
+
 class RunTests(unittest.TestCase):
     def test_a_run_stores_the_issues_and_writes_the_object(self):
         repo, db = d1_repo()
@@ -254,6 +265,26 @@ class RunTests(unittest.TestCase):
         self.assertEqual(crystal["financials"]["rows"][2]["label"], "Profit After Tax")
         self.assertIsNone(rows["MAHACOAL"]["financials"])  # its page printed no table
 
+    def test_the_opening_price_is_stored_on_the_day_itself_and_the_bhavcopy_has_the_last_word(self):
+        repo, _ = d1_repo()
+        asked = []
+
+        def opening(issues, day):
+            asked.append((issues, day))
+            return {"VPFL": 90.0}
+
+        def prices():
+            row = next(row for row in repo._r2.objects["live/NSE/ipos.json"]["rows"] if row["symbol"] == "VPFL")
+            return row["listing_open"], row.get("listing_close")
+
+        for _ in range(2):  # the second run has the price and does not ask again
+            run(repo, today=date(2026, 11, 9), opening_prices=opening)
+            self.assertEqual(prices(), (90.0, None))
+        self.assertEqual([("VPFL" in dict(issues), day) for issues, day in asked[:1]], [(True, date(2026, 11, 9))])
+        self.assertFalse(any("VPFL" in dict(issues) for issues, _ in asked[1:]))
+        run(repo, today=date(2026, 11, 10))
+        self.assertEqual(prices(), (89.3, 84.8))
+
     def test_strengths_are_stored_and_an_issue_page_is_read_once(self):
         repo, _ = d1_repo()
         titled = (FIXTURES / "investorgain_issue_SIDDHIVINAYAK_20112026.html").read_text()
@@ -265,7 +296,7 @@ class RunTests(unittest.TestCase):
             return next((page for key, page in pages.items() if key in path), "<html></html>")
 
         def once():
-            ipos.run(repo, today=TODAY, fetch=fetch_from(PAYLOADS), bars=lambda day: {"VPFL": (89.3, 84.8)},
+            ipos.run(repo, today=TODAY, fetch=fetch_from(PAYLOADS), opening_prices=lambda *_: {}, bars=lambda day: {"VPFL": (89.3, 84.8)},
                      gmp_page=lambda: GMP_PAGE, issue_page=issue_page, rhp_pdf=no_rhp)
 
         once()
@@ -301,7 +332,7 @@ class RunTests(unittest.TestCase):
         run(repo, rhp_pdf=rhp_pdf)
         self.assertEqual(asked, ["https://nsearchives.nseindia.com/content/ipo/RHP_WATRANA.zip"])
         asked.clear()
-        ipos.run(repo, today=TODAY, fetch=fetch_from(PAYLOADS), gmp_page=lambda: None, rhp_pdf=rhp_pdf,
+        ipos.run(repo, today=TODAY, fetch=fetch_from(PAYLOADS), opening_prices=lambda *_: {}, gmp_page=lambda: None, rhp_pdf=rhp_pdf,
                  bars=lambda day: {}, rhp_budget=0)
         self.assertEqual(asked, [])
 
@@ -319,7 +350,7 @@ class RunTests(unittest.TestCase):
         repo, _ = d1_repo()
         run(repo, today=date(2026, 11, 22))
         asked = []
-        ipos.run(repo, today=date(2026, 11, 23), fetch=lambda path: asked.append(path) or PAYLOADS.get(path, []),
+        ipos.run(repo, today=date(2026, 11, 23), opening_prices=lambda *_: {}, fetch=lambda path: asked.append(path) or PAYLOADS.get(path, []),
                  bars=lambda day: asked.append(day) or {}, gmp_page=lambda: None, rhp_pdf=no_rhp)
         self.assertNotIn("ipo-active-category?symbol=CRYSTALCP", asked)
         self.assertNotIn(date(2026, 11, 9), asked)

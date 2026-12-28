@@ -5,8 +5,8 @@ FII and DII cash-market activity and the foreign bulk and block deals of ``BIG_D
 ``live/NSE/fii-dii-flows.json`` and ``fpi-flows.json``. ``filing``: what ``tools/reel_filing.py`` chooses,
 each with the time it goes out; with ``--next``, the best one not sent yet, to go out at once. ``issues``: the hour's
 IPO card, for an hour with no filing (``issue_stories``). Prints the files' names, or nothing when the day has
-no such story (no issue closing, a holiday, figures not in yet). Reads R2 only. No price move and no
-opinion goes in a post, and a figure the exchange has not given is left out, never guessed.
+no such story (no issue closing, a holiday, figures not in yet). Reads R2 only. No price move (but what a company
+listed at against its issue price, owner, 28 Dec 2026) and no opinion goes in a post, and a figure the exchange has not given is left out, never guessed.
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ SHOWN_DEALS = 3
 BIG_DEAL_CRORE = 100
 BIDS_FROM = time(12)              # bidding opens at 10:00, and an hour of it says little
 STALE_BIDS = timedelta(minutes=90)
+ALL_LISTED_BY = time(12)          # until then the listings card waits for every company's opening price
 _LEGAL_FORM = re.compile(r"\s*(\(India\))?\s*(Limited|Ltd\.?)$", re.IGNORECASE)
 
 
@@ -107,9 +108,20 @@ def times(value: float | None) -> str | None:
     return None if value is None else f"{round_half_up(value, 2):.2f}x"
 
 
+def listing_change(issue: dict[str, Any]) -> float | None:
+    """What a company listed at, in % over its issue price."""
+    issued, opened = issue.get("issue_price") or issue.get("price_high"), issue.get("listing_open")
+    return round_half_up((opened / issued - 1) * 100, 1) if issued and opened else None
+
+
+def signed_percent(value: float) -> str:
+    return f"{'+' if value > 0 else '−' if value < 0 else ''}{abs(value):.1f}%"
+
+
 def issue_stories(issues: Iterable[dict[str, Any]], now: datetime) -> dict[str, dict[str, Any]]:
-    """The IPO cards that are true at this hour, by name, the ones that are news once a day first: who lists, opens
-    and closes next, then the bids so far, which are new each hour. Mainboard only. A listing's price is never in one."""
+    """The IPO cards that are true at this hour, by name, the ones that are news once a day first: who listed and at
+    what premium, who opens and closes next, then the bids so far, which are new each hour. Mainboard only. A listing is
+    told by its opening price alone, never by what it has done since."""
     mainboard = sorted((i for i in issues if i.get("board") == "Mainboard"), key=lambda issue: -(issue.get("issue_size") or 0))
     today, tomorrow = now.date(), now.date() + timedelta(days=1)
     trading = now.time() < time(16)
@@ -126,9 +138,19 @@ def issue_stories(issues: Iterable[dict[str, Any]], now: datetime) -> dict[str, 
         shown = offer(issue)
         return [("Price band", shown.get("band")), ("One lot", shown.get("lot")), ("Issue size", shown.get("size"))]
 
-    def listing(issue: dict[str, Any]) -> list[tuple[str, str | None]]:
-        price = issue.get("issue_price") or issue.get("price_high")
-        return [("Issue price", price and f"₹{plain(price)}"), ("Subscribed", times(issue.get("subscription_total"))), terms(issue)[2]]
+    def listing(issue: dict[str, Any]) -> list[tuple]:
+        change = listing_change(issue) or 0.0
+        return [("Listing discount" if change < 0 else "Listing premium", signed_percent(change), "up" if change > 0 else "down" if change < 0 else "flat"),
+                ("Listed at", f"₹{plain(issue['listing_open'])}"),
+                ("Issue price", f"₹{plain(issue.get('issue_price') or issue['price_high'])}"),
+                ("Subscribed", times(issue.get("subscription_total")))]
+
+    def listed(issues: list[dict[str, Any]]) -> str:
+        if len(issues) > 1:
+            return f"{len(issues)} companies listed on NSE today."
+        change = listing_change(issues[0]) or 0.0
+        beside = f"{abs(change):.1f}% {'above' if change > 0 else 'below'}" if change else "at"
+        return f"{short_name(issues[0]['company'])} lists {beside} its issue price."
 
     def closing(issue: dict[str, Any]) -> list[tuple[str, str | None]]:
         return [*terms(issue)[:2], ("Subscribed so far", times(issue["subscription_total"]) if bids_at(issue) else None)]
@@ -143,15 +165,18 @@ def issue_stories(issues: Iterable[dict[str, Any]], now: datetime) -> dict[str, 
     def dated(day: date) -> str:
         return f"{day.strftime('%A')}, {day.day} {day.strftime('%B')}"
 
+    def band(cell: dict[str, str]) -> str:
+        return cell.get("Price band", "")
+
     found: dict[str, dict[str, Any]] = {}
 
-    def add(name: str, group: list[dict[str, Any]], headline: str, when: str, cells: Callable[..., list[tuple[str, str | None]]],
-            told: str) -> None:
-        """One card; ``told`` is the cell the caption gives beside each name."""
+    def add(name: str, group: list[dict[str, Any]], headline: str, when: str, cells: Callable[..., list[tuple]],
+            told: Callable[[dict[str, str]], str]) -> None:
+        """One card; ``told`` is what the caption gives beside each name, from its cells."""
         if not group:
             return
-        shown = [{"name": short_name(i["company"]), "cells": [[k, v] for k, v in cells(i) if v]} for i in group]
-        lines = [": ".join([s["name"], *(f"issue price {v}" if k == "Issue price" else v for k, v in s["cells"] if k == told)]) for s in shown]
+        shown = [{"name": short_name(i["company"]), "cells": [list(cell) for cell in cells(i) if cell[1]]} for i in group]
+        lines = [": ".join(filter(None, [s["name"], told({cell[0]: cell[1] for cell in s["cells"]})])) for s in shown]
         found[f"issues-{name}"] = {
             "kind": "issues", "headline": headline, "when": when, "issues": shown[:SHOWN_ISSUES],
             "note": "Source: NSE. Not investment advice.",
@@ -161,23 +186,25 @@ def issue_stories(issues: Iterable[dict[str, Any]], now: datetime) -> dict[str, 
 
     if trading:
         lists = on("listing_date", today)
-        add(f"{today}-lists", lists, "1 company lists on NSE today." if len(lists) == 1 else f"{len(lists)} companies list on NSE today.",
-            dated(today), listing, "Issue price")
+        priced = sorted((i for i in lists if listing_change(i) is not None), key=lambda issue: -(listing_change(issue) or 0.0))
+        if priced and (len(priced) == len(lists) or now.time() >= ALL_LISTED_BY):
+            add(f"{today}-listed", priced, listed(priced), dated(today), listing,
+                lambda cell: f"{cell['Listed at']} ({cell.get('Listing premium') or cell['Listing discount']})")
         opens = on("open_date", today)
-        add(f"{today}-opens", opens, count(len(opens), "open", "today"), dated(today), terms, "Price band")
+        add(f"{today}-opens", opens, count(len(opens), "open", "today"), dated(today), terms, band)
     closes = on("close_date", tomorrow)
-    add(f"{today}-closes", closes, count(len(closes), "close", "tomorrow"), dated(tomorrow), closing, "Price band")
+    add(f"{today}-closes", closes, count(len(closes), "close", "tomorrow"), dated(tomorrow), closing, band)
     ahead = next((day for day in (today + timedelta(days=n) for n in (1, 2, 3)) if on("open_date", day)), None)
     if ahead:  # named by the day they open, so a weekend tells it once
         nexts = on("open_date", ahead)
         add(f"{ahead}-ahead", nexts, count(len(nexts), "open", "tomorrow" if ahead == tomorrow else f"on {ahead.strftime('%A')}"),
-            f"{ahead.day} {ahead.strftime('%B')}", terms, "Price band")
+            f"{ahead.day} {ahead.strftime('%B')}", terms, band)
     if now.time() >= BIDS_FROM:
         bidding = [i for i in mainboard if (i.get("open_date") or "9") <= today.isoformat() <= (i.get("close_date") or "0") and bids_at(i)]
         if bidding:
             at = min(filter(None, map(bids_at, bidding)))
             clock = f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
-            add(f"{today}-bids-{at:%H%M}", bidding, "IPO subscription so far", f"{today.day} {today.strftime('%B')}, {clock}", bids, "Total")
+            add(f"{today}-bids-{at:%H%M}", bidding, "IPO subscription so far", f"{today.day} {today.strftime('%B')}, {clock}", bids, lambda cell: cell["Total"])
     return found
 
 
