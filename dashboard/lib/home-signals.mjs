@@ -125,21 +125,3 @@ export function signalLabel(signal, { date, money }) {
 
 /** A 1D move this large (percent) is a heat tile at its strongest colour. */
 export const HEAT_CAP = 4;
-/** Columns of a small heat grid: 6 divides evenly into rows of 1, 2 and 3 tiles. */
-export const SMALL_GRID_COLUMNS = 6;
-/** Up to this many tiles are laid out by `heatSpans`; more flow into as many columns as fit. */
-export const SMALL_GRID_MAX = 5;
-
-/**
- * Each tile's column span in a `SMALL_GRID_COLUMNS` grid, so 1-5 tiles fill the card in even
- * rows (1, 2, 3 across; 4 as 2+2; 5 as 3+2) rather than a lopsided run of narrow tiles. Null for
- * more, where the grid auto-fills.
- *
- * @param {number} count
- * @returns {number[] | null}
- */
-export function heatSpans(count) {
-  if (count < 1 || count > SMALL_GRID_MAX) return null;
-  const rows = count <= 3 ? [count] : [Math.ceil(count / 2), Math.floor(count / 2)];
-  return rows.flatMap((size) => Array(size).fill(SMALL_GRID_COLUMNS / size));
-}

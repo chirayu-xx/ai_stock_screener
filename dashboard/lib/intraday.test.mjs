@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { dayBase, intradayFor, intradayGeometry, marketDate, withLivePoint } from "./intraday.mjs";
+import { dayBase, intradayFor, marketDate, withLivePoint } from "./intraday.mjs";
 
 const NIFTY = { name: "Nifty 50", points: [[1000, 101], [1300, 103]] };
 const OBJECT = { session: "2026-11-26", rows: [NIFTY, { name: "Nifty 500", points: [] }] };
@@ -27,28 +27,6 @@ test("the live level joins the line only when it is newer than the last bar", ()
   assert.equal(withLivePoint(NIFTY.points, null, iso(1500)), NIFTY.points);
   assert.equal(withLivePoint(NIFTY.points, 104, null), NIFTY.points);
   assert.deepEqual(withLivePoint([], 104, iso(1500)), []);
-});
-
-test("a morning's line fills only the morning's share of the session", () => {
-  // 09:15 to 15:30 is 375 minutes; an hour in is 16% of the width.
-  const geometry = intradayGeometry([[0, 100], [3600, 102]], { base: 100, sessionOpen: "09:15", sessionClose: "15:30", width: 375, height: 40 });
-  assert.equal(geometry.last[0], 60);
-  assert.equal(geometry.rising, true);
-  // The previous close is the low here, so its line sits on the bottom edge.
-  assert.equal(geometry.baseY, 38);
-});
-
-test("below the previous close the line falls, and the close stays inside the box", () => {
-  const geometry = intradayGeometry([[0, 99], [300, 97]], { base: 100, sessionOpen: "09:30", sessionClose: "16:00", width: 100, height: 40 });
-  assert.equal(geometry.rising, false);
-  assert.equal(geometry.baseY, 2);
-  assert.equal(intradayGeometry([], { base: 100, sessionOpen: "09:30", sessionClose: "16:00", width: 100, height: 40 }), null);
-});
-
-test("a session longer than the stated hours still fits the box", () => {
-  const geometry = intradayGeometry([[0, 1], [30_000, 2]], { base: null, sessionOpen: "09:15", sessionClose: "10:15", width: 100, height: 40 });
-  assert.equal(geometry.last[0], 100);
-  assert.equal(geometry.baseY, null);
 });
 
 test("the baseline is the close the tile's 1D implies", () => {

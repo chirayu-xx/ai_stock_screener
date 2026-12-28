@@ -50,7 +50,7 @@ export function BreadthBody({ now }: { now: BreadthNow }) {
         <div className="flex min-h-0 flex-1 flex-col pt-4">
           <p className="mb-1 text-[11px] text-muted-foreground">50-day, last month</p>
           <div className="relative min-h-20 flex-1">
-            <Sparkline values={now.trend50} stretch />
+            <Sparkline values={now.trend50} />
           </div>
         </div>
       ) : null}

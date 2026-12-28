@@ -9,7 +9,7 @@
  */
 
 import { pctChange } from "./home-market.mjs";
-import { minutes } from "./intraday.mjs";
+import { dayBase, minutes } from "./intraday.mjs";
 import { RANGES, rangeStart } from "./market-breadth.mjs";
 
 const DAY_MS = 86_400_000;
@@ -91,7 +91,9 @@ export function rangeLine(points, range) {
 }
 
 /**
- * The last session's change: the quote's when it is of the last session drawn or later, else close on close.
+ * The last session's change: the quote's while the last level is the quote's, else close on close.
+ * Once the evening's official close is in, the last quote is a few minutes older than it: its change
+ * beside that close was wrong (Nifty Smallcap 250, 28 Dec 2026: -0.37% by 17,822.85, which is -0.29%).
  *
  * @param {LinePoint[]} points
  * @param {{ session: string, change_pct: number | null } | null | undefined} quote
@@ -99,7 +101,8 @@ export function rangeLine(points, range) {
  */
 export function dayChange(points, quote) {
   const last = points.at(-1);
-  if (quote && quote.change_pct !== null && last && Date.parse(quote.session) >= last.t) return quote.change_pct;
+  const session = quote && last ? Date.parse(quote.session) : NaN;
+  if (quote && quote.change_pct !== null && (session > last?.t || (session === last?.t && quote.price === last.v))) return quote.change_pct;
   return points.length > 1 ? pctChange(points.at(-2).v, last.v) : null;
 }
 
@@ -145,13 +148,15 @@ export function shortName(name) {
 /**
  * A headline index on Home's tiles: its level and its day, week and month changes, by the rules
  * the Indices page counts its own with, so the two pages never print two figures for one index.
+ * `monthLine` is the line `month` is measured over, so the two never disagree.
  *
  * @param {LinePoint[]} closes at least a month of them
  * @param {{ price: number, session: string, change_pct: number | null } | null | undefined} quote
  */
 export function tileChanges(closes, quote) {
   const points = withQuotePoint(closes, quote);
-  return { level: points.at(-1).v, day: dayChange(points, quote), week: rangeLine(points, "1W").change, month: rangeLine(points, "1M").change };
+  const { points: monthLine, change: month } = rangeLine(points, "1M");
+  return { level: points.at(-1).v, day: dayChange(points, quote), week: rangeLine(points, "1W").change, month, monthLine };
 }
 
 /** Highest change first, an index with none last; equals keep their order. */
@@ -160,6 +165,21 @@ export function byChange(rows) {
     if (a.change === null || b.change === null) return a.change === b.change ? 0 : a.change === null ? 1 : -1;
     return b.change - a.change;
   });
+}
+
+/**
+ * What a headline index's chart draws (IndexSpark): today's line from the previous close, across the
+ * whole session, or the past month's before today has one.
+ *
+ * @param {ReturnType<typeof tileChanges>} tile
+ * @param {[number, number][] | null | undefined} today the session's [epoch seconds, level]
+ * @param {{ sessionOpen: string, sessionClose: string }} market
+ * @returns {{ points: LinePoint[], base: number | null, drawn: string, domain?: [number, number] }}
+ */
+export function tileLine({ level, day, monthLine }, today, market) {
+  if (!today || today.length < 2) return { points: monthLine, base: monthLine[0]?.v ?? null, drawn: "1M" };
+  const points = today.map(([t, v]) => ({ t: t * 1000, v }));
+  return { points, base: dayBase(level, day), drawn: "1D", domain: sessionDomain(points, market.sessionOpen, market.sessionClose) };
 }
 
 /**

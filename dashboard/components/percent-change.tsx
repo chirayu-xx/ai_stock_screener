@@ -1,11 +1,18 @@
 import { formatPercent } from "@/lib/format";
+import { moveTone } from "@/lib/home.mjs";
 import { cn } from "@/lib/utils";
 
-/** A percent change, green or red with its sign; "—" when there is none. */
-export function PercentChange({ value, className }: { value: number | null; className?: string }) {
+const TONE = { positive: "text-positive", negative: "text-negative" };
+
+/**
+ * A percent move: signed, two decimals, coloured by direction; "—" when there is none. Every move
+ * is this, so one stock never reads -0.45% in one card and -0.4% in the next.
+ */
+export function PercentChange({ value, className }: { value: number | null | undefined; className?: string }) {
+  const tone = moveTone(value);
   return (
-    <span className={cn("tabular", value === null ? "text-muted-foreground" : value >= 0 ? "text-positive" : "text-negative", className)}>
-      {formatPercent(value, 2, true)}
+    <span className={cn("tabular", tone ? TONE[tone] : "text-muted-foreground", className)}>
+      {formatPercent(value != null && !tone ? 0 : value, 2, true)}
     </span>
   );
 }

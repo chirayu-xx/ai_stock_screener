@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { Change } from "@/components/home/change";
+import { PercentChange } from "@/components/percent-change";
 import { HomeCard } from "@/components/home/home-card";
 import { QuickWatch } from "@/components/home/quick-watch";
 import { StockIdentity } from "@/components/stock-identity";
@@ -33,7 +33,7 @@ export function StartWatchingCard({ market, live }: { market: Market; live: Live
           {movers.map((mover) => (
             <li key={mover.symbol} className="flex items-center gap-3 py-2">
               <StockIdentity symbol={mover.symbol} company={mover.company} className="min-w-0 flex-1" />
-              <Change value={mover.change_pct} className="shrink-0 text-xs" />
+              <PercentChange value={mover.change_pct} className="shrink-0 text-xs" />
               <QuickWatch symbol={mover.symbol} />
             </li>
           ))}

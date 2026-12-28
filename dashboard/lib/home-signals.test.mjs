@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { heatSpans, homeSignals, signalLabel, volumeMultiple } from "./home-signals.mjs";
+import { homeSignals, signalLabel, volumeMultiple } from "./home-signals.mjs";
 
 const today = "2026-12-06";
 
@@ -65,20 +65,4 @@ test("signalLabel words each kind with the caller's formatters", () => {
   assert.equal(signalLabel({ kind: "due", date: "2026-12-08", call: true }, format), "Call d(2026-12-08)");
   assert.equal(signalLabel({ kind: "due", date: "2026-12-08" }, format), "Results due d(2026-12-08)");
   assert.match(signalLabel({ kind: "results", period: "2026-09-30" }, format), /^Results · /);
-});
-
-test("heatSpans fills a six-column grid in even rows for 1-5 tiles and auto-fills beyond", () => {
-  assert.deepEqual(heatSpans(1), [6]);
-  assert.deepEqual(heatSpans(2), [3, 3]);
-  assert.deepEqual(heatSpans(3), [2, 2, 2]);
-  assert.deepEqual(heatSpans(4), [3, 3, 3, 3]);
-  assert.deepEqual(heatSpans(5), [2, 2, 2, 3, 3]);
-  for (let count = 1; count <= 5; count++) {
-    const spans = heatSpans(count);
-    assert.equal(spans.length, count);
-    assert.equal(spans.reduce((a, b) => a + b, 0) % 6, 0, `count ${count} leaves a ragged row`);
-  }
-  assert.equal(heatSpans(0), null);
-  assert.equal(heatSpans(6), null);
-  assert.equal(heatSpans(12), null);
 });

@@ -192,7 +192,6 @@
   --animate-tick-down: tick-down 3s var(--ease-standard) both;
   --animate-heartbeat: heartbeat 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
   /* The home page's ticker: one copy of its list per cycle (the list is drawn twice). */
-  --animate-marquee: marquee 60s linear infinite;
 
   @keyframes rise {
     from {
@@ -263,12 +262,6 @@
   }
 
   /* The end of a live chart's line: a ring that swells and fades, once a beat. */
-  @keyframes marquee {
-    to {
-      transform: translate3d(-50%, 0, 0);
-    }
-  }
-
   @keyframes heartbeat {
     from {
       transform: scale(1);
@@ -382,10 +375,10 @@
   --control: #f4f4f5;
   --control-hover: #e9e9ec;
 
-  /* Heatmap tiles (lib/heat.mjs): deeper than --positive / --negative so a
+  /* Heatmap tiles (lib/heat.mjs): the hues of --positive / --negative, deeper so a
      tile reads as colour, not grey; a white label clears 4.5:1 at full. */
-  --heat-up: oklch(0.52 0.15 152);
-  --heat-down: oklch(0.53 0.2 27);
+  --heat-up: oklch(0.5 0.085 185);
+  --heat-down: oklch(0.53 0.17 25);
   --heat-zero: var(--control);
   --heat-ink-strong: #ffffff;
 
@@ -513,8 +506,8 @@
   --control: #1c1c1f;
   --control-hover: #27272a;
 
-  --heat-up: oklch(0.52 0.16 152);
-  --heat-down: oklch(0.56 0.2 27);
+  --heat-up: oklch(0.5 0.085 185);
+  --heat-down: oklch(0.56 0.15 24);
   --heat-zero: var(--control);
   --heat-ink-strong: var(--foreground);
 

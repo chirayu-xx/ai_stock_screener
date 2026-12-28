@@ -45,29 +45,6 @@ export function barShare(value, scale) {
   return Number.isFinite(value) ? Math.min(100, (Math.abs(value) / scale) * 100) : 0;
 }
 
-/** Movers the home page's ticker carries from each side: enough to fill a wide screen twice over. */
-export const TICKER_SIDE = 8;
-
-/**
- * The ticker's rows: the first index's top gainers then losers. Out of session it keeps the
- * last session's, flagged `closed` with that session's date, so the strip labels them as the
- * close and never passes them off as today's.
- *
- * @param {{ session: string | null, indices: { name: string, gainers: any[], losers: any[] }[] } | null} live
- * @param {string} today
- */
-export function tickerRows(live, today) {
-  const first = live?.indices?.[0];
-  // No session means no quotes were ever read: nothing to show, live or closed.
-  if (!first || !live.session) return { index: null, rows: [], session: null, closed: false };
-  return {
-    index: first.name,
-    rows: [...first.gainers.slice(0, TICKER_SIDE), ...first.losers.slice(0, TICKER_SIDE)],
-    session: live.session,
-    closed: live.session !== today,
-  };
-}
-
 /**
  * Today on the market's own clock, "YYYY-MM-DD": what "this week" is measured from.
  * @param {{ timezone: string }} market
@@ -105,6 +82,30 @@ export function homeWasRead(home) {
 export function moveTone(value) {
   if (value == null || !Number.isFinite(value) || Number(value.toFixed(2)) === 0) return null;
   return value > 0 ? "positive" : "negative";
+}
+
+/**
+ * How the watched stocks moved: how many are up and down as printed, and the symbols with the
+ * largest move first, those without a quote last.
+ * @param {string[]} symbols
+ * @param {(symbol: string) => number | null | undefined} changeOf
+ */
+export function watchMoves(symbols, changeOf) {
+  const unique = [...new Set(symbols)];
+  const size = (/** @type {string} */ symbol) => { const change = changeOf(symbol); return change == null ? -1 : Math.abs(change); };
+  return {
+    up: unique.filter((symbol) => moveTone(changeOf(symbol)) === "positive").length,
+    down: unique.filter((symbol) => moveTone(changeOf(symbol)) === "negative").length,
+    largest: unique.sort((a, b) => size(b) - size(a)),
+  };
+}
+
+/** Up to this many watched stocks do not fill the Watchlist card's column on Home. */
+const FEW_WATCHED = 5;
+
+/** @param {string[]} symbols */
+export function fewWatched(symbols) {
+  return new Set(symbols).size <= FEW_WATCHED;
 }
 
 /** The reads (lib/home-data.ts loadHome) each Home card is drawn from. */
