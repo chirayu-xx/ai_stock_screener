@@ -1151,6 +1151,18 @@ class DashboardRepository:
         """``live_market()``'s answer: the session's movers by index (storage/live_quotes_schema.sql)."""
         return self._request("POST", "rpc/live_market", json={"p_market": self.market, "p_limit": int(limit)})
 
+    def live_breadth(self) -> Any:
+        """``live_breadth()``'s answer for the whole market (storage/market_breadth_schema.sql)."""
+        return self._request("POST", "rpc/live_breadth", json={"p_market": self.market})
+
+    def put_live_breadth_object(self, answer: dict[str, Any]) -> bool:
+        """``live/{market}/breadth.json``: the whole market's live counts, as ``live_breadth()`` answers."""
+        return self._cloudflare_put("breadth", [], **answer)
+
+    def put_home_market_object(self, rows: list[dict[str, Any]]) -> bool:
+        """``live/{market}/home-market.json``: the breadth and index rows Home draws (``market_breadth.home_rows``)."""
+        return self._cloudflare_put("home-market", rows)
+
     def put_live_market_object(self, answer: dict[str, Any]) -> bool:
         """``live/{market}/market.json``: ``answer``'s indices as rows, with no rating (every viewer reads it)."""
         unrated = lambda movers: [{**row, "rating": None} for row in movers or []]  # noqa: E731

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { readFileSync } from "node:fs";
 
-import { addDays, TILES_SHOWN, failedCards, fewWatched, tilesLabel, homeWasRead, moveTone, watchMoves, isScreenerQuery, screenerRedirect } from "./home.mjs";
+import { addDays, TILES_SHOWN, failedCards, fewWatched, tilesLabel, homeWasRead, moveTone, signalsHeading, watchMoves, isScreenerQuery, screenerRedirect } from "./home.mjs";
 
 test("an old screener link keeps its filters on the new path", () => {
   assert.equal(isScreenerQuery({}), false);
@@ -58,6 +58,12 @@ test("a short or empty watchlist leaves its column to the movers", () => {
 test("tiles past the limit are named for what is shown", () => {
   assert.equal(tilesLabel(TILES_SHOWN), "The rest");
   assert.equal(tilesLabel(TILES_SHOWN + 1), "Largest moves");
+});
+
+test("the news list says its date, and how many it leaves out", () => {
+  assert.equal(signalsHeading({ shown: 6, total: 29, asOf: "24 Dec" }), "New signals · 6 of 29 · 24 Dec");
+  assert.equal(signalsHeading({ shown: 3, total: 3, asOf: "24 Dec" }), "New signals · 24 Dec");
+  assert.equal(signalsHeading({ shown: 3, total: 3, asOf: null }), "New signals");
 });
 
 test("every read loadHome settles belongs to a card", () => {

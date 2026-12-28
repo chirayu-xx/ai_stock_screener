@@ -231,7 +231,8 @@ def main(argv=None):
     from screener.markets import NSE
     from screener.markets import resolve as resolve_market
     from storage.dashboard_repository import DashboardRepository
-    from workers.market_breadth import breadth_panels, build_breadth, live_levels
+    from workers.live_quotes import publish_live_breadth
+    from workers.market_breadth import breadth_panels, build_breadth, home_rows, live_levels
 
     profile = resolve_market(args.market)
 
@@ -359,6 +360,7 @@ def main(argv=None):
         publish_index_lines(profile, closes)
     written = repository.replace_market_breadth(rows)
     logger.info("Published %d market breadth rows", written)
+    repository.put_home_market_object(home_rows(rows))
     # After the rows, so a list never names a session the charts do not show yet.
     market_row = next((row for row in rows if row["scope"] == "market"), None)
     if market_row:
@@ -375,6 +377,8 @@ def main(argv=None):
         )
         written_levels = repository.replace_breadth_levels(levels)
         logger.info("Published live-breadth levels for %d stocks", written_levels)
+        # The stored live counts are of the session the charts now hold: written again, they are none.
+        publish_live_breadth(repository)
         publish_period_movers(repository, observations, sessions, market_row["last_session"], classification)
     return 1 if stale else 0
 

@@ -470,6 +470,7 @@ def run(
         repo.put_live_quotes_object(rows, cutoff)
         publish_live_sectors(repo, stocks)
         publish_live_market(repo, screened)
+        publish_live_breadth(repo)
         if fetch_intraday is not None:
             publish_intraday(repo, profile, fetch_intraday, today)
         if nse_indices:
@@ -518,6 +519,17 @@ def publish_live_market(repo, screened: set[str]) -> None:
             repo.put_live_market_object(answer)
     except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
         logger.warning("Live movers not written: %s", exc)
+
+
+def publish_live_breadth(repo) -> None:
+    """``live/{MARKET}/breadth.json``: the whole market's live counts, worked out once per run rather than on
+    every visit (0.8 s of Home, 28 Dec 2026). Never fails the run."""
+    try:
+        answer = repo.live_breadth()
+        if isinstance(answer, dict) and answer.get("session"):
+            repo.put_live_breadth_object(answer)
+    except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
+        logger.warning("Live breadth not written: %s", exc)
 
 
 def publish_intraday(repo, profile: MarketProfile, fetch: IntradayFetcher, session: str) -> None:

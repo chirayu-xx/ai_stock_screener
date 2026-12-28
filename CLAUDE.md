@@ -864,7 +864,10 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   index from Yahoo's chart endpoint, rebuilt whole each run), which the home page's
   index tiles draw as today's line (`dashboard/lib/intraday.mjs`); its baseline is
   the previous close the tile's own 1D implies, because Yahoo's is two sessions old
-  after a holiday. Each run also stores `live_market()`'s answer, ratings stripped, as
+  after a holiday. The same run stores the whole market's live counts (`live/{MARKET}/breadth.json`,
+  `live_breadth()`'s answer), and `tools/publish_market_breadth.py` the 40 sessions of breadth and
+  headline indices Home draws (`home-market.json`, 3 KB): Home reads those, never the breadth table's
+  ten years, and what it takes from D1 (`loadHomeNews`) fills in after the page. Each run also stores `live_market()`'s answer, ratings stripped, as
   `live/{MARKET}/market.json` (`publish_live_market`): Home and the movers poll read it
   through `/api/objects` (`lib/live-movers-reads.ts`), the function only when it is absent
   or a longer list is asked for. The tables are in

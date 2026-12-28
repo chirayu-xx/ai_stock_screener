@@ -48,8 +48,6 @@ export type Market = {
    * detail views always show two.
    */
   listPriceDigits: number;
-  /** Regulator line in the footer disclaimer. */
-  advisor: string;
   /**
    * The index relative strength is measured against. Mirrors
    * `benchmark_symbol` in `screener/markets.py`.
@@ -98,7 +96,6 @@ export const MARKETS: Record<MarketSlug, Market> = {
     locale: "en-IN",
     scale: "indian",
     listPriceDigits: 0,
-    advisor: "Consult a SEBI-registered advisor.",
     benchmark: "Nifty 500",
     timezone: "Asia/Kolkata",
     timezoneLabel: "IST",
@@ -116,7 +113,6 @@ export const MARKETS: Record<MarketSlug, Market> = {
     locale: "en-US",
     scale: "western",
     listPriceDigits: 2,
-    advisor: "Consult a registered investment adviser.",
     benchmark: "S&P 500",
     timezone: "America/New_York",
     timezoneLabel: "ET",

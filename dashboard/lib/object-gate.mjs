@@ -38,6 +38,10 @@ const OBJECTS = {
   intraday: (market) => `live/${market}/intraday.json`,
   // The session's movers by index, live_market()'s answer stored each quote run (workers/live_quotes.py).
   "live-market": (market) => `live/${market}/market.json`,
+  // The whole market's live breadth counts, stored each quote run (workers/live_quotes.py publish_live_breadth).
+  "live-breadth": (market) => `live/${market}/breadth.json`,
+  // The breadth and headline-index rows Home draws, cut to 40 sessions (workers/market_breadth.py home_rows).
+  "home-market": (market) => `live/${market}/home-market.json`,
   // Each index's week, month, year and YTD movers at the close (workers/period_movers.py).
   "period-movers": (market) => `live/${market}/period-movers.json`,
   // NSE's issues (workers/ipos.py): Home's last-day card.
@@ -162,17 +166,17 @@ async function viewerOf(request, verify) {
  * are not, or the Indices page shows the last quote for an hour after Home has the official
  * close (Nifty 500, 23 Dec 2026: 23,876.05 against 23,878.25). Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
  */
-export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, "live-industries": 60, announcements: 120, "announcements-day": 120, results: 120, "results-lines": 120 };
+export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, "live-breadth": 60, "live-industries": 60, announcements: 120, "announcements-day": 120, results: 120, "results-lines": 120 };
 const DEFAULT_TTL = 300;
 
 /**
  * Objects whose edge copy is still served for up to an hour past its TTL, while a new one is read
  * behind it (owner, 23 Dec 2026): on a quiet site the copy had nearly always expired, and the first
- * viewer waited 0.6-1 s for the bucket. The Tools pages' own, which nothing live is drawn from:
- * never quotes, today's lines or index closes (see OBJECT_TTL).
+ * viewer waited 0.6-1 s for the bucket. The Tools pages' own, and Home's that change once an evening
+ * or are filings (28 Dec 2026): never quotes, today's lines or index closes (see OBJECT_TTL).
  */
 export const STALE_OBJECTS = new Set(["results", "results-lines", "upcoming", "concalls", "concalls-all", "call-highlights-index", "facts",
-  "ipos", "index-members", "index-bar-directory", "index-symbols"]);
+  "ipos", "index-members", "index-bar-directory", "index-symbols", "announcements", "period-movers", "price-calendar", "price-series"]);
 const STALE_SECONDS = 3600;
 /** When a kept copy's TTL runs out, in ms; the edge itself keeps a stale one longer. */
 const FRESH_UNTIL = "x-fresh-until";

@@ -25,7 +25,7 @@ import {
 import { groupByAnnouncedDay, quarterEnds, quarterWindow, resultCard } from "@/lib/results.mjs";
 import { readForSymbols } from "@/lib/symbol-scope.mjs";
 import { notDeclared, eventsFromRows } from "@/lib/upcoming.mjs";
-import { readUpcoming, type UpcomingEvent } from "@/lib/upcoming-reads";
+import { readUpcoming, type UpcomingEvent, type UpcomingRow } from "@/lib/upcoming-reads";
 
 /**
  * Everything Home shows, read in the browser as the viewer (docs/static_pages_plan.md):
@@ -87,18 +87,24 @@ export type SignalRow = {
 
 export type HomeData = {
   watched: string[];
-  bell: BellState;
   pulse: PulseIndex[];
   breadth: BreadthNow | null;
   season: ResultsSeason | null;
   linedUp: LinedUp | null;
-  shareholding: ShareholdingFiling[];
   deals: { deals: WatchedDeal[]; newest: string | null };
   upcoming: UpcomingEvent[];
   signals: SignalRow[];
+  /** The run the stages and RS ratings are of: Home says its date, as the Screener warns of its age. */
+  runDate?: string | null;
   /** The reads that failed, by `settle`'s name; `failedCards` says which cards they leave short. */
   failed?: string[];
 };
+
+/**
+ * What the watched stocks' news takes from D1, whose reads run to seconds from India (28 Dec 2026):
+ * apart, so nothing else on Home waits for it (loadHomeNews).
+ */
+export type HomeNews = { bell: BellState; shareholding: ShareholdingFiling[]; failed?: string[] };
 
 /** The movers, read apart from HomeData so neither waits on the other (loadHomeMarket). */
 export type HomeMarket = { live: LiveMarket | null; monthly: MonthlyMovers };
@@ -131,21 +137,28 @@ async function readAll<T>(read: (from: number, to: number) => PromiseLike<{ data
   }
 }
 
+type MarketRow = { scope: string; name: string; sessions: string; series: string };
+
+/**
+ * The breadth and headline-index rows Home draws: the evening publish's own cut of them
+ * (`home-market`, 40 sessions), else the table's, which are ten years of every measure.
+ */
+async function readMarketRows(db: Db, market: MarketCode): Promise<MarketRow[]> {
+  const stored = await readObject<{ rows: MarketRow[] }>(market, "home-market");
+  if (stored?.rows?.length) return stored.rows;
+  const rows = () => db.from("market_breadth").select("scope, name, sessions, series").eq("market", market);
+  const [whole, indices] = await Promise.all([rows().eq("scope", "market").eq("name", "").limit(1), rows().eq("scope", "index").order("position").limit(PULSE_INDICES)]);
+  if (whole.error || indices.error) throw new Error((whole.error ?? indices.error)!.message);
+  return [...(whole.data as MarketRow[]), ...(indices.data as MarketRow[])];
+}
+
 /** The headline indices' last closes, for the pulse card's tiles. */
-export async function readPulseIndices(db: Db, market: MarketCode): Promise<PulseIndex[]> {
-  const { data, error } = await db
-    .from("market_breadth")
-    .select("name, sessions, series")
-    .eq("market", market)
-    .eq("scope", "index")
-    .order("position")
-    .limit(PULSE_INDICES);
-  if (error) throw new Error(error.message);
-  return (data ?? []).flatMap((row) => {
+function pulseIndices(rows: MarketRow[]): PulseIndex[] {
+  return rows.filter((row) => row.scope === "index").flatMap((row) => {
     const points = indexPoints(decodeRow(row))
       .slice(-PULSE_TREND)
       .map((point: { time: string; value: number }) => ({ t: Date.parse(point.time), v: point.value }));
-    return points.length ? [{ name: row.name as string, points }] : [];
+    return points.length ? [{ name: row.name, points }] : [];
   });
 }
 
@@ -155,8 +168,11 @@ export async function readPulseIndices(db: Db, market: MarketCode): Promise<Puls
  */
 export async function readResultsSeason(db: Db, market: MarketCode, today: string, timeZone: string): Promise<ResultsSeason | null> {
   const offered = quarterEnds(today);
-  const quarter = (await readLatestResultQuarter(db, market, offered)) ?? offered[0];
-  const { entries } = await readResultFeed(db, market, { quarter, limit: SEASON_READ });
+  // The newest quarter's feed is read beside the check that it is the one being filed, not after it:
+  // it nearly always is, and in the days before a season's first result it is read again.
+  const [filed, newest] = await Promise.all([readLatestResultQuarter(db, market, offered), readResultFeed(db, market, { quarter: offered[0], limit: SEASON_READ })]);
+  const quarter = filed ?? offered[0];
+  const { entries } = quarter === offered[0] ? newest : await readResultFeed(db, market, { quarter, limit: SEASON_READ });
   const latest = groupByAnnouncedDay(entries, timeZone)[0];
   if (!latest?.date) return null;
   const periods = [quarter, monthsBefore(quarter, 3), monthsBefore(quarter, 12)];
@@ -167,22 +183,18 @@ export async function readResultsSeason(db: Db, market: MarketCode, today: strin
   return { day: latest.date, count: latest.entries.length, ...profitMovers(cards, SEASON_LIMIT) };
 }
 
-/** The whole market's published breadth row, decoded (lib/market-breadth.mjs). */
-export async function readMarketBreadth(db: Db, market: MarketCode): Promise<{ dates: string[]; series: Record<string, number[]> } | null> {
-  const { data, error } = await db
-    .from("market_breadth")
-    .select("sessions, series")
-    .eq("market", market)
-    .eq("scope", "market")
-    .eq("name", "")
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  return decodeRow(data) as { dates: string[]; series: Record<string, number[]> } | null;
+/** The whole market's last sessions of breadth, decoded (lib/market-breadth.mjs): the header menu's. */
+export async function readMarketBreadth(db: Db, market: MarketCode) {
+  return wholeMarket(await readMarketRows(db, market));
+}
+
+function wholeMarket(rows: MarketRow[]) {
+  return decodeRow(rows.find((row) => row.scope === "market")) as { dates: string[]; series: Record<string, number[]> } | null;
 }
 
 /** The market's share of stocks above their 50- and 200-day averages at the last published close, in percent. */
-export async function readBreadthNow(db: Db, market: MarketCode): Promise<BreadthNow | null> {
-  const decoded = await readMarketBreadth(db, market);
+function breadthNow(rows: MarketRow[]): BreadthNow | null {
+  const decoded = wholeMarket(rows);
   if (!decoded) return null;
   const share = (key: string) => metricPoints(decoded, key, `${key}d`, "share").at(-1)?.value ?? null;
   const trend50 = metricPoints(decoded, "e50", "e50d", "share")
@@ -191,12 +203,19 @@ export async function readBreadthNow(db: Db, market: MarketCode): Promise<Breadt
   return { session: decoded.dates.at(-1) as string, e50: share("e50"), e200: share("e200"), trend50 };
 }
 
+/** Each stock's next result and call date, as the Results page reads them (`upcoming`); null when it is not to be had. */
+async function readUpcomingRows(market: MarketCode): Promise<UpcomingRow[] | null> {
+  return (await readObject<{ rows: UpcomingRow[] }>(market, "upcoming"))?.rows ?? null;
+}
+
 /** Results due in the next week, minus the companies that have declared, with the soonest few. */
 export async function readLinedUp(db: Db, market: MarketCode, today: string): Promise<LinedUp | null> {
   const quarter = quarterEnds(today)[0];
   const until = addDays(today, LINED_UP_DAYS);
-  const [dated, declared] = await Promise.all([
-    readAll<{ symbol: string; next_result_date: string }>((from, to) =>
+  const [stored, declared] = await Promise.all([readUpcomingRows(market), readDeclaredSymbols(db, market, quarter)]);
+  const dated =
+    stored?.filter((row): row is UpcomingRow & { next_result_date: string } => row.next_result_date != null && row.next_result_date >= today && row.next_result_date < until) ??
+    (await readAll<{ symbol: string; next_result_date: string }>((from, to) =>
       db
         .from("upcoming_events")
         .select("symbol, next_result_date")
@@ -205,9 +224,7 @@ export async function readLinedUp(db: Db, market: MarketCode, today: string): Pr
         .lt("next_result_date", until)
         .order("symbol")
         .range(from, to),
-    ),
-    readDeclaredSymbols(db, market, quarter),
-  ]);
+    ));
   type Due = { symbol: string; event_date: string };
   const rows = (notDeclared(
     dated.map((row) => ({ symbol: row.symbol, event_date: row.next_result_date })),
@@ -250,20 +267,14 @@ export async function readRecentDeals(db: Db, market: MarketCode, symbols: strin
   return { deals: deals.rows, newest: (newest.data?.deal_date as string | undefined) ?? null };
 }
 
-/** The watched stocks' results and calls from `today` on, with the run's company names. */
-async function readWatchedUpcoming(db: Db, market: MarketCode, symbols: string[], today: string, runDate: string | null): Promise<UpcomingEvent[]> {
+/** The watched stocks' results and calls from `today` on. A signal's name comes from the run's own row. */
+async function readWatchedUpcoming(db: Db, market: MarketCode, symbols: string[], today: string): Promise<UpcomingEvent[]> {
   // The US has result dates but no earnings-call notices.
   const kinds = market === "NSE" ? (["results", "call"] as const) : (["results"] as const);
-  const [names, ...rows] = await Promise.all([
-    runDate
-      ? db.from("screener_snapshot_visible").select("symbol, company").eq("market", market).eq("run_date", runDate).in("symbol", symbols)
-      : Promise.resolve({ data: [] }),
-    ...kinds.map((kind) => readUpcoming(db, market, kind, today, symbols)),
-  ]);
-  const company = new Map(((names.data ?? []) as { symbol: string; company: string | null }[]).map((row) => [row.symbol, row.company]));
-  return kinds.flatMap((kind, at) =>
-    eventsFromRows((rows[at] ?? []).map((row) => ({ ...row, company: company.get(row.symbol) ?? null })), kind, today) as UpcomingEvent[],
-  );
+  const watched = new Set(symbols);
+  const stored = (await readUpcomingRows(market))?.filter((row) => watched.has(row.symbol));
+  const rows = await Promise.all(kinds.map((kind) => stored ?? readUpcoming(db, market, kind, today, symbols)));
+  return kinds.flatMap((kind, at) => eventsFromRows(rows[at].map((row) => ({ ...row, company: null })), kind, today) as UpcomingEvent[]);
 }
 
 /** Ascending volumes of each stock from its stored price series ([] when it has none). */
@@ -303,6 +314,7 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
   // Each card waits only on what it needs: the market cards start at once, the watchlist
   // cards on the viewer's symbols.
   const failed: string[] = [];
+  const marketRowsP = readMarketRows(db, code);
   const watchedP = settle(readWatchedSymbols(db, code), [] as string[], "watched", failed);
   const runP = settle(
     Promise.resolve(
@@ -318,22 +330,31 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
   const noDeals = { deals: [] as WatchedDeal[], newest: null };
   const watchP = Promise.all([watchedP, runP]).then(([watched, run]) =>
     Promise.all([
-      watched.length ? settle(readRecentShareholding(db, code, watched, today), [], "shareholding", failed) : [],
       watched.length ? settle(readRecentDeals(db, code, watched, today), noDeals, "deals", failed) : noDeals,
-      watched.length ? settle(readWatchedUpcoming(db, code, watched, today, run), [], "coming-up", failed) : [],
+      watched.length ? settle(readWatchedUpcoming(db, code, watched, today), [], "coming-up", failed) : [],
       watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals", failed) : [],
     ]),
   );
-  const [watched, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, signals]] = await Promise.all([
+  const [watched, runDate, pulse, breadth, season, linedUp, [deals, upcoming, signals]] = await Promise.all([
     watchedP,
-    readBellState(db, code),
-    settle(readPulseIndices(db, code), [], "pulse", failed),
-    settle(readBreadthNow(db, code), null, "breadth", failed),
+    runP,
+    settle(marketRowsP.then(pulseIndices), [], "pulse", failed),
+    settle(marketRowsP.then(breadthNow), null, "breadth", failed),
     settle(readResultsSeason(db, code, today, market.timezone), null, "season", failed),
     settle(readLinedUp(db, code, today), null, "lined-up", failed),
     watchP,
   ]);
-  return { watched, bell, pulse, breadth, season, linedUp, shareholding, deals, upcoming, signals, failed };
+  return { watched, runDate, pulse, breadth, season, linedUp, deals, upcoming, signals, failed };
+}
+
+/** The bell's events and the watched stocks' stakes (HomeNews). */
+export async function loadHomeNews(db: Db, code: MarketCode, today: string): Promise<HomeNews> {
+  const failed: string[] = [];
+  const [bell, shareholding] = await Promise.all([
+    readBellState(db, code),
+    settle(readWatchedSymbols(db, code).then((watched) => (watched.length ? readRecentShareholding(db, code, watched, today) : [])), [], "shareholding", failed),
+  ]);
+  return { bell, shareholding, failed };
 }
 
 /**

@@ -29,12 +29,17 @@ function reaching(bodies, names) {
   return found;
 }
 
-test("Home draws without waiting on a read through the Worker", () => {
-  // From India the Worker's route was 5-50 times slower than Supabase's (10 Dec 2026): an
-  // object read on loadHome's path held every card's skeleton until it landed.
-  const viaWorker = reaching(functions(source), ["readObject"]);
-  assert.ok(viaWorker.has("loadHomeObjects"));
-  assert.ok(!viaWorker.has("loadHome"), "loadHome waits on /api/objects: read it in loadHomeObjects");
+test("Home draws without waiting on a read per stock or a large object", () => {
+  // The small stored files are the fast path now (kept at the edge, 28 Dec 2026: a few ms, against
+  // 1.3-7 s for the breadth table's ten years). What still must not hold the page are the watched
+  // stocks' price series, one object each, and the 90 days of announcements.
+  const slow = reaching(functions(source), ["readRecentVolumes", "readRecentAnnouncements"]);
+  assert.ok(slow.has("loadHomeObjects"));
+  assert.ok(!slow.has("loadHome"), "loadHome waits on a read per stock: read it in loadHomeObjects");
+  // Nor does the news D1 holds, whose reads run to seconds.
+  const news = reaching(functions(source), ["readBellState", "readRecentShareholding"]);
+  assert.deepEqual([news.has("loadHomeNews"), news.has("loadHome")], [true, false]);
+  assert.match(source, /readObject<\{ rows: MarketRow\[\] \}>\(market, "home-market"\)/);
   // Supabase egress is tight (owner, 10 Dec 2026): the second pass adds no table read.
   const viaTables = reaching(functions(source), ["db"]);
   assert.ok(!viaTables.has("loadHomeObjects"), "loadHomeObjects reads a table: take the watched symbols from loadHome");

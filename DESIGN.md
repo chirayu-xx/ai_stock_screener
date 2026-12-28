@@ -206,6 +206,8 @@ Reuse these before writing a new one.
   with news as rows, the rest as one-line heat tiles, the largest move first.
 - **IndexSpark** (`components/indices/index-spark.tsx`): an index's line anywhere, green above
   the level its change is measured from and red below. Home and the Indices page share it.
+- **AccountMenu** (`components/account-menu.tsx`): the account's initials open the address, Account
+  and Sign out by name. An action that ends something is never an unlabelled icon.
 - **EventChip** (`components/event-chip.tsx`): what a filing reports, tinted by its
   impact.
 

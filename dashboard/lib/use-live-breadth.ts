@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useLiveFromR2 } from "@/components/market-provider";
+import { readObject } from "@/lib/browser-objects";
 import { importFailed, lazyClient, liveApi } from "@/lib/supabase/lazy-client";
 import { nextPollDelay, tickDirection } from "@/lib/live-quotes.mjs";
 import type { MarketCode } from "@/lib/markets";
@@ -37,8 +38,15 @@ export const LIVE_DENOMINATORS: Record<string, string> = {
 
 type Group = { scope: "market" | "sector" | "industry"; name: string };
 
-/** One group's live counts, once: the hook's request, and the header menu's. */
+/**
+ * One group's live counts, once: the hook's request, and the header menu's. The whole market's are
+ * stored by each quote run; a sector's, or a market's before its first object, the function works out.
+ */
 export async function readLiveBreadth(market: MarketCode, group: Group, fromR2: boolean): Promise<{ data: unknown; error: unknown }> {
+  if (group.scope === "market") {
+    const stored = await readObject<Omit<LiveBreadth, "ticks">>(market, "live-breadth");
+    if (stored?.session) return { data: stored, error: null };
+  }
   if (fromR2) return liveApi({ market, kind: "breadth", scope: group.scope, name: group.name });
   return lazyClient()
     .then((client) => client.rpc("live_breadth", { p_market: market, p_scope: group.scope, p_name: group.name }))
