@@ -123,6 +123,10 @@ never a third grey.
 - `text-negative` / `bg-negative/10`: a loss, a failed check.
 - `text-caution`: below median but not bad, a warning.
 
+- Heatmap tiles (`heatFill`, `lib/heat.mjs`): the same teal and salmon, deeper
+  (`--heat-up`, `--heat-down`). Every heatmap uses it; there is one green and
+  one red on the site.
+
 ### Brand
 Indigo (`--brand`, `--ring`): focus rings, the price line, selection. Never for
 a number's meaning.
@@ -180,7 +184,7 @@ for cards; `rounded-full` for icon buttons, dots and badges.
 ## Figures
 
 - A price move is signed, with two decimals and coloured by direction
-  (`components/home/change.tsx` `Change`): one stock never reads -0.45% in one
+  (`components/percent-change.tsx` `PercentChange`): one stock never reads -0.45% in one
   card and -0.4% in the next. A move that prints as 0.00% has no colour.
 - Growth rates and margins keep one decimal (`formatChange`).
 - Rupees under a crore are in lakh, from a crore up in crore ("₹25.2 lakh",
@@ -198,6 +202,10 @@ Reuse these before writing a new one.
   list is its logo, ticker and company. A row's own control (a bookmark) is
   `action`, beside the link and never inside it; `flush` lines the rows up with
   the heading of a padded card.
+- **WatchCard** (`components/home/watch-card.tsx`): the watched stocks once each, those
+  with news as rows, the rest as one-line heat tiles, the largest move first.
+- **IndexSpark** (`components/indices/index-spark.tsx`): an index's line anywhere, green above
+  the level its change is measured from and red below. Home and the Indices page share it.
 - **EventChip** (`components/event-chip.tsx`): what a filing reports, tinted by its
   impact.
 

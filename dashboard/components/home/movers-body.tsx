@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { Change } from "@/components/home/change";
+import { PercentChange } from "@/components/percent-change";
 import { CARD_GROUP } from "@/components/home/home-card";
 import { QuickWatch } from "@/components/home/quick-watch";
 import { shortName, useLiveMarket } from "@/components/market/live-movers";
@@ -23,7 +23,7 @@ const TABS = 3;
 
 function List({ title, rows, empty }: { title: string; rows: Row[]; empty: string }) {
   return (
-    <div>
+    <div className="min-w-0">
       <h3 className={cn(CARD_GROUP, "pb-1")}>{title}</h3>
       {rows.length ? (
         <ul className="divide-y divide-border">
@@ -37,7 +37,7 @@ function List({ title, rows, empty }: { title: string; rows: Row[]; empty: strin
                 flush
                 action={<QuickWatch symbol={row.symbol} />}
               >
-                <Change value={row.change} className="w-16 shrink-0 text-right text-xs" />
+                <PercentChange value={row.change} className="w-16 shrink-0 text-right text-xs" />
               </StockListRow>
             </li>
           ))}
@@ -81,33 +81,37 @@ export function MoversBody({
   }
   return (
     <div className="space-y-3">
-      <SegmentedControl<Window>
-        label="Period"
-        value={window}
-        onChange={setWindow}
-        options={[
-          { value: "1D", label: "1D" },
-          { value: "1M", label: "1M" },
-        ]}
-      />
-      <ScrollFade>
-        <SegmentedControl
-          label="Index"
-          kind="tabs"
-          idPrefix="home-movers"
-          value={name}
-          onChange={setChosen}
-          options={names.map((entry) => ({ value: entry, label: shortName(entry) }))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ScrollFade>
+          <SegmentedControl
+            label="Index"
+            kind="tabs"
+            idPrefix="home-movers"
+            value={name}
+            onChange={setChosen}
+            options={names.map((entry) => ({ value: entry, label: shortName(entry) }))}
+          />
+        </ScrollFade>
+        <SegmentedControl<Window>
+          label="Period"
+          value={window}
+          onChange={setWindow}
+          options={[
+            { value: "1D", label: "1D" },
+            { value: "1M", label: "1M" },
+          ]}
         />
-      </ScrollFade>
+      </div>
       <div
         role="tabpanel"
         id={`home-movers-panel-${name}`}
         aria-labelledby={`home-movers-tab-${name}`}
-        className="space-y-3"
+        className="@container"
       >
-        <List title="Top gainers" rows={gainers} empty={window === "1D" ? "No stock in this index is up today." : "No stock in this index is up over the month."} />
-        <List title="Top losers" rows={losers} empty={window === "1D" ? "No stock in this index is down today." : "No stock in this index is down over the month."} />
+        <div className="grid gap-x-8 gap-y-3 @xl:grid-cols-2">
+          <List title="Top gainers" rows={gainers} empty={window === "1D" ? "No stock in this index is up today." : "No stock in this index is up over the month."} />
+          <List title="Top losers" rows={losers} empty={window === "1D" ? "No stock in this index is down today." : "No stock in this index is down over the month."} />
+        </div>
       </div>
     </div>
   );

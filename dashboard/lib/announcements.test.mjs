@@ -18,6 +18,7 @@ import {
   announcementTabs,
   categoryLabel,
   homeAnnouncements,
+  homeKind,
   itemsFor,
   objectOutcome,
   readOutcome,
@@ -167,6 +168,13 @@ test("the Home card shows one impact of the last week, watched stocks first, new
   assert.deepEqual(homeAnnouncements(all, "pos", ["BBB"], { now }).map((row) => row.symbol), ["BBB", "DDD", "AAA"]);
   assert.deepEqual(homeAnnouncements(all, "neg", [], { now }).map((row) => row.symbol), ["CCC"]);
   assert.equal(homeAnnouncements(all, "pos", [], { now, shown: 1 }).length, 1);
+  assert.deepEqual(homeAnnouncements(all, "both", [], { now }).map((row) => row.symbol).sort(), ["AAA", "BBB", "CCC", "DDD"]);
+});
+
+test("the Home card opens on both kinds, or the viewer's last choice", () => {
+  assert.equal(homeKind(null), "both");
+  assert.equal(homeKind("neg"), "neg");
+  assert.equal(homeKind("gone"), "both");
 });
 
 test("the Home card labels where the watchlist ends; no watchlist, no labels", () => {
@@ -188,6 +196,7 @@ test("Home tells a failed read from a quiet week", () => {
 
 test("the Home card's All link opens the screener on the same impact and week", () => {
   assert.equal(announcementScreenerQuery("neg"), "ann=neg&annDays=7");
+  assert.equal(announcementScreenerQuery("both"), "ann=pos&ann=neg&annDays=7");
 });
 
 test("an event is green when it reads as good news, red as bad, plain otherwise", () => {

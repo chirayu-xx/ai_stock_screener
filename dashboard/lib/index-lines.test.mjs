@@ -16,6 +16,7 @@ import {
   shortName,
   thinned,
   tileChanges,
+  tileLine,
   withLongPoints,
   withQuotePoint,
 } from "./index-lines.mjs";
@@ -57,6 +58,8 @@ test("a live level ends the line only from a later session, and gives the day's 
   assert.equal(withQuotePoint(points, { ...later, session: "2026-12-22" }), points);
   assert.equal(dayChange(withQuotePoint(points, later), later), 10);
   assert.ok(Math.abs(dayChange(points, null) - 10) < 1e-9);
+  // The evening's close replaces the last quote's level, so its change goes too.
+  assert.ok(Math.abs(dayChange(points, { price: points.at(-1).v - 1, session: new Date(points.at(-1).t).toISOString().slice(0, 10), change_pct: 9 }) - 10) < 1e-9);
   // A quote older than the last close says nothing about it.
   assert.ok(Math.abs(dayChange(points, { ...later, session: "2026-12-21", change_pct: -3 }) - 10) < 1e-9);
 });
@@ -90,12 +93,23 @@ test("Home's week and month run to the live session, as the Indices page's do", 
   const quote = { price: 150, session: "2026-12-23", change_pct: 7 };
   const tile = tileChanges(closes, quote);
   const live = withQuotePoint(closes, quote);
-  assert.deepEqual(tile, { level: 150, day: 7, week: rangeLine(live, "1W").change, month: rangeLine(live, "1M").change });
+  assert.deepEqual(tile, { level: 150, day: 7, week: rangeLine(live, "1W").change, month: rangeLine(live, "1M").change, monthLine: rangeLine(live, "1M").points });
+  assert.equal(Math.sign(tile.monthLine.at(-1).v - tile.monthLine[0].v), Math.sign(tile.month), "the line falls when the month is down");
   assert.ok(Math.abs(tile.week - 20) < 1e-9);
   assert.equal(tile.month, -25);
   // With no quote, the last close and its own week.
   assert.equal(tileChanges(closes, null).level, 140);
   assert.ok(Math.abs(tileChanges(closes, null).week - 40) < 1e-9);
+});
+
+test("a headline chart runs from the previous close today, over the month before today has a line", () => {
+  const market = { sessionOpen: "09:15", sessionClose: "15:30" };
+  const tile = { level: 110, day: 10, week: null, month: null, monthLine: line(["2026-12-01", 90], ["2026-12-22", 100]) };
+  const drawn = tileLine(tile, [[1000, 104], [1300, 110]], market);
+  assert.ok(Math.abs(drawn.base - 100) < 1e-9);
+  assert.deepEqual([drawn.drawn, drawn.points[0], drawn.domain], ["1D", { t: 1_000_000, v: 104 }, [1_000_000, 1_000_000 + 375 * 60_000]]);
+  assert.deepEqual(tileLine(tile, null, market), { points: tile.monthLine, base: 90, drawn: "1M" });
+  assert.equal(tileLine(tile, [[1000, 104]], market).drawn, "1M", "one bar is no line");
 });
 
 test("weekly closes come before the daily ones, never beside them", () => {

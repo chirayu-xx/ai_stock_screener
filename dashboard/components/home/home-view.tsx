@@ -5,31 +5,32 @@ import { useEffect } from "react";
 import { useShellViewer } from "@/components/browser-shell";
 import { AnnouncementsCard } from "@/components/home/announcements-card";
 import { BreadthCard } from "@/components/home/breadth-card";
-import { HeatGrid } from "@/components/home/heat-grid";
+import { BriefStrip } from "@/components/home/home-brief";
 import { HomeCard, HomeCardSkeleton, LoadError } from "@/components/home/home-card";
 import { LastDayIposCard } from "@/components/home/last-day-ipos-card";
-import { MarketTape } from "@/components/home/live-ticker";
 import { MoversCard } from "@/components/home/movers-card";
 import { PulseCard } from "@/components/home/pulse-card";
 import { WatchedProvider } from "@/components/home/quick-watch";
 import { ResultsSeasonCard } from "@/components/home/results-season-card";
-import { SignalsCard } from "@/components/home/signals-card";
 import { StartWatchingCard } from "@/components/home/start-watching-card";
+import { WatchCard } from "@/components/home/watch-card";
 import { useMarket } from "@/components/market-provider";
 import { loadHome, loadHomeMarket, loadHomeObjects, type HomeData, type HomeMarket, type HomeObjects } from "@/lib/home-data";
-import { heatSpans } from "@/lib/home-signals.mjs";
-import { failedCards, homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
+import { failedCards, fewWatched, homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { createClient } from "@/lib/supabase/client";
 import { usePageData } from "@/lib/use-page-data";
 
-/** The page's shape while nothing is kept: the tape, the map beside the indices, then a row of cards. */
+const ROW = "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
+const COLUMN = "flex min-w-0 flex-col gap-4";
+
+/** The page's shape while nothing is kept: the day's figures, then the watchlist beside the indices. */
 function HomeSkeleton() {
   return (
     <div className="flex flex-col gap-4 px-4 py-5 sm:px-6" aria-busy="true">
       <HomeCardSkeleton rows={1} className="min-h-0" />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className={ROW}>
         <HomeCardSkeleton rows={6} />
         <HomeCardSkeleton rows={4} />
       </div>
@@ -38,9 +39,9 @@ function HomeSkeleton() {
 }
 
 /**
- * Home, as a map (docs/static_pages_plan.md): the day's movers as a tape, the viewer's stocks
- * as a heat grid beside the headline indices and breadth, then what changed in their stocks,
- * results and the movers. Cards with nothing to say render nothing. The data is read in the
+ * Home (docs/static_pages_plan.md): the day in a strip of figures, the viewer's stocks -- those with
+ * news first, the rest as tiles -- beside the headline indices and breadth, then announcements,
+ * movers and results. Cards with nothing to say render nothing. The data is read in the
  * browser (lib/home-data.ts) and kept, so a return visit draws the last Home at once and the
  * fresh one replaces it; the reads through the Worker (volumes, last-day issues) are kept
  * apart and fill in when they land, so the page never waits on them. The screener used to
@@ -81,59 +82,52 @@ export function HomeView() {
   if (!data) return <HomeSkeleton />;
   const failed = failedCards(data.failed);
   const watching = data.watched.length > 0;
-  // A few tiles keep their height and today's movers take the rest of the column.
-  const smallWatchlist = heatSpans(new Set(data.watched).size) != null;
+  // A short watchlist leaves room under it, which the movers take.
+  const moversUp = fewWatched(data.watched);
+  const moversCard = <MoversCard market={market} live={live} monthly={monthly} read={movers !== null} />;
+  const results = <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} failed={failed} />;
 
   return (
     <WatchedProvider symbols={data.watched}>
       <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
         <h1 className="sr-only">Home</h1>
-        <MarketTape live={live} />
-        {/* Rows stretch to their tallest card; the heat tiles and the breadth chart take the slack. */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-4">
-            {smallWatchlist ? (
-              <>
-                <HeatGrid data={data} volumes={volumes} />
-                <MoversCard market={market} live={live} monthly={monthly} read={movers !== null} />
-              </>
-            ) : watching ? (
-              <HeatGrid data={data} volumes={volumes} className="flex-1" />
+        <BriefStrip data={data} volumes={volumes} />
+        <LastDayIposCard market={market} rows={objects?.lastDay ?? []} />
+        <div className={ROW}>
+          <div className={COLUMN}>
+            {watching ? (
+              <WatchCard data={data} volumes={volumes} failed={failed.signals} className={moversUp ? undefined : "flex-1"} />
+            ) : failed.watchlist ? (
+              <HomeCard title="Watchlist">
+                <LoadError what="Your watchlist" />
+              </HomeCard>
             ) : (
-              <>
-                {failed.watchlist ? (
-                  <HomeCard title="Watchlist">
-                    <LoadError what="Your watchlist" />
-                  </HomeCard>
-                ) : (
-                  <StartWatchingCard market={market} live={live} />
-                )}
-                <MoversCard market={market} live={live} monthly={monthly} read={movers !== null} />
-              </>
+              <StartWatchingCard market={market} live={live} />
             )}
+            {moversUp ? moversCard : null}
           </div>
-          <div className="flex min-w-0 flex-col gap-4">
+          <div className={COLUMN}>
             <PulseCard indices={data.pulse} failed={failed.indices} />
             <BreadthCard now={data.breadth} failed={failed.breadth} className="flex-1" />
           </div>
         </div>
-        <LastDayIposCard market={market} rows={objects?.lastDay ?? []} />
-        {watching ? (
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <SignalsCard
-              bell={data.bell}
-              signals={data.signals ?? []}
-              volumes={volumes}
-              shareholding={data.shareholding}
-              deals={data.deals.deals}
-              upcoming={data.upcoming}
-              failed={failed.signals}
-            />
-            <MoversCard market={market} live={live} monthly={monthly} read={movers !== null} />
+        {/* The announcements are NSE's; elsewhere the movers and results share the row. */}
+        {market.code === "NSE" ? (
+          <div className={ROW}>
+            <AnnouncementsCard market={market} rows={objects?.announcements} watched={data.watched} />
+            <div className={COLUMN}>
+              {moversUp ? null : moversCard}
+              {results}
+            </div>
           </div>
-        ) : null}
-        <AnnouncementsCard market={market} rows={objects?.announcements} watched={data.watched} />
-        <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} failed={failed} />
+        ) : moversUp ? (
+          results
+        ) : (
+          <div className={ROW}>
+            {moversCard}
+            {results}
+          </div>
+        )}
       </div>
     </WatchedProvider>
   );

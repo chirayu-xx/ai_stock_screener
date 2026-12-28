@@ -329,6 +329,14 @@ export function searchAnnouncements(items, query) {
   });
 }
 
+/** The Home card's kinds: the page's own, opening on both, so Home never leads with bad news alone. */
+export const HOME_KINDS = [...ANNOUNCEMENT_IMPACTS.map(({ value, short }) => ({ value, label: short })), { value: "both", label: "Both" }];
+
+/** The kind a stored choice names; "both" for none or one no longer offered. */
+export function homeKind(/** @type {string | null | undefined} */ stored) {
+  return HOME_KINDS.some((kind) => kind.value === stored) ? /** @type {string} */ (stored) : "both";
+}
+
 /** Days of announcements the Home card reads, and rows it shows per impact. */
 export const HOME_ANNOUNCEMENT_DAYS = 7;
 export const HOME_ANNOUNCEMENTS_SHOWN = 8;
@@ -339,7 +347,7 @@ export const HOME_ANNOUNCEMENTS_SHOWN = 8;
  * watchlist, at most `shown`.
  * @template {{symbol: string, announced_at: string, direction: number}} T
  * @param {T[]} rows
- * @param {string} impact "pos" or "neg"
+ * @param {string} impact "pos", "neg" or "both"
  * @param {string[]} [watched]
  * @param {{ shown?: number, now?: Date }} [options]
  * @returns {T[]}
@@ -348,7 +356,7 @@ export function homeAnnouncements(rows, impact, watched = [], { shown = HOME_ANN
   const watching = new Set(watched);
   const since = now.getTime() - HOME_ANNOUNCEMENT_DAYS * 864e5;
   return rows
-    .filter((row) => impactOf(row.direction)?.value === impact && Date.parse(row.announced_at) >= since)
+    .filter((row) => (impact === "both" ? impactOf(row.direction) : impactOf(row.direction)?.value === impact) && Date.parse(row.announced_at) >= since)
     .sort((a, b) =>
       Number(watching.has(b.symbol)) - Number(watching.has(a.symbol)) ||
       String(b.announced_at).localeCompare(String(a.announced_at)))
@@ -385,8 +393,9 @@ export function homeAnnouncementState(rows) {
 
 /**
  * The screener's query for one impact over the Home card's week, for its "All" link.
- * @param {string} impact "pos" or "neg"
+ * @param {string} impact "pos", "neg" or "both"
  */
 export function announcementScreenerQuery(impact) {
-  return new URLSearchParams({ ann: impact, annDays: String(HOME_ANNOUNCEMENT_DAYS) }).toString();
+  const kinds = impact === "both" ? ["pos", "neg"] : [impact];
+  return new URLSearchParams([...kinds.map((kind) => ["ann", kind]), ["annDays", String(HOME_ANNOUNCEMENT_DAYS)]]).toString();
 }

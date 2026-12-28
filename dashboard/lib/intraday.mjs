@@ -67,33 +67,3 @@ export function withLivePoint(points, price, tradedAt) {
   if (!last || !Number.isFinite(at) || !(Number(price) > 0) || at <= last[0]) return points;
   return [...points, [at, Number(price)]];
 }
-
-/**
- * The SVG geometry of a line: x across the session from its first bar, y
- * between the day's extremes and the previous close (so the close's dashed
- * line is always inside the box).
- *
- * @param {Point[]} points
- * @param {{ base: number | null, sessionOpen: string, sessionClose: string, width: number, height: number, pad?: number }} box
- * @returns {{ line: string, last: [number, number], baseY: number | null, rising: boolean } | null}
- */
-export function intradayGeometry(points, { base, sessionOpen, sessionClose, width, height, pad = 2 }) {
-  if (!points.length) return null;
-  const start = points[0][0];
-  const span = Math.max(minutes(sessionOpen, sessionClose) * 60, points.at(-1)[0] - start, 1);
-  const levels = points.map((point) => point[1]);
-  const withBase = base ? [...levels, base] : levels;
-  const low = Math.min(...withBase);
-  const high = Math.max(...withBase);
-  const range = high - low || 1;
-  const x = (t) => ((t - start) / span) * width;
-  const y = (v) => pad + (1 - (v - low) / range) * (height - pad * 2);
-  const coords = points.map(([t, v]) => [Number(x(t).toFixed(1)), Number(y(v).toFixed(1))]);
-  const last = coords.at(-1);
-  return {
-    line: coords.map(([px, py]) => `${px},${py}`).join(" "),
-    last,
-    baseY: base ? Number(y(base).toFixed(1)) : null,
-    rising: levels.at(-1) >= (base ?? levels[0]),
-  };
-}

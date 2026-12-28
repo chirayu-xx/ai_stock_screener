@@ -24,7 +24,7 @@ export function IndexSpark({
   onPoint,
   className,
 }: {
-  index: BoardIndex;
+  index: Pick<BoardIndex, "points" | "base" | "domain" | "drawn">;
   range: string;
   market: Market;
   /** The last point is moving now: it beats, as on Home. */
