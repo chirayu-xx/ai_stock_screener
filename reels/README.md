@@ -11,6 +11,6 @@ npx huashu-motion@0.6.1 render reels/out/ipo-2026-12-30 --blur
 
 `tools/reel_voice.py` adds the narration (Kokoro `af_heart`, `requirements-voice.txt`); its lines are rules over the data file.
 Edit `template/` and `data/`, never `out/`. Every word on screen comes from the data file: nothing is written by a model at render time.
-No price, price move, opinion or grey market premium goes in one. A filing's quote must be in the filing, or the build stops.
+No price, price move, opinion or grey market premium goes in one, except what a company listed at against its issue price. A filing's quote must be in the filing, or the build stops.
 `tools/buffer_post.py` sends the reel (Instagram) and the card (X) to Buffer, with hashtags: published at once when the `REELS_AUTOPOST` repository variable is `true`, else drafts.
 `.github/workflows/reels.yml` runs it all: IPOs closing in the morning; every hour from 10:05 to 19:05 the best filing not sent yet, or else an IPO card (`tools/reel_data.py`: `issue_stories`); in the evening the flows and the filings left (`tools/reel_filing.py`: `KINDS`, `SLOTS`). A story sent is marked in R2 (`social/sent/`), which is how the next run knows.

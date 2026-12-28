@@ -311,12 +311,12 @@ class IssueStoriesTests(unittest.TestCase):
         return issue_stories([{**self.OPEN, **issue} for issue in issues], datetime.fromisoformat(at).replace(tzinfo=IST))
 
     def test_what_is_news_once_a_day_comes_before_the_bids(self):
-        cards = self.cards({}, {"open_date": "2026-12-29", "close_date": "2026-12-31"}, {"open_date": "2026-12-22", "close_date": "2026-12-24", "listing_date": "2026-12-29"},
+        cards = self.cards({}, {"open_date": "2026-12-29", "close_date": "2026-12-31"}, {"open_date": "2026-12-22", "close_date": "2026-12-24", "listing_date": "2026-12-29", "listing_open": 151.5},
                            {"open_date": "2027-01-01", "close_date": "2027-01-05"})
-        self.assertEqual(list(cards), ["issues-2026-12-29-lists", "issues-2026-12-29-opens", "issues-2026-12-29-closes",
+        self.assertEqual(list(cards), ["issues-2026-12-29-listed", "issues-2026-12-29-opens", "issues-2026-12-29-closes",
                                        "issues-2027-01-01-ahead", "issues-2026-12-29-bids-1345"])
         self.assertEqual([card["headline"] for card in cards.values()],
-                         ["1 company lists on NSE today.", "1 mainboard IPO opens today.", "1 mainboard IPO closes tomorrow.",
+                         ["Oswal Cables lists 42.9% above its issue price.", "1 mainboard IPO opens today.", "1 mainboard IPO closes tomorrow.",
                           "1 mainboard IPO opens on Friday.", "IPO subscription so far"])
 
     def test_the_bids_by_investor_with_a_figure_not_given_left_out(self):
@@ -329,13 +329,29 @@ class IssueStoriesTests(unittest.TestCase):
                           ({"subscription_as_of": "2026-12-28T19:00:00+05:30"}, "2026-12-29T12:05"), ({"subscription_total": None}, "2026-12-29T14:05")):
             self.assertFalse([name for name in self.cards(issue, at=at) if "bids" in name], (issue, at))
 
-    def test_a_listing_never_gives_the_price_it_listed_at(self):
-        listed = {"listing_date": "2026-12-29", "close_date": "2026-12-24", "issue_price": 106.0, "listing_open": 151.5, "listing_close": 149.0, "gmp": 40}
-        card = self.cards(listed)["issues-2026-12-29-lists"]
-        self.assertEqual(card["issues"][0]["cells"], [["Issue price", "₹106"], ["Subscribed", "1.50x"], ["Issue size", "₹435 cr"]])
-        self.assertIn("Oswal Cables: issue price ₹106", card["caption"])
-        self.assertNotRegex(json.dumps(card), "151|149|40")
-        self.assertEqual(self.cards(listed, at="2026-12-29T16:05"), {})
+    LISTED = {"listing_date": "2026-12-29", "close_date": "2026-12-24", "issue_price": 106.0, "listing_open": 151.5, "listing_close": 149.0, "gmp": 40}
+
+    def test_a_listing_gives_its_premium_over_the_issue_price_and_nothing_later(self):
+        card = self.cards(self.LISTED)["issues-2026-12-29-listed"]
+        self.assertEqual(card["issues"][0]["cells"],
+                         [["Listing premium", "+42.9%", "up"], ["Listed at", "₹151.50"], ["Issue price", "₹106"], ["Subscribed", "1.50x"]])
+        self.assertIn("Oswal Cables: ₹151.50 (+42.9%)", card["caption"])
+        self.assertNotRegex(json.dumps(card), "149|40")  # neither the close nor the grey market
+        self.assertEqual(self.cards(self.LISTED, at="2026-12-29T16:05"), {})
+
+    def test_a_listing_below_or_at_its_issue_price_says_so(self):
+        for opened, said, cell in ((95.0, "Oswal Cables lists 10.4% below its issue price.", ["Listing discount", "−10.4%", "down"]),
+                                       (106.0, "Oswal Cables lists at its issue price.", ["Listing premium", "0.0%", "flat"])):
+            card = self.cards({**self.LISTED, "listing_open": opened})["issues-2026-12-29-listed"]
+            self.assertEqual((card["headline"], card["issues"][0]["cells"][0]), (said, cell))
+
+    def test_the_listings_wait_for_every_opening_price_until_noon(self):
+        late = {**self.LISTED, "company": "Late One Limited", "listing_open": None}
+        self.assertEqual(self.cards(late), {})  # no price, no card
+        self.assertEqual(self.cards(self.LISTED, late, at="2026-12-29T11:05"), {})
+        self.assertEqual([i["name"] for i in self.cards(self.LISTED, late, at="2026-12-29T12:05")["issues-2026-12-29-listed"]["issues"]], ["Oswal Cables"])
+        card = self.cards({**late, "listing_open": 95.0}, self.LISTED, at="2026-12-29T11:05")["issues-2026-12-29-listed"]
+        self.assertEqual((card["headline"], [i["name"] for i in card["issues"]]), ("2 companies listed on NSE today.", ["Oswal Cables", "Late One"]))
 
     def test_mainboard_alone_and_every_caption_fits_x(self):
         self.assertEqual(self.cards({"board": "SME"}), {})
