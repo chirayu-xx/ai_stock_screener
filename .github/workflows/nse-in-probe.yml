@@ -37,6 +37,17 @@ jobs:
                   except Exception as exc:
                       return {"error": f"{type(exc).__name__} {exc}"[:200]}
           with ThreadPoolExecutor(3) as pool:
-              for row, found in zip(d["picked"], pool.map(look, d["picked"])):
+              for row, found in zip(d["picked"][-3:], pool.map(look, d["picked"][-3:])):
                   print("PROOF", row["symbol"], json.dumps(found, ensure_ascii=False))
+          import os
+          row = d["picked"][-1]
+          with tempfile.TemporaryDirectory() as folder:
+              found = f.proof(row, d["rows"], lambda url: download(url, Path(folder)))
+          story = f.filing_story(row, found, company="Sona BLW Precision Forgings", read_that_day=lambda day: 120)
+          os.makedirs("reels/data", exist_ok=True)
+          Path("reels/data/sona.json").write_text(json.dumps({**story, "day": "2026-12-28"}, ensure_ascii=False))
           PY
+          project=$(realpath "$(python -m tools.build_reel sona)")
+          google-chrome --headless=new --no-sandbox --hide-scrollbars --allow-file-access-from-files --window-size=1080,1350 --virtual-time-budget=5000 --screenshot=card.png "file://$project/card/index.html"
+      - uses: actions/upload-artifact@v6
+        with: { name: card, path: code/card.png, retention-days: 1 }
