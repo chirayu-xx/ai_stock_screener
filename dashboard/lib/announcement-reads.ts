@@ -1,4 +1,5 @@
 import { objectOutcome } from "@/lib/announcements.mjs";
+import { readObject } from "@/lib/browser-objects";
 import { OBJECTS_PATH } from "@/lib/object-gate.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { createClient } from "@/lib/supabase/client";
@@ -34,4 +35,13 @@ export async function readRecentAnnouncements(market: MarketCode, day?: string):
   if (outcome === "missing") return [];
   if (outcome === "error" || !response) throw new Error(`announcements: ${response?.status ?? "network"}`);
   return ((await response.json()) as { rows?: RecentAnnouncement[] }).rows ?? [];
+}
+
+/**
+ * The last week's positive and negative announcements, for a card that draws no more: their own small
+ * object, else the 90 days they are cut from. Throws as that read does.
+ */
+export async function readWeekAnnouncements(market: MarketCode): Promise<RecentAnnouncement[]> {
+  const week = market === "NSE" ? await readObject<{ rows?: RecentAnnouncement[] }>(market, "announcements-week") : null;
+  return week?.rows ?? readRecentAnnouncements(market);
 }
