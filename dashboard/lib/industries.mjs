@@ -6,6 +6,7 @@
  */
 
 import { indexSlug } from "./indices.mjs";
+import { liveFor } from "./sectors.mjs";
 
 /** The query parameter that opens one industry on the Industries page. */
 export const INDUSTRY_PARAM = "industry";
@@ -85,6 +86,24 @@ export function levelRows(rows, level) {
   return rows
     .filter((row) => row.parent || !split.has(row.slug))
     .map((row) => (row.parent ? { ...row, parentName: names.get(row.parent) ?? null } : row));
+}
+
+/**
+ * `rows` with each one's change in the live session as its 1D, and that session: from the live
+ * object (`live-industries`) while it is of a later session than the close the rows were built
+ * from, else the rows as they are and null. A row with no live reading then has no 1D, rather
+ * than an earlier day's beside today's.
+ *
+ * @template {{ slug: string, d1: number | null }} R
+ * @param {R[]} rows
+ * @param {string | null | undefined} lastSession
+ * @param {Iterable<{ slug: string, session: string, d1: number | null }> | null | undefined} live
+ * @returns {{ rows: R[], session: string | null }}
+ */
+export function withLiveDay(rows, lastSession, live) {
+  const now = new Map([...(live ?? [])].filter((entry) => liveFor(lastSession, entry)).map((entry) => [entry.slug, entry]));
+  const session = now.values().next().value?.session ?? null;
+  return session ? { session, rows: rows.map((row) => ({ ...row, d1: now.get(row.slug)?.d1 ?? null })) } : { session, rows };
 }
 
 /**

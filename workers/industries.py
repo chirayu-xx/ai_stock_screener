@@ -235,6 +235,19 @@ def member_subs(directory: dict) -> dict[str, str]:
     return {symbol: row["name"] for row in directory["industries"] if row["parent"] for symbol in row["m"]}
 
 
+def live_weights(directory: dict, sector_weights: dict[str, dict]) -> dict[str, dict]:
+    """Each industry in ``workers.sectors.member_weights``' shape, for ``live_sector_changes``.
+
+    From what is already published: the directory names each industry's stocks and the sector
+    weights hold every stock's cap at that same close.
+    """
+    caps = {symbol: cap for sector in sector_weights.values() for symbol, cap in sector["members"]}
+    return {
+        row["slug"]: {"last_session": directory.get("last_session"), "members": [[symbol, caps.get(symbol)] for symbol in row.get("m") or []]}
+        for row in directory["industries"]
+    }
+
+
 def build_industries(
     observations, sessions, rows, *, prepared, benchmark_points=None, run_date=None, classified=None, sub_tags=None,
 ):
