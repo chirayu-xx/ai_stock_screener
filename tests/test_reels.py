@@ -335,26 +335,27 @@ class IssueStoriesTests(unittest.TestCase):
     OPEN = {**IpoStoryTests.ISSUE, "open_date": "2026-12-28", "subscription_total": 1.5, "subscription_as_of": "2026-12-29T13:45:00+05:30",
             "subscription": [{"category": "QIB", "times": 0.0}, {"category": "NII", "times": 118.52}, {"category": "bNII", "times": 9.0}]}
 
+    AT_FIVE = {"subscription_as_of": "2026-12-29T16:55:00+05:30"}
+
     def cards(self, *issues, at="2026-12-29T14:05"):
         return issue_stories([{**self.OPEN, **issue} for issue in issues], datetime.fromisoformat(at).replace(tzinfo=IST))
 
-    def test_what_is_news_once_a_day_comes_before_the_bids(self):
+    def test_the_cards_of_a_day_in_their_order(self):
         cards = self.cards({}, {"open_date": "2026-12-29", "close_date": "2026-12-31"}, {"open_date": "2026-12-22", "close_date": "2026-12-24", "listing_date": "2026-12-29", "listing_open": 151.5},
                            {"open_date": "2027-01-01", "close_date": "2027-01-05"})
-        self.assertEqual(list(cards), ["issues-2026-12-29-listed", "issues-2026-12-29-opens", "issues-2026-12-29-closes",
-                                       "issues-2027-01-01-ahead", "issues-2026-12-29-bids-1345"])
+        self.assertEqual(list(cards), ["issues-2026-12-29-listed", "issues-2026-12-29-opens", "issues-2026-12-29-closes", "issues-2027-01-01-ahead"])
         self.assertEqual([card["headline"] for card in cards.values()],
                          ["Oswal Cables lists 42.9% above its issue price.", "1 mainboard IPO opens today.", "1 mainboard IPO closes tomorrow.",
-                          "1 mainboard IPO opens on Friday.", "IPO subscription so far"])
+                          "1 mainboard IPO opens on Friday."])
 
     def test_the_bids_by_investor_with_a_figure_not_given_left_out(self):
-        card = self.cards({})["issues-2026-12-29-bids-1345"]
+        card = self.cards(self.AT_FIVE, at="2026-12-29T17:05")["issues-2026-12-29-bids"]
         self.assertEqual(card["issues"], [{"name": "Oswal Cables", "cells": [["Total", "1.50x"], ["QIB", "0.00x"], ["NII", "118.52x"]]}])
-        self.assertEqual(card["caption"], "IPO subscription so far: 29 December, 1:45 PM.\n\nOswal Cables: 1.50x\n\nSource: NSE. Not investment advice.")
+        self.assertEqual(card["caption"], "IPO subscription so far: 29 December, 4:55 PM.\n\nOswal Cables: 1.50x\n\nSource: NSE. Not investment advice.")
 
-    def test_no_bids_before_noon_nor_old_ones_nor_yesterdays(self):
-        for issue, at in (({"subscription_as_of": "2026-12-29T11:00:00+05:30"}, "2026-12-29T11:05"), ({}, "2026-12-29T15:30"),
-                          ({"subscription_as_of": "2026-12-28T19:00:00+05:30"}, "2026-12-29T12:05"), ({"subscription_total": None}, "2026-12-29T14:05")):
+    def test_no_bids_before_five_nor_old_ones_nor_yesterdays(self):
+        for issue, at in (({"subscription_as_of": "2026-12-29T16:00:00+05:30"}, "2026-12-29T16:05"), ({}, "2026-12-29T17:05"),
+                          ({"subscription_as_of": "2026-12-28T17:00:00+05:30"}, "2026-12-29T17:05"), ({**self.AT_FIVE, "subscription_total": None}, "2026-12-29T17:05")):
             self.assertFalse([name for name in self.cards(issue, at=at) if "bids" in name], (issue, at))
 
     LISTED = {"listing_date": "2026-12-29", "close_date": "2026-12-24", "issue_price": 106.0, "listing_open": 151.5, "listing_close": 149.0, "gmp": 40}
@@ -394,8 +395,20 @@ class IssueStoriesTests(unittest.TestCase):
                                 now=datetime(2026, 12, 29, 14, 5, tzinfo=IST)))
 
         self.assertEqual(pick([]), ["issues-2026-12-29-closes"])
-        self.assertEqual(pick(["issues-2026-12-29-closes"]), ["issues-2026-12-29-bids-1345"])
-        self.assertEqual(pick(["issues-2026-12-29-closes", "issues-2026-12-29-bids-1345"]), [])
+        self.assertEqual(pick(["issues-2026-12-29-closes"]), [])
+
+    def test_the_bids_go_out_once_a_day_through_the_last_day(self):
+        def pick(kind, day, clock, sent=()):
+            issue = {**self.OPEN, "subscription_as_of": f"2026-12-{day}T{clock - 1}:55:00+05:30"}
+            return list(stories(kind, date(2026, 12, day), lambda path: {"rows": [issue]}, sent.__contains__, now=datetime(2026, 12, day, clock, 5, tzinfo=IST)))
+
+        for day in (28, 29, 30):  # opens on the 28th, closes on the 30th
+            name = f"issues-2026-12-{day}-bids"
+            self.assertEqual([pick("bids", day, clock) for clock in (12, 16, 17)], [[], [], [name]])
+            self.assertEqual(pick("bids", day, 18, [name]), [])
+        self.assertEqual(pick("bids", 31, 17), [])
+        self.assertEqual(pick("issues", 29, 17), ["issues-2026-12-29-closes"])  # the hour's other card is never the bids
+        self.assertEqual(pick("issues", 28, 17), [])
 
 
 class FlowsStoryTests(unittest.TestCase):

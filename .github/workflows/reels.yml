@@ -10,7 +10,8 @@ run-name: Reels (${{ inputs.run }})
 # Dispatch-only: cron-job.org calls it every day with
 # {"ref":"main","inputs":{"run":"morning"}} at 03:15 UTC (08:45 IST: the IPOs
 # closing today), {"run":"hourly"} at 35 past 4 to 13 UTC (10:05 to 19:05 IST: the
-# best filing not sent yet, or else an IPO card) and {"run":"evening"} at 15:00 UTC
+# best filing not sent yet, or else an IPO card; at 17:05 the day's IPO
+# subscriptions too) and {"run":"evening"} at 15:00 UTC
 # (20:30 IST: the day's FII/DII flows and the filings the hourly runs left). A run
 # with no story ends after the first job. Do not add a `schedule:`.
 #
@@ -74,6 +75,7 @@ jobs:
           case "$RUN" in
             morning) pick ipo ${DATE:+--date "$DATE"} ;;
             hourly)
+              pick bids ${DATE:+--date "$DATE"}  # once a day, from 17:00
               pick filing --next ${DATE:+--date "$DATE"}
               [ -n "${names// /}" ] || pick issues ${DATE:+--date "$DATE"} ;;
             evening) pick flows ${DATE:+--date "$DATE"}; pick filing ${DATE:+--date "$DATE"} ;;

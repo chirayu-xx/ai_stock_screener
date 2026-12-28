@@ -1,10 +1,10 @@
-"""Pick a day's story and write its data file: ``python -m tools.reel_data ipo|flows|filing|issues [--date YYYY-MM-DD]``.
+"""Pick a day's story and write its data file: ``python -m tools.reel_data ipo|flows|filing|issues|bids [--date YYYY-MM-DD]``.
 
 ``ipo``: the mainboard issues that close that day, from ``live/NSE/ipos.json``. ``flows``: the session's
 FII and DII cash-market activity and the foreign bulk and block deals of ``BIG_DEAL_CRORE`` or more, from
 ``live/NSE/fii-dii-flows.json`` and ``fpi-flows.json``. ``filing``: what ``tools/reel_filing.py`` chooses,
 each with the time it goes out; with ``--next``, the best one not sent yet, to go out at once. ``issues``: the hour's
-IPO card, for an hour with no filing (``issue_stories``). Prints the files' names, or nothing when the day has
+IPO card, for an hour with no filing (``issue_stories``). ``bids``: the day's one card of IPO subscriptions, from 17:00. Prints the files' names, or nothing when the day has
 no such story (no issue closing, a holiday, figures not in yet). Reads R2 only. No price move (but what a company
 listed at against its issue price, owner, 28 Dec 2026) and no opinion goes in a post, and a figure the exchange has not given is left out, never guessed.
 """
@@ -33,7 +33,7 @@ IST = ZoneInfo("Asia/Kolkata")
 SHOWN_ISSUES = 4
 SHOWN_DEALS = 3
 BIG_DEAL_CRORE = 100
-BIDS_FROM = time(12)              # bidding opens at 10:00, and an hour of it says little
+BIDS_FROM = time(17)              # the day's bidding is over; one card a day, an issue's last day too (owner, 28 Dec 2026)
 STALE_BIDS = timedelta(minutes=90)
 ALL_LISTED_BY = time(12)          # until then the listings card waits for every company's opening price
 _LEGAL_FORM = re.compile(r"\s*(\(India\))?\s*(Limited|Ltd\.?)$", re.IGNORECASE)
@@ -119,8 +119,8 @@ def signed_percent(value: float) -> str:
 
 
 def issue_stories(issues: Iterable[dict[str, Any]], now: datetime) -> dict[str, dict[str, Any]]:
-    """The IPO cards that are true at this hour, by name, the ones that are news once a day first: who listed and at
-    what premium, who opens and closes next, then the bids so far, which are new each hour. Mainboard only. A listing is
+    """The IPO cards that are true at this hour, by name, each news once a day: who listed and at
+    what premium, who opens and closes next, and from 17:00 the day's bids. Mainboard only. A listing is
     told by its opening price alone, never by what it has done since."""
     mainboard = sorted((i for i in issues if i.get("board") == "Mainboard"), key=lambda issue: -(issue.get("issue_size") or 0))
     today, tomorrow = now.date(), now.date() + timedelta(days=1)
@@ -204,7 +204,7 @@ def issue_stories(issues: Iterable[dict[str, Any]], now: datetime) -> dict[str, 
         if bidding:
             at = min(filter(None, map(bids_at, bidding)))
             clock = f"{at.hour % 12 or 12}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
-            add(f"{today}-bids-{at:%H%M}", bidding, "IPO subscription so far", f"{today.day} {today.strftime('%B')}, {clock}", bids, lambda cell: cell["Total"])
+            add(f"{today}-bids", bidding, "IPO subscription so far", f"{today.day} {today.strftime('%B')}, {clock}", bids, lambda cell: cell["Total"])
     return found
 
 
@@ -274,9 +274,9 @@ def stories(kind: str, day: date, read, sent: Callable[[str], bool], *, at_once:
     """The day's stories of a kind, by the name of their files."""
     if kind == "filing":
         return filings(day, read, sent, at_once=at_once)
-    if kind == "issues":
+    if kind in ("issues", "bids"):  # the bids go out at their hour, whatever else the run sends
         cards = issue_stories(read("live/NSE/ipos.json")["rows"], datetime.combine(day, (now or datetime.now(IST)).time(), IST))
-        return dict(next(([item] for item in cards.items() if not sent(item[0])), []))
+        return dict(next(([(name, card)] for name, card in cards.items() if name.endswith("-bids") == (kind == "bids") and not sent(name)), []))
     if kind == "ipo":
         story = ipo_story(read("live/NSE/ipos.json")["rows"], day)
     else:
@@ -288,7 +288,7 @@ def main() -> int:
     from storage.object_backend import r2_from_env
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("kind", choices=["ipo", "flows", "filing", "issues"])
+    parser.add_argument("kind", choices=["ipo", "flows", "filing", "issues", "bids"])
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(IST).date())
     parser.add_argument("--next", action="store_true", help="filing: only the best one not sent yet, to go out at once")
     args = parser.parse_args()

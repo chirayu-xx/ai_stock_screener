@@ -905,7 +905,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   picks its stories from R2 (`tools/reel_data.py`). An hourly run sends the best filing not sent yet, by the rules in
   `tools/reel_filing.py` (the top 2,000 companies; order wins, buybacks, ratings, approvals, capacity, one `Kind` each; capacity whose line gives no MW or tonnes is told by the rupees invested;
   an order of 1% of the company or Rs 100 crore, none under Rs 25 crore or above the whole company), and with none, an IPO
-  card (`issue_stories`: who listed and at what premium over its issue price, who opens and closes, then the bids so far); the evening sends the
+  card (`issue_stories`: who listed and at what premium over its issue price, who opens and closes); the 17:05 run also sends the day's one card of IPO subscriptions (`bids`; owner, 28 Dec 2026); the evening sends the
   flows and the filings left, at `SLOTS`. A story sent is marked in R2 (`social/sent/{name}.json`), which is how the next run
   picks another. Buffer's free plan allows about 65 API requests a day for two channels, and a story takes five: add no
   polling. It fills `reels/template/` and sends it with `tools/buffer_post.py`: the reel
