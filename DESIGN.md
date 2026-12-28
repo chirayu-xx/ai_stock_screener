@@ -144,7 +144,9 @@ Geist for everything, Geist Mono for tickers only. Figures always use
 
 ### Hierarchy
 - Price on a stock page: 2rem semibold, the largest thing on the page.
-- Panel heading: `text-heading` (1.125rem semibold).
+- Panel heading: `text-heading` (1.125rem semibold), on Home's cards too.
+- A group's name inside a card ("Top gainers", "Due next"): the tile label style
+  (`CARD_GROUP` in `components/home/home-card.tsx`).
 - A key figure in a tile or strip: `text-lead` semibold.
 - Tile label: 11px, uppercase, `tracking-wider`, muted.
 - Secondary detail (dates, units, "As of"): `text-xs` muted.
@@ -175,9 +177,29 @@ with a border and `shadow-sm`.
 `rounded-row` (8px) for tiles, rows, chips and buttons; `rounded-panel` (10px)
 for cards; `rounded-full` for icon buttons, dots and badges.
 
+## Figures
+
+- A price move is signed, with two decimals and coloured by direction
+  (`components/home/change.tsx` `Change`): one stock never reads -0.45% in one
+  card and -0.4% in the next. A move that prints as 0.00% has no colour.
+- Growth rates and margins keep one decimal (`formatChange`).
+- Rupees under a crore are in lakh, from a crore up in crore ("₹25.2 lakh",
+  "₹2.58 cr"), never "₹0.252 cr".
+
 ## Components
 
 Reuse these before writing a new one.
+
+- **HomeCard** (`components/home/home-card.tsx`): every card on Home, with its
+  heading, an optional note and `more`, the "All ›" link to the full page. That
+  link sits at the top right and nowhere else. A read that failed shows
+  `LoadError`, never an empty space.
+- **StockIdentity / StockListRow** (`components/stock-identity.tsx`): a stock in any
+  list is its logo, ticker and company. A row's own control (a bookmark) is
+  `action`, beside the link and never inside it; `flush` lines the rows up with
+  the heading of a padded card.
+- **EventChip** (`components/event-chip.tsx`): what a filing reports, tinted by its
+  impact.
 
 - **Panel** (`components/stock/field-list.tsx` `Panel`): heading, optional ⓘ
   `info` disclosure (the only place method may be explained), children.
@@ -229,7 +251,7 @@ Reuse these before writing a new one.
 - **Breadth heat cell** (`components/industries/industry-columns.tsx` `Share`): a
   share of stocks (above an EMA, in Stage 2) tinted only outside the neutral
   band: green from 60%, red at 40% and under, deeper past 75% / under 25%
-  (`breadthBand`, `lib/industries.mjs`). The week's change in points sits beside
+  (`breadthBand`, `lib/industries.mjs`); Home's Breadth bars use the same bands. The week's change in points sits beside
   it when the view is about breadth.
 - **Rotation chart** (`components/industries/rotation-chart.tsx`): RS-ratio
   across, RS-momentum up, crossing at 100; the leading and lagging quadrants

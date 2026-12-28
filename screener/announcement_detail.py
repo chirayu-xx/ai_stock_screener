@@ -80,8 +80,9 @@ def quoted_amount(amount: str | None, parts: list | None, text: str) -> tuple[fl
 
 
 def crore_text(crore: float) -> str:
-    """2.58 cr, 138 cr, 2,250 cr, 4.5 lakh (no rupee sign: ``amount_text`` puts one before a range)."""
-    if crore < 0.1:
+    """2.58 cr, 138 cr, 2,250 cr, 25.2 lakh (no rupee sign: ``amount_text`` puts one before a range).
+    Under a crore is in lakh, so one list never sets "0.252 cr" beside "5.57 lakh"."""
+    if crore < 1:
         return f"{crore * 100:.3g} lakh"
     return f"{crore:,.0f} cr" if crore >= 100 else f"{crore:.3g} cr"
 

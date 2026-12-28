@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { readFileSync } from "node:fs";
 
-import { TICKER_SIDE, addDays, failedCards, homeWasRead, isScreenerQuery, screenerRedirect, tickerRows } from "./home.mjs";
+import { TICKER_SIDE, addDays, failedCards, homeWasRead, moveTone, isScreenerQuery, screenerRedirect, tickerRows } from "./home.mjs";
 
 test("an old screener link keeps its filters on the new path", () => {
   assert.equal(isScreenerQuery({}), false);
@@ -57,6 +57,12 @@ test("a failed read marks its card, and only its card", () => {
   assert.deepEqual(failedCards([]), none);
   assert.deepEqual(failedCards(["watched"]), { ...none, watchlist: true });
   assert.deepEqual(failedCards(["deals", "lined-up"]), { ...none, signals: true, due: true });
+});
+
+test("a move is coloured by what is printed", () => {
+  assert.equal(moveTone(0.44), "positive");
+  assert.equal(moveTone(-0.45), "negative");
+  for (const none of [0, 0.004, -0.004, null, undefined, NaN]) assert.equal(moveTone(none), null);
 });
 
 test("every read loadHome settles belongs to a card", () => {

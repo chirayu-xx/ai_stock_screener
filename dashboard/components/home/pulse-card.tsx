@@ -1,14 +1,18 @@
+"use client";
+
 import { HomeCard, LoadError } from "@/components/home/home-card";
-import { PulseTiles } from "@/components/home/pulse-table";
+import { MarketStatus, PulseTiles } from "@/components/home/pulse-table";
+import { useMarket } from "@/components/market-provider";
 import type { PulseIndex } from "@/lib/home-data";
+import { marketPath } from "@/lib/markets";
 
 /** The headline indices: level, today's line and 1D, 1W and 1M change. The movers tape is its own strip (MarketTape). */
 export function PulseCard({ indices, failed }: { indices: PulseIndex[]; failed: boolean }) {
-  if (failed) return <HomeCard title="Indices"><LoadError what="Indices" /></HomeCard>;
-  if (!indices.length) return null;
+  const market = useMarket();
+  if (!indices.length && !failed) return null;
   return (
-    <section aria-label="Market pulse" className="panel flex animate-rise flex-col p-4 sm:p-5">
-      <PulseTiles indices={indices} />
-    </section>
+    <HomeCard title="Indices" note={<MarketStatus />} more={{ href: marketPath(market.slug, "/indices"), label: "All indices" }}>
+      {failed ? <LoadError what="Indices" /> : <PulseTiles indices={indices} />}
+    </HomeCard>
   );
 }

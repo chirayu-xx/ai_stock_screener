@@ -1,7 +1,5 @@
-import Link from "next/link";
-
 import { Bar } from "@/components/home/bar";
-import { HomeCard, LoadError } from "@/components/home/home-card";
+import { CARD_GROUP, HomeCard, LoadError } from "@/components/home/home-card";
 import { QuickWatch } from "@/components/home/quick-watch";
 import { StockIdentity } from "@/components/stock-identity";
 import { formatDate, formatInteger, formatPercent } from "@/lib/format";
@@ -19,7 +17,7 @@ function Movers({ title, rows, scale }: { title: string; rows: SeasonMover[]; sc
   if (!rows.length) return null;
   return (
     <div>
-      <h3 className="pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h3>
+      <h3 className={cn(CARD_GROUP, "pb-1")}>{title}</h3>
       <ul className="divide-y divide-border">
         {rows.map((row) => (
           <li key={row.symbol} className="py-2">
@@ -57,15 +55,16 @@ export function ResultsSeasonCard({
   failed: { reported: boolean; due: boolean };
 }) {
   const today = marketToday(market);
+  const more = { href: marketPath(market.slug, "/results"), label: "All results" };
   const missing = failed.reported && failed.due ? "Results" : failed.reported ? "Reported results" : failed.due ? "Upcoming results" : null;
-  if (!season && !lined) return missing ? <HomeCard title="Results"><LoadError what={missing} /></HomeCard> : null;
+  if (!season && !lined) return missing ? <HomeCard title="Results" more={more}><LoadError what={missing} /></HomeCard> : null;
   // One outlier rate (a tiny base) must not flatten the rest: bars cap at 300%,
   // and a company that fell into loss has no rate, so its bar is full.
   const movers = season ? [...season.rises, ...season.falls] : [];
   const scale = Math.min(BAR_CAP, barScale(movers.filter((row) => !row.loss).map((row) => row.change)));
 
   return (
-    <HomeCard title="Results" note={season ? (season.day === today ? "today" : formatDate(season.day)) : "next 7 days"}>
+    <HomeCard title="Results" more={more}>
       <div className="@container">
         <div className="grid gap-x-8 gap-y-4 @3xl:auto-cols-fr @3xl:grid-flow-col">
           <div className="flex flex-col">
@@ -73,22 +72,16 @@ export function ResultsSeasonCard({
               {season ? (
                 <div>
                   <dd className="tabular numeral text-2xl font-semibold">{formatInteger(season.count)}</dd>
-                  <dt className="text-xs text-muted-foreground">reported {season.day === today ? "today" : formatDate(season.day)}</dt>
+                  <dt className="text-xs text-muted-foreground">Reported {season.day === today ? "today" : formatDate(season.day)}</dt>
                 </div>
               ) : null}
               {lined ? (
                 <div>
                   <dd className="tabular numeral text-2xl font-semibold">{formatInteger(lined.count)}</dd>
-                  <dt className="text-xs text-muted-foreground">due this week</dt>
+                  <dt className="text-xs text-muted-foreground">Due this week</dt>
                 </div>
               ) : null}
             </dl>
-            <Link prefetch={false}
-              href={marketPath(market.slug, "/results")}
-              className="mt-3 self-start rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring @3xl:mt-auto"
-            >
-              All results
-            </Link>
           </div>
           {season && movers.length >= MIN_ROWS ? (
             <>
@@ -98,7 +91,7 @@ export function ResultsSeasonCard({
           ) : null}
           {lined?.next.length ? (
             <div>
-              <h3 className="pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Due next</h3>
+              <h3 className={cn(CARD_GROUP, "pb-1")}>Due next</h3>
               <ul className="divide-y divide-border">
                 {lined.next.map((row) => (
                   <li key={row.symbol} className="flex items-center gap-3 py-2">

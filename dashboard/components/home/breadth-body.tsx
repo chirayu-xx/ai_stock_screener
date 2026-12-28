@@ -1,18 +1,18 @@
 "use client";
 
-import Link from "next/link";
-
 import { Sparkline } from "@/components/home/sparkline";
 import { TickFlash } from "@/components/tick-flash";
 import { useMarket } from "@/components/market-provider";
 import type { BreadthNow } from "@/lib/home-data";
-import { marketPath } from "@/lib/markets";
+import { breadthBand } from "@/lib/industries.mjs";
 import { LIVE_DENOMINATORS, useLiveBreadth } from "@/lib/use-live-breadth";
+import { cn } from "@/lib/utils";
 
 const MEASURES = [
-  { key: "e50", label: "Above 50-day average", short: "above 50-day" },
-  { key: "e200", label: "Above 200-day average", short: "above 200-day" },
+  { key: "e50", label: "Above 50-day average", short: "Above 50-day" },
+  { key: "e200", label: "Above 200-day average", short: "Above 200-day" },
 ] as const;
+const FILL = { positive: "bg-positive", negative: "bg-negative", none: "bg-foreground/70" };
 
 /**
  * Share of the market above its 50- and 200-day averages: the last published
@@ -37,9 +37,9 @@ export function BreadthBody({ now }: { now: BreadthNow }) {
                   {percent === null ? "—" : `${percent.toFixed(0)}%`}
                 </TickFlash>
               </p>
-              {/* A share, not a verdict: one ink, with the halfway mark for reference. */}
+              {/* The Industries page's bands (breadthBand): green from 60%, red at 40% and under; the mark is halfway. */}
               <span aria-hidden className="relative mt-1.5 block h-1.5 rounded-full bg-muted">
-                <span className="absolute inset-y-0 left-0 origin-left animate-grow rounded-full bg-foreground/70" style={{ width: `${percent ?? 0}%` }} />
+                <span className={cn("absolute inset-y-0 left-0 origin-left animate-grow rounded-full", FILL[(breadthBand(percent)?.tone as "positive" | "negative" | undefined) ?? "none"])} style={{ width: `${percent ?? 0}%` }} />
                 <span className="absolute -inset-y-0.5 left-1/2 w-px bg-muted-foreground/60" />
               </span>
             </li>
@@ -48,18 +48,12 @@ export function BreadthBody({ now }: { now: BreadthNow }) {
       </ul>
       {now.trend50.length > 1 ? (
         <div className="flex min-h-0 flex-1 flex-col pt-4">
-          <p className="mb-1 text-[11px] text-muted-foreground">Above 50-day, last month</p>
+          <p className="mb-1 text-[11px] text-muted-foreground">50-day, last month</p>
           <div className="relative min-h-20 flex-1">
             <Sparkline values={now.trend50} stretch />
           </div>
         </div>
       ) : null}
-      <Link prefetch={false}
-        href={marketPath(market.slug, "/breadth")}
-        className="mt-4 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        Breadth charts
-      </Link>
     </>
   );
 }

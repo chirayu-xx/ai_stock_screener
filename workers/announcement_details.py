@@ -104,6 +104,12 @@ Empty for any other filing."""
 #: ("CFO Vikas Kapoor is not mentioned, but ...", seven resignations of 23 Nov-17 Dec 2026).
 EXAMPLE_NAMES = ("Dorjilung", "IP/MPLS", "Indian Navy", "Vikas Kapoor")
 _RUPEES = re.compile(r"(?:₹|\bRs\.?|\bINR|\bRupees)\s*([0-9][0-9,.]*)\s*(crores?|cr\b|lakhs?|million|mn\b|m\b|billion|bn\b)?", re.IGNORECASE)
+#: The same with the words that lead into it: a total goes with its preposition, or "penalty order of ₹5.57 lakh
+#: from Uttarakhand" is left as "penalty order of from Uttarakhand" (28 Dec 2026).
+_LED_RUPEES = re.compile(
+    r"(?:\b(?:of|worth|for|at|to|by|with|from|amounting|aggregating|totalling|valued|up|about|around|approximately)\s+)*" + _RUPEES.pattern,
+    re.IGNORECASE,
+)
 #: A bare figure from here up is a total, not a price per share (₹1,00,000).
 _TOTAL_RUPEES = 100_000
 
@@ -151,7 +157,7 @@ def clean_words(text: str | None) -> str | None:
     """The model's line without any total it wrote anyway, or None when it found nothing.
 
     Totals only: stripping every rupee figure left "buyback of 82,50,000 shares at each" (13 Dec 2026)."""
-    words = _RUPEES.sub(_strip_total, str(text or "")).strip(" .·-–,;:")
+    words = _LED_RUPEES.sub(_strip_total, str(text or "")).strip(" .·-–,;:")
     words = re.sub(r"\s{2,}", " ", re.sub(r"\(\s*\)", "", words)).strip()
     # A total stripped from the end leaves its preposition: "ordered GST penalty of" (13 Dec 2026).
     words = re.sub(r"\s+(?:of|worth|for|at|to|by|with|amounting|valued)$", "", words, flags=re.IGNORECASE).strip(" ,;:-–")

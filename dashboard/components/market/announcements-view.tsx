@@ -8,6 +8,7 @@ import { ChevronRight, ExternalLink } from "lucide-react";
 import { useShellViewer } from "@/components/browser-shell";
 import { SearchInput } from "@/components/filters/live-search";
 import { useMarket } from "@/components/market-provider";
+import { EventChip } from "@/components/event-chip";
 import { SegmentedControl } from "@/components/segmented-control";
 import { PageHeadingSkeleton } from "@/components/skeletons";
 import { StockIdentity } from "@/components/stock-identity";
@@ -44,7 +45,6 @@ const SELECT =
 const LINK =
   "inline-flex items-baseline gap-1 rounded underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 // Green, red, or muted for a filing with no impact (the "All" kind's results, meetings, ...).
-const CHIP = { positive: "bg-positive/10 text-positive", negative: "bg-negative/10 text-negative", none: "bg-muted text-muted-foreground" };
 const TEXT = { positive: "text-positive", negative: "text-negative", none: "text-muted-foreground" };
 const COLUMNS = "lg:grid-cols-[2rem_minmax(12rem,1.4fr)_minmax(8rem,1fr)_4.5rem_minmax(14rem,2.2fr)_6.5rem]";
 
@@ -343,15 +343,9 @@ function Digest({ data, search }: { data: Loaded & { rows: Row[] }; search: stri
                     <span className="tabular hidden text-right text-sm lg:block">{row.count}</span>
                     <span className="col-span-2 col-start-2 flex flex-wrap gap-1.5 lg:col-span-1 lg:col-start-auto">
                       {row.events.map((event) => (
-                        <span
-                          key={event.label}
-                          className={cn(
-                            "rounded px-1.5 py-0.5 text-xs font-medium",
-                            CHIP[event.tone ?? "none"],
-                          )}
-                        >
+                        <EventChip key={event.label} tone={event.tone}>
                           {eventChip(event)}
-                        </span>
+                        </EventChip>
                       ))}
                     </span>
                     <span

@@ -78,6 +78,8 @@ class AmountTests(unittest.TestCase):
     def test_the_line_shows_the_figure_and_its_share_of_the_company(self):
         self.assertEqual(amount_text(2.5806, 2.5806), "₹2.58 cr")
         self.assertEqual(amount_text(0.045, 0.045), "₹4.5 lakh")
+        self.assertEqual(amount_text(0.252, 0.252), "₹25.2 lakh", "lakh all the way to a crore")
+        self.assertEqual(amount_text(1, 1), "₹1 cr")
         self.assertEqual(detail_line((138.4, 138.4), "EPC order from Ketan Construction", market_cap_crore=3460),
                          "₹138 cr (4.0% of market cap) · EPC order from Ketan Construction")
         self.assertEqual(detail_line(None, "Ram Walase resigned as CEO"), "Ram Walase resigned as CEO")
@@ -91,6 +93,9 @@ class WordsTests(unittest.TestCase):
         self.assertEqual(worker.clean_words("Rs 4,50,00,000 order from NHAI"), "order from NHAI", "a bare total too")
         self.assertEqual(worker.clean_words("Commissioner, CGST Appeals, Chandigarh ordered GST penalty of ₹47.15 crore"),
                          "Commissioner, CGST Appeals, Chandigarh ordered GST penalty", "no dangling preposition")
+        self.assertEqual(worker.clean_words("Received GST penalty order of ₹5.57 lakh from Uttarakhand"),
+                         "Received GST penalty order from Uttarakhand", "the preposition goes with its total")
+        self.assertEqual(worker.clean_words("Won order worth up to Rs 40 crore for pipes"), "Won order for pipes")
         self.assertEqual(worker.clean_words("Buyback of 82,50,000 shares at ₹220 each"), "Buyback of 82,50,000 shares at ₹220 each",
                          "a price per share stays")
         self.assertEqual(worker.clean_words("splits 1 share of Rs 2 into 2 shares of Re 1 each"), "splits 1 share of Rs 2 into 2 shares of Re 1 each")

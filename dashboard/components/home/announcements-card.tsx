@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ChevronRight, ListFilter } from "lucide-react";
+import { ListFilter } from "lucide-react";
 
-import { HomeCard, HomeCardSkeleton, LoadError } from "@/components/home/home-card";
+import { EventChip } from "@/components/event-chip";
+import { CARD_GROUP, CARD_LINK, HomeCard, HomeCardSkeleton, LoadError } from "@/components/home/home-card";
 import { SegmentedControl } from "@/components/segmented-control";
+import { StockIdentity } from "@/components/stock-identity";
 import {
   ANNOUNCEMENT_IMPACTS,
   announcementScreenerQuery,
@@ -21,8 +23,6 @@ import { marketPath, type Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";
 
 const IMPACTS = ANNOUNCEMENT_IMPACTS.map(({ value, short }) => ({ value, label: short }));
-const NOTE_LINK =
-  "inline-flex items-center gap-1 rounded font-medium hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
  * The week's announcements of one kind (order wins and upgrades, or defaults and exits),
@@ -54,24 +54,13 @@ export function AnnouncementsCard({
       className={className}
       note={
         state === "ready" ? (
-          <span className="flex items-center gap-3">
-            <Link
-              prefetch={false}
-              href={screener}
-              aria-label={`Screen stocks with ${kindLabel.toLowerCase()}`}
-              className={NOTE_LINK}
-            >
-              <ListFilter aria-hidden className="size-3.5" />
-              Screener
-            </Link>
-            <span aria-hidden className="h-3 w-px bg-border" />
-            <Link prefetch={false} href={page} aria-label={`All announcements: ${kindLabel}`} className={NOTE_LINK}>
-              All
-              <ChevronRight aria-hidden className="-mr-0.5 size-3.5" />
-            </Link>
-          </span>
+          <Link prefetch={false} href={screener} aria-label={`Screen stocks with ${kindLabel.toLowerCase()}`} className={CARD_LINK}>
+            <ListFilter aria-hidden className="size-3.5" />
+            Screener
+          </Link>
         ) : null
       }
+      more={{ href: page, label: `All announcements: ${kindLabel}` }}
     >
       {state === "error" ? (
         <LoadError what="Announcements" />
@@ -79,11 +68,11 @@ export function AnnouncementsCard({
         <>
           <SegmentedControl label="Announcement kind" value={impact} onChange={setImpact} options={IMPACTS} className="mb-3 self-start" />
           {sections.length ? (
-            <div className="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5">
+            <div className="-mx-5 -mb-5 sm:-mx-6 sm:-mb-6">
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.label ?? undefined}>
                   {section.label ? (
-                    <h3 className="border-t bg-muted/40 px-4 py-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:px-5">
+                    <h3 className={cn(CARD_GROUP, "border-t bg-muted/40 px-5 py-1 sm:px-6")}>
                       {section.label}
                     </h3>
                   ) : null}
@@ -93,22 +82,14 @@ export function AnnouncementsCard({
                         <Link
                           href={marketPath(market.slug, `/stocks/${encodeURIComponent(row.symbol)}`) + "?tab=announcements"}
                           prefetch={false}
-                          className="group block px-4 py-2 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-5"
+                          className="group flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-2 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:flex-nowrap sm:px-6"
                         >
-                          <span className="flex items-baseline gap-2">
-                            <span className="shrink-0 font-mono text-xs font-medium underline-offset-2 group-hover:underline">{row.symbol}</span>
-                            <span
-                              className={cn(
-                                "min-w-0 flex-1 truncate text-xs font-medium",
-                                impactTone(row.direction) === "positive" && "text-positive",
-                                impactTone(row.direction) === "negative" && "text-negative",
-                              )}
-                            >
-                              {eventLabel(row)}
-                            </span>
-                            <span className="tabular shrink-0 font-mono text-[11px] text-muted-foreground">{formatDate(row.announced_at)}</span>
+                          <StockIdentity symbol={row.symbol} link={false} className="min-w-0 flex-1 sm:w-56 sm:flex-none" />
+                          <span className="tabular shrink-0 text-[11px] text-muted-foreground sm:order-last">{formatDate(row.announced_at)}</span>
+                          <span className="min-w-0 basis-full pl-10 sm:flex-1 sm:basis-0 sm:pl-0">
+                            <EventChip tone={impactTone(row.direction)}>{eventLabel(row)}</EventChip>
+                            <span className="mt-1 line-clamp-2 text-xs text-muted-foreground">{row.title}</span>
                           </span>
-                          <span className="line-clamp-2 text-xs text-muted-foreground">{row.title}</span>
                         </Link>
                       </li>
                     ))}

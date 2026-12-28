@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 
+import { Change } from "@/components/home/change";
 import { IntradayLine } from "@/components/home/intraday-line";
 import { Sparkline } from "@/components/home/sparkline";
 import { TickFlash } from "@/components/tick-flash";
 import { useMarket, useMarketDay } from "@/components/market-provider";
-import { formatPercent } from "@/lib/format";
 import { tileChanges } from "@/lib/index-lines.mjs";
 import { indexSlug } from "@/lib/indices.mjs";
 import { dayBase, intradayFor, marketDate, withLivePoint, type IntradayObject } from "@/lib/intraday.mjs";
@@ -21,9 +21,18 @@ function Delta({ label, value }: { label: string; value: number | null }) {
   return (
     <span className="flex items-baseline gap-1">
       <span className="text-muted-foreground">{label}</span>
-      <span className={cn("tabular font-mono", value === null ? "text-muted-foreground" : value >= 0 ? "text-positive" : "text-negative")}>
-        {formatPercent(value, 2, true)}
-      </span>
+      <Change value={value} />
+    </span>
+  );
+}
+
+/** Whether the market is open now. */
+export function MarketStatus() {
+  const open = inSession(useNow(), useMarket(), useMarketDay());
+  return (
+    <span suppressHydrationWarning className="flex items-center gap-1.5">
+      <span className={cn("size-2 rounded-full", open ? "bg-positive" : "border border-muted-foreground")} aria-hidden />
+      {open ? "Market open" : "Market closed"}
     </span>
   );
 }
@@ -44,12 +53,7 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
   const today = marketDate(now, market.timezone);
 
   return (
-    <div className="flex flex-1 flex-col">
-      <p suppressHydrationWarning className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className={cn("size-2 rounded-full", open ? "bg-positive" : "border border-border")} aria-hidden />
-        {open ? "Market open" : "Market closed"}
-      </p>
-      <ul className="grid flex-1 grid-cols-2 gap-3">
+    <ul className="grid flex-1 grid-cols-2 gap-3">
         {indices.map((index, position) => {
           const quote = liveOverlay(lookup(index.name), new Date(index.points.at(-1)!.t).toISOString().slice(0, 10));
           const { level, day, week, month } = tileChanges(index.points, quote);
@@ -60,7 +64,7 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
             <li key={index.name} className="animate-rise" style={{ animationDelay: `${position * 60}ms` }}>
               <Link prefetch={false}
                 href={marketPath(market.slug, `/indices/${indexSlug(index.name)}`)}
-                className="flex h-full flex-col gap-1 rounded-xl border border-border bg-background/40 p-3 transition-colors duration-(--duration-fast) hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex h-full flex-col gap-1 rounded-row border border-border bg-background/40 p-3 transition-colors duration-(--duration-fast) hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="truncate text-xs font-medium text-muted-foreground">{index.name}</span>
                 <span className="tabular font-mono text-base font-semibold sm:text-lg">
@@ -68,14 +72,7 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
                     {level.toLocaleString(market.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                   </TickFlash>
                 </span>
-                <span
-                  className={cn(
-                    "tabular font-mono text-sm font-medium",
-                    day == null ? "text-muted-foreground" : day >= 0 ? "text-positive" : "text-negative",
-                  )}
-                >
-                  {formatPercent(day ?? null, 2, true)}
-                </span>
+                <Change value={day} className="text-sm font-medium" />
                 <div className="relative mb-1 mt-auto pt-1">
                   {line && session ? (
                     <IntradayLine
@@ -99,6 +96,5 @@ export function PulseTiles({ indices }: { indices: PulseIndex[] }) {
           );
         })}
       </ul>
-    </div>
   );
 }
