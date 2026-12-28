@@ -94,6 +94,8 @@ export type HomeData = {
   deals: { deals: WatchedDeal[]; newest: string | null };
   upcoming: UpcomingEvent[];
   signals: SignalRow[];
+  /** The run the stages and RS ratings are of: Home says its date, as the Screener warns of its age. */
+  runDate?: string | null;
   /** The reads that failed, by `settle`'s name; `failedCards` says which cards they leave short. */
   failed?: string[];
 };
@@ -333,15 +335,16 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
       watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals", failed) : [],
     ]),
   );
-  const [watched, pulse, breadth, season, linedUp, [deals, upcoming, signals]] = await Promise.all([
+  const [watched, runDate, pulse, breadth, season, linedUp, [deals, upcoming, signals]] = await Promise.all([
     watchedP,
+    runP,
     settle(marketRowsP.then(pulseIndices), [], "pulse", failed),
     settle(marketRowsP.then(breadthNow), null, "breadth", failed),
     settle(readResultsSeason(db, code, today, market.timezone), null, "season", failed),
     settle(readLinedUp(db, code, today), null, "lined-up", failed),
     watchP,
   ]);
-  return { watched, pulse, breadth, season, linedUp, deals, upcoming, signals, failed };
+  return { watched, runDate, pulse, breadth, season, linedUp, deals, upcoming, signals, failed };
 }
 
 /** The bell's events and the watched stocks' stakes (HomeNews). */

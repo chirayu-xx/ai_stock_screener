@@ -116,6 +116,15 @@ export function tilesLabel(/** @type {number} */ count) {
   return count > TILES_SHOWN ? "Largest moves" : "The rest";
 }
 
+/**
+ * The news list's heading: how many of how many are listed when some are not, and the day the stage
+ * and RS signals are of ("New signals · 6 of 29 · 24 Dec").
+ * @param {{ shown: number, total: number, asOf: string | null }} list `asOf` as it is printed
+ */
+export function signalsHeading({ shown, total, asOf }) {
+  return ["New signals", total > shown ? `${shown} of ${total}` : null, asOf].filter(Boolean).join(" · ");
+}
+
 /** The reads (lib/home-data.ts loadHome) each Home card is drawn from. */
 const CARD_READS = {
   watchlist: ["watched"],

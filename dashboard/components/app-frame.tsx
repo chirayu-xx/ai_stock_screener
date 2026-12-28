@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Bookmark, ChartArea, House, LayoutGrid, LogOut, Shapes, Users } from "lucide-react";
+import { Bookmark, ChartArea, House, LayoutGrid, Shapes, Users } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/brand-mark";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { AccountMenu } from "@/components/account-menu";
 import { HealthLink } from "@/components/health-link";
 import { NotificationBell, NotificationBellFallback } from "@/components/notifications/bell";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -25,7 +26,6 @@ import type { ScreenerRun } from "@/lib/types";
 export type ShellRun = Pick<ScreenerRun, "run_date" | "price_bar_as_of" | "model_version" | "model_validation_status">;
 import type { Viewer } from "@/lib/auth";
 
-import { SignOutForm } from "@/components/sign-out-form";
 
 /*
  * Five destinations. That is also the most a phone's bottom tab bar holds; the
@@ -112,46 +112,6 @@ function Brand({ market }: { market: Market }) {
 }
 
 /**
- * The account's initials in a small circle, the link to /account (profile,
- * plan, cancel, delete request). Labelled and titled with the address so the
- * identity is available to a screen reader and on hover.
- *
- * Shown at every width: on a phone it is the only way to /account, and takes
- * the place of the sign-out button, which gives way below `sm` because
- * /account has its own Sign out.
- */
-function Avatar({ viewer }: { viewer: Viewer }) {
-  const initials = viewer.email.slice(0, 2).toUpperCase();
-  return (
-    <Link prefetch={false}
-      href="/account"
-      className="flex size-9 shrink-0 items-center justify-center rounded-full sm:ml-1 sm:size-7 bg-muted text-[0.625rem] font-semibold tracking-[0.02em] text-muted-foreground ring-1 ring-border hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      title={`${viewer.email} \u2013 account`}
-      aria-label={`Account for ${viewer.email}`}
-    >
-      {initials}
-    </Link>
-  );
-}
-
-function SignOut({ viewer }: { viewer: Viewer }) {
-  return (
-    <SignOutForm className="hidden sm:block">
-      <Button
-        type="submit"
-        variant="ghost"
-        size="icon"
-        className="text-muted-foreground hover:text-foreground"
-        aria-label={`Sign out ${viewer.email}`}
-        title="Sign out"
-      >
-        <LogOut className="size-4" aria-hidden />
-      </Button>
-    </SignOutForm>
-  );
-}
-
-/**
  * Application chrome: a solid bar across the top of the page, then the view.
  *
  * The bar is three zones -- identity, navigation, account. Identity is the
@@ -195,6 +155,7 @@ export function AppFrame({
   liveFromR2: boolean;
   children: React.ReactNode;
 }) {
+  const admin = viewer?.role === "admin";
   return (
     <div className="flex min-h-dvh flex-col max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]">
       <header className="sticky top-0 z-30 border-b bg-card">
@@ -252,19 +213,16 @@ export function AppFrame({
               the footer instead.
             */}
             <span className="hidden sm:contents">
-              <HealthLink href={marketPath(market.slug, "/health")} />
+              {admin ? <HealthLink href={marketPath(market.slug, "/health")} /> : null}
               <ThemeToggle />
             </span>
-            {viewer?.role === "admin" ? (
+            {admin ? (
               <Link prefetch={false} href="/admin" aria-label="Admin: users" title="Admin: users" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "hidden text-muted-foreground hover:text-foreground sm:inline-flex")}>
                 <Users className="size-4" aria-hidden />
               </Link>
             ) : null}
             {viewer ? (
-              <>
-                <SignOut viewer={viewer} />
-                <Avatar viewer={viewer} />
-              </>
+              <AccountMenu email={viewer.email} />
             ) : (
               <span aria-hidden className="size-9 shrink-0 rounded-full bg-muted ring-1 ring-border sm:ml-1 sm:size-7" />
             )}
@@ -288,7 +246,7 @@ export function AppFrame({
             market={market}
             runDate={run?.run_date ?? null}
             marketDay={marketDay}
-            showRatings={viewer?.role === "admin"}
+            showRatings={admin}
             liveFromR2={liveFromR2}
           >
             {children}
@@ -301,17 +259,19 @@ export function AppFrame({
 
         <SiteFooter width="px-4 sm:px-6">
           <p>
-            {/* The stored status carries no full stop; the fallback did. */}
-            {(run?.model_validation_status ?? "Research model; point-in-time out-of-sample validation pending").replace(/\.+$/, "")}.{" "}
+            {/* How the model was validated is ours to read, not a customer's (DESIGN.md); the stored status carries no full stop. */}
+            {admin && run?.model_validation_status ? `${run.model_validation_status.replace(/\.+$/, "")}. ` : null}
             Not investment advice. {market.advisor}
           </p>
           {/* Run health's way in on a phone, where the header has no room for it. */}
-          <Link prefetch={false}
-            href={marketPath(market.slug, "/health")}
-            className="mt-2 inline-block rounded underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
-          >
-            Run health
-          </Link>
+          {admin ? (
+            <Link prefetch={false}
+              href={marketPath(market.slug, "/health")}
+              className="mt-2 inline-block rounded underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
+            >
+              Run health
+            </Link>
+          ) : null}
         </SiteFooter>
       </div>
 

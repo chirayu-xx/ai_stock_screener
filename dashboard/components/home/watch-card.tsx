@@ -5,8 +5,9 @@ import { SignalsList } from "@/components/home/signals-list";
 import { useHomeSignals } from "@/components/home/use-home-signals";
 import { WatchChips, WatchCount } from "@/components/home/watch-chips";
 import { useMarket } from "@/components/market-provider";
+import { formatDayMonth } from "@/lib/format";
 import type { HomeData, HomeNews } from "@/lib/home-data";
-import { tilesLabel } from "@/lib/home.mjs";
+import { signalsHeading, tilesLabel } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +39,11 @@ export function WatchCard({ data, news, volumes, failed, className }: {
       more={{ href: marketPath(market.slug, "/watchlists"), label: "All watchlists" }}
       className={className}
     >
-      {rows.length > told.length ? <h3 className={cn(CARD_GROUP, "tabular")}>{`New signals · ${told.length} of ${rows.length}`}</h3> : null}
+      {told.length ? (
+        <h3 className={cn(CARD_GROUP, "tabular")}>
+          {signalsHeading({ shown: told.length, total: rows.length, asOf: data.runDate ? formatDayMonth(data.runDate) : null })}
+        </h3>
+      ) : null}
       {told.length ? <SignalsList rows={told} label={label} /> : null}
       {failed ? <LoadError what="Some updates" className={told.length ? "mt-3" : "mb-3"} /> : null}
       {rest.length ? (
