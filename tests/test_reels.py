@@ -199,7 +199,7 @@ class KindTests(unittest.TestCase):
                          ("₹149 cr", "Investment approved", "approved capacity expansion of reducer gears, an investment of ₹149 cr."))
         started = line("Commenced commercial production of 80 MTPD at Punjab facility", 1000)
         self.assertEqual((self.worth(started), kind_of(started).tag(started, "")), (True, "New capacity"))
-        for words in ("Approved buyback of NCDs", "Plans beneficiation capex at Deogiri", "Commenced construction of plant at Pune", "Added 2874 desks",
+        for words in ("Approved buyback of NCDs", "Plans beneficiation capex at Deogiri", "Commenced construction of plant at Pune", "Added 3,13,633 sq ft capacity in Hyderabad",
                       "Commissioned 10 MW solar power plant"):
             self.assertFalse(self.worth(line(words)), words)
         self.assertFalse(self.worth({**row, "value": None}))

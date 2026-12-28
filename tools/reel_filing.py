@@ -46,7 +46,8 @@ _CAPACITY = re.compile(r"(?<![\d.,])\d[\d,]*(?:\.\d+)?\s?(?:MWh|MWp|MW|GW|GWh|MT
 _BUILT = re.compile(r"^(?:Commissioned|Commenced|Started|Declared|Added|Expanded|Approved)\b", re.IGNORECASE)
 #: What is built, in a line that gives no capacity: never "Approved buyback of NCDs", which the site once filed as capacity.
 _WORKS = re.compile(r"\b(?:capacity|cap(?:ital )?ex|expansion|expand|plants?|facilit(?:y|ies)|factor(?:y|ies)|units?|project|furnace|lines?|hospital|hotel)\b", re.IGNORECASE)
-_NOT_BUILT = re.compile(r"\bconstruction\b", re.IGNORECASE)
+#: Not "Added": WeWork's "Added 3,13,633 sq ft" was space due by July 2027 (12 Nov 2026).
+_DECIDED = re.compile(r"^(?:Approved|Commissioned|Commenced|Started)\b(?!.*\bconstruction\b)", re.IGNORECASE)
 _INVESTED = re.compile(r"invest|cap(?:ital )?ex|capital (?:expenditure|outlay)|outlay|(?:project|total|estimated) cost|cost of", re.IGNORECASE)
 _APPROVED = re.compile(r"^(?:Received|Got)\b.*\b(?:(?:US)?FDA|CDSCO|DCGI|EMA|MHRA|Health Canada|ANVISA|TGA)\b.*\bapproval for\b", re.IGNORECASE)
 _VERB = re.compile(r"^(?:Won|Secured|Received|Bagged|Got|Commissioned|Commenced|Started|Declared|Added|Expanded|Approved|Upgraded)\b")
@@ -290,7 +291,7 @@ def _capacity_worth(row: dict[str, Any]) -> bool:
 
 def _investment_worth(row: dict[str, Any]) -> bool:
     words = words_of(row)
-    return bool(row.get("value") and _BUILT.match(words) and _WORKS.search(words) and not _NOT_BUILT.search(words))
+    return bool(row.get("value") and _DECIDED.match(words) and _WORKS.search(words))
 
 
 @dataclass(frozen=True)
