@@ -96,6 +96,8 @@ export type HomeData = {
   deals: { deals: WatchedDeal[]; newest: string | null };
   upcoming: UpcomingEvent[];
   signals: SignalRow[];
+  /** The reads that failed, by `settle`'s name; `failedCards` says which cards they leave short. */
+  failed?: string[];
 };
 
 /** The movers, read apart from HomeData so neither waits on the other (loadHomeMarket). */
@@ -286,8 +288,10 @@ async function readSignalRows(db: Db, market: MarketCode, symbols: string[], run
   return (data ?? []) as SignalRow[];
 }
 
-function settle<T>(read: Promise<T>, fallback: T, name: string): Promise<T> {
+/** `read`, or `fallback` when it fails; the failure is noted in `failed`, so a card can tell it from "nothing". */
+function settle<T>(read: Promise<T>, fallback: T, name: string, failed?: string[]): Promise<T> {
   return read.catch((error: unknown) => {
+    failed?.push(name);
     console.error(`home ${name} failed`, error instanceof Error ? error.message : error);
     return fallback;
   });
@@ -298,33 +302,38 @@ export async function loadHome(db: Db, market: { code: MarketCode; timezone: str
   const code = market.code;
   // Each card waits only on what it needs: the market cards start at once, the watchlist
   // cards on the viewer's symbols.
-  const watchedP = settle(readWatchedSymbols(db, code), [] as string[], "watched");
+  const failed: string[] = [];
+  const watchedP = settle(readWatchedSymbols(db, code), [] as string[], "watched", failed);
   const runP = settle(
     Promise.resolve(
       db.from("screener_runs_visible").select("run_date").eq("market", code).gt("row_count", 0).order("run_date", { ascending: false }).limit(1).maybeSingle(),
-    ).then(({ data }) => (data?.run_date as string | undefined) ?? null),
+    ).then(({ data, error }) => {
+      if (error) throw new Error(error.message);
+      return (data?.run_date as string | undefined) ?? null;
+    }),
     null,
     "run",
+    failed,
   );
   const noDeals = { deals: [] as WatchedDeal[], newest: null };
   const watchP = Promise.all([watchedP, runP]).then(([watched, run]) =>
     Promise.all([
-      watched.length ? settle(readRecentShareholding(db, code, watched, today), [], "shareholding") : [],
-      watched.length ? settle(readRecentDeals(db, code, watched, today), noDeals, "deals") : noDeals,
-      watched.length ? settle(readWatchedUpcoming(db, code, watched, today, run), [], "coming-up") : [],
-      watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals") : [],
+      watched.length ? settle(readRecentShareholding(db, code, watched, today), [], "shareholding", failed) : [],
+      watched.length ? settle(readRecentDeals(db, code, watched, today), noDeals, "deals", failed) : noDeals,
+      watched.length ? settle(readWatchedUpcoming(db, code, watched, today, run), [], "coming-up", failed) : [],
+      watched.length && run ? settle(readSignalRows(db, code, watched, run), [], "signals", failed) : [],
     ]),
   );
   const [watched, bell, pulse, breadth, season, linedUp, [shareholding, deals, upcoming, signals]] = await Promise.all([
     watchedP,
     readBellState(db, code),
-    settle(readPulseIndices(db, code), [], "pulse"),
-    settle(readBreadthNow(db, code), null, "breadth"),
-    settle(readResultsSeason(db, code, today, market.timezone), null, "season"),
-    settle(readLinedUp(db, code, today), null, "lined-up"),
+    settle(readPulseIndices(db, code), [], "pulse", failed),
+    settle(readBreadthNow(db, code), null, "breadth", failed),
+    settle(readResultsSeason(db, code, today, market.timezone), null, "season", failed),
+    settle(readLinedUp(db, code, today), null, "lined-up", failed),
     watchP,
   ]);
-  return { watched, bell, pulse, breadth, season, linedUp, shareholding, deals, upcoming, signals };
+  return { watched, bell, pulse, breadth, season, linedUp, shareholding, deals, upcoming, signals, failed };
 }
 
 /**

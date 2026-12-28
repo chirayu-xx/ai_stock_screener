@@ -1,7 +1,7 @@
 "use client";
 
 import { Change } from "@/components/home/change";
-import { HomeCard } from "@/components/home/home-card";
+import { HomeCard, LoadError } from "@/components/home/home-card";
 import { StockIdentity } from "@/components/stock-identity";
 import { useMarket } from "@/components/market-provider";
 import type { BellState } from "@/lib/bell-reads";
@@ -29,6 +29,7 @@ export function SignalsCard({
   shareholding,
   deals,
   upcoming,
+  failed,
   limit = SHOWN,
   className,
 }: {
@@ -38,6 +39,8 @@ export function SignalsCard({
   shareholding: ShareholdingFiling[];
   deals: WatchedDeal[];
   upcoming: UpcomingEvent[];
+  /** One of the reads behind the signals failed, so the list may be short. */
+  failed: boolean;
   limit?: number;
   className?: string;
 }) {
@@ -53,7 +56,7 @@ export function SignalsCard({
     upcoming,
   }).slice(0, limit);
   const quote = useLiveQuotes(market.code, rows.map((row) => row.symbol));
-  if (!rows.length) return null;
+  if (!rows.length && !failed) return null;
   const format = { date: formatDate, money: (value: number) => formatMoneyCompact(value, market) };
   const fresh = rows.filter((row) => row.fresh).length;
 
@@ -92,6 +95,7 @@ export function SignalsCard({
           );
         })}
       </ul>
+      {failed ? <LoadError what="Some updates" className={rows.length ? "mt-3" : undefined} /> : null}
     </HomeCard>
   );
 }

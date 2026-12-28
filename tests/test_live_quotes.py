@@ -398,6 +398,20 @@ class RunTests(unittest.TestCase):
         run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
         self.assertEqual(repo.live_movers, repo.movers)
 
+    def test_a_live_mover_is_rated_when_the_latest_run_has_it(self):
+        # The function answers false for every stock when the worker asks (28 Dec 2026: 0 of 132),
+        # which left Home's movers and tape with no links.
+        repo = FakeRepo(snapshot=["AAA", "BBB"])
+        mover = lambda symbol: {"symbol": symbol, "price": 1, "change_pct": 1, "rated": False}  # noqa: E731
+        repo.movers = {
+            "session": "2026-10-16",
+            "indices": [{"name": "Nifty 50", "gainers": [mover("AAA"), mover("NOPAGE")], "losers": [mover("BBB")]}],
+        }
+        fetch, _ = fetcher({"AAA.NS": quote(101), "BBB.NS": quote(99)})
+        run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
+        index = repo.live_movers["indices"][0]
+        self.assertEqual([row["rated"] for row in index["gainers"] + index["losers"]], [True, False, True])
+
     def test_a_failing_movers_read_still_writes_the_quotes(self):
         repo = FakeRepo(snapshot=["AAA"])
         repo.movers = RuntimeError("function timed out")

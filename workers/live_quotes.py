@@ -409,7 +409,8 @@ def run(
             logger.info("Stored %d index constituents", written)
 
     # Listed IPOs too: the IPOs page shows their price now, weeks before the snapshot has them.
-    symbols = set(repo.latest_snapshot_symbols()) | set(repo.index_member_symbols()) | set(repo.listed_ipo_symbols())
+    screened = set(repo.latest_snapshot_symbols())
+    symbols = screened | set(repo.index_member_symbols()) | set(repo.listed_ipo_symbols())
     symbols |= {row["symbol"] for row in fresh_members or []}
     stock_tickers = {ticker_for(symbol, profile): symbol for symbol in sorted(symbols)}
     index_tickers = {
@@ -468,7 +469,7 @@ def run(
         repo.prune_live_quotes(cutoff)
         repo.put_live_quotes_object(rows, cutoff)
         publish_live_sectors(repo, stocks)
-        publish_live_market(repo)
+        publish_live_market(repo, screened)
         if fetch_intraday is not None:
             publish_intraday(repo, profile, fetch_intraday, today)
         if nse_indices:
@@ -493,14 +494,19 @@ def publish_live_sectors(repo, stocks: list[dict[str, Any]]) -> None:
         logger.warning("Live sectors not written: %s", exc)
 
 
-def publish_live_market(repo) -> None:
+def publish_live_market(repo, screened: set[str]) -> None:
     """``live/{MARKET}/market.json``: ``live_market()``'s movers by index, asked once per
     run, so Home and the Market page read one small object instead of each view running
     the function (1.4-2.3 s from India). Every viewer reads it, so it carries no rating.
-    Never fails the run."""
+    ``rated`` (the row opens a stock page) is set from ``screened``, the latest run's symbols:
+    the function reads the run through a view that shows the worker, who is no signed-in
+    viewer, no row, so its own answer is false for every stock. Never fails the run."""
     try:
         answer = repo.live_market(LIVE_MOVERS_LIMIT)
         if isinstance(answer, dict) and answer.get("indices"):
+            for index in answer["indices"]:
+                for mover in [*(index.get("gainers") or []), *(index.get("losers") or [])]:
+                    mover["rated"] = mover["symbol"] in screened
             repo.put_live_market_object(answer)
     except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
         logger.warning("Live movers not written: %s", exc)

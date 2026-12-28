@@ -34,6 +34,7 @@ function List({ title, rows, empty }: { title: string; rows: Row[]; empty: strin
                 company={row.company}
                 // An index member the screener does not rate has no stock page.
                 linked={row.rated}
+                action={<QuickWatch symbol={row.symbol} />}
               >
                 <span
                   className={cn(
@@ -43,7 +44,6 @@ function List({ title, rows, empty }: { title: string; rows: Row[]; empty: strin
                 >
                   {formatPercent(row.change, 2, true)}
                 </span>
-                <QuickWatch symbol={row.symbol} />
               </StockListRow>
             </li>
           ))}
@@ -120,7 +120,7 @@ export function MoversBody({
         href={marketPath(market.slug, "/market")}
         className="inline-block rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        All indices
+        All movers
       </Link>
     </div>
   );

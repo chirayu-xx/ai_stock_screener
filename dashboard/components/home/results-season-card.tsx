@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { Bar } from "@/components/home/bar";
-import { HomeCard } from "@/components/home/home-card";
+import { HomeCard, LoadError } from "@/components/home/home-card";
 import { QuickWatch } from "@/components/home/quick-watch";
 import { StockIdentity } from "@/components/stock-identity";
 import { formatDate, formatInteger, formatPercent } from "@/lib/format";
@@ -45,9 +45,20 @@ function Movers({ title, rows, scale }: { title: string; rows: SeasonMover[]; sc
  * Full width, it lays its parts side by side (a container query), so it is one band of
  * columns rather than a short card beside tall ones.
  */
-export function ResultsSeasonCard({ market, season, lined }: { market: Market; season: ResultsSeason | null; lined: LinedUp | null }) {
+export function ResultsSeasonCard({
+  market,
+  season,
+  lined,
+  failed,
+}: {
+  market: Market;
+  season: ResultsSeason | null;
+  lined: LinedUp | null;
+  failed: { reported: boolean; due: boolean };
+}) {
   const today = marketToday(market);
-  if (!season && !lined) return null;
+  const missing = failed.reported && failed.due ? "Results" : failed.reported ? "Reported results" : failed.due ? "Upcoming results" : null;
+  if (!season && !lined) return missing ? <HomeCard title="Results"><LoadError what={missing} /></HomeCard> : null;
   // One outlier rate (a tiny base) must not flatten the rest: bars cap at 300%,
   // and a company that fell into loss has no rate, so its bar is full.
   const movers = season ? [...season.rises, ...season.falls] : [];
@@ -100,6 +111,7 @@ export function ResultsSeasonCard({ market, season, lined }: { market: Market; s
           ) : null}
         </div>
       </div>
+      {missing ? <LoadError what={missing} className="mt-3" /> : null}
     </HomeCard>
   );
 }

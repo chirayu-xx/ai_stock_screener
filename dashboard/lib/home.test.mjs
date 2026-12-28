@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { TICKER_SIDE, addDays, homeWasRead, isScreenerQuery, screenerRedirect, tickerRows } from "./home.mjs";
+import { readFileSync } from "node:fs";
+
+import { TICKER_SIDE, addDays, failedCards, homeWasRead, isScreenerQuery, screenerRedirect, tickerRows } from "./home.mjs";
 
 test("an old screener link keeps its filters on the new path", () => {
   assert.equal(isScreenerQuery({}), false);
@@ -47,6 +49,28 @@ test("a fresh Home read replaces the kept one only when a market card read", () 
   assert.equal(homeWasRead({ pulse: [], breadth: null }), false);
   assert.equal(homeWasRead({ pulse: [{}], breadth: null }), true);
   assert.equal(homeWasRead({ pulse: [], breadth: { e50: 40 } }), true);
+});
+
+test("a failed read marks its card, and only its card", () => {
+  const none = { watchlist: false, signals: false, indices: false, breadth: false, reported: false, due: false };
+  assert.deepEqual(failedCards(undefined), none);
+  assert.deepEqual(failedCards([]), none);
+  assert.deepEqual(failedCards(["watched"]), { ...none, watchlist: true });
+  assert.deepEqual(failedCards(["deals", "lined-up"]), { ...none, signals: true, due: true });
+});
+
+test("every read loadHome settles belongs to a card", () => {
+  const source = readFileSync(new URL("./home-data.ts", import.meta.url), "utf8");
+  const names = [...source.matchAll(/"([a-z-]+)",\s*failed,?\s*\)/g)].map((match) => match[1]);
+  assert.equal(names.length, 10);
+  for (const name of names) assert.ok(Object.values(failedCards([name])).includes(true), `${name} marks no card`);
+});
+
+test("a row's bookmark sits beside its link, never inside it", () => {
+  // Inside, a tap on the bookmark also opened the stock page (28 Dec 2026).
+  const source = readFileSync(new URL("../components/home/movers-body.tsx", import.meta.url), "utf8");
+  assert.match(source, /action=\{<QuickWatch /);
+  assert.equal(source.match(/<QuickWatch /g).length, 1);
 });
 
 test("addDays crosses month and year ends", () => {
