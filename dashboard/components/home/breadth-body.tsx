@@ -2,10 +2,9 @@
 
 import { Sparkline } from "@/components/home/sparkline";
 import { TickFlash } from "@/components/tick-flash";
-import { useMarket } from "@/components/market-provider";
 import type { BreadthNow } from "@/lib/home-data";
 import { breadthBand } from "@/lib/industries.mjs";
-import { LIVE_DENOMINATORS, useLiveBreadth } from "@/lib/use-live-breadth";
+import { breadthPercent, type LiveBreadth } from "@/lib/use-live-breadth";
 import { cn } from "@/lib/utils";
 
 const MEASURES = [
@@ -18,17 +17,12 @@ const FILL = { positive: "bg-positive", negative: "bg-negative", none: "bg-foreg
  * Share of the market above its 50- and 200-day averages: the last published
  * close, replaced by the live count (`live_breadth`) once quotes land.
  */
-export function BreadthBody({ now }: { now: BreadthNow }) {
-  const market = useMarket();
-  const live = useLiveBreadth(market.code, { scope: "market", name: "" });
-
+export function BreadthBody({ now, live }: { now: BreadthNow; live: LiveBreadth | null }) {
   return (
     <>
       <ul className="space-y-4">
         {MEASURES.map(({ key, label, short }) => {
-          const total = live?.counts?.[LIVE_DENOMINATORS[key]];
-          const count = live?.counts?.[key];
-          const percent = total && count !== undefined ? (count / total) * 100 : now[key];
+          const percent = breadthPercent(live, now[key], key);
           return (
             <li key={key} aria-label={percent === null ? `${label}: not measured` : `${percent.toFixed(0)}% ${label.toLowerCase()}`}>
               <p className="flex items-baseline justify-between gap-2">

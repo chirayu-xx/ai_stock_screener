@@ -51,6 +51,12 @@ function share(counts: Record<string, number> | null | undefined, key: string) {
   return total && count !== undefined ? count / total : undefined;
 }
 
+/** A measure's share in percent: the live count's, else the last published close's. */
+export function breadthPercent(live: LiveBreadth | null, close: number | null, key: string): number | null {
+  const now = share(live?.counts, key);
+  return now === undefined ? close : now * 100;
+}
+
 /**
  * Live breadth for one group, asked for once per worker run while the tab is
  * visible -- the movers' rhythm. The Market page remounts its dashboard per

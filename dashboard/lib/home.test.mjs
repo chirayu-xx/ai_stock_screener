@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { readFileSync } from "node:fs";
 
-import { addDays, failedCards, fewWatched, homeWasRead, moveTone, watchMoves, isScreenerQuery, screenerRedirect } from "./home.mjs";
+import { addDays, TILES_SHOWN, failedCards, fewWatched, tilesLabel, homeWasRead, moveTone, watchMoves, isScreenerQuery, screenerRedirect } from "./home.mjs";
 
 test("an old screener link keeps its filters on the new path", () => {
   assert.equal(isScreenerQuery({}), false);
@@ -53,6 +53,11 @@ test("a short or empty watchlist leaves its column to the movers", () => {
   assert.equal(fewWatched([]), true);
   assert.equal(fewWatched(["A", "B", "C", "D", "E", "A"]), true);
   assert.equal(fewWatched(["A", "B", "C", "D", "E", "F"]), false);
+});
+
+test("tiles past the limit are named for what is shown", () => {
+  assert.equal(tilesLabel(TILES_SHOWN), "The rest");
+  assert.equal(tilesLabel(TILES_SHOWN + 1), "Largest moves");
 });
 
 test("every read loadHome settles belongs to a card", () => {

@@ -20,9 +20,11 @@ import { failedCards, fewWatched, homeWasRead, isScreenerQuery, marketToday, scr
 import { marketPath } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { createClient } from "@/lib/supabase/client";
+import { useLiveBreadth } from "@/lib/use-live-breadth";
 import { usePageData } from "@/lib/use-page-data";
 
 const ROW = "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]";
+const MARKET_BREADTH = { scope: "market", name: "" } as const;
 const COLUMN = "flex min-w-0 flex-col gap-4";
 
 /** The page's shape while nothing is kept: the day's figures, then the watchlist beside the indices. */
@@ -73,6 +75,8 @@ export function HomeView() {
     loadHomeObjects(market.code, watched ? watched.split(",") : [], marketToday(market)),
   );
   const volumes = objects?.volumes ?? {};
+  // Read once for the strip and the Breadth card.
+  const breadth = useLiveBreadth(market.code, MARKET_BREADTH);
 
   useEffect(() => {
     const query = Object.fromEntries(new URLSearchParams(window.location.search));
@@ -91,7 +95,7 @@ export function HomeView() {
     <WatchedProvider symbols={data.watched}>
       <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
         <h1 className="sr-only">Home</h1>
-        <BriefStrip data={data} volumes={volumes} />
+        <BriefStrip data={data} volumes={volumes} live={breadth} />
         <LastDayIposCard market={market} rows={objects?.lastDay ?? []} />
         <div className={ROW}>
           <div className={COLUMN}>
@@ -108,7 +112,7 @@ export function HomeView() {
           </div>
           <div className={COLUMN}>
             <PulseCard indices={data.pulse} failed={failed.indices} />
-            <BreadthCard now={data.breadth} failed={failed.breadth} className="flex-1" />
+            <BreadthCard now={data.breadth} live={breadth} failed={failed.breadth} className="flex-1" />
           </div>
         </div>
         {/* The announcements are NSE's; elsewhere the movers and results share the row. */}

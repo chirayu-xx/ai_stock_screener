@@ -8,20 +8,16 @@ import { formatDate } from "@/lib/format";
 import { marketToday, watchMoves } from "@/lib/home.mjs";
 import { tileChanges } from "@/lib/index-lines.mjs";
 import { liveOverlay } from "@/lib/live-quotes.mjs";
-import { LIVE_DENOMINATORS, useLiveBreadth } from "@/lib/use-live-breadth";
+import { breadthPercent, type LiveBreadth } from "@/lib/use-live-breadth";
 import { useLiveQuotes } from "@/lib/use-live-quotes";
 
 /** The day in figures: the first index, the viewer's stocks, their news, results and breadth. Unknown ones are left out. */
-function useBrief(data: HomeData, volumes: Record<string, number[]>) {
+function useBrief(data: HomeData, volumes: Record<string, number[]>, live: LiveBreadth | null) {
   const market = useMarket();
   const index = data.pulse[0];
   const indexQuote = useLiveQuotes(market.code, index ? [index.name] : [], "index");
   const quote = useLiveQuotes(market.code, data.watched);
-  const live = useLiveBreadth(market.code, { scope: "market", name: "" });
   const { up, down } = watchMoves(data.watched, (symbol) => quote(symbol)?.change_pct);
-  const total = live?.counts?.[LIVE_DENOMINATORS.e50];
-  const count = live?.counts?.e50;
-  const above = total && count !== undefined ? (count / total) * 100 : (data.breadth?.e50 ?? null);
   return {
     index: index
       ? { name: index.name, change: tileChanges(index.points, liveOverlay(indexQuote(index.name), new Date(index.points.at(-1)!.t).toISOString().slice(0, 10))).day }
@@ -29,13 +25,13 @@ function useBrief(data: HomeData, volumes: Record<string, number[]>) {
     watched: up + down ? { up, down } : null,
     news: useHomeSignals(data, volumes).rows.length,
     results: data.season ? { count: data.season.count, day: data.season.day === marketToday(market) ? "today" : formatDate(data.season.day) } : null,
-    above,
+    above: breadthPercent(live, data.breadth?.e50 ?? null, "e50"),
   };
 }
 
 /** The day as a strip of figures, the first thing on the page. */
-export function BriefStrip({ data, volumes }: { data: HomeData; volumes: Record<string, number[]> }) {
-  const { index, watched, news, results, above } = useBrief(data, volumes);
+export function BriefStrip({ data, volumes, live }: { data: HomeData; volumes: Record<string, number[]>; live: LiveBreadth | null }) {
+  const { index, watched, news, results, above } = useBrief(data, volumes, live);
   const cells = [
     index ? { label: index.name, value: <PercentChange value={index.change} /> } : null,
     watched ? { label: "Your stocks", value: `${watched.up} up · ${watched.down} down` } : null,
