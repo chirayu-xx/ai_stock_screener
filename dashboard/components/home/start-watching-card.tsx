@@ -1,12 +1,11 @@
 import Link from "next/link";
 
+import { Change } from "@/components/home/change";
 import { HomeCard } from "@/components/home/home-card";
 import { QuickWatch } from "@/components/home/quick-watch";
 import { StockIdentity } from "@/components/stock-identity";
-import { formatPercent } from "@/lib/format";
 import { marketPath, type Market } from "@/lib/markets";
 import type { LiveMarket } from "@/lib/live-market";
-import { cn } from "@/lib/utils";
 
 const SHOWN = 5;
 
@@ -34,9 +33,7 @@ export function StartWatchingCard({ market, live }: { market: Market; live: Live
           {movers.map((mover) => (
             <li key={mover.symbol} className="flex items-center gap-3 py-2">
               <StockIdentity symbol={mover.symbol} company={mover.company} className="min-w-0 flex-1" />
-              <span className={cn("tabular shrink-0 text-sm font-medium", mover.change_pct >= 0 ? "text-positive" : "text-negative")}>
-                {formatPercent(mover.change_pct)}
-              </span>
+              <Change value={mover.change_pct} className="shrink-0 text-xs" />
               <QuickWatch symbol={mover.symbol} />
             </li>
           ))}

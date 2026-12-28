@@ -96,6 +96,17 @@ export function homeWasRead(home) {
   return home.pulse.length > 0 || Boolean(home.breadth);
 }
 
+/**
+ * A price move's direction as it is printed, to two decimals: null for none, unknown or one that
+ * prints as 0.00%, which has no colour.
+ * @param {number | null | undefined} value
+ * @returns {"positive" | "negative" | null}
+ */
+export function moveTone(value) {
+  if (value == null || !Number.isFinite(value) || Number(value.toFixed(2)) === 0) return null;
+  return value > 0 ? "positive" : "negative";
+}
+
 /** The reads (lib/home-data.ts loadHome) each Home card is drawn from. */
 const CARD_READS = {
   watchlist: ["watched"],

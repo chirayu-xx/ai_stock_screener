@@ -1,17 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 
+import { Change } from "@/components/home/change";
+import { CARD_GROUP } from "@/components/home/home-card";
 import { QuickWatch } from "@/components/home/quick-watch";
 import { shortName, useLiveMarket } from "@/components/market/live-movers";
 import { ScrollFade } from "@/components/scroll-fade";
 import { SegmentedControl } from "@/components/segmented-control";
 import { StockListRow } from "@/components/stock-identity";
-import { formatPercent } from "@/lib/format";
 import type { MonthlyMovers } from "@/lib/home-data";
 import { LIVE_MOVERS_LIMIT, type LiveMarket } from "@/lib/live-market";
-import { marketPath, type Market } from "@/lib/markets";
+import type { Market } from "@/lib/markets";
 import { cn } from "@/lib/utils";
 
 type Window = "1D" | "1M";
@@ -24,7 +24,7 @@ const TABS = 3;
 function List({ title, rows, empty }: { title: string; rows: Row[]; empty: string }) {
   return (
     <div>
-      <h3 className="pb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">{title}</h3>
+      <h3 className={cn(CARD_GROUP, "pb-1")}>{title}</h3>
       {rows.length ? (
         <ul className="divide-y divide-border">
           {rows.map((row) => (
@@ -34,16 +34,10 @@ function List({ title, rows, empty }: { title: string; rows: Row[]; empty: strin
                 company={row.company}
                 // An index member the screener does not rate has no stock page.
                 linked={row.rated}
+                flush
                 action={<QuickWatch symbol={row.symbol} />}
               >
-                <span
-                  className={cn(
-                    "tabular w-16 shrink-0 text-right font-mono text-xs",
-                    row.change >= 0 ? "text-positive" : "text-negative",
-                  )}
-                >
-                  {formatPercent(row.change, 2, true)}
-                </span>
+                <Change value={row.change} className="w-16 shrink-0 text-right text-xs" />
               </StockListRow>
             </li>
           ))}
@@ -115,13 +109,6 @@ export function MoversBody({
         <List title="Top gainers" rows={gainers} empty={window === "1D" ? "No stock in this index is up today." : "No stock in this index is up over the month."} />
         <List title="Top losers" rows={losers} empty={window === "1D" ? "No stock in this index is down today." : "No stock in this index is down over the month."} />
       </div>
-      <Link
-        prefetch={false}
-        href={marketPath(market.slug, "/market")}
-        className="inline-block rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        All movers
-      </Link>
     </div>
   );
 }

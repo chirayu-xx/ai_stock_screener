@@ -87,6 +87,7 @@ export function HomeView() {
   return (
     <WatchedProvider symbols={data.watched}>
       <div className="flex flex-col gap-4 px-4 py-5 sm:px-6">
+        <h1 className="sr-only">Home</h1>
         <MarketTape live={live} />
         {/* Rows stretch to their tallest card; the heat tiles and the breadth chart take the slack. */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">

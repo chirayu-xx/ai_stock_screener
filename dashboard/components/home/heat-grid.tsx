@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { HomeCard } from "@/components/home/home-card";
 import { useMarket } from "@/components/market-provider";
 import { netByStock } from "@/lib/deals.mjs";
 import { formatDate, formatMoneyCompact, formatPercent } from "@/lib/format";
@@ -44,11 +45,7 @@ export function HeatGrid({ data, volumes, className }: { data: HomeData; volumes
   const spans = heatSpans(symbols.length);
 
   return (
-    <section aria-label="Watchlist" className={cn("panel flex flex-col p-4 sm:p-5", className)}>
-      <header className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-sm font-semibold tracking-[-0.01em]">Watchlist</h2>
-        <span className="tabular text-xs text-muted-foreground">1D</span>
-      </header>
+    <HomeCard title="Watchlist" note="1D" more={{ href: marketPath(market.slug, "/watchlists"), label: "All watchlists" }} className={className}>
       <ul
         className={cn("grid gap-1.5", spans ? "auto-rows-[7rem] sm:auto-rows-[8rem]" : "flex-1 auto-rows-fr grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))]")}
         style={spans ? { gridTemplateColumns: `repeat(${SMALL_GRID_COLUMNS}, minmax(0, 1fr))` } : undefined}
@@ -62,7 +59,7 @@ export function HeatGrid({ data, volumes, className }: { data: HomeData; volumes
                 prefetch={false}
                 href={marketPath(market.slug, `/stocks/${encodeURIComponent(symbol)}`)}
                 className={cn(
-                  "flex h-full flex-col gap-1 rounded-md ring-1 ring-inset transition-[filter] duration-(--duration-fast) hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:brightness-125",
+                  "flex h-full flex-col gap-1 rounded-row ring-1 ring-inset transition-[filter] duration-(--duration-fast) hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:brightness-125",
                   top ? "ring-foreground/30" : "ring-foreground/[0.06]",
                   spans ? "p-2.5 sm:p-4" : "p-2.5",
                 )}
@@ -76,6 +73,6 @@ export function HeatGrid({ data, volumes, className }: { data: HomeData; volumes
           );
         })}
       </ul>
-    </section>
+    </HomeCard>
   );
 }

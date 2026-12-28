@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 
+import { Change } from "@/components/home/change";
 import { useLiveMarket } from "@/components/market/live-movers";
 import { useMarket } from "@/components/market-provider";
 import { TickFlash } from "@/components/tick-flash";
-import { formatDate, formatPercent } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { tickerRows } from "@/lib/home.mjs";
 import { marketDate } from "@/lib/intraday.mjs";
 import { listing } from "@/lib/listing.mjs";
@@ -16,16 +17,13 @@ import { cn } from "@/lib/utils";
 
 function Item({ row, copy }: { row: LiveMover; copy: boolean }) {
   const market = useMarket();
-  const up = row.change_pct >= 0;
   const body = (
     <>
       <span className="font-medium text-foreground">{listing(row.symbol).ticker}</span>
       <TickFlash tick={row.tick} className="tabular font-mono text-muted-foreground">
         {row.price.toLocaleString(market.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
       </TickFlash>
-      <span className={cn("tabular font-mono", up ? "text-positive" : "text-negative")}>
-        {up ? "▲" : "▼"} {formatPercent(row.change_pct, 2, true)}
-      </span>
+      <Change value={row.change_pct} />
     </>
   );
   const className = "flex items-baseline gap-1.5 whitespace-nowrap rounded text-xs";

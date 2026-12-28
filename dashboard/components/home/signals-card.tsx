@@ -87,7 +87,7 @@ export function SignalsCard({
                 {live ? (
                   <>
                     <span className="block">{formatMoney(live.price, market)}</span>
-                    <span className="text-xs"><Change value={live.change_pct} unit="%" /></span>
+                    <Change value={live.change_pct} className="text-xs" />
                   </>
                 ) : null}
               </span>

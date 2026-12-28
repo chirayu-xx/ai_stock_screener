@@ -1,13 +1,18 @@
-import { formatChange } from "@/lib/results.mjs";
-import { MISSING } from "@/lib/format";
+import { formatPercent } from "@/lib/format";
+import { moveTone } from "@/lib/home.mjs";
 import { cn } from "@/lib/utils";
 
-/** A signed change, coloured by direction; the sign carries it too, so colour is never alone. */
-export function Change({ value, unit }: { value: number | null | undefined; unit: string }) {
-  const text = value == null ? null : formatChange(value, unit);
+const TONE = { positive: "text-positive", negative: "text-negative" };
+
+/**
+ * A price move: signed, two decimals, coloured by direction. Every move on Home is this, so one
+ * stock never reads -0.45% in one card and -0.4% in the next. The sign carries the direction too.
+ */
+export function Change({ value, className }: { value: number | null | undefined; className?: string }) {
+  const tone = moveTone(value);
   return (
-    <span className={cn("tabular", value == null ? "text-muted-foreground" : value >= 0 ? "text-positive" : "text-negative")}>
-      {text ?? MISSING}
+    <span className={cn("tabular", tone ? TONE[tone] : "text-muted-foreground", className)}>
+      {formatPercent(value != null && !tone ? 0 : value, 2, true)}
     </span>
   );
 }

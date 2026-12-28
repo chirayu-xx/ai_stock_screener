@@ -140,6 +140,7 @@ export function StockListRow({
   logoDomain,
   linked = true,
   action,
+  flush = false,
   children,
 }: {
   symbol: string;
@@ -147,6 +148,8 @@ export function StockListRow({
   logoDomain?: string | null;
   linked?: boolean;
   action?: ReactNode;
+  /** No side padding, for a list inside a padded card, whose heading the rows line up with. */
+  flush?: boolean;
   children?: ReactNode;
 }) {
   const href = useStockHref(symbol);
@@ -163,7 +166,7 @@ export function StockListRow({
       {children}
     </>
   );
-  const rowClass = cn("flex items-center gap-3 px-4 py-2", action && "min-w-0 flex-1 pr-0");
+  const rowClass = cn("flex items-center gap-3 px-4 py-2", action && "min-w-0 flex-1 pr-0", flush && "px-0");
 
   const row = linked ? (
     <Link
@@ -181,7 +184,7 @@ export function StockListRow({
   );
   if (!action) return row;
   return (
-    <div className="flex items-center gap-3 pr-4">
+    <div className={cn("flex items-center gap-3", flush || "pr-4")}>
       {row}
       {action}
     </div>
