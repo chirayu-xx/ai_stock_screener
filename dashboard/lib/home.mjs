@@ -95,3 +95,24 @@ export function addDays(day, days) {
 export function homeWasRead(home) {
   return home.pulse.length > 0 || Boolean(home.breadth);
 }
+
+/** The reads (lib/home-data.ts loadHome) each Home card is drawn from. */
+const CARD_READS = {
+  watchlist: ["watched"],
+  signals: ["run", "shareholding", "deals", "coming-up", "signals"],
+  indices: ["pulse"],
+  breadth: ["breadth"],
+  reported: ["season"],
+  due: ["lined-up"],
+};
+
+/**
+ * Which cards are short of a read that failed, so they say so instead of showing nothing, or
+ * "watch your first stock" to a viewer whose list did not load. A Home kept before this has none.
+ * @param {string[] | undefined} failed
+ * @returns {Record<keyof typeof CARD_READS, boolean>}
+ */
+export function failedCards(failed) {
+  const short = (/** @type {string[]} */ reads) => reads.some((read) => failed?.includes(read) ?? false);
+  return /** @type {any} */ (Object.fromEntries(Object.entries(CARD_READS).map(([card, reads]) => [card, short(reads)])));
+}

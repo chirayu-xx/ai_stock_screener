@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ChevronRight, ListFilter } from "lucide-react";
 
-import { HomeCard, HomeCardSkeleton } from "@/components/home/home-card";
+import { HomeCard, HomeCardSkeleton, LoadError } from "@/components/home/home-card";
 import { SegmentedControl } from "@/components/segmented-control";
 import {
   ANNOUNCEMENT_IMPACTS,
@@ -74,9 +74,7 @@ export function AnnouncementsCard({
       }
     >
       {state === "error" ? (
-        <p role="alert" className="text-sm text-muted-foreground">
-          Announcements could not be loaded. Reload the page to try again.
-        </p>
+        <LoadError what="Announcements" />
       ) : (
         <>
           <SegmentedControl label="Announcement kind" value={impact} onChange={setImpact} options={IMPACTS} className="mb-3 self-start" />

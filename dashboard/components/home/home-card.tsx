@@ -28,6 +28,15 @@ export function HomeCard({
   );
 }
 
+/** What a card says when its data could not be read, never a blank that reads as "nothing happened". */
+export function LoadError({ what, className }: { what: string; className?: string }) {
+  return (
+    <p role="alert" className={cn("text-sm text-muted-foreground", className)}>
+      {what} could not be loaded. Reload the page to try again.
+    </p>
+  );
+}
+
 /** The shape a card holds while it streams in, so the page does not jump. */
 export function HomeCardSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
   return (

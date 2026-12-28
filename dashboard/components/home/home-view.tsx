@@ -6,7 +6,7 @@ import { useShellViewer } from "@/components/browser-shell";
 import { AnnouncementsCard } from "@/components/home/announcements-card";
 import { BreadthCard } from "@/components/home/breadth-card";
 import { HeatGrid } from "@/components/home/heat-grid";
-import { HomeCardSkeleton } from "@/components/home/home-card";
+import { HomeCard, HomeCardSkeleton, LoadError } from "@/components/home/home-card";
 import { LastDayIposCard } from "@/components/home/last-day-ipos-card";
 import { MarketTape } from "@/components/home/live-ticker";
 import { MoversCard } from "@/components/home/movers-card";
@@ -18,7 +18,7 @@ import { StartWatchingCard } from "@/components/home/start-watching-card";
 import { useMarket } from "@/components/market-provider";
 import { loadHome, loadHomeMarket, loadHomeObjects, type HomeData, type HomeMarket, type HomeObjects } from "@/lib/home-data";
 import { heatSpans } from "@/lib/home-signals.mjs";
-import { homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
+import { failedCards, homeWasRead, isScreenerQuery, marketToday, screenerRedirect } from "@/lib/home.mjs";
 import { marketPath } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
 import { createClient } from "@/lib/supabase/client";
@@ -50,14 +50,19 @@ function HomeSkeleton() {
 export function HomeView() {
   const market = useMarket();
   const viewer = useShellViewer();
-  const data = usePageData<HomeData>(viewer ? pageKey(viewer.id, market.code, "home") : null, async () => {
+  const data = usePageData<HomeData>(viewer ? pageKey(viewer.id, market.code, "home") : null, async (part) => {
     const home = await loadHome(createClient(), market, marketToday(market));
-    return homeWasRead(home) ? home : null;
+    if (homeWasRead(home)) return home;
+    // Nothing was read: a kept page stays; with none, its cards say so rather than a skeleton for good.
+    part(home);
+    return null;
   });
   // The movers, read beside Home's tables rather than after them.
-  const movers = usePageData<HomeMarket>(viewer ? pageKey(viewer.id, market.code, "home-market") : null, async () => {
+  const movers = usePageData<HomeMarket>(viewer ? pageKey(viewer.id, market.code, "home-market") : null, async (part) => {
     const read = await loadHomeMarket(createClient(), market.code, viewer?.role === "admin");
-    return read.live || Object.keys(read.monthly).length ? read : null;
+    if (read.live || Object.keys(read.monthly).length) return read;
+    part(read);
+    return null;
   });
   const live = movers?.live ?? null;
   const monthly = movers?.monthly ?? {};
@@ -74,6 +79,7 @@ export function HomeView() {
   }, [market.slug]);
 
   if (!data) return <HomeSkeleton />;
+  const failed = failedCards(data.failed);
   const watching = data.watched.length > 0;
   // A few tiles keep their height and today's movers take the rest of the column.
   const smallWatchlist = heatSpans(new Set(data.watched).size) != null;
@@ -88,20 +94,26 @@ export function HomeView() {
             {smallWatchlist ? (
               <>
                 <HeatGrid data={data} volumes={volumes} />
-                <MoversCard market={market} live={live} monthly={monthly} />
+                <MoversCard market={market} live={live} monthly={monthly} read={movers !== null} />
               </>
             ) : watching ? (
               <HeatGrid data={data} volumes={volumes} className="flex-1" />
             ) : (
               <>
-                <StartWatchingCard market={market} live={live} />
-                <MoversCard market={market} live={live} monthly={monthly} />
+                {failed.watchlist ? (
+                  <HomeCard title="Watchlist">
+                    <LoadError what="Your watchlist" />
+                  </HomeCard>
+                ) : (
+                  <StartWatchingCard market={market} live={live} />
+                )}
+                <MoversCard market={market} live={live} monthly={monthly} read={movers !== null} />
               </>
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <PulseCard indices={data.pulse} />
-            <BreadthCard now={data.breadth} className="flex-1" />
+            <PulseCard indices={data.pulse} failed={failed.indices} />
+            <BreadthCard now={data.breadth} failed={failed.breadth} className="flex-1" />
           </div>
         </div>
         <LastDayIposCard market={market} rows={objects?.lastDay ?? []} />
@@ -114,12 +126,13 @@ export function HomeView() {
               shareholding={data.shareholding}
               deals={data.deals.deals}
               upcoming={data.upcoming}
+              failed={failed.signals}
             />
-            <MoversCard market={market} live={live} monthly={monthly} />
+            <MoversCard market={market} live={live} monthly={monthly} read={movers !== null} />
           </div>
         ) : null}
         <AnnouncementsCard market={market} rows={objects?.announcements} watched={data.watched} />
-        <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} />
+        <ResultsSeasonCard market={market} season={data.season} lined={data.linedUp} failed={failed} />
       </div>
     </WatchedProvider>
   );

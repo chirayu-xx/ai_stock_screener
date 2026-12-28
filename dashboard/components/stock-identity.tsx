@@ -131,19 +131,22 @@ export function StockIdentity({
  * -- price, change, rating. The whole line opens the stock page.
  *
  * `linked={false}` for a stock with no page (an index member the run does not
- * rate).
+ * rate). A control of the row's own (a bookmark) is `action`, drawn beside the
+ * link: inside it, a tap on the control opened the stock page as well.
  */
 export function StockListRow({
   symbol,
   company,
   logoDomain,
   linked = true,
+  action,
   children,
 }: {
   symbol: string;
   company?: string | null;
   logoDomain?: string | null;
   linked?: boolean;
+  action?: ReactNode;
   children?: ReactNode;
 }) {
   const href = useStockHref(symbol);
@@ -160,10 +163,9 @@ export function StockListRow({
       {children}
     </>
   );
-  const rowClass = "flex items-center gap-3 px-4 py-2";
+  const rowClass = cn("flex items-center gap-3 px-4 py-2", action && "min-w-0 flex-1 pr-0");
 
-  if (!linked) return <div className={rowClass}>{content}</div>;
-  return (
+  const row = linked ? (
     <Link
       href={href}
       prefetch={false}
@@ -174,5 +176,14 @@ export function StockListRow({
     >
       {content}
     </Link>
+  ) : (
+    <div className={rowClass}>{content}</div>
+  );
+  if (!action) return row;
+  return (
+    <div className="flex items-center gap-3 pr-4">
+      {row}
+      {action}
+    </div>
   );
 }
