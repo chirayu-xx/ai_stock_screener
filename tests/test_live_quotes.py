@@ -110,6 +110,10 @@ class FakeRepo:
 
     movers = None
     live_movers = None
+    names = {}
+
+    def company_names(self, symbols):
+        return {symbol: self.names[symbol] for symbol in symbols if symbol in self.names}
 
     def live_market(self, limit):
         if isinstance(self.movers, Exception):
@@ -441,6 +445,20 @@ class RunTests(unittest.TestCase):
         run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
         index = repo.live_movers["indices"][0]
         self.assertEqual([row["rated"] for row in index["gainers"] + index["losers"]], [True, False, True])
+
+    def test_a_live_mover_is_named_by_the_run_else_by_its_index(self):
+        # The US index lists hold no names: 80 of 80 US movers read "—" on Home (28 Dec 2026).
+        repo = FakeRepo(snapshot=["AAA"])
+        repo.names = {"AAA": "Alpha Inc.", "BBB": "Beta Inc."}
+        mover = lambda symbol, company: {"symbol": symbol, "price": 1, "change_pct": 1, "company": company}  # noqa: E731
+        repo.movers = {
+            "session": "2026-10-16",
+            "indices": [{"name": "S&P 500", "gainers": [mover("AAA", None), mover("CCC", "Gamma Ltd.")], "losers": [mover("BBB", "Beta")]}],
+        }
+        fetch, _ = fetcher({"AAA.NS": quote(101)})
+        run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
+        index = repo.live_movers["indices"][0]
+        self.assertEqual([row["company"] for row in index["gainers"] + index["losers"]], ["Alpha Inc.", "Gamma Ltd.", "Beta Inc."])
 
     def test_stores_the_live_breadth_once_per_run_and_never_fails_it(self):
         for breadth, stored in (({"session": "2026-10-16", "counts": {"e50": 3}}, True), ({"session": None}, False), (RuntimeError("slow"), False)):

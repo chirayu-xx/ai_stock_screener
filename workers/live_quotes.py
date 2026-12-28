@@ -507,15 +507,20 @@ def publish_live_market(repo, screened: set[str]) -> None:
     """``live/{MARKET}/market.json``: ``live_market()``'s movers by index, asked once per
     run, so Home and the Market page read one small object instead of each view running
     the function (1.4-2.3 s from India). Every viewer reads it, so it carries no rating.
-    ``rated`` (the row opens a stock page) is set from ``screened``, the latest run's symbols:
-    the function reads the run through a view that shows the worker, who is no signed-in
-    viewer, no row, so its own answer is false for every stock. Never fails the run."""
+    ``rated`` (the row opens a stock page) is set from ``screened``, the latest run's symbols, and
+    the name from its snapshot row: the function reads the run through a view that shows the
+    worker, who is no signed-in viewer, no row, so its own answer rates no stock and names one
+    only from its index's list, which in the US has no names. Never fails the run."""
     try:
         answer = repo.live_market(LIVE_MOVERS_LIMIT)
         if isinstance(answer, dict) and answer.get("indices"):
-            for index in answer["indices"]:
-                for mover in [*(index.get("gainers") or []), *(index.get("losers") or [])]:
-                    mover["rated"] = mover["symbol"] in screened
+            movers = [
+                mover for index in answer["indices"] for mover in [*(index.get("gainers") or []), *(index.get("losers") or [])]
+            ]
+            names = repo.company_names(sorted({mover["symbol"] for mover in movers}))
+            for mover in movers:
+                mover["rated"] = mover["symbol"] in screened
+                mover["company"] = names.get(mover["symbol"]) or mover.get("company")
             repo.put_live_market_object(answer)
     except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
         logger.warning("Live movers not written: %s", exc)
