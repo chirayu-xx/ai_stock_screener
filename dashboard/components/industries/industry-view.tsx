@@ -18,9 +18,10 @@ import { readObject } from "@/lib/browser-objects";
 import { formatDate, formatPercent } from "@/lib/format";
 import { indexSlug } from "@/lib/indices.mjs";
 import { latestRun } from "@/lib/latest-run";
-import { industryFromDirectory, industryPath, quadrantLabel, stageMix } from "@/lib/industries.mjs";
+import { industryFromDirectory, industryPath, quadrantLabel, stageMix, withLiveDay } from "@/lib/industries.mjs";
 import { marketPath, type Market } from "@/lib/markets";
 import { pageKey } from "@/lib/page-cache.mjs";
+import { useLiveIndustries } from "@/lib/use-live-sectors";
 import { usePageData } from "@/lib/use-page-data";
 import { cn } from "@/lib/utils";
 
@@ -107,8 +108,13 @@ function BackLink({ market }: { market: Market }) {
   );
 }
 
-function Body({ market, industry }: { market: Market; industry: Industry }) {
-  const members = useMemo(() => industry.members.map((member) => ({ symbol: member.s, company: member.c })), [industry.members]);
+function Body({ market, industry: closed }: { market: Market; industry: Industry }) {
+  // Its 1D, and its sub-industries', are the live session's, as in the table.
+  const live = useLiveIndustries(market.code);
+  const day = withLiveDay([closed], closed.last_session, live.values());
+  const industry = { ...day.rows[0], subs: closed.subs && withLiveDay(closed.subs, closed.last_session, live.values()).rows };
+  const asOf = day.session ?? industry.last_session;
+  const members = useMemo(() => closed.members.map((member) => ({ symbol: member.s, company: member.c })), [closed.members]);
   const signal = quadrantLabel(industry.rotation?.quadrant);
   const mix = stageMix(industry.stages);
   const week = (value: number | null) => (value === null ? undefined : `${value > 0 ? "+" : ""}${value} pts this week`);
@@ -157,7 +163,7 @@ function Body({ market, industry }: { market: Market; industry: Industry }) {
               {pct(industry.d1)}
             </p>
             <p className="text-xs text-muted-foreground">
-              Cap-weighted{industry.last_session ? ` · ${formatDate(industry.last_session)}` : ""}
+              Cap-weighted{asOf ? ` · ${formatDate(asOf)}` : ""}
             </p>
           </div>
         </div>

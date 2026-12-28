@@ -742,7 +742,10 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   with the sector pages). NSE groups by NSE's basic industry (`nse-sectors.json`, unclassified left off),
   the US by Yahoo's industry. Weekly 4/20/40 EMA breadth, Stage 2 share, the level's stage and RS
   rating (1-99 across industries), RRG quadrant. Read through `/api/objects` (`industry-directory`,
-  `industry`). Below a basic industry, Cupel sub-industries (`workers/sub_industries.py`): each BRSR filing's
+  `industry`). All of it ends on the last screener run, and on a weekday the breadth job (20:00 IST) runs before
+  that evening's run, so it is a session behind; the 1D is therefore live: `workers/live_quotes.py` writes
+  `live/{MARKET}/industries.json` each run by the sectors' own `live_sector_changes`, from the directory's stocks and the
+  sector weights, and the menu and both pages draw it through one rule (`withLiveDay`, `lib/industries.mjs`). Below a basic industry, Cupel sub-industries (`workers/sub_industries.py`): each BRSR filing's
   product lines (NIC code, % turnover) kept in `live/NSE/brsr-products.json`; the list and its assignments are the
   checked-in `screener/sub_industries.json` (drafted once by the free GLM model, one call per basic industry; edit it
   by hand), later filers tagged into `live/NSE/sub-industries.json` in the Quarterly filings full run. A sub-industry

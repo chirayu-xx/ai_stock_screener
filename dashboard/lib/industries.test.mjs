@@ -14,6 +14,7 @@ import {
   stockIndustry,
   levelRows,
   visibleIndustries,
+  withLiveDay,
 } from "./industries.mjs";
 
 const ROWS = [
@@ -150,4 +151,11 @@ test("the detailed level puts each split industry's sub-industries in its place"
 
 test("a sub-industry's slug passes the query and the object gate", () => {
   assert.equal(requestedIndustry(new URLSearchParams("industry=pharmaceuticals--formulations")), "pharmaceuticals--formulations");
+});
+
+test("a later session's live change is the 1D; one with no reading has none; the close stands otherwise", () => {
+  const rows = [{ slug: "gas", d1: 8.4 }, { slug: "coal", d1: 1 }];
+  const live = [{ slug: "gas", session: "2026-12-28", d1: -0.5 }];
+  assert.deepEqual(withLiveDay(rows, "2026-12-24", live), { session: "2026-12-28", rows: [{ slug: "gas", d1: -0.5 }, { slug: "coal", d1: null }] });
+  for (const none of [null, [], [{ ...live[0], session: "2026-12-24" }]]) assert.deepEqual(withLiveDay(rows, "2026-12-24", none), { session: null, rows });
 });

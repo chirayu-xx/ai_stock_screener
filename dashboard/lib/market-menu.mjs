@@ -5,7 +5,7 @@
 import { EVENTS } from "./announcements.mjs";
 import { flowSessions, netOver } from "./fii-dii.mjs";
 import { indexSlug } from "./indices.mjs";
-import { industryPath, levelRows, visibleIndustries } from "./industries.mjs";
+import { industryPath, levelRows, visibleIndustries, withLiveDay } from "./industries.mjs";
 import { liveFor } from "./sectors.mjs";
 
 /** The menu's columns, as paths of lib/market-pages.ts; a test holds the two lists equal. */
@@ -99,10 +99,11 @@ export function sectorsEntry(sectors, live, latest) {
   return groupEntry(rows, rows[0]?.session, latest, (row) => `/sectors/${row.slug}`, 3, 0);
 }
 
-/** Industries up at the close, the four strongest and three weakest, by the page's own opening list. @returns {Entry} */
-export function industriesEntry(directory, latest) {
-  const rows = visibleIndustries(levelRows(directory?.industries ?? [], "detailed"));
-  return groupEntry(rows, directory?.last_session, latest, (row) => industryPath(row.slug), 4, 3);
+/** Industries up on the day, the four strongest and three weakest, by the page's own opening list and 1D. @returns {Entry} */
+export function industriesEntry(directory, live, latest) {
+  const day = withLiveDay(directory?.industries ?? [], directory?.last_session, live);
+  const rows = visibleIndustries(levelRows(day.rows, "detailed"));
+  return groupEntry(rows, day.session ?? directory?.last_session, latest, (row) => industryPath(row.slug), 4, 3);
 }
 
 function groupEntry(rows, session, latest, path, best, worst) {

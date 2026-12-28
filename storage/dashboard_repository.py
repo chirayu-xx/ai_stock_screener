@@ -1143,6 +1143,10 @@ class DashboardRepository:
         """``live/{market}/sectors.json``: each sector's change in the live session."""
         return self._cloudflare_put("sectors", rows)
 
+    def put_live_industries_object(self, rows: list[dict[str, Any]]) -> bool:
+        """``live/{market}/industries.json``: each industry's change in the live session."""
+        return self._cloudflare_put("industries", rows)
+
     def live_market(self, limit: int) -> Any:
         """``live_market()``'s answer: the session's movers by index (storage/live_quotes_schema.sql)."""
         return self._request("POST", "rpc/live_market", json={"p_market": self.market, "p_limit": int(limit)})

@@ -61,12 +61,17 @@ test("a sector's live change replaces its close only from a later session", () =
 
 test("Industries lists the four strongest, then the three weakest after a split", () => {
   const industries = [5, 4, 3, 2, 1, 0, -1, -2, null].map((d1, i) => ({ slug: `i${i}`, name: `I${i}`, parent: null, count: 10, d1 }));
-  const entry = industriesEntry({ last_session: "2026-12-24", industries: [...industries, { slug: "tiny", name: "Tiny", parent: null, count: 1, d1: 99 }] }, "2026-12-24");
+  const entry = industriesEntry({ last_session: "2026-12-24", industries: [...industries, { slug: "tiny", name: "Tiny", parent: null, count: 1, d1: 99 }] }, null, "2026-12-24");
   assert.deepEqual(entry.links.map((link) => link.label), ["I0", "I1", "I2", "I3", "I5", "I6", "I7"]);
   assert.deepEqual(entry.links.map((link) => Boolean(link.split)), [false, false, false, false, true, false, false]);
   assert.deepEqual(entry.figure, [{ text: "5 of 8 up" }]);
   // Too few to have both ends: the strongest alone, none listed twice.
   assert.equal(industriesEntry({ industries: industries.slice(0, 5) }).links.length, 4);
+  // The close is Thursday's; Monday's prices are in the live object.
+  const closed = { last_session: "2026-12-24", industries };
+  assert.equal(industriesEntry(closed, null, "2026-12-28").date, "2026-12-24");
+  const now = industriesEntry(closed, [{ slug: "i7", session: "2026-12-28", d1: 2 }, { slug: "i0", session: "2026-12-28", d1: -1 }], "2026-12-28");
+  assert.deepEqual([now.figure, now.date, now.links.map((link) => link.label)], [[{ text: "1 of 2 up" }], null, ["I7", "I0"]]);
 });
 
 test("Breadth reads shares and counts, never a zero for one not measured", () => {

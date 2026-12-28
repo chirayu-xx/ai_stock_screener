@@ -99,6 +99,15 @@ class FakeRepo:
     def put_live_sectors_object(self, rows):
         self.live_sectors = rows
 
+    industries = None
+    live_industries = None
+
+    def industry_directory(self):
+        return self.industries
+
+    def put_live_industries_object(self, rows):
+        self.live_industries = rows
+
     movers = None
     live_movers = None
 
@@ -401,6 +410,16 @@ class RunTests(unittest.TestCase):
         fetch, _ = fetcher({"AAA.NS": quote(101), "BBB.NS": quote(99)})
         run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
         self.assertEqual([(row["slug"], row["d1"], row["traded"]) for row in repo.live_sectors], [("energy", 0.5, 2)])
+        self.assertIsNone(repo.live_industries)  # no industries published yet: nothing written
+
+    def test_writes_each_industrys_live_change(self):
+        # 28 Dec 2026: the evening build ends on the last screener run, so the menu showed Thursday's industries on Monday.
+        repo = FakeRepo(snapshot=["AAA", "BBB"])
+        repo.weights = {"energy": {"last_session": "2026-10-15", "members": [["AAA", 3.0], ["BBB", 1.0]]}}
+        repo.industries = {"last_session": "2026-10-15", "industries": [{"slug": "gas", "m": ["AAA", "BBB"]}, {"slug": "coal", "m": ["BBB"]}]}
+        fetch, _ = fetcher({"AAA.NS": quote(101), "BBB.NS": quote(99)})
+        run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
+        self.assertEqual([(row["slug"], row["d1"]) for row in repo.live_industries], [("gas", 0.5), ("coal", -1.0)])
 
     def test_stores_the_live_movers_once_per_run(self):
         repo = FakeRepo(snapshot=["AAA"])
