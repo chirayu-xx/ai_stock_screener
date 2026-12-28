@@ -903,7 +903,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   variable is `true`** (owner, 26 Dec 2026; any other value saves drafts). The Reels workflow (`reels.yml`,
   dispatch-only, cron-job.org: `morning` 08:45 IST, `hourly` 10:05 to 19:05 IST, `evening` 20:30 IST, every day)
   picks its stories from R2 (`tools/reel_data.py`). An hourly run sends the best filing not sent yet, by the rules in
-  `tools/reel_filing.py` (the top 2,000 companies; order wins, buybacks, ratings, approvals, capacity, one `Kind` each;
+  `tools/reel_filing.py` (the top 2,000 companies; order wins, buybacks, ratings, approvals, capacity, one `Kind` each; capacity whose line gives no MW or tonnes is told by the rupees invested;
   an order of 1% of the company or Rs 100 crore, none under Rs 25 crore or above the whole company), and with none, an IPO
   card (`issue_stories`: who listed and at what premium over its issue price, who opens and closes, then the bids so far); the evening sends the
   flows and the filings left, at `SLOTS`. A story sent is marked in R2 (`social/sent/{name}.json`), which is how the next run

@@ -2,7 +2,7 @@
 
 The pick is a rule, never a model (owner, 26 Dec 2026). Of what the ``LARGEST`` companies filed since the last
 evening run it takes order wins, buybacks approved, credit ratings moved, approvals granted and capacity added
-(``KINDS``): those with a value (``worth_telling``) largest first against the company's market value, then the rest
+(``KINDS``; capacity by its size, or by what it costs where the line gives none: ``kind_of``): those with a value (``worth_telling``) largest first against the company's market value, then the rest
 by the company's size, one a company. An hourly run takes the best one not yet sent, the evening run what is left
 (``SLOTS``). The figure or name a post rests on must be found in the filing's own words, or the filing is passed over.
 """
@@ -44,6 +44,10 @@ _AGENCY = r"\[?(?:CRISIL|CARE|ICRA|IND|India Ratings|ACUITE|BWR|Brickwork|Infome
 _MOVE = re.compile(r"^([A-D]{1,3}[+-]?)/(Stable|Positive|Negative) → ([A-D]{1,3}[+-]?)/(Stable|Positive|Negative) · ")
 _CAPACITY = re.compile(r"(?<![\d.,])\d[\d,]*(?:\.\d+)?\s?(?:MWh|MWp|MW|GW|GWh|MTPA|MMTPA|TPD|TPA|KLPD)\b", re.IGNORECASE)
 _BUILT = re.compile(r"^(?:Commissioned|Commenced|Started|Declared|Added|Expanded|Approved)\b", re.IGNORECASE)
+#: What is built, in a line that gives no capacity: never "Approved buyback of NCDs", which the site once filed as capacity.
+_WORKS = re.compile(r"\b(?:capacity|cap(?:ital )?ex|expansion|expand|plants?|facilit(?:y|ies)|factor(?:y|ies)|units?|project|furnace|lines?|hospital|hotel)\b", re.IGNORECASE)
+_NOT_BUILT = re.compile(r"\bconstruction\b", re.IGNORECASE)
+_INVESTED = re.compile(r"invest|cap(?:ital )?ex|capital (?:expenditure|outlay)|outlay|(?:project|total|estimated) cost|cost of", re.IGNORECASE)
 _APPROVED = re.compile(r"^(?:Received|Got)\b.*\b(?:(?:US)?FDA|CDSCO|DCGI|EMA|MHRA|Health Canada|ANVISA|TGA)\b.*\bapproval for\b", re.IGNORECASE)
 _VERB = re.compile(r"^(?:Won|Secured|Received|Bagged|Got|Commissioned|Commenced|Started|Declared|Added|Expanded|Approved|Upgraded)\b")
 #: Not a firm order, whatever its label: Happy Forgings' "non-binding mandate" (23 Dec 2026), a memorandum of understanding.
@@ -92,17 +96,17 @@ def candidates(rows: list[dict[str, Any]], caps: dict[str, float], day: date) ->
     largest = set(sorted(caps, key=lambda symbol: -caps[symbol])[:LARGEST])
     until = datetime.combine(day, RUN_AT)
     after = until - timedelta(days=1)  # the run is every evening, weekends too (owner, 26 Dec 2026)
-    known = [r for r in rows if r.get("event") in KINDS and r["symbol"] in largest and KINDS[r["event"]].worth(r)]
+    known = [r for r in rows if r.get("event") in KINDS and r["symbol"] in largest and kind_of(r).worth(r)]
 
     def share(row: dict[str, Any]) -> float:
-        return (row.get("value") or 0) * 1e7 / caps[row["symbol"]] if KINDS[row["event"]].valued else 0.0
+        return (row.get("value") or 0) * 1e7 / caps[row["symbol"]] if kind_of(row).valued else 0.0
 
     def refiled(row: dict[str, Any]) -> bool:
         return any(other["symbol"] == row["symbol"] and other.get("value") and abs(other["value"] - row["value"]) <= 0.01 * row["value"]
                    and _filed(row) - timedelta(days=REFILED_DAYS) <= _filed(other) <= after for other in known)
 
     today = [r for r in known if after < _filed(r) <= until
-             and (not KINDS[r["event"]].valued or (worth_telling(r["value"], caps[r["symbol"]]) and not refiled(r)))]
+             and (not kind_of(r).valued or (worth_telling(r["value"], caps[r["symbol"]]) and not refiled(r)))]
     today.sort(key=lambda r: (-share(r), -caps[r["symbol"]], r["announced_at"]))
     return today
 
@@ -114,12 +118,12 @@ def ranked(rows: list[dict[str, Any]], caps: dict[str, float], day: date) -> lis
 
     def rested(on: date) -> list[dict[str, Any]]:
         return [r for r in candidates(rows, caps, on)
-                if (seen := shown.get((r["symbol"], KINDS[r["event"]].name))) is None or (on - seen).days >= KINDS[r["event"]].rest]
+                if (seen := shown.get((r["symbol"], kind_of(r).name))) is None or (on - seen).days >= kind_of(r).rest]
 
     past = day - timedelta(days=REFILED_DAYS)
     while past < day:
         for row in rested(past):
-            shown[row["symbol"], KINDS[row["event"]].name] = past
+            shown[row["symbol"], kind_of(row).name] = past
         past += timedelta(days=1)
     return rested(day)
 
@@ -251,6 +255,12 @@ def capacity_figures(row: dict[str, Any], form: str = "") -> Callable[[str], Ite
     return lambda text: (m.span() for m in _CAPACITY.finditer(text) if re.sub(r"\s", "", m.group()).lower() == wanted)
 
 
+def investment_figures(row: dict[str, Any], form: str = "") -> Callable[[str], Iterator[tuple[int, int]]]:
+    """Where a text prints the value beside a word that says it is what the capacity costs."""
+    return lambda text: ((start, end) for start, end in order_figures(row["value"], form)(text)
+                         if _INVESTED.search(text[max(0, start - 160):end + 60]))
+
+
 def approval_figures(row: dict[str, Any], form: str = "") -> Callable[[str], Iterator[tuple[int, int]]]:
     """Where a text names what was approved soon after the word itself; the name as long as the filing prints it."""
     name = words_of(row).partition(" for ")[2].split()
@@ -276,6 +286,11 @@ def _capacity_worth(row: dict[str, Any]) -> bool:
         return False
     size = float(re.sub(r"[^\d.]", "", figure))
     return not figure.lower().endswith("mw") or size >= MIN_MEGAWATTS
+
+
+def _investment_worth(row: dict[str, Any]) -> bool:
+    words = words_of(row)
+    return bool(row.get("value") and _BUILT.match(words) and _WORKS.search(words) and not _NOT_BUILT.search(words))
 
 
 @dataclass(frozen=True)
@@ -357,10 +372,23 @@ CAPACITY = Kind(
     tag=lambda row, text: "Capacity approved" if words_of(row).startswith("Approved") else "Capacity added",
     sentence=lambda row, text: f"{_lower(words_of(row))}.",
 )
+#: Capacity told by what it costs: Sona Comstar's "capacity expansion of reducer gears", Rs 149 crore (28 Dec 2026).
+INVESTMENT = Kind(
+    "capacity", valued=True, worth=_investment_worth, figures=investment_figures, never=re.compile(r"revenue|turnover|\bsales\b|order book", re.IGNORECASE),
+    headline=_amount,
+    tag=lambda row, text: "Investment approved" if words_of(row).startswith("Approved") else "New capacity",
+    sentence=lambda row, text: f"{_lower(words_of(row))}, an investment of {_amount(row)}.",
+)
 #: The site's event -> its kind. An event not here is never posted.
 KINDS = {"order_win": ORDER, "buyback": BUYBACK, "approval_granted": APPROVAL, "capacity_added": CAPACITY, "capacity_expansion": CAPACITY,
          **dict.fromkeys(("rating_upgrade", "rating_downgrade", "outlook_raised", "outlook_lowered"), RATING)}
 WORSE = {"rating_downgrade", "outlook_lowered"}
+
+
+def kind_of(row: dict[str, Any]) -> Kind:
+    """The kind of a filing whose event is in ``KINDS``: capacity whose line gives no MW or tonnes is told by its cost."""
+    kind = KINDS[row["event"]]
+    return INVESTMENT if kind is CAPACITY and not capacity_of(words_of(row)) else kind
 
 
 def due_month(text: str, filed: date) -> tuple[str, list[str]] | None:
@@ -383,7 +411,7 @@ def proof(row: dict[str, Any], rows: Iterable[dict[str, Any]], fetch: Callable[[
     the letter the company filed with it is looked for."""
     import pymupdf
 
-    kind, form, letters = KINDS[row["event"]], "", [row]
+    kind, form, letters = kind_of(row), "", [row]
     if row["url"].lower().endswith(".xml"):
         form = form_text(fetch(row["url"]).read_text(encoding="utf-8", errors="ignore"))
         near = [r for r in rows if r["symbol"] == row["symbol"] and r.get("category") == row.get("category")
@@ -464,7 +492,7 @@ def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date
 
 
 def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, read_that_day: Callable[[date], int]) -> dict[str, Any]:
-    kind, filed = KINDS[row["event"]], found["filed"]
+    kind, filed = kind_of(row), found["filed"]
     when = f"{filed.day} {filed.strftime('%b %Y')}"
     due = due_month(found["text"], filed) if kind is ORDER else None
     awarded = someone_elses(found["text"], company) if kind is ORDER else None

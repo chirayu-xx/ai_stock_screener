@@ -21,6 +21,7 @@ from tools.reel_filing import (
     due_month,
     filing_stories,
     filing_story,
+    kind_of,
     order_figures,
     quoted_words,
     ranked,
@@ -126,10 +127,10 @@ def filed(event, title, at="17T10:00:00", symbol="AAA", **extra):
 
 class KindTests(unittest.TestCase):
     def worth(self, row):
-        return KINDS[row["event"]].worth(row)
+        return kind_of(row).worth(row)
 
     def quote(self, row, text):
-        kind = KINDS[row["event"]]
+        kind = kind_of(row)
         found = amount_quote(text.split(), kind.figures(row), kind.never)
         return found and found[1][-1]
 
@@ -182,6 +183,33 @@ class KindTests(unittest.TestCase):
         self.assertEqual(self.quote(row, "the company has commissioned the entire 170 MW capacity"), "170 MW”")
         for title in ("Commissioned 6.3 MW wind project", "Commenced production at Rewa plant", "Resumed work on 300 MW project"):
             self.assertFalse(self.worth(filed("capacity_added", title)), title)
+
+    def test_capacity_with_no_unit_is_told_by_the_rupees_invested(self):
+        def line(words, value=148.94):
+            return filed("capacity_expansion", f"₹{value:,.0f} cr (0.2% of market cap) · {words}", value=value)
+
+        row = line("Approved capacity expansion of reducer gears")  # Sona Comstar, 28 Dec 2026
+        self.assertTrue(self.worth(row))
+        self.assertEqual(self.quote(row, "The Board approved the expansion with an investment of Rs. 148.94 Crore from internal accruals"), "Rs. 148.94 Crore”")
+        for text in ("The plant will add revenue of Rs. 148.94 Crore a year", "The Company reported a figure of Rs. 148.94 Crore",
+                     "The Board approved an investment of Rs. 150.50 Crore"):
+            self.assertIsNone(self.quote(row, text), text)
+        kind = kind_of(row)
+        self.assertEqual((kind.headline(row), kind.tag(row, ""), kind.sentence(row, "")),
+                         ("₹149 cr", "Investment approved", "approved capacity expansion of reducer gears, an investment of ₹149 cr."))
+        started = line("Commenced commercial production of 80 MTPD at Punjab facility", 1000)
+        self.assertEqual((self.worth(started), kind_of(started).tag(started, "")), (True, "New capacity"))
+        for words in ("Approved buyback of NCDs", "Plans beneficiation capex at Deogiri", "Commenced construction of plant at Pune", "Added 2874 desks",
+                      "Commissioned 10 MW solar power plant"):
+            self.assertFalse(self.worth(line(words)), words)
+        self.assertFalse(self.worth({**row, "value": None}))
+
+    def test_an_investment_is_ranked_and_limited_as_an_order_is(self):
+        def row(symbol, value):
+            return order(symbol, "17T10:00:00", value, event="capacity_expansion", title=f"₹{value} cr (1% of market cap) · Approved capacity expansion of gears")
+
+        rows = [row("AAA", 149), row("BBB", 99), row("CCC", 300)]
+        self.assertEqual([r["symbol"] for r in ranked(rows, RankTests.CAPS, date(2026, 12, 17))], ["CCC", "AAA"])
 
     def test_a_drug_approval_that_names_the_drug(self):
         row = filed("approval_granted", "Received U.S. FDA approval for Vortioxetine Tablets")
@@ -437,6 +465,8 @@ class VoiceTests(unittest.TestCase):
             ({"event": "Subsidiary's rating upgrade", "amount": "A- → A"}, "The credit rating of a subsidiary of Acme Industries has been upgraded."),
             ({"event": "Outlook raised", "amount": "Negative → Stable"}, "Acme Industries' rating outlook has been raised."),
             ({"event": "Tentative approval", "amount": "USFDA approval"}, "Acme Industries has received tentative approval from the USFDA."),
+            ({"event": "Investment approved", "amount": "₹149 cr"}, "Acme Industries has approved an investment of ₹149 cr in new capacity."),
+            ({"event": "New capacity", "amount": "₹1,000 cr"}, "Acme Industries has added new capacity, at a cost of ₹1,000 cr."),
             ({"event": "Capacity approved", "amount": "30 mtpa"}, "Acme Industries has approved 30 mtpa of new capacity."),
         ):
             self.assertEqual(headline({**self.STORY, **change})[0], said)

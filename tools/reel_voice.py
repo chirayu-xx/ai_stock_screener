@@ -113,6 +113,10 @@ def headline(story: dict[str, Any]) -> tuple[str, ...]:
     if "pproval" in event:
         kind = "tentative approval" if "entative" in event else "approval"
         return (f"{name} has received {kind} from the USFDA.",) if "USFDA" in amount else (f"{name} has received a regulator's {kind}.",)
+    if event == "Investment approved":
+        return (f"{name} has approved an investment of {amount} in new capacity.", f"{name}. An investment of {amount}.")
+    if event == "New capacity":
+        return (f"{name} has added new capacity, at a cost of {amount}.", f"{name}. New capacity, for {amount}.")
     if "Capacity" in event:
         return (f"{name} {'has approved' if 'approved' in event else 'has added'} {amount} of new capacity.", f"{name}. {amount} of new capacity.")
     return (f"{whose} has won an order worth {amount}.", f"{whose} has won {amount} of orders.")
