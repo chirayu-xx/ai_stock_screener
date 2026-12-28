@@ -32,8 +32,8 @@ function reaching(bodies, names) {
 test("Home draws without waiting on a read per stock or a large object", () => {
   // The small stored files are the fast path now (kept at the edge, 28 Dec 2026: a few ms, against
   // 1.3-7 s for the breadth table's ten years). What still must not hold the page are the watched
-  // stocks' price series, one object each, and the 90 days of announcements.
-  const slow = reaching(functions(source), ["readRecentVolumes", "readRecentAnnouncements"]);
+  // stocks' price series, one object each, and the announcements.
+  const slow = reaching(functions(source), ["readRecentVolumes", "readWeekAnnouncements"]);
   assert.ok(slow.has("loadHomeObjects"));
   assert.ok(!slow.has("loadHome"), "loadHome waits on a read per stock: read it in loadHomeObjects");
   // Nor does the news D1 holds, whose reads run to seconds.

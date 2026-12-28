@@ -48,6 +48,8 @@ const OBJECTS = {
   ipos: (market) => (market === "NSE" ? "live/NSE/ipos.json" : null),
   // The last 90 days of positive and negative announcements (workers/announcements.py): Home and the screener filter.
   announcements: (market) => (market === "NSE" ? "live/NSE/announcements.json" : null),
+  // Their last eight days: Home's card and the header menu.
+  "announcements-week": (market) => (market === "NSE" ? "live/NSE/announcements-week.json" : null),
   // Every kept announcement filed on one India date (workers/announcements.py publish_days): the Market page's "All".
   "announcements-day": (market, day) => (day && market === "NSE" ? `live/NSE/announcements-day/${day}.json` : null),
   // One company's call highlights, newest call first (workers/commitments.py publish_highlights): the call sheet.
@@ -166,7 +168,7 @@ async function viewerOf(request, verify) {
  * are not, or the Indices page shows the last quote for an hour after Home has the official
  * close (Nifty 500, 23 Dec 2026: 23,876.05 against 23,878.25). Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
  */
-export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, "live-breadth": 60, "live-industries": 60, announcements: 120, "announcements-day": 120, results: 120, "results-lines": 120 };
+export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, "live-breadth": 60, "live-industries": 60, announcements: 120, "announcements-week": 120, "announcements-day": 120, results: 120, "results-lines": 120 };
 const DEFAULT_TTL = 300;
 
 /**
@@ -176,7 +178,7 @@ const DEFAULT_TTL = 300;
  * or are filings (28 Dec 2026): never quotes, today's lines or index closes (see OBJECT_TTL).
  */
 export const STALE_OBJECTS = new Set(["results", "results-lines", "upcoming", "concalls", "concalls-all", "call-highlights-index", "facts",
-  "ipos", "index-members", "index-bar-directory", "index-symbols", "announcements", "period-movers", "price-calendar", "price-series"]);
+  "ipos", "index-members", "index-bar-directory", "index-symbols", "announcements", "announcements-week", "period-movers", "price-calendar", "price-series"]);
 const STALE_SECONDS = 3600;
 /** When a kept copy's TTL runs out, in ms; the edge itself keeps a stale one longer. */
 const FRESH_UNTIL = "x-fresh-until";

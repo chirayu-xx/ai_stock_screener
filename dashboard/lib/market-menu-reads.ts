@@ -1,4 +1,4 @@
-import { readRecentAnnouncements } from "@/lib/announcement-reads";
+import { readWeekAnnouncements } from "@/lib/announcement-reads";
 import { readObject } from "@/lib/browser-objects";
 import { readMarketBreadth } from "@/lib/home-data";
 import { LIVE_MOVERS_LIMIT } from "@/lib/live-market";
@@ -52,7 +52,7 @@ export async function loadMarketMenu(market: MarketCode, liveFromR2: boolean, pa
     ...(nse
       ? [
           Promise.all([readObject<{ rows?: object[] }>(market, "fii-dii-flows"), latest]).then(([flows, session]) => add({ "/flows": flowsEntry(flows?.rows, session) })),
-          readRecentAnnouncements(market)
+          readWeekAnnouncements(market)
             .catch(() => null)
             .then((rows) => add({ "/announcements": announcementsEntry(rows) })),
         ]

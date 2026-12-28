@@ -392,6 +392,16 @@ class WorkerTests(unittest.TestCase):
         self.assertNotIn("seq_id", row)
         self.assertEqual(row["url"], link)
 
+    def test_the_last_days_are_written_apart_for_home(self):
+        rows = [{"symbol": symbol, "seq_id": symbol, "announced_at": (self.NOW - worker.timedelta(days=days)).isoformat(),
+                 "category": "orders", "direction": 1, "event": "order_win", "summary": "x", "url": None}
+                for symbol, days in (("NEW", 1), ("EDGE", 7), ("OLD", 9))]
+        repo = FakeRepo()
+        repo.announcements_object = lambda: rows
+        self.assertEqual(worker.publish_object(repo, [], now=self.NOW), 3)
+        self.assertEqual([row["symbol"] for row in repo.objects["announcements-week"]], ["NEW", "EDGE"])
+        self.assertEqual(len(repo.objects["announcements"]), 3)
+
     def test_an_absent_object_is_rebuilt_from_the_table(self):
         class Stored(FakeRepo):
             def recent_announcements(self, since, every=False):

@@ -16,5 +16,11 @@ export function generateStaticParams() {
 
 export default async function StaticMarketLayout({ params, children }: LayoutProps<"/[market]">) {
   const market = marketFromSlug((await params).market)!;
-  return <BrowserShell slug={market.slug}>{children}</BrowserShell>;
+  return (
+    <>
+      {/* Every page's first reads go there: the connection is open by the time the script asks. */}
+      <link rel="preconnect" href={process.env.NEXT_PUBLIC_SUPABASE_URL} crossOrigin="anonymous" />
+      <BrowserShell slug={market.slug}>{children}</BrowserShell>
+    </>
+  );
 }

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { readWatchedSymbols, readBellState, type BellState } from "@/lib/bell-reads";
-import { readRecentAnnouncements, type RecentAnnouncement } from "@/lib/announcement-reads";
+import { readWeekAnnouncements, type RecentAnnouncement } from "@/lib/announcement-reads";
 import { readObject } from "@/lib/browser-objects";
 import type { Ipo } from "@/lib/ipos";
 import { issueStatus } from "@/lib/ipos.mjs";
@@ -379,7 +379,7 @@ export async function loadHomeObjects(market: MarketCode, watched: string[], tod
   const [volumes, lastDay, announcements] = await Promise.all([
     watched.length ? settle(readRecentVolumes(market, watched.slice(0, SIGNAL_SERIES)), {}, "volumes") : {},
     settle(readLastDay(market, today), [] as Ipo[], "last-day"),
-    settle<RecentAnnouncement[] | null>(readRecentAnnouncements(market), null, "announcements"),
+    settle<RecentAnnouncement[] | null>(readWeekAnnouncements(market), null, "announcements"),
   ]);
   return { volumes, lastDay, announcements };
 }

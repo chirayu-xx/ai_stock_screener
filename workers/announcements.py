@@ -54,6 +54,8 @@ FRESH_DAYS = 2
 SUMMARY_CHARS = 500
 #: The R2 object's window: the screener filter's longest.
 OBJECT_DAYS = 90
+#: Days in ``announcements-week.json``: the seven Home and the header menu draw, and one for the clock.
+WEEK_DAYS = 8
 #: The day objects' window (owner, 12 Dec 2026): "All" offers 1D, 7D and 30D.
 DAY_OBJECT_DAYS = 30
 DAYS_INDEX = "announcements-days"
@@ -227,6 +229,9 @@ def publish_object(repo, fresh: list[dict[str, Any]], *, now: datetime) -> int:
         kept = [day_row(row) for row in repo.recent_announcements(since.isoformat(timespec="seconds"))]
     rows = merged_object(kept, fresh, since=since)
     repo.put_announcements_object(rows)
+    # Apart, for the two that draw a week: the 90 days are 122 KB, 3 s of a first load from India (28 Dec 2026).
+    week = now - timedelta(days=WEEK_DAYS)
+    repo.put_announcements_object([row for row in rows if _instant(row["announced_at"]) >= week], "announcements-week")
     return len(rows)
 
 
