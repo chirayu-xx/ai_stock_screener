@@ -1,0 +1,741 @@
+{
+ "picked": [
+  {
+   "symbol": "POLYPLEX",
+   "announced_at": "2026-10-07T20:28:27+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹147 cr (5.3% of market cap) · Approved capacity addition of 12,000 MT/Year at Polyplex Thailand",
+   "url": "https://nsearchives.nseindia.in/corporate/POLYPLEX_07102026202813_PCL_Reg30_Disclosure_PTL_BOPP_Machine.pdf",
+   "value": 147.0
+  },
+  {
+   "symbol": "FMGOETZE",
+   "announced_at": "2026-10-09T19:05:38+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹335 cr (14.9% of market cap) · Approved capacity addition at Bahadurgarh, Yelahanka and Bhiwadi",
+   "url": "https://nsearchives.nseindia.in/corporate/Federal_09102026190524_BM_outcome_capex.pdf",
+   "value": 335.1
+  },
+  {
+   "symbol": "AEROENTER",
+   "announced_at": "2026-10-14T11:55:14+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹202 cr (13.6% of market cap) · Approved capacity expansion to 30 million meters per annum at SS Hose & Braiding Division",
+   "url": "https://nsearchives.nseindia.in/corporate/SATINDUSTRIES_14102026115311_Update_on_capacity_enhancements_and_expansions_of_AIL__final.pdf",
+   "value": 202.0
+  },
+  {
+   "symbol": "AEROFLEX",
+   "announced_at": "2026-10-14T11:24:12+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹202 cr (3.0% of market cap) · Added capacity to 20 million meters per annum in SS Hose & Braiding Division and 12,000 pieces per annum in li",
+   "url": "https://nsearchives.nseindia.in/corporate/AEROFLEXINDIA_14102026112339_outcomesigned.pdf",
+   "value": 202.0
+  },
+  {
+   "symbol": "SRF",
+   "announced_at": "2026-10-21T15:01:35+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹600 cr (0.8% of market cap) · Approved Aluminium foil manufacturing facility at Jetapur",
+   "url": "https://nsearchives.nseindia.in/corporate/ekta_maheshwari_21102026145942_SEIntimationCapexSRFAltech.pdf",
+   "value": 600.0
+  },
+  {
+   "symbol": "PITTIENG",
+   "announced_at": "2026-10-22T19:09:36+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹450 cr (13.3% of market cap) · Approved capex to expand Karnataka lamination plant",
+   "url": "https://nsearchives.nseindia.in/corporate/PITTIENG_22102026190741_CAPEX.pdf",
+   "value": 450.0
+  },
+  {
+   "symbol": "ATHERENERG",
+   "announced_at": "2026-10-26T14:37:37+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹122 cr (0.1% of market cap) · Approved capacity expansion at Hosur and Chhatrapati Sambhajinagar factories",
+   "url": "https://nsearchives.nseindia.in/corporate/ATHERENERGY_26102026143153_CapacityAdditionsigned.pdf",
+   "value": 122.0
+  },
+  {
+   "symbol": "BOROSCI",
+   "announced_at": "2026-10-28T18:13:51+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹70 cr (6.7% of market cap) · Approved 20 MT/day glass tubing furnace at Bharuch plant",
+   "url": "https://nsearchives.nseindia.in/corporate/BOROSCI_28102026181339_BSLBMOutcome28102026.pdf",
+   "value": 70.0
+  },
+  {
+   "symbol": "EPACKPEB",
+   "announced_at": "2026-10-28T20:14:06+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹100 cr (4.9% of market cap) · Commenced commercial production at Ghiloth facility in Rajasthan",
+   "url": "https://nsearchives.nseindia.in/corporate/EPACKPREFAB_28102026201352_Intimation_Giloth.pdf",
+   "value": 100.0
+  },
+  {
+   "symbol": "SUBROS",
+   "announced_at": "2026-10-28T16:46:17+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹150 cr (3.5% of market cap) · Started production at new greenfield plant in Kharkhoda, Haryana with 4.5 lakhs units per annum capacity",
+   "url": "https://nsearchives.nseindia.in/corporate/SUBROS_28102026164601_Reg30announcement28102026.pdf",
+   "value": 150.0
+  },
+  {
+   "symbol": "SAMBHV",
+   "announced_at": "2026-10-29T13:43:38+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹148 cr (2.7% of market cap) · Approved Greenfield stainless steel pipes project in Chhattisgarh",
+   "url": "https://nsearchives.nseindia.in/corporate/SAMBHAV2024_29102026134238_FinancialsUpload.pdf",
+   "value": 148.0
+  },
+  {
+   "symbol": "SCHNEIDER",
+   "announced_at": "2026-10-29T15:30:45+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹211 cr (0.8% of market cap) · Approved capacity expansion of Vacuum Interrupters and Breakers at Kolkata facility",
+   "url": "https://nsearchives.nseindia.in/corporate/SCHNEIDER_29102026152942_SEILOutcome_Oct_29_2026_-Reg_30.pdf",
+   "value": 211.0
+  },
+  {
+   "symbol": "VINATIORGA",
+   "announced_at": "2026-10-30T14:09:35+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹500 cr (4.3% of market cap) · Approved capex for specialty chemicals",
+   "url": "https://nsearchives.nseindia.in/corporate/VINATIORGA_30102026140817_524200_VOL_CAPEX.pdf",
+   "value": 500.0
+  },
+  {
+   "symbol": "ATLANTAELE",
+   "announced_at": "2026-10-31T17:21:46+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹194 cr (1.9% of market cap) · Approved CAPEX for new transformer tank plant",
+   "url": "https://nsearchives.nseindia.in/corporate/ATLANTAIPO123_31102026172134_Approval_of_Capex_AE_Components_31102026.pdf",
+   "value": 193.58
+  },
+  {
+   "symbol": "SHYAMMETL",
+   "announced_at": "2026-10-31T13:16:25+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹184 cr (0.5% of market cap) · Approved Phutamura Coal Block capex",
+   "url": "https://nsearchives.nseindia.in/corporate/SHYAMMETL_31102026131611_outcomeofBM.pdf",
+   "value": 183.6
+  },
+  {
+   "symbol": "TRIDENT",
+   "announced_at": "2026-11-02T17:46:07+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹4,650 cr (35.1% of market cap) · Approved capacity expansion of 99,840 spindles at Budhni",
+   "url": "https://nsearchives.nseindia.in/corporate/TRIDENT_02112026174551_Filing_Capacity.pdf",
+   "value": 4650.0
+  },
+  {
+   "symbol": "BORANA",
+   "announced_at": "2026-11-02T17:39:27+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹49.9 cr (7.2% of market cap) · Added 384 Water Jet Looms at Unit 4",
+   "url": "https://nsearchives.nseindia.in/corporate/BORANA_02112026173847_Expansion_Reg_30.pdf",
+   "value": 49.92
+  },
+  {
+   "symbol": "MEDANTA",
+   "announced_at": "2026-11-03T16:22:19+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹997 cr (2.3% of market cap) · Approved 500 bed hospital project in Ghaziabad",
+   "url": "https://nsearchives.nseindia.in/corporate/MEDANTA21_03112026162207_GHLOUTCOMEOFBMNOV032026SIGNED.pdf",
+   "value": 997.0
+  },
+  {
+   "symbol": "HEGAM",
+   "announced_at": "2026-11-04T00:04:40+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹1,606 cr (13.4% of market cap) · Approved expansion of anode plant to 44,000 MT",
+   "url": "https://nsearchives.nseindia.in/corporate/HEGAM_04112026000428_STEX_PressRelease.pdf",
+   "value": 1606.0
+  },
+  {
+   "symbol": "KSHINTL",
+   "announced_at": "2026-11-04T19:42:44+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹185 cr (2.6% of market cap) · Approved expansion of Specialized Magnet Winding Wires at Supa Facility",
+   "url": "https://nsearchives.nseindia.in/corporate/INTERNATIONAL_04112026194229_KSHIntimationofCapacityExpansion_04112026FinalSigned.pdf",
+   "value": 185.0
+  },
+  {
+   "symbol": "SAFARI",
+   "announced_at": "2026-11-05T21:26:40+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹230 cr (2.7% of market cap) · Approved capacity expansion at Halol and Jaipur plants",
+   "url": "https://nsearchives.nseindia.in/corporate/SAFARIIND_05112026212407_Press_Release_Intimation_05Nov26.pdf",
+   "value": 230.0
+  },
+  {
+   "symbol": "EIHOTEL",
+   "announced_at": "2026-11-12T19:01:02+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹777 cr (3.4% of market cap) · Approved Trident Hotel near Hyderabad airport",
+   "url": "https://nsearchives.nseindia.in/corporate/EIHOTEL01_12112026190046_EIHSTX_Hyderabad.pdf",
+   "value": 777.0
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-11-12T17:25:06+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹144 cr (1.5% of market cap) · Added 3,13,633 sq ft capacity in Hyderabad",
+   "url": "https://nsearchives.nseindia.in/corporate/WEWORK_12112026172439_WeWork_-_Capacity_Addition_-_Hyd.pdf",
+   "value": 144.0
+  },
+  {
+   "symbol": "NAVINFLUOR",
+   "announced_at": "2026-11-12T19:20:38+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹236 cr (0.4% of market cap) · Commenced commercial operations of 15K MTPA HFC capacity at Surat unit",
+   "url": "https://nsearchives.nseindia.in/corporate/NAVINFLUOR_12112026192025_Intimation_under_Reg30commercialisation_of_R32Final.pdf",
+   "value": 236.5
+  },
+  {
+   "symbol": "TVSSRICHAK",
+   "announced_at": "2026-12-15T12:34:57+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹807 cr (23.5% of market cap) · Added 340 to 350 lakhs tyres capacity",
+   "url": "https://nsearchives.nseindia.in/corporate/xbrl/REG30_PARA_B_1459_WebXMLFile_20261215_123456785.xml",
+   "value": 807
+  },
+  {
+   "symbol": "TVSSRICHAK",
+   "announced_at": "2026-12-15T12:29:02+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹80.7 cr (2.3% of market cap) · Approved capacity enhancement at Madurai manufacturing facility",
+   "url": "https://nsearchives.nseindia.in/corporate/TVSSRICHAK_15122026122851_TSLIntimationtoCapacityEnhancement15122026.pdf",
+   "value": 80.7
+  },
+  {
+   "symbol": "BLEL",
+   "announced_at": "2026-12-18T11:54:37+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹25 cr (1.6% of market cap) · Approved capex to expand machining capacity by 50% at Mandi Gobindgarh",
+   "url": "https://nsearchives.nseindia.in/corporate/BEHARILAL_18122026115402_blelintimationbsense18122026.pdf",
+   "value": 25
+  },
+  {
+   "symbol": "SANATHAN",
+   "announced_at": "2026-12-23T14:50:19+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹1,000 cr (19.1% of market cap) · Commenced commercial production of 80 MTPD at Punjab facility",
+   "url": "https://nsearchives.nseindia.in/corporate/SANATHAN_23122026144945_STL_PressRelease_23122026.pdf",
+   "value": 1000
+  },
+  {
+   "symbol": "SONACOMS",
+   "announced_at": "2026-12-28T11:34:05+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_expansion",
+   "title": "₹149 cr (0.2% of market cap) · Approved capacity expansion of reducer gears",
+   "url": "https://nsearchives.nseindia.in/corporate/SONACOMS_28122026113251_Outcome_of_Board_Meeting.pdf",
+   "value": 148.94
+  }
+ ],
+ "rows": [
+  {
+   "symbol": "SONACOMS",
+   "announced_at": "2026-12-28T11:34:05+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_expansion",
+   "title": "₹149 cr (0.2% of market cap) · Approved capacity expansion of reducer gears",
+   "url": "https://nsearchives.nseindia.in/corporate/SONACOMS_28122026113251_Outcome_of_Board_Meeting.pdf",
+   "value": 148.94
+  },
+  {
+   "symbol": "SAMBHV",
+   "announced_at": "2026-12-23T18:08:09+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹2.4 lakh · Added 116,000 MTPA GP and Galvalume capacity",
+   "url": "https://nsearchives.nseindia.in/corporate/xbrl/REG30_PARA_B_24650_WebXMLFile_20261223_180808550.xml",
+   "value": 0.024
+  },
+  {
+   "symbol": "SAMBHV",
+   "announced_at": "2026-12-23T18:02:02+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹8,200 cr (150.7% of market cap) · Added 450,000 MTPA steel melting shop capacity",
+   "url": "https://nsearchives.nseindia.in/corporate/xbrl/REG30_PARA_B_24650_WebXMLFile_20261223_180202116.xml",
+   "value": 8200
+  },
+  {
+   "symbol": "SANATHAN",
+   "announced_at": "2026-12-23T14:50:19+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹1,000 cr (19.1% of market cap) · Commenced commercial production of 80 MTPD at Punjab facility",
+   "url": "https://nsearchives.nseindia.in/corporate/SANATHAN_23122026144945_STL_PressRelease_23122026.pdf",
+   "value": 1000
+  },
+  {
+   "symbol": "AEROFLEX",
+   "announced_at": "2026-12-23T12:59:28+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹59 cr (0.9% of market cap) · Approved expansion of Liquid Cooling SFN Skid Assemblies Division",
+   "url": "https://nsearchives.nseindia.in/corporate/AEROFLEXINDIA_23122026125908_outcomeofbm23122026signed.pdf",
+   "value": 59
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-12-22T16:44:17+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹480 cr (5.3% of market cap) · Added 2874 desks",
+   "url": "https://nsearchives.nseindia.in/corporate/xbrl/REG30_PARA_B_25353_WebXMLFile_20261222_164417097.xml",
+   "value": 480
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-12-22T16:43:02+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹48 cr (0.5% of market cap) · Leased 1,62,282 sq ft in Bengaluru",
+   "url": "https://nsearchives.nseindia.in/corporate/WEWORK_22122026164235_WeWork_-_Capacity_Addition_-_Bengaluru.pdf",
+   "value": 48
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-12-21T15:09:16+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹34 cr (0.4% of market cap) · Added 79,471 sq ft capacity in Mumbai",
+   "url": "https://nsearchives.nseindia.in/corporate/WEWORK_21122026150841_WeWork_-_Capacity_Addition_-_Mumbai.pdf",
+   "value": 34
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-12-21T14:57:15+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹15 cr (0.2% of market cap) · Leased 27,332 sq ft in Bengaluru",
+   "url": "https://nsearchives.nseindia.in/corporate/WEWORK_21122026145647_WeWork_-_Capacity_Addition_-_Bengaluru.pdf",
+   "value": 15
+  },
+  {
+   "symbol": "BLEL",
+   "announced_at": "2026-12-18T11:54:37+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹25 cr (1.6% of market cap) · Approved capex to expand machining capacity by 50% at Mandi Gobindgarh",
+   "url": "https://nsearchives.nseindia.in/corporate/BEHARILAL_18122026115402_blelintimationbsense18122026.pdf",
+   "value": 25
+  },
+  {
+   "symbol": "BLEL",
+   "announced_at": "2026-12-17T17:23:23+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "Added 20,000 MTPA machining capacity",
+   "url": "https://nsearchives.nseindia.in/corporate/xbrl/REG30_PARA_B_27008_WebXMLFile_20261217_172322423.xml"
+  },
+  {
+   "symbol": "BORANA",
+   "announced_at": "2026-12-17T14:41:41+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "Commissioned 3.3 MW wind and 7.65 MW solar capacity at Kalikanagar, Gujarat",
+   "url": "https://nsearchives.nseindia.in/corporate/BORANA_17122026144043_BWL_Letter_Reg_30_NEW_sd.pdf"
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-12-15T13:20:24+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹80 cr (0.8% of market cap) · Added 4,406 desks in Bengaluru",
+   "url": "https://nsearchives.nseindia.in/corporate/WEWORK_15122026132008_WeWork_-_Capacity_Addition_-_Bengaluru.pdf",
+   "value": 80
+  },
+  {
+   "symbol": "TVSSRICHAK",
+   "announced_at": "2026-12-15T12:34:57+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹807 cr (23.5% of market cap) · Added 340 to 350 lakhs tyres capacity",
+   "url": "https://nsearchives.nseindia.in/corporate/xbrl/REG30_PARA_B_1459_WebXMLFile_20261215_123456785.xml",
+   "value": 807
+  },
+  {
+   "symbol": "TVSSRICHAK",
+   "announced_at": "2026-12-15T12:29:02+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹80.7 cr (2.3% of market cap) · Approved capacity enhancement at Madurai manufacturing facility",
+   "url": "https://nsearchives.nseindia.in/corporate/TVSSRICHAK_15122026122851_TSLIntimationtoCapacityEnhancement15122026.pdf",
+   "value": 80.7
+  },
+  {
+   "symbol": "AEROENTER",
+   "announced_at": "2026-12-01T11:55:00+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "Aeroflex Industries raised Liquid Cooling SFN Skid capacity to 15,000 pieces",
+   "url": "https://nsearchives.nseindia.in/corporate/SATINDUSTRIES_01122026115413_Final_AEL_Update_on_Liquid_Cooling_Skid_Expansion_update_of_AIL.pdf"
+  },
+  {
+   "symbol": "POLYPLEX",
+   "announced_at": "2026-11-24T19:08:29+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "Added 53,000 MT/Year BOPET film capacity in Thailand",
+   "url": "https://nsearchives.nseindia.in/corporate/POLYPLEX_24112026190810_PCL_Reg30_Disclosure_PTL_New_line_signed.pdf"
+  },
+  {
+   "symbol": "NAVINFLUOR",
+   "announced_at": "2026-11-12T19:20:38+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹236 cr (0.4% of market cap) · Commenced commercial operations of 15K MTPA HFC capacity at Surat unit",
+   "url": "https://nsearchives.nseindia.in/corporate/NAVINFLUOR_12112026192025_Intimation_under_Reg30commercialisation_of_R32Final.pdf",
+   "value": 236.5
+  },
+  {
+   "symbol": "EIHOTEL",
+   "announced_at": "2026-11-12T19:01:02+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹777 cr (3.4% of market cap) · Approved Trident Hotel near Hyderabad airport",
+   "url": "https://nsearchives.nseindia.in/corporate/EIHOTEL01_12112026190046_EIHSTX_Hyderabad.pdf",
+   "value": 777.0
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-11-12T17:25:06+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹144 cr (1.5% of market cap) · Added 3,13,633 sq ft capacity in Hyderabad",
+   "url": "https://nsearchives.nseindia.in/corporate/WEWORK_12112026172439_WeWork_-_Capacity_Addition_-_Hyd.pdf",
+   "value": 144.0
+  },
+  {
+   "symbol": "SAFARI",
+   "announced_at": "2026-11-05T21:26:40+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹230 cr (2.7% of market cap) · Approved capacity expansion at Halol and Jaipur plants",
+   "url": "https://nsearchives.nseindia.in/corporate/SAFARIIND_05112026212407_Press_Release_Intimation_05Nov26.pdf",
+   "value": 230.0
+  },
+  {
+   "symbol": "KSHINTL",
+   "announced_at": "2026-11-04T19:42:44+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹185 cr (2.6% of market cap) · Approved expansion of Specialized Magnet Winding Wires at Supa Facility",
+   "url": "https://nsearchives.nseindia.in/corporate/INTERNATIONAL_04112026194229_KSHIntimationofCapacityExpansion_04112026FinalSigned.pdf",
+   "value": 185.0
+  },
+  {
+   "symbol": "HEGAM",
+   "announced_at": "2026-11-04T00:04:40+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹1,606 cr (13.4% of market cap) · Approved expansion of anode plant to 44,000 MT",
+   "url": "https://nsearchives.nseindia.in/corporate/HEGAM_04112026000428_STEX_PressRelease.pdf",
+   "value": 1606.0
+  },
+  {
+   "symbol": "MEDANTA",
+   "announced_at": "2026-11-03T16:22:19+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹997 cr (2.3% of market cap) · Approved 500 bed hospital project in Ghaziabad",
+   "url": "https://nsearchives.nseindia.in/corporate/MEDANTA21_03112026162207_GHLOUTCOMEOFBMNOV032026SIGNED.pdf",
+   "value": 997.0
+  },
+  {
+   "symbol": "TRIDENT",
+   "announced_at": "2026-11-02T17:46:07+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹4,650 cr (35.1% of market cap) · Approved capacity expansion of 99,840 spindles at Budhni",
+   "url": "https://nsearchives.nseindia.in/corporate/TRIDENT_02112026174551_Filing_Capacity.pdf",
+   "value": 4650.0
+  },
+  {
+   "symbol": "BORANA",
+   "announced_at": "2026-11-02T17:39:27+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹49.9 cr (7.2% of market cap) · Added 384 Water Jet Looms at Unit 4",
+   "url": "https://nsearchives.nseindia.in/corporate/BORANA_02112026173847_Expansion_Reg_30.pdf",
+   "value": 49.92
+  },
+  {
+   "symbol": "ATLANTAELE",
+   "announced_at": "2026-10-31T17:21:46+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹194 cr (1.9% of market cap) · Approved CAPEX for new transformer tank plant",
+   "url": "https://nsearchives.nseindia.in/corporate/ATLANTAIPO123_31102026172134_Approval_of_Capex_AE_Components_31102026.pdf",
+   "value": 193.58
+  },
+  {
+   "symbol": "SHYAMMETL",
+   "announced_at": "2026-10-31T13:16:25+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹184 cr (0.5% of market cap) · Approved Phutamura Coal Block capex",
+   "url": "https://nsearchives.nseindia.in/corporate/SHYAMMETL_31102026131611_outcomeofBM.pdf",
+   "value": 183.6
+  },
+  {
+   "symbol": "VINATIORGA",
+   "announced_at": "2026-10-30T14:09:35+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹500 cr (4.3% of market cap) · Approved capex for specialty chemicals",
+   "url": "https://nsearchives.nseindia.in/corporate/VINATIORGA_30102026140817_524200_VOL_CAPEX.pdf",
+   "value": 500.0
+  },
+  {
+   "symbol": "SCHNEIDER",
+   "announced_at": "2026-10-29T15:30:45+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹211 cr (0.8% of market cap) · Approved capacity expansion of Vacuum Interrupters and Breakers at Kolkata facility",
+   "url": "https://nsearchives.nseindia.in/corporate/SCHNEIDER_29102026152942_SEILOutcome_Oct_29_2026_-Reg_30.pdf",
+   "value": 211.0
+  },
+  {
+   "symbol": "SAMBHV",
+   "announced_at": "2026-10-29T13:43:38+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹148 cr (2.7% of market cap) · Approved Greenfield stainless steel pipes project in Chhattisgarh",
+   "url": "https://nsearchives.nseindia.in/corporate/SAMBHAV2024_29102026134238_FinancialsUpload.pdf",
+   "value": 148.0
+  },
+  {
+   "symbol": "EPACKPEB",
+   "announced_at": "2026-10-28T20:14:06+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹100 cr (4.9% of market cap) · Commenced commercial production at Ghiloth facility in Rajasthan",
+   "url": "https://nsearchives.nseindia.in/corporate/EPACKPREFAB_28102026201352_Intimation_Giloth.pdf",
+   "value": 100.0
+  },
+  {
+   "symbol": "BOROSCI",
+   "announced_at": "2026-10-28T18:13:51+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹70 cr (6.7% of market cap) · Approved 20 MT/day glass tubing furnace at Bharuch plant",
+   "url": "https://nsearchives.nseindia.in/corporate/BOROSCI_28102026181339_BSLBMOutcome28102026.pdf",
+   "value": 70.0
+  },
+  {
+   "symbol": "SUBROS",
+   "announced_at": "2026-10-28T16:46:17+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹150 cr (3.5% of market cap) · Started production at new greenfield plant in Kharkhoda, Haryana with 4.5 lakhs units per annum capacity",
+   "url": "https://nsearchives.nseindia.in/corporate/SUBROS_28102026164601_Reg30announcement28102026.pdf",
+   "value": 150.0
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-10-26T21:16:37+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "Added 11.7k desks in Q2 FY27",
+   "url": "https://nsearchives.nseindia.in/corporate/WEWORK_26102026211613_WeWork_-_Media_Release_Q2.pdf"
+  },
+  {
+   "symbol": "ATHERENERG",
+   "announced_at": "2026-10-26T14:37:37+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹122 cr (0.1% of market cap) · Approved capacity expansion at Hosur and Chhatrapati Sambhajinagar factories",
+   "url": "https://nsearchives.nseindia.in/corporate/ATHERENERGY_26102026143153_CapacityAdditionsigned.pdf",
+   "value": 122.0
+  },
+  {
+   "symbol": "PITTIENG",
+   "announced_at": "2026-10-22T19:09:36+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹450 cr (13.3% of market cap) · Approved capex to expand Karnataka lamination plant",
+   "url": "https://nsearchives.nseindia.in/corporate/PITTIENG_22102026190741_CAPEX.pdf",
+   "value": 450.0
+  },
+  {
+   "symbol": "SRF",
+   "announced_at": "2026-10-21T15:01:35+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹600 cr (0.8% of market cap) · Approved Aluminium foil manufacturing facility at Jetapur",
+   "url": "https://nsearchives.nseindia.in/corporate/ekta_maheshwari_21102026145942_SEIntimationCapexSRFAltech.pdf",
+   "value": 600.0
+  },
+  {
+   "symbol": "TVSSRICHAK",
+   "announced_at": "2026-10-17T12:23:23+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹49.2 cr (1.5% of market cap) · To add capacity at Madurai and Uttarakhand plants",
+   "url": "https://nsearchives.nseindia.in/corporate/TVSSRICHAK_17102026122250_Reg_30_Intimation_for_Capacity_enhancement.pdf",
+   "value": 49.2
+  },
+  {
+   "symbol": "AEROENTER",
+   "announced_at": "2026-10-14T11:55:14+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹202 cr (13.6% of market cap) · Approved capacity expansion to 30 million meters per annum at SS Hose & Braiding Division",
+   "url": "https://nsearchives.nseindia.in/corporate/SATINDUSTRIES_14102026115311_Update_on_capacity_enhancements_and_expansions_of_AIL__final.pdf",
+   "value": 202.0
+  },
+  {
+   "symbol": "AEROFLEX",
+   "announced_at": "2026-10-14T11:24:12+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹202 cr (3.0% of market cap) · Added capacity to 20 million meters per annum in SS Hose & Braiding Division and 12,000 pieces per annum in li",
+   "url": "https://nsearchives.nseindia.in/corporate/AEROFLEXINDIA_14102026112339_outcomesigned.pdf",
+   "value": 202.0
+  },
+  {
+   "symbol": "FMGOETZE",
+   "announced_at": "2026-10-09T19:05:38+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹335 cr (14.9% of market cap) · Approved capacity addition at Bahadurgarh, Yelahanka and Bhiwadi",
+   "url": "https://nsearchives.nseindia.in/corporate/Federal_09102026190524_BM_outcome_capex.pdf",
+   "value": 335.1
+  },
+  {
+   "symbol": "WEWORK",
+   "announced_at": "2026-10-08T18:00:23+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹44 cr (0.5% of market cap) · Added 1,60,744 sq ft in Pune",
+   "url": "https://nsearchives.nseindia.in/corporate/WEWORK_08102026180002_WeWork_-_Capacity_Addition_-_Pune.pdf",
+   "value": 44.0
+  },
+  {
+   "symbol": "POLYPLEX",
+   "announced_at": "2026-10-07T20:28:27+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹147 cr (5.3% of market cap) · Approved capacity addition of 12,000 MT/Year at Polyplex Thailand",
+   "url": "https://nsearchives.nseindia.in/corporate/POLYPLEX_07102026202813_PCL_Reg30_Disclosure_PTL_BOPP_Machine.pdf",
+   "value": 147.0
+  },
+  {
+   "symbol": "NAVINFLUOR",
+   "announced_at": "2026-09-29T15:32:16+05:30",
+   "category": "capacity",
+   "direction": 1,
+   "event": "capacity_added",
+   "title": "₹75 cr (0.1% of market cap) · Commissioned debottlenecking capacity at Dahej MPP facility",
+   "url": "https://nsearchives.nseindia.in/corporate/NAVINFLUOR_29092026153201_Intimationreg30.pdf",
+   "value": 75.0
+  }
+ ]
+}

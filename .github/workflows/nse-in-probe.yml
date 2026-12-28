@@ -1,5 +1,5 @@
 name: NSE .in probe
-# Throwaway: does the quote give the opening price on a company's listing day? Reads only.
+# Throwaway: do the filings themselves prove the rupees invested? Reads only, posts nothing, no secrets.
 on:
   push:
     branches: [diag/listing-quote]
@@ -8,24 +8,35 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
+        with: { path: probe }
+      - uses: actions/checkout@v6
+        with: { ref: feat/capacity-by-cost, path: code }
       - uses: actions/setup-python@v6
-        with: { python-version: "3.12", cache: pip, cache-dependency-path: requirements-ci.txt }
-      - run: python -m pip install --quiet -r requirements-ci.txt
-      - run: |
+        with: { python-version: "3.12" }
+      - working-directory: code
+        run: |
+          python -m pip install --quiet -r requirements-ci.txt
           python - <<'PY'
           import json, tempfile
-          from workers.nse_sectors import Exchange
-          from workers.upcoming_events import open_session
-          with tempfile.TemporaryDirectory() as folder:
-              nse = Exchange(lambda: open_session(folder))
-              for symbol, series in (("ANJALILAB", "EQ"), ("ANJALILAB", "BE"), ("CARLINDIA", "EQ"), ("HARITIND", "SM"), ("HARITIND", "ST")):
+          from concurrent.futures import ThreadPoolExecutor
+          from pathlib import Path
+          from screener.nse_archive import download
+          from tools import reel_filing as f
+          d = json.load(open("../probe/probe.json"))
+          def look(row):
+              with tempfile.TemporaryDirectory() as folder:
                   try:
-                      q = nse.quote(symbol, series)
-                      print("QUOTE", symbol, series, json.dumps({"meta": q.get("metaData"), "at": q.get("lastUpdateTime"), "listed": (q.get("secInfo") or {}).get("listingDate"), "last": (q.get("orderBook") or {}).get("lastPrice")}))
+                      found = f.proof(row, d["rows"], lambda url: download(url, Path(folder)))
+                      if not found:
+                          return {"none": True}
+                      story = f.filing_story(row, found, company=row["symbol"], read_that_day=lambda day: 1)
+                      return {"quote": found["quote"], "page": found["page"], "caption": story["caption"].split("\n")[0], "event": story["event"]}
                   except Exception as exc:
-                      print("QUOTE", symbol, series, type(exc).__name__, str(exc)[:200])
-              nse.close()
+                      return {"error": f"{type(exc).__name__} {exc}"[:200]}
+          with ThreadPoolExecutor(3) as pool:
+              for row, found in zip(d["picked"], pool.map(look, d["picked"])):
+                  print("PROOF", row["symbol"], json.dumps(found, ensure_ascii=False))
           PY
