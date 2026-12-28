@@ -45,7 +45,9 @@ export async function loadMarketMenu(market: MarketCode, liveFromR2: boolean, pa
     Promise.all([readObject<{ sectors?: object[] }>(market, "sector-directory"), liveApi({ market, kind: "sectors" }), latest]).then(([directory, now, session]) =>
       add({ "/sectors": sectorsEntry(directory?.sectors, (now.data as { rows?: LiveSector[] } | null)?.rows, session) }),
     ),
-    Promise.all([readObject(market, "industry-directory"), latest]).then(([directory, session]) => add({ "/industries": industriesEntry(directory, session) })),
+    Promise.all([readObject(market, "industry-directory"), readObject<{ rows?: LiveSector[] }>(market, "live-industries"), latest]).then(([directory, now, session]) =>
+      add({ "/industries": industriesEntry(directory, now?.rows, session) }),
+    ),
     Promise.all([readBreadth(market, liveFromR2).catch(() => null), latest]).then(([breadth, session]) => add({ "/breadth": breadthEntry(breadth, session) })),
     ...(nse
       ? [

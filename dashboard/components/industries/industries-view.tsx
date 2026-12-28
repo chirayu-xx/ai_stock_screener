@@ -25,8 +25,10 @@ import {
   sortIndustries,
   VIEWS,
   visibleIndustries,
+  withLiveDay,
 } from "@/lib/industries.mjs";
 import { pageKey } from "@/lib/page-cache.mjs";
+import { useLiveIndustries } from "@/lib/use-live-sectors";
 import { usePageData } from "@/lib/use-page-data";
 import { cn } from "@/lib/utils";
 
@@ -76,7 +78,9 @@ function IndustriesTable() {
   const sort = searchParams.get("sort") ?? "count";
   const dir = searchParams.get("dir") === "asc" ? "asc" : "desc";
 
-  const published = useMemo(() => data?.industries ?? [], [data]);
+  // The 1D is the live session's; every other column is at the close the table was built from.
+  const live = useLiveIndustries(viewer ? market.code : null);
+  const { rows: published, session: liveSession } = useMemo(() => withLiveDay(data?.industries ?? [], data?.last_session, live.values()), [data, live]);
   const rows = useMemo(() => levelRows(published, level) as IndustryRow[], [published, level]);
   const split = published.some((row) => row.parent);
   const sized = useMemo(() => visibleIndustries(rows, { all }), [rows, all]);
@@ -117,6 +121,7 @@ function IndustriesTable() {
         <h1 className="text-title font-semibold">Industries</h1>
         <p className="tabular text-xs text-muted-foreground">
           {shown.length} of {rows.length} · {formatDate(data.last_session)}
+          {liveSession ? ` · 1D ${formatDate(liveSession)}` : null}
         </p>
       </div>
 

@@ -482,16 +482,24 @@ def run(
 
 
 def publish_live_sectors(repo, stocks: list[dict[str, Any]]) -> None:
-    """``live/{MARKET}/sectors.json`` from this run's quotes (workers/sectors.py). Never fails the run."""
+    """``live/{MARKET}/sectors.json`` and ``industries.json`` from this run's quotes (workers/sectors.py). Never fails the run."""
+    from workers.industries import live_weights
     from workers.sectors import live_sector_changes
 
     weights = repo.sector_weights()
     if not weights:
         return
+    quotes = {row["symbol"]: row for row in stocks}
     try:
-        repo.put_live_sectors_object(live_sector_changes(weights, {row["symbol"]: row for row in stocks}))
+        repo.put_live_sectors_object(live_sector_changes(weights, quotes))
     except Exception as exc:  # noqa: BLE001 -- a reading aid must not cost the quotes
         logger.warning("Live sectors not written: %s", exc)
+    try:
+        directory = repo.industry_directory()
+        if directory:
+            repo.put_live_industries_object(live_sector_changes(live_weights(directory, weights), quotes))
+    except Exception as exc:  # noqa: BLE001 -- as above
+        logger.warning("Live industries not written: %s", exc)
 
 
 def publish_live_market(repo, screened: set[str]) -> None:

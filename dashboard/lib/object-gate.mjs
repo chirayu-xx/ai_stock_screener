@@ -59,6 +59,8 @@ const OBJECTS = {
   sector: (market, slug) => (slug && !SECTOR_FILES.has(slug) ? `sectors/${market}/${slug}.json` : null),
   // The Industries table and one industry's detail, by its slug (workers/industries.py).
   "industry-directory": (market) => `industries/${market}/directory.json`,
+  // Each industry's change in the live session (workers/live_quotes.py): the 1D of the menu and the Industries pages.
+  "live-industries": (market) => `live/${market}/industries.json`,
   industry: (market, slug) => (slug ? `industries/${market}/${slug}.json` : null),
   // Each stock's sector page (workers/sectors.py) and NSE indices (workers/index_bars.py): the Announcements page's filters.
   "sector-symbols": (market) => `sectors/${market}/symbols.json`,
@@ -160,7 +162,7 @@ async function viewerOf(request, verify) {
  * are not, or the Indices page shows the last quote for an hour after Home has the official
  * close (Nifty 500, 23 Dec 2026: 23,876.05 against 23,878.25). Polls tolerate a minute's lag (lib/live-quotes.mjs nextPollDelay).
  */
-export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, announcements: 120, "announcements-day": 120, results: 120, "results-lines": 120 };
+export const OBJECT_TTL = { "index-lines-long": 3600, intraday: 60, "index-days": 60, "live-market": 60, "live-industries": 60, announcements: 120, "announcements-day": 120, results: 120, "results-lines": 120 };
 const DEFAULT_TTL = 300;
 
 /**

@@ -210,6 +210,14 @@ class BuildTests(unittest.TestCase):
         # The stock page's link is worked out from these two names: it must be a page.
         self.assertEqual(industries.member_subs(directory), {"A": "Formulations", "B": "Formulations", "C": "API"})
 
+    def test_live_weights_take_each_stocks_cap_from_the_sectors(self):
+        directory = {"last_session": "2026-12-24", "industries": [{"slug": "pharma", "m": ["A", "Z"]}, {"slug": "old"}]}
+        weights = {"healthcare": {"last_session": "2026-12-24", "members": [["A", 3.0]]}}
+        self.assertEqual(industries.live_weights(directory, weights), {
+            "pharma": {"last_session": "2026-12-24", "members": [["A", 3.0], ["Z", None]]},
+            "old": {"last_session": "2026-12-24", "members": []},
+        })
+
     def test_a_group_with_no_prices_is_kept_with_nothing_reported(self):
         rows = [{"symbol": "GHOST", "sector": "S", "industry": "Empty", "market_cap": 1}]
         observations = {"REAL": points(trend(10, 0.001))}
