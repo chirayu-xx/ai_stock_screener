@@ -22,8 +22,8 @@ import type { BellState } from "@/lib/notifications";
 import type { MarketDay } from "@/lib/market-calendar.mjs";
 import type { ScreenerRun } from "@/lib/types";
 
-/** The run fields the chrome shows: the footer's run date and validation line. */
-export type ShellRun = Pick<ScreenerRun, "run_date" | "price_bar_as_of" | "model_version" | "model_validation_status">;
+/** The run fields the chrome reads. */
+export type ShellRun = Pick<ScreenerRun, "run_date" | "price_bar_as_of" | "model_version">;
 import type { Viewer } from "@/lib/auth";
 
 
@@ -222,7 +222,7 @@ export function AppFrame({
               </Link>
             ) : null}
             {viewer ? (
-              <AccountMenu email={viewer.email} />
+              <AccountMenu email={viewer.email} healthHref={admin ? marketPath(market.slug, "/health") : null} />
             ) : (
               <span aria-hidden className="size-9 shrink-0 rounded-full bg-muted ring-1 ring-border sm:ml-1 sm:size-7" />
             )}
@@ -257,22 +257,7 @@ export function AppFrame({
         </main>
         <SmoothDetails />
 
-        <SiteFooter width="px-4 sm:px-6">
-          <p>
-            {/* How the model was validated is ours to read, not a customer's (DESIGN.md); the stored status carries no full stop. */}
-            {admin && run?.model_validation_status ? `${run.model_validation_status.replace(/\.+$/, "")}. ` : null}
-            Not investment advice. {market.advisor}
-          </p>
-          {/* Run health's way in on a phone, where the header has no room for it. */}
-          {admin ? (
-            <Link prefetch={false}
-              href={marketPath(market.slug, "/health")}
-              className="mt-2 inline-block rounded underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:hidden"
-            >
-              Run health
-            </Link>
-          ) : null}
-        </SiteFooter>
+        <SiteFooter width="px-4 sm:px-6" />
       </div>
 
       {/*

@@ -14,7 +14,7 @@ import type { Viewer } from "@/lib/auth";
 type Header = { run: ShellRun | null; marketDay: MarketDay | null };
 type Ready = Header & { viewer: Viewer; bell: Promise<BellState> };
 
-const RUN_COLUMNS = "run_date, price_bar_as_of, model_version, model_validation_status";
+const RUN_COLUMNS = "run_date, price_bar_as_of, model_version";
 // The header's run and market day as last read, so the next page draws them in its first frame.
 const headerKey = (market: MarketCode) => `cupel:header:${market}`;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { LogOut, UserRound } from "lucide-react";
+import { Activity, LogOut, UserRound } from "lucide-react";
 
 import { signOut } from "@/components/sign-out-form";
 import {
@@ -17,9 +17,10 @@ import {
 /**
  * The account's initials, opening who is signed in, the way to /account and Sign out by name. Sign
  * out was an unlabelled icon beside the initials, one stray click from ending the session.
- * Shown at every width: on a phone it is the only way to /account.
+ * Shown at every width: on a phone it is the only way to /account, and an admin's to Run health
+ * (`healthHref`), which the header has room for from `sm` up.
  */
-export function AccountMenu({ email }: { email: string }) {
+export function AccountMenu({ email, healthHref }: { email: string; healthHref: string | null }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -36,6 +37,12 @@ export function AccountMenu({ email }: { email: string }) {
             <UserRound aria-hidden />
             Account
           </DropdownMenuItem>
+          {healthHref ? (
+            <DropdownMenuItem className="sm:hidden" render={<Link prefetch={false} href={healthHref} />}>
+              <Activity aria-hidden />
+              Run health
+            </DropdownMenuItem>
+          ) : null}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => void signOut()}>

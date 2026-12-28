@@ -42,10 +42,9 @@ function Group({ title, className, children }: { title: string; className?: stri
 
 /**
  * The one footer for every page: landing, the signed-in app, billing and the
- * legal pages. `width` sizes the inner column to the page it closes; `children`
- * is a page's own line above the disclaimer (the app's run-validation status).
+ * legal pages. `width` sizes the inner column to the page it closes.
  */
-export function SiteFooter({ width = "max-w-3xl px-4", children }: { width?: string; children?: ReactNode }) {
+export function SiteFooter({ width = "max-w-3xl px-4" }: { width?: string }) {
   return (
     <footer className="border-t bg-card text-xs text-muted-foreground">
       <div className={cn("mx-auto w-full py-8", width)}>
@@ -73,7 +72,6 @@ export function SiteFooter({ width = "max-w-3xl px-4", children }: { width?: str
             ))}
           </Group>
         </nav>
-        {children ? <div className="mt-6">{children}</div> : null}
         <p className="mt-8 border-t pt-4 leading-relaxed">
           Data for research and education, not investment advice. {LEGAL.service} is not a SEBI-registered investment adviser or research analyst.
           Made and run by {LEGAL.operator}, {LEGAL.operatorForm}. © {new Date().getFullYear()} {LEGAL.service}.
