@@ -771,13 +771,18 @@ def _read_impact(row: dict[str, Any], found: dict[str, Any], ask: Ask | None) ->
     return said
 
 
+class NoneOpened(RuntimeError):
+    """Filings were waiting and not one could be opened: NSE refused a runner all five of the day's (29 Dec 2026)."""
+
+
 def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date, *, name_of: Callable[[str], str],
                    fetch: Callable[[str], Path], read_that_day: Callable[[date], int], limit: int = len(SLOTS),
                    sent: Callable[[str], bool] = lambda symbol: False, sales: Callable[[str], float | None] = lambda symbol: None,
                    ask: Ask | None = None) -> list[dict[str, Any]]:
     """The day's posts, best first, but for the companies already ``sent`` today. A filing that cannot be read or
-    proved is passed over, never the rest with it."""
+    proved is passed over, never the rest with it; when not one could be opened, ``NoneOpened``."""
     stories: list[dict[str, Any]] = []
+    refused, opened = [], False
     for row in ranked(rows, caps, day):
         if len(stories) == limit:
             break
@@ -787,12 +792,16 @@ def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date
             found = proof(row, rows, fetch, ask)
         except Exception as exc:  # noqa: BLE001 -- a document refused or damaged
             logger.warning("%s: %s not read: %s", row["symbol"], row["url"], exc)
+            refused.append(row["symbol"])
             continue
+        opened = True
         if not found:
             continue
         company = name_of(row["symbol"])
         stories.append(filing_story(row, found, company=company, read_that_day=read_that_day,
                                     size=Size(caps.get(row["symbol"]), sales(row["symbol"])), ask=ask))
+    if refused and not opened:
+        raise NoneOpened(f"{len(refused)} filings waiting and none could be opened: {', '.join(refused)}")
     return stories
 
 

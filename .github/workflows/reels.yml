@@ -50,6 +50,7 @@ jobs:
     outputs:
       names: ${{ steps.pick.outputs.names }}
       reels: ${{ steps.pick.outputs.reels }}
+      unread: ${{ steps.pick.outputs.unread }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -74,7 +75,7 @@ jobs:
         run: |
           names=""
           pick() {  # one story that cannot be read must not cost the run the others
-            names="$names $(python -m tools.reel_data "$@")" || echo "::error::The $1 story could not be read; see the log."
+            names="$names $(python -m tools.reel_data "$@")" || { echo "::error::The $1 story could not be read; see the log."; echo "unread=true" >> "$GITHUB_OUTPUT"; }
           }
           case "$RUN" in
             morning) pick ipo ${DATE:+--date "$DATE"} ;;
@@ -101,6 +102,15 @@ jobs:
             reels/out
             reels/data
           retention-days: 7
+
+  # Red, without costing the run what it could send. "Re-run all jobs" asks NSE again from another machine.
+  unread:
+    name: Every story could be read
+    needs: pick
+    if: needs.pick.outputs.unread == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::error::A story was waiting and could not be read, most often because NSE refused this machine. The next run tries again." && exit 1
 
   render:
     name: Render ${{ matrix.name }}

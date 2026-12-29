@@ -17,6 +17,7 @@ from tools.reel_data import flows_story, grouped, ipo_story, issue_stories, stor
 from tools.reel_filing import (
     KINDS,
     SLOTS,
+    NoneOpened,
     Size,
     amount_quote,
     due_month,
@@ -461,6 +462,14 @@ class FilingStoryTests(unittest.TestCase):
         self.story(rows=[order("AAA", "17T10:00:00", 300), order("BBB", "17T10:00:00", 300, url="https://x/bad.pdf"), order("CCC", "17T10:00:00", 300),
                          order("AAA", "17T11:00:00", 300.5)])
         self.assertEqual(sorted(story["symbol"] for story in self.stories), ["AAA", "CCC"])
+
+    def test_a_run_refused_every_filing_says_so(self):
+        bad = [order(symbol, "17T10:00:00", 300, url="https://x/bad.pdf") for symbol in ("AAA", "BBB")]
+        with self.assertRaisesRegex(NoneOpened, "2 filings waiting and none could be opened: AAA, BBB"):
+            self.story(rows=bad)
+        self.assertIsNone(self.story(rows=bad, sent=lambda symbol: True)[0])  # nothing waiting is no failure
+        read = order("CCC", "17T10:00:00", 999)  # opened, though its page does not give the figure
+        self.assertIsNone(self.story(rows=[*bad, read])[0])
 
     def test_no_more_than_the_days_slots(self):
         self.story(rows=[order(f"S{n}", "17T10:00:00", 300) for n in range(9)])
