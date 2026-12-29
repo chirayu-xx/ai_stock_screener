@@ -53,6 +53,11 @@ _APPROVED = re.compile(r"^(?:Received|Got)\b.*\b(?:(?:US)?FDA|CDSCO|DCGI|EMA|MHR
 _VERB = re.compile(r"^(?:Won|Secured|Received|Bagged|Got|Commissioned|Commenced|Started|Declared|Added|Expanded|Approved|Upgraded)\b")
 #: Not a firm order, whatever its label: Happy Forgings' "non-binding mandate" (23 Dec 2026), a memorandum of understanding.
 _NOT_FIRM = re.compile(r"non[- ]binding|memorandum of understanding|\bMoU\b|letter of intent|expression of interest", re.IGNORECASE)
+#: A buyback put off or dropped. Every public announcement of one says it "shall not be withdrawn", as the rules ask
+#: (Dhampur Bio Organics, 29 Dec 2026), and results approved the same day speak of deferred tax.
+_CALLED_OFF = re.compile(
+    r"(?<!not )(?<!not be )\b(?:deferr?(?:ed|ing|s|al)?|withdr(?:aw|awn|awing|aws|awal|ew))\b (?:of )?(?:(?:the|its|this|said|proposed|proposal|for|of) ){0,4}buy-? ?back"
+    r"|\bbuy-? ?back\b[^.;]{0,60}?\b(?:has|have|is|was|stands?|been)\b(?: \w+){0,2}? (?:deferred|withdrawn)", re.IGNORECASE)
 #: The winner is a subsidiary, not the company "along with its subsidiary" (KPIL, 15 Dec 2026).
 _RELATED = re.compile(
     r"(?P<shared>\b(?:along|together|jointly) with\b[^.]{0,40}?)?\b(?P<who>subsidiary|associate|joint venture)\b[^.]{0,120}?"
@@ -319,9 +324,14 @@ def _lower(words: str) -> str:
     return words if not _VERB.match(words) else words[:1].lower() + words[1:]
 
 
-def _price(row: dict[str, Any]) -> str:
-    found = re.search(r"Buyback at (₹[\d,.]+) a share", row["title"])
-    return f" at {found.group(1)} a share" if found else ""
+def _price(row: dict[str, Any], text: str = "") -> str:
+    """The price of a buyback, "up to" it where the filing gives the most the company will pay: through the open market
+    it buys at the day's price (Dhampur Bio Organics' Rs 200, 30% above the market; 29 Dec 2026)."""
+    found = re.search(r"Buyback at ₹([\d,.]+) a share", row["title"])
+    if not found:
+        return ""
+    most = re.search(rf"(?:price not exceeding|maximum (?:buy-? ?back )?price)\b[^.;]{{0,60}}?(?<![\d,.]){re.escape(found[1])}(?![\d,]|\.[1-9])", text, re.IGNORECASE)
+    return f" at {'up to ' if most else ''}₹{found[1]} a share"
 
 
 def _rating_tag(row: dict[str, Any], text: str) -> str:
@@ -345,12 +355,12 @@ ORDER = Kind(
     + ("" if winner(text) == "Order win" else f" {winner(text).replace('Order', 'The order was')}."),
 )
 BUYBACK = Kind(
-    "buyback", valued=True, rest=30, voids=re.compile(r"\bdefer|\bwithdraw", re.IGNORECASE),
+    "buyback", valued=True, rest=30, voids=_CALLED_OFF,
     worth=lambda row: bool(row.get("value") and _price(row) and words_of(row).startswith("Approved buyback")),
     figures=lambda row, form="": order_figures(row["value"], form),
     headline=_amount,
     tag=lambda row, text: "Buyback approved",
-    sentence=lambda row, text: f"the board has approved a buyback of {_amount(row)}{_price(row)}.",
+    sentence=lambda row, text: f"the board has approved a buyback of {_amount(row)}{_price(row, text)}.",
 )
 RATING = Kind(
     "rating", rest=30,
@@ -497,7 +507,7 @@ def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, re
     when = f"{filed.day} {filed.strftime('%b %Y')}"
     due = due_month(found["text"], filed) if kind is ORDER else None
     awarded = someone_elses(found["text"], company) if kind is ORDER else None
-    what = f"Buyback{_price(row)}." if kind is BUYBACK else f"{words_of(row)}."
+    what = f"Buyback{_price(row, found['text'])}." if kind is BUYBACK else f"{words_of(row)}."
     return {
         "kind": "filing",
         "symbol": row["symbol"],

@@ -177,6 +177,22 @@ class KindTests(unittest.TestCase):
         for title in ("Board to consider buyback of equity shares", "Board deferred buyback of equity shares", "₹736 cr (3.5% of market cap) · Closed buyback"):
             self.assertFalse(self.worth(filed("buyback", title, value=965)), title)
 
+    def test_a_buyback_that_shall_not_be_withdrawn_stands(self):
+        voids = KINDS["buyback"].voids
+        for text in ("The buyback offer shall not be withdrawn once the public announcement is made", "the Company shall not withdraw the Buyback once this",
+                     "the Company cannot withdraw the Buyback", "results: current tax 40, deferred tax 12. The Board approved the Buyback"):
+            self.assertIsNone(voids.search(text), text)
+        for text in ("the Board has decided to withdraw the proposed buyback", "the Board deferred the proposal for buy-back of shares", "withdrawal of Buyback offer",
+                     "the Buyback offer has been withdrawn", "The buyback of equity shares was accordingly deferred"):
+            self.assertTrue(voids.search(text), text)
+
+    def test_the_most_a_company_will_pay_is_not_called_the_price(self):
+        row = filed("buyback", "₹50 cr (5.0% of market cap) · Buyback at ₹200 a share (30.1% above CMP) · Approved buyback of equity shares", value=50)
+        for text in ("at a price not exceeding , 200 (Rupees Two Hundred only) per Equity Share", "the Maximum Buyback Price of ₹ 200/- per share",):
+            self.assertIn("a buyback of ₹50 cr at up to ₹200 a share.", KINDS["buyback"].sentence(row, text))
+        for text in ("at a price of ₹200 per Equity Share", "at a price not exceeding ₹2,200 per share", "at a price not exceeding ₹200.50 per share"):
+            self.assertIn("a buyback of ₹50 cr at ₹200 a share.", KINDS["buyback"].sentence(row, text))
+
     def test_capacity_of_some_size_with_its_figure_in_the_filing(self):
         row = filed("capacity_added", "Commissioned 170 MW Unit 3 of Neemuch Solar Park")
         self.assertTrue(self.worth(row))
