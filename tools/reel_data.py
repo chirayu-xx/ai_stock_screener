@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import re
 import tempfile
 from collections.abc import Callable, Iterable
@@ -25,6 +26,7 @@ from zoneinfo import ZoneInfo
 from screener.numeric import round_half_up
 from tools.build_reel import REELS, SENT
 from tools.reel_filing import SLOTS, filing_stories
+from tools.reel_reading import Ask, reader
 from tools.storage_peek import readable
 
 logger = logging.getLogger(__name__)
@@ -274,7 +276,7 @@ def yearly_sales(read, day: date) -> Callable[[str], float | None]:
     return sales
 
 
-def filings(day: date, read, sent: Callable[[str], bool], *, at_once: bool = False) -> dict[str, dict[str, Any]]:
+def filings(day: date, read, sent: Callable[[str], bool], *, at_once: bool = False, ask: Ask | None = None) -> dict[str, dict[str, Any]]:
     """The day's filings not sent yet, by name: each with the time it goes out, or the best one, to go out at once."""
     from screener.nse_archive import download
 
@@ -293,17 +295,18 @@ def filings(day: date, read, sent: Callable[[str], bool], *, at_once: bool = Fal
             read("live/NSE/announcements.json")["rows"], caps, day, name_of=name_of,
             fetch=lambda url: download(url, Path(folder)),
             read_that_day=lambda filed: len(read(f"live/NSE/announcements-day/{filed}.json")["rows"]),
-            sales=yearly_sales(read, day), sent=lambda symbol: sent(name(symbol)), **({"limit": 1} if at_once else {}))
+            sales=yearly_sales(read, day), ask=ask, sent=lambda symbol: sent(name(symbol)), **({"limit": 1} if at_once else {}))
     if at_once:
         return {name(story["symbol"]): story for story in found}
     return {name(story["symbol"]): {**story, "publish_at": datetime.combine(day + timedelta(days=after), at, IST).isoformat()}
             for story, (after, at) in zip(found, SLOTS, strict=False)}
 
 
-def stories(kind: str, day: date, read, sent: Callable[[str], bool], *, at_once: bool = False, now: datetime | None = None) -> dict[str, dict[str, Any]]:
+def stories(kind: str, day: date, read, sent: Callable[[str], bool], *, at_once: bool = False, now: datetime | None = None,
+            ask: Ask | None = None) -> dict[str, dict[str, Any]]:
     """The day's stories of a kind, by the name of their files."""
     if kind == "filing":
-        return filings(day, read, sent, at_once=at_once)
+        return filings(day, read, sent, at_once=at_once, ask=ask)
     if kind in ("issues", "bids"):  # the bids go out at their hour, whatever else the run sends
         cards = issue_stories(read("live/NSE/ipos.json")["rows"], datetime.combine(day, (now or datetime.now(IST)).time(), IST))
         return dict(next(([(name, card)] for name, card in cards.items() if name.endswith("-bids") == (kind == "bids") and not sent(name)), []))
@@ -315,13 +318,17 @@ def stories(kind: str, day: date, read, sent: Callable[[str], bool], *, at_once:
 
 
 def main() -> int:
+    import requests
+
     from storage.object_backend import r2_from_env
+    from workers.announcement_details import credentials
 
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("kind", choices=["ipo", "flows", "filing", "issues", "bids"])
     parser.add_argument("--date", type=date.fromisoformat, default=datetime.now(IST).date())
     parser.add_argument("--next", action="store_true", help="filing: only the best one not sent yet, to go out at once")
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(message)s")  # to stderr: the names alone are printed
     store = r2_from_env(read_only=True)
 
     def read(path: str) -> dict[str, Any]:
@@ -330,7 +337,8 @@ def main() -> int:
             raise FileNotFoundError(f"{path} is not in R2")
         return json.loads(readable(body))
 
-    picked = stories(args.kind, args.date, read, lambda name: store.get(SENT.format(name)) is not None, at_once=args.next)
+    picked = stories(args.kind, args.date, read, lambda name: store.get(SENT.format(name)) is not None, at_once=args.next,
+                     ask=reader(requests.Session(), credentials()) if os.environ.get("REELS_AI_IMPACT") == "true" else None)
     if not picked:
         logger.warning("No %s story for %s", args.kind, args.date)
     (REELS / "data").mkdir(exist_ok=True)
