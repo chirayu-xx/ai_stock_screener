@@ -2,8 +2,9 @@
 
 Asked for the filing about to be posted, where the rules have only the company's size to give (``reel_filing.impact``)
 or no sentence to quote (``proof``). Nobody checks a post before it goes out, so nothing the model says is taken on
-trust: the words it rests on and the words it quotes must be in the filing, every figure too, and praise, advice and the
-share price are refused. A reply that fails, or no reply, leaves the post to the rules. ~100 of the free 10,000 neurons.
+trust: it points at the filing's sentences by number, since it words them anew when asked to copy them (7 of 8 filings,
+29 Dec 2026), its own sentence may hold only what the one it points at does, every figure too, and praise, advice and the
+share price are refused. A reply that fails, or no reply, leaves the post to the rules. ~50 of the free 10,000 neurons.
 """
 
 from __future__ import annotations
@@ -19,16 +20,17 @@ Ask = Callable[[str, str], dict[str, Any]]  # (headline, the filing's text) -> t
 
 TEXT_CHARS = 7000
 IMPACT_CHARS = 84     # what the reel shows large (reel_filing.IMPACT)
-QUOTE_WORDS = (4, 40)
-SYSTEM = """You read one Indian stock-exchange filing and explain it to an ordinary investor. Reply with JSON only: {"evidence": "...", "impact": "...", "quote": "..."}
-evidence: the words of the filing, copied exactly, that say what this news changes for the company: what it can now make, sell or do, in which country or for whom, \
-how much, or by when. Prefer a date, a quantity, a market or a customer to a general claim. Never the company's description of itself. \
-Empty if the filing says only that the event happened.
-impact: that evidence in ONE plain sentence of at most 13 words, for someone who does not know the industry. Start with "It" or "The company". \
-Say only what the evidence says, with its figures as written. What has not happened yet is "expects to", "aims to" or "plans to". \
-Do not repeat the headline. No praise (leading, strong, significant, growth, opportunity), no opinion, nothing about the share price or investors. \
-Spell out short forms. Empty if evidence is empty.
-quote: the sentence or title of the filing, copied exactly, that states the news in the headline. At most 30 words."""
+SENTENCE_WORDS = 45   # a table has no full stops: cut there
+SYSTEM = """You read one Indian stock-exchange filing, given as numbered sentences, and explain it to an ordinary investor.
+Reply with JSON only: {"news": 0, "effect": 0, "impact": "..."}
+news: the number of the sentence that states the news in the headline.
+effect: the number of the ONE sentence that says what this news changes for the company: what it can now make, sell or do, in which country or for whom, \
+how much, or by when. Prefer a date, a quantity, a market or a customer to a general claim. It may be the same sentence as news. \
+Never an address, a registration number or the company's description of itself. 0 if the filing says only that the event happened.
+impact: what that sentence means, in ONE complete plain sentence of 8 to 14 words, for someone who does not know the industry. Start with "It" or "The company". \
+Use only facts and figures in that sentence. What has not happened yet is "expects to", "aims to" or "plans to"; what is allowed or done already is "can now" or "has". \
+It must add something the headline does not say. No praise, no opinion, nothing about the share price or investors. Spell out short forms. Empty if effect is 0.
+Example of the form only: {"news": 4, "effect": 9, "impact": "It can now sell the medicine in Canada from March."}"""
 #: Praise, a forecast of our own or talk of the share: never in a post, whoever wrote it.
 _REFUSED = re.compile(
     r"signific|strateg|strong|leading|leader|pioneer|world-class|milestone|growth|opportunit|\bbest\b|robust|boost|enhanc|position(?:s|ed|ing)?\b|credib|reput|"
@@ -77,9 +79,22 @@ def checked_impact(reply: dict[str, Any], text: str, headline: str) -> tuple[str
     return f"{said}.", ""
 
 
-def checked_quote(reply: dict[str, Any], text: str) -> str | None:
-    quote = re.sub(r"\s+", " ", str(reply.get("quote") or "")).strip(" “”\"")
-    return quote if QUOTE_WORDS[0] <= len(quote.split()) <= QUOTE_WORDS[1] and _plain(quote) in _plain(text) else None
+def sentences(text: str) -> list[str]:
+    """The filing's sentences, in its own words, as the model is given them."""
+    found: list[str] = []
+    for part in re.split(r"(?<=[a-z0-9)”\"%]{2}[.;?!])\s+(?=[A-Z“\"(•\d])|\s*•\s*|(?<=[”])\s+", re.sub(r"\s+", " ", text[:TEXT_CHARS]).strip()):
+        words = part.split()
+        found += [" ".join(words[at:at + SENTENCE_WORDS]) for at in range(0, len(words), SENTENCE_WORDS)]
+    return [each for each in found if len(each.split()) >= 4]
+
+
+def pointed_at(reply: dict[str, Any], told: list[str]) -> dict[str, Any]:
+    """The reply with the sentences its numbers stand for; one it has no number for is left out."""
+    def one(name: str) -> str:
+        number = str(reply.get(name) or "").strip()
+        return told[int(number) - 1] if number.isdecimal() and 0 < int(number) <= len(told) else ""
+
+    return {"impact": reply.get("impact"), "evidence": one("effect"), "quote": one("news")}
 
 
 def reader(session: Any, keys: tuple[str, str] | None) -> Ask:
@@ -93,7 +108,9 @@ def reader(session: Any, keys: tuple[str, str] | None) -> Ask:
         if refused or len(text) < 200:
             return {}
         try:
-            return _ask(session, *keys, MODEL, SYSTEM, f"Headline: {headline}\nFiling:\n{text[:TEXT_CHARS]}", 260)  # type: ignore[misc]
+            told = sentences(text)
+            listed = "\n".join(f"{n}. {each}" for n, each in enumerate(told, 1))
+            return pointed_at(_ask(session, *keys, MODEL, SYSTEM, f"Headline: {headline}\nFiling:\n{listed}", 120), told)  # type: ignore[misc]
         except AIRefused as exc:
             refused = True
             logger.warning("Workers AI refused; the rules word the rest: %s", exc)
