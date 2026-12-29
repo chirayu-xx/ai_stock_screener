@@ -26,6 +26,7 @@ from tools.reel_filing import (
     kind_of,
     named_quote,
     order_figures,
+    quote_lines,
     quoted_words,
     ranked,
     someone_elses,
@@ -33,6 +34,7 @@ from tools.reel_filing import (
     words_of,
     worth_telling,
 )
+from tools.reel_reading import checked_impact, pointed_at, reader, sentences
 from tools.reel_voice import Cue, cues, detail, fitted, grade, headline, spoken
 
 RATING_TAG = KINDS["rating_upgrade"].tag
@@ -346,6 +348,77 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual([sales(s) for s in ("AAA", "CCC", "BBB", "DDD", "HALF", "ZZZ")], [4e9, 8e9, None, None, None, None])
 
 
+class ReadingTests(unittest.TestCase):
+    """The model's words go in a post only when the filing bears them out."""
+
+    TEXT = ("Sub: Acme gets 4 new approvals. The approvals are expected to translate to sales in the next one to two quarters. "
+            "The licence enables the Company to sell aluminium frames in 12 states.")
+    LINE = "Received 4 new approvals"
+
+    def checked(self, impact, evidence):
+        return checked_impact({"impact": impact, "evidence": evidence}, self.TEXT, self.LINE)
+
+    def test_a_sentence_the_filing_bears_out(self):
+        for said, evidence in (("The company expects sales from the approvals in one to two quarters.", "expected to translate to sales in the next one to two quarters"),
+                               ("It can now sell aluminium frames in 12 states.", "The licence enables the Company to sell aluminium frames in 12 states")):
+            self.assertEqual(self.checked(said, evidence), (said, ""))
+
+    def test_what_a_licence_will_enable_is_already_so(self):
+        text = "The approval will enable the Company to undertake permissible foreign exchange transactions."
+        said = "The company can now undertake foreign exchange transactions."
+        self.assertEqual(checked_impact({"impact": said, "evidence": text}, text, "RBI granted AD-II licence"), (said, ""))
+        shown = "Investors can now view their bank deposits data in the Consolidated Statement"
+        said = "It can now show bank deposits in investor statements."
+        self.assertEqual(checked_impact({"impact": said, "evidence": shown}, shown, "Launched Extended eCAS for investors")[0], said)
+        self.assertIsNone(checked_impact({"impact": "Investors can view bank deposits data.", "evidence": shown}, shown, "Launched eCAS")[0])
+
+    def test_what_all_its_approvals_allow_is_not_what_the_new_ones_do(self):
+        held = "26 Marketing Authorizations (MAs) granted to dossiers submitted, in regions of EU, the UK, APAC, Canada and LatAm"
+        line = "Received 4 new MAs and 1 API CEP for Carboplatin injection"
+        self.assertIn("a total of", checked_impact({"impact": "The company can now sell in EU, UK, Canada and LatAm.", "evidence": held}, held, line)[1])
+        said = "It now has 26 marketing authorizations, in regions of EU, UK and Canada."
+        self.assertEqual(checked_impact({"impact": said, "evidence": held}, held, line)[0], said)
+
+    def test_what_is_refused_and_why(self):
+        sales = "expected to translate to sales in the next one to two quarters"
+        frames = "enables the Company to sell aluminium frames in 12 states"
+        for said, evidence, why in (
+            ("It can now sell aluminium frames in 15 states.", frames, "figures not in its evidence"),
+            ("It can now sell aluminium frames in 12 states.", "it may sell frames everywhere", "its evidence is not in the filing"),
+            ("It can now sell aluminium frames, a strong growth opportunity.", frames, "it says"),
+            ("The share price could rise on aluminium frames.", frames, "not one short sentence"),
+            ("The company gets sales in the next one to two quarters.", sales, "a hope told as a fact"),
+            ("It can now export solar panels to European hospitals.", frames, "words its evidence does not have"),
+            ("It received 4 new approvals.", "Acme gets 4 new approvals", ""), ("", "", "nothing said"),
+        ):
+            got, reason = self.checked(said, evidence)
+            self.assertIsNone(got, said)
+            self.assertIn(why, reason, said)
+
+    def test_the_model_points_at_sentences_and_the_words_are_the_filings(self):
+        told = sentences(self.TEXT)
+        self.assertEqual(told[1], "The approvals are expected to translate to sales in the next one to two quarters.")
+        self.assertEqual(pointed_at({"news": 1, "effect": "2", "impact": "x"}, told), {"impact": "x", "evidence": told[1], "quote": told[0]})
+        for number in (0, 99, -1, None, "two", 1.5):
+            self.assertEqual(pointed_at({"news": number}, told)["quote"], "", number)
+        self.assertEqual([len(each.split()) for each in sentences("word " * 100)], [45, 45, 10])
+
+    def test_the_part_of_a_long_sentence_that_has_the_news(self):
+        sentence = "Pursuant to Regulation 30 of the listing rules we wish to inform you that the plant has received its BIS License for Aluminium Frames today"
+        self.assertIn("License for Aluminium", " ".join(quote_lines(sentence, "Received BIS licence for Aluminium Frames")))
+        self.assertEqual(quote_lines("The registered office of the company is in Mumbai", "Received BIS licence for Aluminium Frames"), [])
+
+    def test_a_refusal_ends_the_asking_and_an_error_only_that_filing(self):
+        from workers.announcement_details import AIRefused
+
+        with mock.patch("workers.announcement_details._ask", side_effect=[OSError("down"), {"impact": "x"}, AIRefused("spent"), {"impact": "y"}]) as asked:
+            ask = reader(None, ("account", "token"))
+            self.assertEqual([ask("line", "text " * 80).get("impact") for _ in range(5)], [None, "x", None, None, None])
+            self.assertEqual(asked.call_count, 3)
+            self.assertEqual(reader(None, None)("line", "text " * 80), {})
+            self.assertEqual(asked.call_count, 3)
+
+
 class FilingStoryTests(unittest.TestCase):
     BODY = ("The total value of these orders", "is Rs. 300 crore only.")
 
@@ -406,6 +479,20 @@ class FilingStoryTests(unittest.TestCase):
 
     def test_an_order_that_is_not_firm_is_passed_over(self):
         self.assertIsNone(self.story(body=(*self.BODY, "This is a non-binding mandate."))[0])
+
+    def test_the_model_words_an_approval_no_rule_can(self):
+        body = ("Grant of licence for the manufacturing of frames at Unit 5.", "The Company can sell its frames in 12 states from January 2027.")
+        reply = {"impact": "It can sell its frames in 12 states from January 2027.", "evidence": body[1], "quote": body[0]}
+        rows = [filed("approval_granted", "Received BIS licence for Aluminium Manufacturing Facility", symbol="AAA")]
+        self.assertIsNone(self.story(body=body, rows=rows)[0])  # the rules find no words to quote
+        story = self.story(body=body, rows=rows, ask=lambda line, text: reply)[0]
+        self.assertEqual((story["impact"], story["quote"][0]), (reply["impact"], "“Grant of licence for the"))
+        invented = self.story(body=body, rows=rows, ask=lambda line, text: {**reply, "impact": "It can sell its frames in 28 states from January 2027."}, sales=lambda symbol: 5e10)[0]
+        self.assertEqual(invented["impact"], "The company sells ₹5,000 cr a year.")
+        self.assertIsNone(self.story(body=body, rows=rows, ask=lambda line, text: {**reply, "quote": ""})[0])
+
+    def test_an_order_is_never_put_to_the_model(self):
+        self.assertIsNotNone(self.story(ask=lambda line, text: self.fail("asked"))[0])
 
     def test_words_under_a_signature_are_not_shown(self):
         self.assertIsNone(self.story(at=80)[0])

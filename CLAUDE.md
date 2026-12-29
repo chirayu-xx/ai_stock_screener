@@ -919,7 +919,9 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   goes to Instagram alone, X gets the still card (owner, 26 Dec 2026). A post
   is published on its own day only, an IPO's before 16:00, and never twice. Only what the exchange gave goes in: no price move (but a listing's opening price against its issue price; owner, 28 Dec 2026), opinion or grey market premium, a
   missing figure is left out, each filing says what it means for the company (`impact`: an order beside its yearly sales, a drug's US market, what a licence
-  allows, what a launch is for in the company's own words; by rule, never a model's, and praise is not one), and a filing's quote must be found in its PDF. The reel is drawn on
+  allows, what a launch is for in the company's own words; by rule first; where a launch, an approval or capacity gives a rule nothing but the company's size, by Workers AI while `REELS_AI_IMPACT` is `true`
+  (owner, 29 Dec 2026; `tools/reel_reading.py`): it points at the filing's numbered sentences, for the quote too, and its line is posted only when code finds it borne out by
+  that sentence, ~45 neurons a filing; praise is not an impact), and a filing's quote must be found in its PDF. The reel is drawn on
   Linux in software (`light`); a Mac runner may never come. `tools/reel_voice.py` narrates it by rule with
   Kokoro's `af_heart` (owner's voice, 27 Dec 2026), told to Instagram as AI made. Instagram serves a reel at 720p and ~0.5 Mbit/s: judge a change on a copy
   encoded so, keep type large and moving detail bold, and test a run with the `post` job removed

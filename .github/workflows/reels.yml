@@ -67,6 +67,10 @@ jobs:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          # What a launch or an approval means, read by Workers AI and checked (tools/reel_reading.py); off unless "true"
+          REELS_AI_IMPACT: ${{ vars.REELS_AI_IMPACT }}
+          D1_ACCOUNT_ID: ${{ vars.D1_ACCOUNT_ID }}
+          WORKERS_AI_API_TOKEN: ${{ secrets.WORKERS_AI_API_TOKEN }}
         run: |
           names=""
           pick() {  # one story that cannot be read must not cost the run the others

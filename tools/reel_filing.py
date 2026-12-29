@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from screener.announcement_detail import amount_spans, form_text
+from tools.reel_reading import Ask, checked_impact
 
 logger = logging.getLogger(__name__)
 
@@ -658,9 +659,10 @@ def due_month(text: str, filed: date) -> tuple[str, list[str]] | None:
 
 
 # --- the story -------------------------------------------------------------
-def proof(row: dict[str, Any], rows: Iterable[dict[str, Any]], fetch: Callable[[str], Path]) -> dict[str, Any] | None:
+def proof(row: dict[str, Any], rows: Iterable[dict[str, Any]], fetch: Callable[[str], Path], ask: Ask | None = None) -> dict[str, Any] | None:
     """The document, page and words that state what the post says. NSE's own form has no page to show, so
-    the letter the company filed with it is looked for."""
+    the letter the company filed with it is looked for. Where no rule finds the words of a filing with no figure,
+    ``ask`` (the model, ``tools.reel_reading``) names them, and they must stand on a page all the same."""
     import pymupdf
 
     kind, form, letters = kind_of(row), "", [row]
@@ -677,6 +679,16 @@ def proof(row: dict[str, Any], rows: Iterable[dict[str, Any]], fetch: Callable[[
             if kind.voids and kind.voids.search(text):
                 return None
             best: tuple[int, int, list[str]] | None = None
+            reply: dict[str, Any] = {}
+
+            def shown(number: int, lines: list[str], pages: list = pages, document: Any = document) -> bool:
+                size, words = document[number].rect, pages[number]
+                try:
+                    page_window(words, find_words(words, quoted_words(lines)), size.width, size.height)
+                except ValueError:  # not on the page, or under a signature
+                    return False
+                return size.height > size.width
+
             for number, words in enumerate(pages):
                 size = document[number].rect
                 said = [w[4] for w in words]
@@ -684,16 +696,38 @@ def proof(row: dict[str, Any], rows: Iterable[dict[str, Any]], fetch: Callable[[
                     continue
                 found = named_quote(said, words_of(row), _name(row)) if kind.named or kind is APPROVAL else None
                 found = found or (None if kind.named else amount_quote(said, figures, kind.never))
-                if not found or (best and found[0] <= best[0]):
-                    continue
-                try:
-                    page_window(words, find_words(words, quoted_words(found[1])), size.width, size.height)
-                except ValueError:
-                    continue
-                best = (found[0], number, found[1])
+                if found and (not best or found[0] > best[0]) and shown(number, found[1]):
+                    best = (found[0], number, found[1])
+            if not best and kind.named and ask:
+                reply = ask(words_of(row), text)
+                lines = quote_lines(reply.get("quote") or "", words_of(row))
+                best = next(((0, number, lines) for number in range(len(pages)) if lines and shown(number, lines)), None)
             if best:
-                return {"url": letter["url"], "filed": _filed(letter).date(), "page": best[1], "quote": best[2], "text": f"{text} {form}"}
+                return {"reply": reply, "url": letter["url"], "filed": _filed(letter).date(), "page": best[1], "quote": best[2], "text": f"{text} {form}"}
     return None
+
+
+def quote_lines(sentence: str, line: str) -> list[str]:
+    """The part of a filing's sentence that says what ``line`` does, as the reel shows it: four lines at most, from
+    where most of the line's words follow. Empty when it has fewer than two of them: another sentence, not the news."""
+    words, told = sentence.split(), {_key(word) for word in line.split() if len(_key(word)) > 2} - _COMMON - _JOINING
+
+    def at(first: int) -> list[str]:
+        return " ".join(wrap(words[first:])[:4]).split()
+
+    first = max(range(len(words)), key=lambda n: (len({_key(w) for w in at(n)} & told), -n), default=0)
+    shown = at(first)
+    if len({_key(w) for w in shown} & told) < 2:
+        return []
+    cut = first + len(shown) < len(words)
+    while cut and len(shown) > 3 and _key(shown[-1]) in _JOINING:
+        shown.pop()
+    lines = wrap([w.strip("“”\"") for w in shown])
+    if any(len(each) > LINE for each in lines):
+        return []
+    lines[0] = f"“{'…' if first else ''}{lines[0]}"
+    lines[-1] = lines[-1].rstrip(" .,;:’”•") + ("…”" if cut else "”")
+    return lines
 
 
 def quoted_words(lines: list[str]) -> str:
@@ -724,9 +758,23 @@ def winner(text: str) -> str:
     return f"Order won by {'an' if who == 'associate' else 'a'} {who}"
 
 
+def _read_impact(row: dict[str, Any], found: dict[str, Any], ask: Ask | None) -> str | None:
+    """What the model read the news to mean, where no rule could say and its words pass every check. Never of an order,
+    a buyback or a rating, whose meaning is worked out."""
+    kind = kind_of(row)
+    if not ask or not (kind.named or kind in (APPROVAL, CAPACITY)):
+        return None
+    reply = found.get("reply") or ask(words_of(row), found["text"])
+    said, why = checked_impact(reply, found["text"], words_of(row))
+    if reply:
+        logger.info("%s: the model says %r%s", row["symbol"], reply.get("impact"), f", refused: {why}" if why else "")
+    return said
+
+
 def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date, *, name_of: Callable[[str], str],
                    fetch: Callable[[str], Path], read_that_day: Callable[[date], int], limit: int = len(SLOTS),
-                   sent: Callable[[str], bool] = lambda symbol: False, sales: Callable[[str], float | None] = lambda symbol: None) -> list[dict[str, Any]]:
+                   sent: Callable[[str], bool] = lambda symbol: False, sales: Callable[[str], float | None] = lambda symbol: None,
+                   ask: Ask | None = None) -> list[dict[str, Any]]:
     """The day's posts, best first, but for the companies already ``sent`` today. A filing that cannot be read or
     proved is passed over, never the rest with it."""
     stories: list[dict[str, Any]] = []
@@ -736,7 +784,7 @@ def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date
         if any(story["symbol"] == row["symbol"] for story in stories) or sent(row["symbol"]):
             continue
         try:
-            found = proof(row, rows, fetch)
+            found = proof(row, rows, fetch, ask)
         except Exception as exc:  # noqa: BLE001 -- a document refused or damaged
             logger.warning("%s: %s not read: %s", row["symbol"], row["url"], exc)
             continue
@@ -744,17 +792,17 @@ def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date
             continue
         company = name_of(row["symbol"])
         stories.append(filing_story(row, found, company=company, read_that_day=read_that_day,
-                                    size=Size(caps.get(row["symbol"]), sales(row["symbol"]))))
+                                    size=Size(caps.get(row["symbol"]), sales(row["symbol"])), ask=ask))
     return stories
 
 
 def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, read_that_day: Callable[[date], int],
-                 size: Size = Size()) -> dict[str, Any]:  # noqa: B008 -- frozen
+                 size: Size = Size(), ask: Ask | None = None) -> dict[str, Any]:  # noqa: B008 -- frozen
     kind, filed = kind_of(row), found["filed"]
     when = f"{filed.day} {filed.strftime('%b %Y')}"
     due = due_month(found["text"], filed) if kind is ORDER else None
     awarded = someone_elses(found["text"], company) if kind is ORDER else None
-    means = impact(row, found["text"], size)
+    means = impact(row, found["text"], Size()) or _read_impact(row, found, ask) or impact(row, found["text"], size)
     what = f"Buyback{_price(row, found['text'])}." if kind is BUYBACK else f"{words_of(row)}."
     return {
         "kind": "filing",
