@@ -99,8 +99,10 @@ V:PAD inst=supersaw gain=0.3
   stage.scene.add(hallmark, ...new Set(Object.values(world).map((s) => s.group)));
 
   // ---------- words ----------
+  // what the news means for the company; with a delivery month, whose bars fill the scene, it stands under that
+  const POINT = R.due || R.impact || R.count, UNDER = R.due && R.impact ? R.impact : R.what;
   const LINES = R.kind === 'filing'
-    ? [['cover who on-dark', R.company, 0, 3.4], ['cover sum on-dark', R.amount, 0, 3.45], ['big', R.proof, CUT.one + 0.12, CUT.one + 1.0], ['big on-dark', R.due || R.count, CUT.two + 0.3, CUT.end - 0.4], ['sub on-dark', R.what, CUT.two + 1.4, CUT.end - 0.45]]
+    ? [['cover who on-dark', R.company, 0, 3.4], ['cover sum on-dark', R.amount, 0, 3.45], [`${POINT.length > 30 ? 'who' : 'big'} on-dark`, POINT, CUT.two + 0.3, CUT.end - 0.4], ...(POINT.length > 60 ? [] : [['sub on-dark', UNDER, CUT.two + 1.4, CUT.end - 0.45]])]
     : [['cover big on-dark', R.headline, 0, 3.45], ...R.ipos.map((d, i) => [`${d.name.length > 24 ? 'who' : 'big'} on-dark`, d.name, TURNS[i] + 0.2, TURNS[i] + TURN - 0.35])];
   const words = document.getElementById('words');
   const split = (el, s) => { el.innerHTML = ''; for (const word of s.split(' ')) { const w = document.createElement('span'), i = document.createElement('span'); w.className = 'w'; i.textContent = word; w.append(i); el.append(w, ' '); } };

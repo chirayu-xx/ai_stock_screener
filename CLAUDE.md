@@ -910,6 +910,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   dispatch-only, cron-job.org: `morning` 08:45 IST, `hourly` 10:05 to 19:05 IST, `evening` 20:30 IST, every day)
   picks its stories from R2 (`tools/reel_data.py`). An hourly run sends the best filing not sent yet, by the rules in
   `tools/reel_filing.py` (the top 2,000 companies; order wins, buybacks, ratings, approvals, capacity, one `Kind` each; capacity whose line gives no MW or tonnes is told by the rupees invested;
+  launches, by the top 1,000, and approvals need no figure (owner, 29 Dec 2026): the filing's own title is quoted (`named_quote`) and they rank after what has a value;
   an order of 1% of the company or Rs 100 crore, none under Rs 25 crore or above the whole company), and with none, an IPO
   card (`issue_stories`: who listed and at what premium over its issue price, who opens and closes); the 17:05 run also sends the day's one card of IPO subscriptions (`bids`; owner, 28 Dec 2026); the evening sends the
   flows and the filings left, at `SLOTS`. A story sent is marked in R2 (`social/sent/{name}.json`), which is how the next run
@@ -917,7 +918,8 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   polling. It fills `reels/template/` and sends it with `tools/buffer_post.py`: the reel
   goes to Instagram alone, X gets the still card (owner, 26 Dec 2026). A post
   is published on its own day only, an IPO's before 16:00, and never twice. Only what the exchange gave goes in: no price move (but a listing's opening price against its issue price; owner, 28 Dec 2026), opinion or grey market premium, a
-  missing figure is left out, and a filing's quote must be found in its PDF. The reel is drawn on
+  missing figure is left out, each filing says what it means for the company (`impact`: an order beside its yearly sales, a drug's US market, what a licence
+  allows, what a launch is for in the company's own words; by rule, never a model's, and praise is not one), and a filing's quote must be found in its PDF. The reel is drawn on
   Linux in software (`light`); a Mac runner may never come. `tools/reel_voice.py` narrates it by rule with
   Kokoro's `af_heart` (owner's voice, 27 Dec 2026), told to Instagram as AI made. Instagram serves a reel at 720p and ~0.5 Mbit/s: judge a change on a copy
   encoded so, keep type large and moving detail bold, and test a run with the `post` job removed

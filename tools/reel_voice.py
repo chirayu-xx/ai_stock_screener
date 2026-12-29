@@ -53,7 +53,8 @@ def spoken(text: str) -> str:
     text = re.sub(rf"(?<=\d)\s?({'|'.join(_UNITS)})\b", lambda m: f" {_UNITS[m[1].lower()]}", text, flags=re.IGNORECASE)
     # "170 megawatt Unit 3", but "170 megawatts of new capacity"
     text = re.sub(r"\b(mega|giga)watts (?=(?!of\b|in\b|at\b|to\b|and\b|with\b|from\b|for\b|by\b)\w)", r"\1watt ", text)
-    text = re.sub(r"\bU\.?S\.? ?FDA\b", "U S F D A", text).replace("BESS", "battery storage")
+    text = re.sub(r"\$([\d.]+) (million|billion)\b", r"\1 \2 dollar", text)
+    text = re.sub(r"\bU\.?S\.? ?FDA\b", "U S F D A", text).replace("BESS", "battery storage").replace("MAs", "marketing authorisations")
     text = re.sub(r"(?<=\d)X(?=\d)", " by ", text)
     text = re.sub(r"[ -](II|III)\b", lambda m: f" {len(m[1])}", text)  # Basel-III, Unit II
     text = text.replace("&", " and ").replace("/", " ")
@@ -112,14 +113,30 @@ def headline(story: dict[str, Any]) -> tuple[str, ...]:
         return (f"{name} has approved a buyback of {amount}.",)
     if "pproval" in event:
         kind = "tentative approval" if "entative" in event else "approval"
-        return (f"{name} has received {kind} from the USFDA.",) if "USFDA" in amount else (f"{name} has received a regulator's {kind}.",)
+        if "USFDA" in amount:
+            return (f"{name} has received {kind} from the USFDA.",)
+        return (f"{name} has received {'a ' if amount.startswith(('Green', 'New')) and not amount.endswith('s') else ''}{amount[:1].lower() + amount[1:] if amount[1:2].islower() else amount}.",)
     if event == "Investment approved":
         return (f"{name} has approved an investment of {amount} in new capacity.", f"{name}. An investment of {amount}.")
     if event == "New capacity":
         return (f"{name} has added new capacity, at a cost of {amount}.", f"{name}. New capacity, for {amount}.")
+    if story.get("type") == "launch":
+        led = event == "Launch"  # the name of it leads the post
+        return (f"{name} has launched {amount}.",) if led else (f"{name} has a new launch.",)
     if "Capacity" in event:
         return (f"{name} {'has approved' if 'approved' in event else 'has added'} {amount} of new capacity.", f"{name}. {amount} of new capacity.")
     return (f"{whose} has won an order worth {amount}.", f"{whose} has won {amount} of orders.")
+
+
+def meaning(story: dict[str, Any]) -> tuple[str, ...]:
+    """What the news means for the company, said with the month its deliveries end where there is one."""
+    point, due = story.get("impact"), story.get("due")
+    if point:
+        said = f"That's {point[:1].lower() + point[1:]}" if re.match(r"Up to|A \$|Homes", point) else point
+        return (f"{said} {due}", said, due) if due else (said,)
+    if due:
+        return (due,)
+    return (*(detail(story) if " → " in story["amount"] else ()), f"It's one of {story['count'].removeprefix('1 of ')}")
 
 
 def filing_cues(story: dict[str, Any]) -> list[Cue]:
@@ -128,11 +145,11 @@ def filing_cues(story: dict[str, Any]) -> list[Cue]:
         said = (grade(old), grade(new)) if re.fullmatch(r"[A-D]{1,3}[+-]?", old) else (old, new)
         proof = (f"From {said[0]}, to {said[1]}.",)
     else:
-        proof = ("It's straight from the company's filing.", "It's in the filing.")
+        proof = detail(story)
     return [
         Cue(0.35, 6.4, headline(story)),
         Cue(4.6, 8.9, proof),
-        Cue(9.1, 13.3, (*((story["due"],) if story.get("due") else ()), *detail(story)) if story.get("due") else (*detail(story), f"It's one of {story['count'].removeprefix('1 of ')}")),
+        Cue(9.1, 13.3, meaning(story)),
         Cue(13.8, 16.85, TAGLINE),
     ]
 
