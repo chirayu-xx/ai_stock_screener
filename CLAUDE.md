@@ -767,8 +767,9 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   (`storage/d1/market_flows.sql`, hand-laid, no Supabase twin; the step sets
   `TABLE_BACKEND_D1`) and `live/NSE/fii-dii-flows.json` (newest 260 sessions, rebuilt
   from the table when behind it), which the Market tab's Breadth page reads (`components/market/fii-dii-flows.tsx`).
-  NSE's `fiidiiTradeReact` is read first; when it refuses (as on 3 Dec 2026) MSEI's page, the same
-  combined table, is read instead. Neither keeps an archive, so history starts the day it was
+  NSE's `fiidiiTradeReact` is read first; when it refuses (as on 3 Dec 2026), or the market has
+  closed and it still serves an earlier session (29 Dec 2026, until 21:00 IST), MSEI's page, the same
+  combined table, is read instead (the late case only with both FII and DII for the day). Neither keeps an archive, so history starts the day it was
   switched on. A stored session is not written again. Nothing scores it.
 - **NSE IPOs are display evidence, on Cloudflare only.** `workers/ipos.py` (a step of
   the Quarterly filings workflow, on when the `IPO_CENTRE_ENABLED` repository variable is

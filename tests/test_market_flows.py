@@ -3,7 +3,7 @@
 import json
 import sqlite3
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from storage.d1_backend import D1Session
@@ -75,7 +75,7 @@ class MseiPageTests(unittest.TestCase):
 
 
 class FetchFallbackTests(unittest.TestCase):
-    """NSE first; MSEI only when NSE refuses or serves nothing readable."""
+    """NSE first; MSEI when NSE refuses, serves nothing readable or is behind the session due."""
 
     class Response:
         def __init__(self, status=200, payload=None, text=""):
@@ -98,10 +98,10 @@ class FetchFallbackTests(unittest.TestCase):
             self.asked.append(url)
             return self.responses[url]
 
-    def fetch(self, nse):
+    def fetch(self, nse, due=None, msei=None):
         session = self.Session({market_flows.FLOWS_URL: nse,
-                                market_flows.MSEI_FLOWS_URL: self.Response(text=MseiPageTests.PAGE)})
-        return market_flows.fetch_flows(session=session), session.asked
+                                market_flows.MSEI_FLOWS_URL: msei or self.Response(text=MseiPageTests.PAGE)})
+        return market_flows.fetch_flows(session=session, due=due), session.asked
 
     def test_nse_answering_is_read_and_msei_never_asked(self):
         payload, asked = self.fetch(self.Response(payload=FLOWS))
@@ -114,6 +114,35 @@ class FetchFallbackTests(unittest.TestCase):
             payload, asked = self.fetch(nse)
             self.assertEqual(asked, [market_flows.FLOWS_URL, market_flows.MSEI_FLOWS_URL])
             self.assertEqual(market_flows.parse_flows(payload)[0]["session_date"], "2026-12-04")
+
+
+    def test_nse_behind_the_session_due_reads_msei(self):
+        payload, asked = self.fetch(self.Response(payload=FLOWS), due="2026-12-04")
+        self.assertEqual(asked, [market_flows.FLOWS_URL, market_flows.MSEI_FLOWS_URL])
+        self.assertEqual({row["session_date"] for row in market_flows.parse_flows(payload)}, {"2026-12-04"})
+
+    def test_nse_holding_the_session_due_is_enough(self):
+        payload, asked = self.fetch(self.Response(payload=FLOWS), due="2026-11-18")
+        self.assertEqual(payload, FLOWS)
+        self.assertEqual(asked, [market_flows.FLOWS_URL])
+
+    def test_msei_behind_half_published_or_refusing_leaves_nses_answer(self):
+        half = MseiPageTests.PAGE.replace("DII", "DEBT")
+        self.assertEqual({row["category"] for row in market_flows.parse_flows(market_flows.flows_from_page(half))}, {"FII"})
+        for due, msei in (("2026-12-07", None), ("2026-12-04", self.Response(text=half)),
+                          ("2026-12-04", self.Response(status=503))):
+            payload, _ = self.fetch(self.Response(payload=FLOWS), due=due, msei=msei)
+            self.assertEqual(payload, FLOWS)
+
+
+class DueSessionTests(unittest.TestCase):
+    def test_a_session_is_due_from_its_close_until_it_is_stored(self):
+        close = datetime(2026, 12, 29, 15, 30)  # a Tuesday
+        self.assertEqual(market_flows.due_session("2026-12-28", close), "2026-12-29")
+        self.assertEqual(market_flows.due_session(None, close), "2026-12-29")
+        self.assertIsNone(market_flows.due_session("2026-12-29", close))
+        self.assertIsNone(market_flows.due_session("2026-12-28", close - timedelta(minutes=1)))
+        self.assertIsNone(market_flows.due_session("2026-12-24", datetime(2026, 12, 26, 18, 0)))  # Saturday
 
 
 class RunTests(unittest.TestCase):

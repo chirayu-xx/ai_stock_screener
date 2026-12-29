@@ -3,7 +3,8 @@
 The day's provisional cash-market buy, sell and net value of FIIs/FPIs and
 DIIs, in rupees crore, combined across NSE, BSE and MSEI. NSE's
 ``fiidiiTradeReact`` is read first; when NSE refuses (as it did scripts on 3 Dec
-2026) MSEI's page, which prints the same table, is read instead. Today only:
+2026), or has closed for the day and still serves an earlier one (29 Dec 2026, to
+21:00 IST), MSEI's page, which prints the same table, is read instead. Today only:
 neither keeps an archive of it, so history starts the day this step was switched on.
 
 Rows go to the D1 table ``fii_dii_flows`` (``storage/d1/market_flows.sql``;
@@ -22,6 +23,7 @@ import re
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from screener.markets import resolve as resolve_market
 from screener.numeric import safe_float
@@ -74,27 +76,57 @@ def _session():
     return session
 
 
-def fetch_flows(*, session=None, timeout: int = 30) -> list[dict[str, Any]]:
-    """NSE's payload; MSEI's table in the same shape when NSE refuses or serves nothing readable."""
-    session = session or _session()
-    try:
-        response = session.get(FLOWS_URL, timeout=timeout)
-        response.raise_for_status()
-        payload = response.json()
-        if parse_flows(payload):
-            return payload
-        logger.warning("NSE served no FII/DII rows; reading MSEI's page")
-    except Exception as exc:  # noqa: BLE001 -- a refusal or a changed payload; MSEI carries the same table
-        logger.warning("NSE FII/DII flows not read (%s); reading MSEI's page", exc)
+def due_session(latest: str | None, now: datetime | None = None) -> str | None:
+    """Today's session once NSE has closed for it, unless it is stored; None when none is due."""
+    profile = resolve_market("NSE")
+    now = now or datetime.now(ZoneInfo(profile.timezone))
+    today = now.date().isoformat()
+    if now.weekday() > 4 or now.strftime("%H:%M") < profile.session_close or (latest or "") >= today:
+        return None
+    return today
+
+
+def _msei_flows(session, timeout: int) -> list[dict[str, Any]]:
     response = session.get(MSEI_FLOWS_URL, timeout=timeout)
     response.raise_for_status()
     return flows_from_page(response.text)
 
 
+def _msei_due(session, timeout: int, due: str) -> list[dict[str, Any]]:
+    """MSEI's rows when they are ``due``'s and whole: a stored session is never written again, so half a day would stay half."""
+    try:
+        payload = _msei_flows(session, timeout)
+        found = {row["category"] for row in parse_flows(payload) if row["session_date"] == due}
+    except Exception as exc:  # noqa: BLE001 -- NSE has answered; the next run asks again
+        logger.warning("MSEI FII/DII flows not read: %s", exc)
+        return []
+    if found != set(FLOW_CATEGORIES.values()):
+        return []
+    logger.info("NSE has no FII/DII flows for %s yet; read from MSEI", due)
+    return payload
+
+
+def fetch_flows(*, session=None, timeout: int = 30, due: str | None = None) -> list[dict[str, Any]]:
+    """NSE's payload; MSEI's table in the same shape when NSE refuses, serves nothing readable or lacks ``due``."""
+    session = session or _session()
+    try:
+        response = session.get(FLOWS_URL, timeout=timeout)
+        response.raise_for_status()
+        payload = response.json()
+        rows = parse_flows(payload)
+        if rows:
+            behind = due is not None and max(row["session_date"] for row in rows) < due
+            return (_msei_due(session, timeout, due) or payload) if behind else payload
+        logger.warning("NSE served no FII/DII rows; reading MSEI's page")
+    except Exception as exc:  # noqa: BLE001 -- a refusal or a changed payload; MSEI carries the same table
+        logger.warning("NSE FII/DII flows not read (%s); reading MSEI's page", exc)
+    return _msei_flows(session, timeout)
+
+
 def run(
     repo,
     *,
-    flows_loader: Callable[[], list[dict[str, Any]]] = fetch_flows,
+    flows_loader: Callable[[], list[dict[str, Any]]] | None = None,
     dry_run: bool = False,
 ) -> dict[str, int]:
     if resolve_market(repo.market).code != "NSE":
@@ -102,7 +134,7 @@ def run(
         return {}
     latest = repo.latest_flow_session()
     try:
-        flows = parse_flows(flows_loader())
+        flows = parse_flows(flows_loader() if flows_loader else fetch_flows(due=due_session(latest)))
     except Exception as exc:  # noqa: BLE001 -- a refusal or a changed page; display evidence, the next run asks again
         logger.warning("FII/DII flows not read: %s", exc)
         flows = []
