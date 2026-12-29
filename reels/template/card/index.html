@@ -74,7 +74,7 @@ footer span { margin-left: auto; max-width: 620px; text-align: right; text-wrap:
     const sheet = el('div', '', Object.assign(new Image(), { src: '../assets/page.png' }));
     sheet.style.top = `${-shift}px`;
     for (const [x, my, mw, mk] of R.page.marks) { const m = el('i'); m.style.cssText = `left:${x * scale}px;top:${my * scale}px;width:${mw * scale}px;height:${mk * scale}px`; sheet.append(m); }
-    main.append(el('h1', '', R.company), el('p', 'sum', R.amount), el('p', 'tag', R.event), el('p', 'facts', [R.what, R.due].filter(Boolean).join(' ')), el('div', 'page', sheet));
+    main.append(el('h1', '', R.company), el('p', 'sum', R.amount), el('p', 'tag', R.event), el('p', 'facts', [R.what, R.impact || R.due].filter(Boolean).join(' ')), el('div', 'page', sheet));
   } else if (R.kind === 'ipo') {
     const cell = (k, v) => (v ? el('div', '', el('dt', '', k), el('dd', '', v)) : null);
     main.append(el('h1', '', R.headline), el('p', 'when', `${R.weekday}, ${R.today.day} ${R.today.month}`),

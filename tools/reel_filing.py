@@ -1,7 +1,7 @@
 """The filings of the day: which ones a reel shows, and the words of each that prove it.
 
 The pick is a rule, never a model (owner, 26 Dec 2026). Of what the ``LARGEST`` companies filed since the last
-evening run it takes order wins, buybacks approved, credit ratings moved, approvals granted and capacity added
+evening run it takes order wins, buybacks approved, credit ratings moved, approvals granted, capacity added and launches
 (``KINDS``; capacity by its size, or by what it costs where the line gives none: ``kind_of``): those with a value (``worth_telling``) largest first against the company's market value, then the rest
 by the company's size, one a company. An hourly run takes the best one not yet sent, the evening run what is left
 (``SLOTS``). The figure or name a post rests on must be found in the filing's own words, or the filing is passed over.
@@ -22,6 +22,7 @@ from screener.announcement_detail import amount_spans, form_text
 logger = logging.getLogger(__name__)
 
 LARGEST = 2000
+LAUNCH_LARGEST = 1000    # a launch has no figure to weigh it by, and small companies announce the most of them
 MIN_SHARE = 0.01
 ANY_COMPANY_CRORE = 100  # news at any company: ABB's order of Rs 271 crore is 0.2% of it (21 Dec 2026)
 MIN_CRORE = 25           # 1% of the smallest companies is an order of Rs 4 crore
@@ -37,7 +38,7 @@ MONTHS_SHOWN = 12
 _SIGN_OFF = re.compile(r"^(?:(?i:yours|thanking you|thank you|digitally signed|signature)\b|For (?:\S+ ){1,6}(?:Limited|Ltd))")
 #: Money that is not an order's value: what the company pays or spends (JSW Infra's port premium, 9 Dec 2026).
 _NOT_AN_ORDER = re.compile(r"premium|invest|project cost|capex|capital expenditure|guarantee|deposit|loan|penalt|\bfees?\b|bid", re.IGNORECASE)
-_ABBREVIATION = re.compile(r"(rs|cr|approx|no|nos|ltd|pvt|co|inr|m/s|mr|ms|dr|st)\.$", re.IGNORECASE)
+_ABBREVIATION = re.compile(r"(rs|cr|approx|no|nos|ltd|pvt|co|inr|m/s|mr|ms|dr|st|jr|sr|u\.s|inc)\.$", re.IGNORECASE)
 #: What the site's line must say for a post nobody checks: a win, not an amendment or a cancellation.
 _WON = re.compile(r"^(?:Won|Secured|Received|Bagged)\b(?!.*\b(?:cancel|terminat|amend|withdr|reduc))", re.IGNORECASE)
 _AGENCY = r"\[?(?:CRISIL|CARE|ICRA|IND|India Ratings|ACUITE|BWR|Brickwork|Infomerics)"
@@ -50,7 +51,19 @@ _WORKS = re.compile(r"\b(?:capacity|cap(?:ital )?ex|expansion|expand|plants?|fac
 _DECIDED = re.compile(r"^(?:Approved|Commissioned|Commenced|Started)\b(?!.*\bconstruction\b)", re.IGNORECASE)
 _INVESTED = re.compile(r"invest|cap(?:ital )?ex|capital (?:expenditure|outlay)|outlay|(?:project|total|estimated) cost|cost of", re.IGNORECASE)
 _APPROVED = re.compile(r"^(?:Received|Got)\b.*\b(?:(?:US)?FDA|CDSCO|DCGI|EMA|MHRA|Health Canada|ANVISA|TGA)\b.*\bapproval for\b", re.IGNORECASE)
-_VERB = re.compile(r"^(?:Won|Secured|Received|Bagged|Got|Commissioned|Commenced|Started|Declared|Added|Expanded|Approved|Upgraded)\b")
+#: A permit that opens something, by the words the site's line has for it, and the ones that are routine or paperwork.
+_PERMIT = re.compile(r"\bapprov(?:al|als|ed)\b|\bclearance\b|\blicen[cs]e\b|\bMAs?\b|\bmarketing authori[sz]ations?\b|\bCEPs?\b|\bconsent to operate\b"
+                     r"|\bNBFC certificate\b|\bregistration from SEBI\b", re.IGNORECASE)
+_PAPERWORK = re.compile(r"renew|(?:trading|listing|in-principle) approval|\bRERA\b|\bMTN\b|programme|equity shares|reclassif|corporate agent|\bISO\b|inspection|\bEIR\b"
+                        r"|empanel|free sale|scheme|merger|amalgamation|\bnotes?\b", re.IGNORECASE)
+_REGULATOR = re.compile(r"\b(COFEPRIS|CDSCO|DCGI|EMA|MHRA|Health Canada|ANVISA|TGA|RBI|SEBI|IRDAI|CCI|BIS|PMDA|IFSCA|DGCA|AERB)\b")
+_LAUNCHED = re.compile(r"\b(?:launch(?:ed|es)|unveil(?:ed|s))\b (?!of\b)", re.IGNORECASE)
+#: A launch that is advertising, paperwork or a sale of securities, not something new the company sells.
+_NOT_A_PRODUCT = re.compile(r"campaign|website|\boffers?\b|\bsale\b|report\b|\bissue\b|\bNCDs?\b|\bQIP\b|\bIPO\b|holidays|catalogue|results|collaboration|contest|to launch|themed"
+                            r"|collectors?\b|collector's|edition|brand film|logo", re.IGNORECASE)
+#: Where a filing's own words say it happened, for a post with no figure to look for.
+_HAPPENED = re.compile(r"^(?:launch\w*|unveil\w*|introduc\w*|approv\w*|receiv\w*|grant\w*|obtain\w*|secur\w*|gets?|got|new)$", re.IGNORECASE)
+_VERB = re.compile(r"^(?:Won|Secured|Received|Bagged|Got|Commissioned|Commenced|Started|Declared|Added|Expanded|Approved|Upgraded|Launched|Unveiled)\b")
 #: Not a firm order, whatever its label: Happy Forgings' "non-binding mandate" (23 Dec 2026), a memorandum of understanding.
 _NOT_FIRM = re.compile(r"non[- ]binding|memorandum of understanding|\bMoU\b|letter of intent|expression of interest", re.IGNORECASE)
 #: A buyback put off or dropped. Every public announcement of one says it "shall not be withdrawn", as the rules ask
@@ -65,6 +78,8 @@ _RELATED = re.compile(
 #: "Evey Trans Private Limited (EVEY) has received": who took it, by the name before the verb.
 _TOOK = re.compile(r"(?P<who>(?:[A-Z][\w&.'-]*\s+){1,6}(?:Limited|Ltd\.?|LLC|LLP|Inc\.?))\s*(?:\([^)]{1,60}\)\s*)?,?\s*(?:has|have)\s+(?:\w+ly\s+)?(?:been\s+)?"
                    r"(?:received|secured|won|bagged|awarded)\b")
+_NEXT = {"We", "Dear", "This", "Pursuant", "Please", "Sir", "Sir/", "Madam", "The", "Ref", "Ref:", "Ref.:", "Kindly"}  # what follows a title with no full stop
+_JOINING = {"and", "the", "for", "with", "from", "its", "into", "to", "of", "in", "a", "an", "on", "by", "at", "or", "as", "&"}
 _COMMON = {"the", "and", "private", "pvt", "limited", "ltd", "llc", "llp", "inc", "company", "india", "indian", "industries", "that", "inform", "sir",
            "madam", "sub", "dear", "you", "our"}
 #: The rating is a subsidiary's (Choice International's letter on Choice Finserv, 22 Dec 2026), not an agency
@@ -99,10 +114,10 @@ def worth_telling(value: float, cap: float) -> bool:
 
 def candidates(rows: list[dict[str, Any]], caps: dict[str, float], day: date) -> list[dict[str, Any]]:
     """The day's filings worth a post, best first; each new to the last month, and one a company."""
-    largest = set(sorted(caps, key=lambda symbol: -caps[symbol])[:LARGEST])
+    place = {symbol: n for n, symbol in enumerate(sorted(caps, key=lambda symbol: -caps[symbol]))}
     until = datetime.combine(day, RUN_AT)
     after = until - timedelta(days=1)  # the run is every evening, weekends too (owner, 26 Dec 2026)
-    known = [r for r in rows if r.get("event") in KINDS and r["symbol"] in largest and kind_of(r).worth(r)]
+    known = [r for r in rows if r.get("event") in KINDS and place.get(r["symbol"], LARGEST) < kind_of(r).largest and kind_of(r).worth(r)]
 
     def share(row: dict[str, Any]) -> float:
         return (row.get("value") or 0) * 1e7 / caps[row["symbol"]] if kind_of(row).valued else 0.0
@@ -113,7 +128,7 @@ def candidates(rows: list[dict[str, Any]], caps: dict[str, float], day: date) ->
 
     today = [r for r in known if after < _filed(r) <= until
              and (not kind_of(r).valued or (worth_telling(r["value"], caps[r["symbol"]]) and not refiled(r)))]
-    today.sort(key=lambda r: (-share(r), -caps[r["symbol"]], r["announced_at"]))
+    today.sort(key=lambda r: (-share(r), kind_of(r) is LAUNCH, -caps[r["symbol"]], r["announced_at"]))
     return today
 
 
@@ -202,6 +217,53 @@ def amount_quote(words: list[str], figures: Callable[[str], Iterator[tuple[int, 
         lead[0] = f"“{'' if whole else '…'}{lead[0]}"
         quotes.append((prose, [*lead, f"{amount}”"]))
     return max(quotes, key=lambda quote: quote[0], default=None)
+
+
+def _key(word: str) -> str:
+    """A word as it is compared: small, without its marks or a trade mark's."""
+    return re.sub(r"[^\w&+.-]", "", word.lower()).strip(".-_")
+
+
+def _starts(words: list[str], at: int) -> tuple[int, bool]:
+    """Where the sentence or title that ``words[at]`` stands in begins, and whether that is within a few words of it."""
+    for first in range(at, max(-1, at - 9), -1):
+        before = words[first - 1] if first else "."
+        if (words[first][:1] in "“\"‘'" or before[-1:] in ":;?!”\"•–" or _key(before) in {"that", "titled", "sub", "subject", "release"}
+                or (before.endswith(".") and not _ABBREVIATION.search(before))):
+            return first, True
+    return max(0, at - 5), False
+
+
+def named_quote(words: list[str], line: str, name: str = "") -> tuple[int, list[str]] | None:
+    """The filing's own sentence or title that says what ``line`` does, where there is no figure to look for: from its
+    beginning, four lines at most, with half of the line's words in it and all of ``name``. With it, how well it fits."""
+    told = {_key(word) for word in line.split() if len(_key(word)) > 1 and not _HAPPENED.match(_key(word))} - _COMMON - _JOINING
+    must = {_key(word) for word in name.split()} - _JOINING
+    best: tuple[int, list[str]] | None = None
+    for at in (i for i, word in enumerate(words) if _HAPPENED.match(_key(word))):
+        first, whole = _starts(words, at)
+        last = first
+        while last + 1 < min(len(words), first + 30):
+            ends = words[last][-1:] in "”\"" or (words[last].endswith(".") and not _ABBREVIATION.search(words[last])) or words[last + 1] in _NEXT or (
+                words[last + 1][:-1].isupper() and len(words[last + 1]) > 4 and words[last + 1].endswith(",") and not words[last].isupper())  # "MUMBAI,"
+            if last >= at and ends:
+                break
+            last += 1
+        said = [w.strip("“”\"") for w in words[first:last + 1]]
+        lines = wrap(said)[:4]
+        shown = " ".join(lines).split()
+        cut = len(shown) < len(said)
+        while cut and len(shown) > 3 and _key(shown[-1]) in _JOINING:
+            shown.pop()  # never ends on "to" or "and"
+        lines, held = wrap(shown), {_key(w) for w in shown}
+        if any(len(each) > LINE for each in lines) or not must <= held or len(told) < 2 or len(held & told) < max(2, 0.5 * len(told)):
+            continue
+        score = 10 * len(held & told) + 5 * whole + (not cut)
+        if best is None or score > best[0]:
+            lines[0] = f"“{'' if whole else '…'}{lines[0].lstrip('‘')}"
+            lines[-1] = lines[-1].rstrip(" .,;:’”•") + ("…”" if cut else "”")
+            best = (score, lines)
+    return best
 
 
 def page_window(words: list[tuple], quoted: list[int], width: float, height: float) -> Rect:
@@ -313,6 +375,8 @@ class Kind:
     valued: bool = False                               # ranked by its value against the company's
     never: re.Pattern | None = None                    # beside the figure
     voids: re.Pattern | None = None                    # anywhere in the filing
+    named: bool = False                                # proved by the filing's own sentence, not by a figure in it
+    largest: int = LARGEST                             # of companies of this rank by market value
 
 
 def _amount(row: dict[str, Any]) -> str:
@@ -374,7 +438,7 @@ RATING = Kind(
 APPROVAL = Kind(
     "approval", worth=lambda row: bool(_APPROVED.match(words_of(row))), figures=approval_figures,
     headline=lambda row: f"{'USFDA' if re.search('FDA', words_of(row)) else 'Regulator'} approval",
-    tag=lambda row, text: "Tentative approval" if re.search(r"tentative(?:ly)? approv", text, re.IGNORECASE) else "Approval granted",
+    tag=lambda row, text: "Tentative approval" if _tentative(row, text) else "Approval granted",
     sentence=lambda row, text: f"{_lower(words_of(row))}.",
 )
 CAPACITY = Kind(
@@ -390,16 +454,193 @@ INVESTMENT = Kind(
     tag=lambda row, text: "Investment approved" if words_of(row).startswith("Approved") else "New capacity",
     sentence=lambda row, text: f"{_lower(words_of(row))}, an investment of {_amount(row)}.",
 )
+#: An approval that names no drug: a factory cleared, a licence granted, Sakar's marketing authorisations (29 Dec 2026).
+PERMIT = Kind(
+    "approval", named=True,
+    worth=lambda row: bool(_PERMIT.search(words_of(row)) and not _PAPERWORK.search(words_of(row))),
+    figures=lambda row, form="": lambda text: iter(()),
+    headline=lambda row: _permit(words_of(row)),
+    tag=lambda row, text: "Tentative approval" if _tentative(row, text) else "Approval granted",
+    sentence=lambda row, text: f"{_lower(words_of(row))}.",
+)
+#: A launch, by its name: Coforge's product for insurers (29 Dec 2026). No figure is needed (owner, the same day).
+LAUNCH = Kind(
+    "launch", named=True, largest=LAUNCH_LARGEST,
+    worth=lambda row: bool(_LAUNCHED.search(f"{words_of(row)} ") and not _NOT_A_PRODUCT.search(words_of(row))),
+    figures=lambda row, form="": lambda text: iter(()),
+    headline=lambda row: _launched(words_of(row)) or "New launch",
+    tag=lambda row, text: "Launch" if _launched(words_of(row)) else f"Announced {_filed(row).day} {_filed(row).strftime('%b')}",
+    sentence=lambda row, text: f"{_lower(words_of(row))}.",
+)
 #: The site's event -> its kind. An event not here is never posted.
-KINDS = {"order_win": ORDER, "buyback": BUYBACK, "approval_granted": APPROVAL, "capacity_added": CAPACITY, "capacity_expansion": CAPACITY,
+KINDS = {"order_win": ORDER, "buyback": BUYBACK, "approval_granted": APPROVAL, "launch": LAUNCH, "capacity_added": CAPACITY, "capacity_expansion": CAPACITY,
          **dict.fromkeys(("rating_upgrade", "rating_downgrade", "outlook_raised", "outlook_lowered"), RATING)}
 WORSE = {"rating_downgrade", "outlook_lowered"}
 
 
 def kind_of(row: dict[str, Any]) -> Kind:
-    """The kind of a filing whose event is in ``KINDS``: capacity whose line gives no MW or tonnes is told by its cost."""
+    """The kind of a filing whose event is in ``KINDS``: capacity whose line gives no MW or tonnes is told by its cost,
+    and an approval that names no drug by the filing's own sentence."""
     kind = KINDS[row["event"]]
+    if kind is APPROVAL and not APPROVAL.worth(row):
+        return PERMIT
     return INVESTMENT if kind is CAPACITY and not capacity_of(words_of(row)) else kind
+
+
+def _tentative(row: dict[str, Any], text: str) -> bool:
+    """Whether the USFDA's approval waits on a patent. Alembic's letters on final ones count its tentative ones too."""
+    if re.search("tentative", words_of(row), re.IGNORECASE):
+        return True
+    return bool(re.search(r"tentative(?:ly)? approv", text, re.IGNORECASE)) and not re.search(r"final approval (?:from|for|by|of)\b", text, re.IGNORECASE)
+
+
+def _name(row: dict[str, Any]) -> str:
+    """What a quote must name: the drug approved, or the thing launched."""
+    kind, words = kind_of(row), words_of(row)
+    return words.partition(" for ")[2].partition(" ")[0] if kind is APPROVAL else (kind is LAUNCH and _launched(words)) or ""
+
+
+def _permit(words: str) -> str:
+    regulator = _REGULATOR.search(words)
+    what = "licence" if re.search(r"licen[cs]e", words, re.IGNORECASE) else "approval"
+    if regulator:
+        return f"{regulator[1]} {what}"
+    if re.search(r"FDA\b", words) and not re.search("Maharashtra|state", words, re.IGNORECASE):
+        return f"USFDA {what}"
+    return "Green clearance" if re.search("environment", words, re.IGNORECASE) else f"New {what}s" if re.search(r"\bMAs\b|approvals", words) else f"New {what}"
+
+
+def _launched(words: str) -> str | None:
+    """The name of what was launched, where the line gives one short enough to lead a post: "Coforge Lexicon"."""
+    after = _LAUNCHED.split(f"{words} ", maxsplit=1)[1]
+    name = re.split(r",| (?:for|in|on|to|at|with|of|from|through|as|across|that|against) ", after)[0].strip(" '\"")
+    return name if re.match(r"[A-Z](?!hase\b)", name) and len(name) <= 22 else None
+
+
+# --- what it means for the company --------------------------------------------
+@dataclass(frozen=True)
+class Size:
+    """The company beside its news: its market value in rupees, and the sales of its last four filed quarters."""
+
+    cap: float | None = None
+    sales: float | None = None
+
+
+#: SEBI's form asks what an approval means to the company; its answer, and what a launch says it is for.
+_RELEVANCE = re.compile(r"impact ?/ ?relevance of such approval ?/ ?licen[cs]e to the listed entity[:.]?\s*(.{20,400})", re.IGNORECASE)
+_ENABLES = re.compile(r"\b(?:enables?|allows?|permits?|authori[sz]es?|authori[sz]ing|enabling|allowing) (?:the Company|it|us|[A-Z]\w+) to ([a-z][^.;]*)")
+_AIM = re.compile(r"\bto ((?:help|address|accelerate|revive|bring|support|enable|offer|scale|modernis?z?e|transform|simplify|reduce|improve|protect|connect|treat|speed|cut|power"
+                  r"|make|give|strengthen|meet|solve|tackle|boost|expand)\b[^.”\";:|•]{8,120})", re.IGNORECASE)
+#: What a title says the news does: "Airtel launches virtual IPTV service, eliminating the need for a set-top box".
+_DOES = {"eliminating": "removes", "adding": "adds", "marking": "marks", "expanding": "expands", "offering": "offers", "bringing": "brings", "giving": "gives",
+         "making": "makes", "enabling": "enables", "strengthening": "strengthens", "opening": "opens", "opens": "opens", "expands": "expands", "strengthens": "strengthens"}
+_DOING = re.compile(rf"\b({'|'.join(_DOES)}) (?!(?:that|which|is|are|was|to|from|for|and|in|of|on|by|with)\b)([^.”\";:|•]{{8,120}})", re.IGNORECASE)
+_HOMES = re.compile(r"\b(?:GDV|gross development value)\b", re.IGNORECASE)
+_DRUG_SALES = re.compile(r"(?:annual sales|market size)[^.$]{0,30}?(?:US ?\$|USD|\$) ?([\d,]+(?:\.\d+)?) ?(million|billion)", re.IGNORECASE)
+#: Praise, not a fact: "marks a significant step towards", "opens up significant growth opportunities".
+_PRAISE = re.compile(r"significant|strategic|leading|leader|pioneer|world-class|milestone|step (?:towards|forward)|growth|opportunit|\bbest\b|journey|commitment|vision|unparallel|unmatched|strong"
+                     r"|new era|trusted|seamless|next level|shareholder|value creation", re.IGNORECASE)
+_PLACES = {"India", "Indian", "India's", "Africa", "African", "Europe", "European", "Asia", "Mexico", "Japan", "America", "American", "Middle", "East", "UK", "Germany", "Canada"}
+IMPACT = 84  # characters a reel can show, without the line under it
+
+
+def _short(words: str) -> str | None:
+    """The words up to the limit, ended where a clause does; None when no clause ends soon enough."""
+    words = re.sub(r"\s+", " ", words).strip(" ,.-–‘’'")
+    if _PRAISE.search(words):
+        return None
+    if len(words) <= IMPACT - 14:
+        return words or None
+    ends = [m.start() for m in re.finditer(r", | (?:while|which|including|thereby) ", words) if 20 <= m.start() <= IMPACT - 14]
+    return words[:ends[-1]].rstrip(" ,") if ends else None
+
+
+def _plain_case(words: str, text: str, line: str) -> str:
+    """A Title Case phrase as a sentence has it: a word is small where the filing also writes it small, and stays as it
+    is in a place's name or one the site's line has. Empty when a word is left that could be either."""
+    each = words.split()
+    if sum(w[:1].isupper() for w in each[:6]) < 0.5 * len(each[:6]):
+        return words
+    kept = {w.strip(",.") for w in line.split()} | _PLACES
+    plain = [w.lower() if w[:1].isupper() and w[1:].strip("'’,").islower() and w.strip(",") not in kept
+             and re.search(rf"(?<![\w-]){re.escape(w.lower().strip(chr(39) + '’,'))}\b", text) else w for w in each]
+    unsure = any(w[:1].isupper() and w[1:].strip("'’,").islower() and w.strip(",") not in kept for w in plain)
+    return "" if unsure else " ".join(plain)
+
+
+def _of_sales(what_is: str, value: float, size: Size) -> str | None:
+    """A sum in crore beside the company's sales of a year, or beside its market value where none are filed."""
+    base, what = (size.sales, "its yearly sales") if size.sales else (size.cap, "its market value")
+    if not base:
+        return None
+    share = 100 * value * 1e7 / base
+    if share >= 150:
+        return f"{what_is} is {_rounded(share / 100, 1):g} times {what}."
+    return f"{what_is} is {_rounded(share, 0 if share >= 10 else 1):g}% of {what}." if share >= 0.1 else None
+
+
+def _drug_impact(row: dict[str, Any], text: str) -> str | None:
+    """The size of the market an American approval opens, as the company's letter gives it, or that it is open."""
+    if "FDA" not in words_of(row):
+        return None
+    sold = _DRUG_SALES.search(text)
+    if sold:
+        million = float(sold[1].replace(",", "")) * (1000 if sold[2].lower() == "billion" else 1)
+        return f"A ${_rounded(million / 1000, 1):g} billion US market." if million >= 1000 else f"A ${_rounded(million, 0):g} million US market."
+    return "US sales wait for patents." if _tentative(row, text) else "It can now be sold in the US."
+
+
+def _said_impact(text: str) -> str | None:
+    """What an approval lets the company do, in the filing's own words."""
+    answer = _RELEVANCE.search(text)
+    enabled = _ENABLES.search(answer[1] if answer else text)
+    said = enabled and _short(enabled[1])
+    return f"It can now {said}." if said else None
+
+
+def _aim(row: dict[str, Any], text: str) -> str | None:
+    """What a launch or an approval is for, from the filing's title or first sentence on it. It is the company's own
+    claim, and what it hopes for is told as an aim."""
+    named = {_key(w) for w in words_of(row).split() if len(_key(w)) > 2} - _COMMON - _JOINING
+    for start in (m.end() for m in re.finditer(r"\b(?:launch|unveil|introduc|approv|receiv)\w*", text, re.IGNORECASE)):
+        title = re.split(r"[.”\"](?:\s|$)|’ (?=[a-z])", text[start:start + 260])[0]
+        if len({_key(w) for w in title.split()} & named) < min(2, len(named)):
+            continue  # another launch, or the company's boilerplate
+        aim, does = _AIM.search(title), _DOING.search(title)
+        if aim and (said := _plain_case(_short(aim[1]) or "", text, words_of(row))):
+            return f"It aims to {said[:1].lower()}{said[1:]}."
+        if does and (said := _plain_case(_short(does[2]) or "", text, words_of(row))):
+            return f"It {_DOES[does[1].lower()]} {said}."
+    return None
+
+
+def impact(row: dict[str, Any], text: str, size: Size) -> str | None:
+    """What the news means for the company, by a rule and from what is filed: never an opinion of the share."""
+    kind, text = kind_of(row), re.sub(r"\s+", " ", text)
+    if kind is BUYBACK:
+        share = re.search(r"\(([\d.]+)% of market cap\)", row["title"])  # as the site gives it, at the price of its day
+        return f"Up to {float(share[1]):g}% of the company." if share else None
+    if kind.valued:
+        return _of_sales("The order" if kind is ORDER else "The cost", row["value"], size)
+    said = {RATING.name: lambda: {"rating_upgrade": "Its loans can get cheaper.", "rating_downgrade": "Its loans can cost more.",
+                                  "outlook_raised": "An upgrade may follow.", "outlook_lowered": "A downgrade may follow."}[row["event"]],
+            APPROVAL.name: lambda: _drug_impact(row, text) or _said_impact(text) or _aim(row, text),
+            LAUNCH.name: lambda: f"Homes worth {_amount(row)} to sell." if row.get("value") and _HOMES.search(text) else _aim(row, text)}.get(kind.name, lambda: None)()
+    if said or not size.sales:
+        return said
+    return f"The company sells ₹{_grouped(size.sales / 1e7)} cr a year."
+
+
+def _rounded(number: float, places: int) -> float:
+    from screener.numeric import round_half_up  # pandas, which the jobs that narrate and post do not install
+
+    return round_half_up(number, places)
+
+
+def _grouped(number: float) -> str:
+    from tools.reel_data import grouped
+
+    return grouped(number)
 
 
 def due_month(text: str, filed: date) -> tuple[str, list[str]] | None:
@@ -438,7 +679,11 @@ def proof(row: dict[str, Any], rows: Iterable[dict[str, Any]], fetch: Callable[[
             best: tuple[int, int, list[str]] | None = None
             for number, words in enumerate(pages):
                 size = document[number].rect
-                found = amount_quote([w[4] for w in words], figures, kind.never) if size.height > size.width else None
+                said = [w[4] for w in words]
+                if size.height <= size.width:
+                    continue
+                found = named_quote(said, words_of(row), _name(row)) if kind.named or kind is APPROVAL else None
+                found = found or (None if kind.named else amount_quote(said, figures, kind.never))
                 if not found or (best and found[0] <= best[0]):
                     continue
                 try:
@@ -481,7 +726,7 @@ def winner(text: str) -> str:
 
 def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date, *, name_of: Callable[[str], str],
                    fetch: Callable[[str], Path], read_that_day: Callable[[date], int], limit: int = len(SLOTS),
-                   sent: Callable[[str], bool] = lambda symbol: False) -> list[dict[str, Any]]:
+                   sent: Callable[[str], bool] = lambda symbol: False, sales: Callable[[str], float | None] = lambda symbol: None) -> list[dict[str, Any]]:
     """The day's posts, best first, but for the companies already ``sent`` today. A filing that cannot be read or
     proved is passed over, never the rest with it."""
     stories: list[dict[str, Any]] = []
@@ -498,15 +743,18 @@ def filing_stories(rows: list[dict[str, Any]], caps: dict[str, float], day: date
         if not found:
             continue
         company = name_of(row["symbol"])
-        stories.append(filing_story(row, found, company=company, read_that_day=read_that_day))
+        stories.append(filing_story(row, found, company=company, read_that_day=read_that_day,
+                                    size=Size(caps.get(row["symbol"]), sales(row["symbol"]))))
     return stories
 
 
-def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, read_that_day: Callable[[date], int]) -> dict[str, Any]:
+def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, read_that_day: Callable[[date], int],
+                 size: Size = Size()) -> dict[str, Any]:  # noqa: B008 -- frozen
     kind, filed = kind_of(row), found["filed"]
     when = f"{filed.day} {filed.strftime('%b %Y')}"
     due = due_month(found["text"], filed) if kind is ORDER else None
     awarded = someone_elses(found["text"], company) if kind is ORDER else None
+    means = impact(row, found["text"], size)
     what = f"Buyback{_price(row, found['text'])}." if kind is BUYBACK else f"{words_of(row)}."
     return {
         "kind": "filing",
@@ -515,14 +763,16 @@ def filing_story(row: dict[str, Any], found: dict[str, Any], *, company: str, re
         "amount": kind.headline(row),
         "event": kind.tag(row, found["text"]),
         **({"tone": "down"} if row["event"] in WORSE else {}),
-        "proof": "Straight from the filing.",
+        "type": kind.name,
+        **({"impact": means} if means else {}),
         "source": {"url": found["url"], "page": found["page"]},
         "quote": found["quote"],
         "what": what,
         **({"due": f"Deliveries run to {due[0]}.", "months": due[1]} if due
-           else {"count": f"1 of {read_that_day(filed)} filings that day."}),
+           else {} if means else {"count": f"1 of {read_that_day(filed)} filings that day."}),
         "note": f"Source: NSE filing, {when}. Not investment advice.",
         "caption": "\n\n".join([f"{company}: {kind.sentence(row, found['text'])}" + (f" It was awarded to {awarded}." if awarded else ""),
+                                *([means] if means else []),
                                 f"In the filing: “{quoted_words(found['quote'])}”",
                                 f"Source: NSE filing, {when}. Not investment advice."]),
         "tags": [re.sub(r"[^A-Za-z0-9]", "", row["symbol"]), "NSE", "Nifty", "StockMarketIndia"],

@@ -244,6 +244,36 @@ def flows_story(rows: list[dict[str, Any]], deal_day: dict[str, Any] | None, day
     }
 
 
+def yearly_sales(read, day: date) -> Callable[[str], float | None]:
+    """A company's sales, in rupees, over its last four filed quarters, all on one basis (the group's first), from the
+    Results page's objects; None for a bank, a half-yearly filer or a company with a quarter missing."""
+    ends: list[date] = []
+    end = date(day.year, 3 * ((day.month - 1) // 3) + 1, 1) - timedelta(days=1)
+    while len(ends) < 5:
+        ends.append(end)
+        end = date(end.year, end.month - 2, 1) - timedelta(days=1)
+    held: dict[tuple[str, int], dict[str, float]] = {}
+    for end in ends:
+        try:
+            lines = read(f"live/NSE/results-lines/{end}.json")
+        except FileNotFoundError:
+            continue
+        for row in (dict(zip(lines["fields"], cells, strict=False)) for cells in lines["rows"]):
+            if row.get("revenue") and not row.get("period_days") and row.get("net_interest_income") is None:
+                held.setdefault((row["symbol"], row["is_consolidated"]), {})[row["period_end"]] = row["revenue"]
+
+    def sales(symbol: str) -> float | None:
+        for basis in (1, 0):
+            quarters = held.get((symbol, basis), {})
+            for first in (0, 1):  # the last quarter may not be filed yet
+                year = [quarters.get(end.isoformat()) for end in ends[first:first + 4]]
+                if all(year):
+                    return sum(year)  # type: ignore[arg-type]
+        return None
+
+    return sales
+
+
 def filings(day: date, read, sent: Callable[[str], bool], *, at_once: bool = False) -> dict[str, dict[str, Any]]:
     """The day's filings not sent yet, by name: each with the time it goes out, or the best one, to go out at once."""
     from screener.nse_archive import download
@@ -263,7 +293,7 @@ def filings(day: date, read, sent: Callable[[str], bool], *, at_once: bool = Fal
             read("live/NSE/announcements.json")["rows"], caps, day, name_of=name_of,
             fetch=lambda url: download(url, Path(folder)),
             read_that_day=lambda filed: len(read(f"live/NSE/announcements-day/{filed}.json")["rows"]),
-            sent=lambda symbol: sent(name(symbol)), **({"limit": 1} if at_once else {}))
+            sales=yearly_sales(read, day), sent=lambda symbol: sent(name(symbol)), **({"limit": 1} if at_once else {}))
     if at_once:
         return {name(story["symbol"]): story for story in found}
     return {name(story["symbol"]): {**story, "publish_at": datetime.combine(day + timedelta(days=after), at, IST).isoformat()}

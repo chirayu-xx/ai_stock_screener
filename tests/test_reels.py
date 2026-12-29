@@ -13,15 +13,18 @@ import pymupdf
 from tools import buffer_post
 from tools.buffer_post import IST, Buffer, NotSent, caption_for, our_channels, send, still_true, x_length
 from tools.build_reel import SENT, filing_page
-from tools.reel_data import flows_story, grouped, ipo_story, issue_stories, stories
+from tools.reel_data import flows_story, grouped, ipo_story, issue_stories, stories, yearly_sales
 from tools.reel_filing import (
     KINDS,
     SLOTS,
+    Size,
     amount_quote,
     due_month,
     filing_stories,
     filing_story,
+    impact,
     kind_of,
+    named_quote,
     order_figures,
     quoted_words,
     ranked,
@@ -238,6 +241,111 @@ class KindTests(unittest.TestCase):
             self.assertFalse(self.worth(filed("approval_granted", title)), title)
 
 
+class NamedTests(unittest.TestCase):
+    """Filings with no figure: launches and approvals (owner, 29 Dec 2026)."""
+
+    COFORGE = ("please find enclosed press release of the Company announcing that “Coforge launches agentic state and product rollout to help insurers "
+               "turn new markets into revenue faster.” We request you to take the above on record.")
+
+    def test_what_counts_as_a_launch(self):
+        for title in ("Launched agentic state and product rollout for insurers", "Unveiled LTN Compute with NVIDIA", "Mappls launched Mappls World, a 3D World AI app"):
+            self.assertTrue(kind_of(row := filed("launch", title)).worth(row), title)
+        for title in ("Launched 'Take Strides' brand campaign", "Launched new corporate website", "Launched FY2025-26 ESG Report", "Launched 4th public issue of NCDs",
+                      "To launch luxury residential project in Hennur", "Approved financial results for quarter"):
+            self.assertFalse(kind_of(row := filed("launch", title)).worth(row), title)
+
+    def test_what_counts_as_an_approval(self):
+        for title in ("Received 4 new MAs and 1 API CEP for Carboplatin injection", "Received COFEPRIS approval for its oncology API facility", "RBI granted AD-II licence to Mufin"):
+            self.assertTrue(kind_of(row := filed("approval_granted", title)).worth(row), title)
+        for title in ("IRDAI renewed corporate agent license", "NSE and BSE granted trading approval for 3,00,000 equity shares", "Subsidiary got RERA certificates for 3 projects"):
+            self.assertFalse(kind_of(row := filed("approval_granted", title)).worth(row), title)
+
+    def test_the_words_that_lead_the_post(self):
+        for event, title, said in (
+            ("launch", "Launched Coforge Lexicon for banking", ("Coforge Lexicon", "Launch")), ("launch", "Launched virtual IPTV service in Chandigarh", ("New launch", "Announced 17 Dec")),
+            ("launch", "Launched Phase 1 of Prestige Falcon City", ("New launch", "Announced 17 Dec")),
+            ("approval_granted", "Received 4 new MAs and 1 API CEP", ("New approvals", "Approval granted")), ("approval_granted", "Received BIS licence for frames", ("BIS licence", "Approval granted")),
+        ):
+            row = filed(event, title)
+            self.assertEqual((kind_of(row).headline(row), kind_of(row).tag(row, "")), said, title)
+
+    def test_the_filings_own_title_is_quoted_from_its_beginning(self):
+        found = named_quote(self.COFORGE.split(), "Launched agentic state and product rollout for insurers")
+        self.assertEqual(found[1], ["“Coforge launches agentic", "state and product", "rollout to help insurers", "turn new markets…”"])
+        self.assertIsNone(named_quote(["The", "Company", "launches", "a", "new", "website", "for", "its", "investors", "today"], "Launched Armado tricycle in Angola"))
+        self.assertIsNone(named_quote(["The", "company", "launched", "its", "engineering", "organization", "today."], "Launched Cereleon, an engineering organization", "Cereleon"))
+
+    def test_a_final_approval_is_not_called_tentative_for_the_ones_a_company_counts(self):
+        row = filed("approval_granted", "Received USFDA approval for Bosutinib Tablets")
+        final = "has received final approval from the USFDA. Alembic has 249 approvals (232 final approvals and 17 tentative approvals)"
+        self.assertEqual(kind_of(row).tag(row, final), "Approval granted")
+        self.assertEqual(kind_of(row).tag(row, "has received tentative approval from the USFDA"), "Tentative approval")
+
+    def test_launches_come_last_and_from_larger_companies(self):
+        rows = [filed("launch", "Launched Acme One in India", symbol="AAA"), filed("approval_granted", "Received BIS licence for frames", symbol="BBB"), order("CCC", "17T10:00:00", 300)]
+        self.assertEqual([r["symbol"] for r in ranked(rows, RankTests.CAPS, date(2026, 12, 17))], ["CCC", "BBB", "AAA"])
+        many = {f"S{n}": 1e12 - n for n in range(1000)} | {"AAA": 1e11, "BBB": 1e11, "CCC": 1e11}
+        self.assertEqual([r["symbol"] for r in ranked(rows, many, date(2026, 12, 17))], ["CCC", "BBB"])
+
+
+class ImpactTests(unittest.TestCase):
+    SIZE = Size(cap=1e11, sales=5e10)  # Rs 10,000 cr and Rs 5,000 cr
+
+    def said(self, event, title, text="", size=SIZE, **extra):
+        return impact(filed(event, title, **extra), text, size)
+
+    def test_a_sum_beside_a_years_sales(self):
+        def of(value, size=self.SIZE):
+            return self.said("order_win", "₹1 cr · Won order for cables", size=size, value=value)
+
+        self.assertEqual([of(v) for v in (2550, 120, 9000)],
+                         ["The order is 51% of its yearly sales.", "The order is 2.4% of its yearly sales.", "The order is 1.8 times its yearly sales."])
+        self.assertEqual(of(300, Size(cap=1e11)), "The order is 3% of its market value.")
+        self.assertIsNone(of(300, Size()))
+        self.assertEqual(self.said("capacity_expansion", "₹500 cr · Approved capacity expansion of gears", value=500), "The cost is 10% of its yearly sales.")
+
+    def test_a_buyback_and_a_rating(self):
+        self.assertEqual(self.said("buyback", "₹50 cr (5.0% of market cap) · Buyback at ₹200 a share · Approved buyback of equity shares", value=50), "Up to 5% of the company.")
+        self.assertEqual(self.said("rating_upgrade", "AA-/Stable → AA/Stable · CRISIL upgraded it"), "Its loans can get cheaper.")
+
+    def test_an_american_approval_by_the_market_its_letter_gives(self):
+        title = "Received USFDA approval for Bosutinib Tablets"
+        for text, said in (("had estimated annual sales of USD 58 million in the U.S.", "A $58 million US market."), ("market size of US$ 1,395 million", "A $1.4 billion US market."),
+                           ("has received final approval from the USFDA", "It can now be sold in the US."), ("has received tentative approval", "US sales wait for patents.")):
+            self.assertEqual(self.said("approval_granted", title, text), said)
+
+    def test_what_a_licence_lets_the_company_do_from_sebis_own_question(self):
+        text = "Impact/relevance of such approval/license to the listed entity The licence enables the Company to manufacture and sell propylene glycol. Period"
+        self.assertEqual(self.said("approval_granted", "Received licence to manufacture Propylene Glycol", text), "It can now manufacture and sell propylene glycol.")
+
+    def test_what_a_launch_is_for_in_the_companys_own_title(self):
+        self.assertEqual(self.said("launch", "Launched agentic state and product rollout for insurers", NamedTests.COFORGE), "It aims to help insurers turn new markets into revenue faster.")
+        self.assertEqual(self.said("launch", "Launched virtual IPTV service in Chandigarh", "‘Airtel launches virtual IPTV service, eliminating the need for a set-top box’ being issued"),
+                         "It removes the need for a set-top box.")
+        self.assertEqual(self.said("launch", "₹800 cr (18.3% of market cap) · Launched Purva Hallmark in Bengaluru", "with a GDV of ₹800 crore", value=800), "Homes worth ₹800 cr to sell.")
+
+    def test_an_offering_is_a_thing_not_what_it_does(self):
+        text = "LTM launches BlueVerse QuantumAssure, an offering that helps enterprises identify risks."
+        self.assertEqual(self.said("launch", "Launched BlueVerse QuantumAssure", text), "The company sells ₹5,000 cr a year.")
+
+    def test_praise_is_not_an_impact(self):
+        text = "L&T unveils LTN Compute with NVIDIA, marking a significant step towards India’s AI future."
+        self.assertEqual(self.said("launch", "Unveiled LTN Compute with NVIDIA", text), "The company sells ₹5,000 cr a year.")
+
+    def test_a_years_sales_are_four_quarters_on_one_basis(self):
+        def read(path):
+            end = path[-15:-5]
+            rows = [["AAA", end, 1, None, 1e9, None], ["BBB", end, 1, None, 1e9, 5e8], ["CCC", end, 0, None, 2e9, None], ["HALF", end, 0, 182, 9e9, None]]
+            if end == "2026-06-30":
+                rows.append(["DDD", end, 1, None, 1e9, None])
+            if end == "2025-09-30":
+                raise FileNotFoundError(path)
+            return {"fields": ["symbol", "period_end", "is_consolidated", "period_days", "revenue", "net_interest_income"], "rows": rows}
+
+        sales = yearly_sales(read, date(2026, 12, 29))
+        self.assertEqual([sales(s) for s in ("AAA", "CCC", "BBB", "DDD", "HALF", "ZZZ")], [4e9, 8e9, None, None, None, None])
+
+
 class FilingStoryTests(unittest.TestCase):
     BODY = ("The total value of these orders", "is Rs. 300 crore only.")
 
@@ -268,7 +376,9 @@ class FilingStoryTests(unittest.TestCase):
     def test_a_story_and_its_page_cut_above_the_signature(self):
         story, page = self.story()
         self.assertEqual(story["quote"], ["“The total value of these", "orders is", "Rs. 300 crore”"])
-        self.assertEqual((story["amount"], story["event"], story["count"]), ("₹300 cr", "Order win", "1 of 433 filings that day."))
+        self.assertEqual((story["amount"], story["event"], story["impact"]), ("₹300 cr", "Order win", "The order is 3% of its market value."))
+        self.assertNotIn("count", story)
+        self.assertNotIn("traight from", json.dumps(story))
         self.assertIn("Acme: won order for cables, worth ₹300 cr.", story["caption"])
         self.assertLess(page["size"][1], 300)
         self.assertEqual(len(page["marks"]), 2)
@@ -499,6 +609,18 @@ class VoiceTests(unittest.TestCase):
             ({"event": "Capacity approved", "amount": "30 mtpa"}, "Acme Industries has approved 30 mtpa of new capacity."),
         ):
             self.assertEqual(headline({**self.STORY, **change})[0], said)
+
+    def test_a_filing_says_what_it_is_and_then_what_it_means(self):
+        said = [cue.texts for cue in cues({**self.STORY, "impact": "The order is 51% of its yearly sales."})]
+        self.assertEqual((said[1][0], said[2]), ("It's for 700 buses from the city.", ("The order is 51% of its yearly sales.",)))
+        due = cues({**self.STORY, "impact": "Up to 5% of the company.", "due": "Deliveries run to June 2027."})[2].texts
+        self.assertEqual(due, ("That's up to 5% of the company. Deliveries run to June 2027.", "That's up to 5% of the company.", "Deliveries run to June 2027."))
+        launch = {**self.STORY, "type": "launch", "event": "Launch", "amount": "Acme One"}
+        self.assertEqual(headline(launch)[0], "Acme Industries has launched Acme One.")
+        self.assertEqual(headline({**launch, "event": "Announced 17 Dec"})[0], "Acme Industries has a new launch.")
+        self.assertEqual(headline({**self.STORY, "event": "Approval granted", "amount": "COFEPRIS approval"})[0], "Acme Industries has received COFEPRIS approval.")
+        self.assertEqual(headline({**self.STORY, "event": "Approval granted", "amount": "New approvals"})[0], "Acme Industries has received new approvals.")
+        self.assertEqual(spoken("A $1.4 billion US market"), "A 1.4 billion dollar U S market")
 
     def test_the_detail_is_a_sentence(self):
         for what, said in (

@@ -62,7 +62,7 @@ def caption_for(service: str, caption: str, tags: list[str]) -> str:
     paragraphs = caption.split("\n\n")
     if service == "instagram":
         return text(paragraphs, INSTAGRAM_TAGS)
-    for kept in (paragraphs, [paragraphs[0], paragraphs[-1]]):
+    for kept in (paragraphs, [*paragraphs[:-2], paragraphs[-1]], [paragraphs[0], paragraphs[-1]]):  # the quote goes first
         for count in range(len(tags), min(2, len(tags)) - 1, -1):
             if x_length(text(kept, count)) <= X_LIMIT:
                 return text(kept, count)
