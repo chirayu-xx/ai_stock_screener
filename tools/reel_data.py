@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 
 from screener.numeric import round_half_up
 from tools.build_reel import REELS, SENT
-from tools.reel_filing import SLOTS, filing_stories
+from tools.reel_filing import SLOTS, NoneOpened, filing_stories
 from tools.reel_reading import Ask, reader
 from tools.storage_peek import readable
 
@@ -337,8 +337,12 @@ def main() -> int:
             raise FileNotFoundError(f"{path} is not in R2")
         return json.loads(readable(body))
 
-    picked = stories(args.kind, args.date, read, lambda name: store.get(SENT.format(name)) is not None, at_once=args.next,
-                     ask=reader(requests.Session(), credentials()) if os.environ.get("REELS_AI_IMPACT") == "true" else None)
+    try:
+        picked = stories(args.kind, args.date, read, lambda name: store.get(SENT.format(name)) is not None, at_once=args.next,
+                         ask=reader(requests.Session(), credentials()) if os.environ.get("REELS_AI_IMPACT") == "true" else None)
+    except NoneOpened as exc:  # the workflow turns the run red, and still sends what else it has
+        logger.error("%s", exc)
+        return 1
     if not picked:
         logger.warning("No %s story for %s", args.kind, args.date)
     (REELS / "data").mkdir(exist_ok=True)
