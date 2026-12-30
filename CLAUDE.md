@@ -491,7 +491,8 @@ the scheduled workflows set the same flag.
   add a company's wording here: a mistake is fixed in what the model is told or in what every answer means. The placers
   (`PLACERS`) are free and none is a GLM, which is what read the figures; the paid one is asked only within
   `--place-max-cost` (0). A plan is management's latest word: a placed later document's target replaces an older one. Tonnes and
-  counts said of the standalone company fill the periods a line lacks; money and margins never do. Design and the hand
+  counts said of the standalone company fill the periods a line lacks; money and margins never do. `--unplace --symbols …`
+  takes a company's placing back. Design and the hand
   check: `docs/figure_accuracy_design.md`.
 - **A company's yearly research spend is read from its annual report, no model, into one R2 object; only the admins' Cupel's Blend reads it.**
   `workers/research_spend.py` (a step of the Company figures workflow, 40 reports a run) reads each newest `annual_report` link

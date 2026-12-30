@@ -393,6 +393,19 @@ class PlaceTests(unittest.TestCase):
         counts = self.place(self.placers({"one:free": "iron ore", "two:free": "iron ore"}), call(plan()), books(), text=text)
         self.assertEqual((counts["documents not to be had"], counts["kept"]), (1, 1))
 
+    def test_a_placing_can_be_taken_back(self):
+        said = call(plan())
+        as_read = json.dumps(said["facts"])
+        self.place(self.placers({"one:free": "Pellets", "two:free": "Pellets"}), said, books())
+        kept = {}
+        self.repo.store_settled_facts = lambda symbol, reading: kept.update({reading["source_id"]: reading["facts"]})
+        self.assertEqual(worker.unplace(self.repo, {"ORE"}), 2)
+        self.assertEqual(json.dumps(kept["call"]), as_read)
+
+    def test_taking_back_needs_the_companies_named(self):
+        with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+            worker.main(["--unplace"])
+
     def test_none_of_the_placers_is_the_model_that_read_the_figures(self):
         self.assertFalse([model for model in (*worker.PLACERS, worker.PAID_PLACER) if "glm" in model])
         self.assertTrue(all(model.endswith(":free") for model in worker.PLACERS))

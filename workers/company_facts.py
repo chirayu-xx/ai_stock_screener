@@ -23,6 +23,7 @@ Usage::
     python -m workers.company_facts --recheck                  # stored figures through today's checks; asks no model
     python -m workers.company_facts --names                    # sort the stored names, then re-fold; reads no document
     python -m workers.company_facts --place --symbols LLOYDSME # put stored figures on the company's own lines, then re-fold
+    python -m workers.company_facts --unplace --symbols LLOYDSME  # take that back: every figure as it was read
 """
 
 from __future__ import annotations
@@ -377,6 +378,18 @@ def place(repository, placers: Placers, symbols, industries: dict[str, str], tex
     return dict(counts)
 
 
+def unplace(repository, symbols) -> int:
+    """Take back every placing of these companies' figures: each is again as it was read. How many documents changed."""
+    changed = 0
+    for symbol in sorted(symbols):
+        for reading in repository.fact_readings(symbol):
+            if any("placed" in fact for fact in reading["facts"]):
+                facts = [{name: value for name, value in fact.items() if name != "placed"} for fact in reading["facts"]]
+                repository.store_settled_facts(symbol, {**reading, "facts": facts})
+                changed += 1
+    return changed
+
+
 def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: int = DEFAULT_WORKERS,
         free_left: int | None = None, deadline: float | None = None) -> tuple[dict[str, int], set[str]]:
     """``(counts, symbols read)`` after reading up to ``limit`` documents; ``text_of`` gives one's text and, for a deck,
@@ -440,9 +453,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--publish-all", action="store_true", help="rebuild every company's file; read nothing")
     parser.add_argument("--recheck", action="store_true", help="check stored decks' figures again, then rebuild; asks no model")
     parser.add_argument("--place", action="store_true", help="put stored figures on their companies' own lines, then rebuild")
+    parser.add_argument("--unplace", action="store_true", help="take back the placing of --symbols' figures, then rebuild")
     parser.add_argument("--place-max-cost", type=float, default=0.0, help="US$ the paid model may spend placing figures this run")
     parser.add_argument("--names", action="store_true", help="sort stored names into charts, then rebuild; read no document")
     args = parser.parse_args(argv)
+    if args.unplace and not args.symbols:
+        parser.error("--unplace takes back only the companies named by --symbols")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     import requests
@@ -455,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     transcripts = SupabaseRepository.from_environment(args.market)
     industries = {row["symbol"]: business_name(row["symbol"], row.get("basic")) for row in (dashboard.nse_sectors_object() or {}).get("rows") or []}
     session = requests.Session()
-    paid = None if args.publish_all or args.dry_run or args.recheck else resolve_provider(OPENROUTER)
+    paid = None if args.publish_all or args.dry_run or args.recheck or args.unplace else resolve_provider(OPENROUTER)
     symbols = {s for s in (args.symbols or industries) if group_of(industries.get(s))}
 
     def sort_names(companies) -> None:
@@ -475,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
         text, slides = deck(url)
         return charted_slides(text, lists_of(symbol, text)), slides
 
-    if args.publish_all or args.names or args.recheck or args.place:
+    if args.publish_all or args.names or args.recheck or args.place or args.unplace:
         symbols &= dashboard.fact_companies()  # most of the exchange has nothing stored
     if args.names:
         sort_names(symbols)
@@ -495,7 +511,9 @@ def main(argv: list[str] | None = None) -> int:
         logger.info("Placed: %s", place(dashboard, placers, symbols, industries, said_in_full, workers=args.workers,
                                         free_left=free_requests_left(session, paid), deadline=started + PLACE_MINUTES * 60))
         logger.info("Placing cost $%.4f", placers.spent)
-    if args.publish_all or args.names or args.recheck or args.place:
+    if args.unplace:
+        logger.info("Took back the placing of %d documents' figures", unplace(dashboard, symbols))
+    if args.publish_all or args.names or args.recheck or args.place or args.unplace:
         logger.info("Published %d companies' files", publish(dashboard, symbols, industries))
         return 0
     since = (datetime.now(UTC).date() - timedelta(days=SINCE_DAYS)).isoformat()

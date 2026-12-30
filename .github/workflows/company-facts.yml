@@ -26,11 +26,11 @@ on:
         required: false
         default: "0"
       mode:
-        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, put stored figures on their companies' own lines and rebuild (free models), or read every waiting annual report for research spend
+        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, put stored figures on their companies' own lines and rebuild (free models), take that back for the companies named, or read every waiting annual report for research spend
         required: false
         default: read
         type: choice
-        options: [read, dry-run, publish-all, recheck, names, place, research]
+        options: [read, dry-run, publish-all, recheck, names, place, unplace, research]
 
 permissions:
   contents: read
