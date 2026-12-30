@@ -91,6 +91,8 @@ MAX_DECK_PAGES = 150
 TELLING_WORDS = 3
 #: The share of an industry's companies that print a measure before a rebuild says its list lacks it.
 OFTEN = 0.25
+#: The object `workers.figure_audit` keeps its rows in.
+AUDIT = "figure-audit"
 #: Not worth saying: the stock page has both from the filings.
 FILED_ANYWAY = {"revenue growth yoy", "roce"}
 
@@ -369,7 +371,7 @@ def place(repository, placers: Placers, symbols, industries: dict[str, str], tex
         return did
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool, ThreadPoolExecutor(max_workers=max(1, workers)) as asking:
-        for symbol, answered in [(symbol, pool.submit(company, symbol)) for symbol in sorted(symbols)]:
+        for symbol, answered in [(symbol, pool.submit(company, symbol)) for symbol in (symbols if isinstance(symbols, list) else sorted(symbols))]:
             try:
                 counts.update(answered.result())
             except Exception as exc:  # one company's failure is left for the next run
@@ -441,6 +443,11 @@ def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: 
     return counts, read
 
 
+def worst_first(symbols, audit: dict[str, dict[str, Any]]) -> list[str]:
+    """Companies by how much their unchecked figures could mislead, as the last audit found them; one it has not seen comes last."""
+    return sorted(symbols, key=lambda symbol: (-(audit.get(symbol) or {}).get("harm", 0.0), symbol))
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--market", default="NSE", choices=("NSE",), help="the prompt is written for Indian filings")
@@ -508,7 +515,9 @@ def main(argv: list[str] | None = None) -> int:
             return text
 
         placers = Placers(session, [replace(paid, model=model) for model in PLACERS], replace(paid, model=PAID_PLACER), args.place_max_cost)
-        logger.info("Placed: %s", place(dashboard, placers, symbols, industries, said_in_full, workers=args.workers,
+        # Where a wrong figure would mislead most is looked at first (workers.figure_audit); a day's requests never reach all.
+        ordered = worst_first(symbols, dashboard.live_rows(AUDIT) or {})
+        logger.info("Placed: %s", place(dashboard, placers, ordered, industries, said_in_full, workers=args.workers,
                                         free_left=free_requests_left(session, paid), deadline=started + PLACE_MINUTES * 60))
         logger.info("Placing cost $%.4f", placers.spent)
     if args.unplace:
