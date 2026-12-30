@@ -375,7 +375,8 @@ def part_name(scope: Any, symbol: str = "") -> str:
     """What tells a part of the company from another, "" for the whole: one name for every way it is spelt."""
     words = re.sub(r"[^a-z0-9&]+", " ", str(scope or "").lower()).split()
     words = ["india" if word == "domestic" else word for word in words if word not in _SAME_PART]
-    if set(words) <= _TITLES or (symbol and "".join(words) == re.sub(r"[^a-z0-9&]", "", symbol.lower())):
+    name = "".join(word for word in words if word not in ("limited", "ltd"))  # "Adani Power Limited" is ADANIPOWER
+    if set(words) <= _TITLES or (symbol and name == re.sub(r"[^a-z0-9&]", "", symbol.lower())):
         return ""
     return " ".join(word[:-1] if len(word) > 2 and word.endswith("s") and not word.endswith("ss") else word
                     for word in words)
@@ -833,12 +834,25 @@ def by_name(drivers: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
 def charts_of(fact: dict[str, Any], named: dict[str, list[dict[str, Any]]],
               by_key: dict[str, dict[str, Any]]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     """``(listed, driver)``: the driver whose list holds the figure's name, and the one it is charted under: where it was
-    placed (`sentiment.figure_placement`), else that, else the chart its reader put it on or its name was sorted into."""
+    moved to (`sentiment.figure_placement`), else that, else the chart its reader put it on or its name was sorted into. A
+    moved one has no listed driver: it fills a gap of its new line, and never argues with the line's own figures."""
     listed = next((d for d in named.get(metric_name(fact["metric"]), ()) if in_unit(fact, d["unit"]) is not None), None)
     placed = by_key.get((fact.get("placed") or {}).get("driver"))
     if placed is not None and in_unit(fact, placed["unit"]) is not None:
-        return placed, placed
+        return None, placed
     return listed, listed or by_key.get(fact.get("chart") or fact.get("driver"))
+
+
+def _bases_of_lines(readings: list[dict[str, Any]], symbol: str, named: dict[str, list[dict[str, Any]]],
+                    by_key: dict[str, dict[str, Any]]) -> dict[tuple[str, str], str]:
+    """The version of the accounts each line's own figures are of, "" where any is plain: a figure moved there is one of
+    them. Cholamandalam's loans against property, "managed" in its deck, lost three quarters to a call's plain one."""
+    found: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    for fact in (fact for reading in readings for fact in reading["facts"]):
+        if (fact["held"] in (None, "no unit") and (fact.get("placed") or {}).get("does") in (None, "kept")
+                and (driver := charts_of(fact, named, by_key)[1]) is not None and in_unit(fact, driver["unit"]) is not None):
+            found[driver["key"], part_of(fact, symbol, driver)[0]][_basis(fact)] += 1
+    return {line: "" if "" in said else said.most_common(1)[0][0] for line, said in found.items()}
 
 
 def is_pipeline(driver: dict[str, Any]) -> bool:
@@ -856,6 +870,7 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
     named, by_key = by_name(drivers), {driver["key"]: driver for driver in drivers}
     spelt: dict[str, Counter] = defaultdict(Counter)
     slots: dict[tuple, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
+    bases = _bases_of_lines(readings, symbol, named, by_key)
     stated, metrics = [], []
     for number, reading in enumerate(readings):
         for fact in reading["facts"]:
@@ -884,7 +899,8 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             if not planned and _dated_otherwise(fact, period):
                 held["another measure"] += 1
                 continue
-            if not listed and _of_another_measure(fact, driver, part):
+            moved = placed.get("does") == "moved"
+            if not listed and not moved and _of_another_measure(fact, driver, part):
                 held["another measure"] += 1
                 continue
             if not planned and (_misspoken(fact) or _over_twelve_months(fact, driver, period) or _of_another_span(fact, driver)):
@@ -902,7 +918,7 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
                 if not _over_by(period, reading["filed_on"], bool(driver.get("level"))):
                     held["not over"] += 1
                     continue
-            slot = (driver["key"], part, _basis(fact), planned, period)
+            slot = (driver["key"], part, bases.get((driver["key"], part), "") if moved else _basis(fact), planned, period)
             # A name a model sorted, a part that only repeats the line's name or a figure with no date fills a gap; it
             # never argues with one that is sure ("386 added" beside a headcount, Kotak's two kinds of advances).
             certain = bool(listed) and not undated and not _names_the_line(part_name(_owner(fact), symbol), driver)

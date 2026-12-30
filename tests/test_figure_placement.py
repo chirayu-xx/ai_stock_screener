@@ -253,6 +253,35 @@ class SettleTests(unittest.TestCase):
         self.assertEqual(checked["placed"], stored["placed"])
 
 
+class JoinsItsLineTests(unittest.TestCase):
+    """What a moved figure may do to the line it joins: fill a gap, and nothing else (the 20-company trial, 30 Dec 2026)."""
+
+    def moved(self, value, period, **more):
+        return fact("gross margin of loans", value, "%", "LAP business", period, page=None, **more,
+                    placed={"does": "moved", "driver": "ebitda_margin", "part": "Property Loans", "version": placing.VERSION, "by": ["a", "b"]})
+
+    def series(self, *readings):
+        return {(row[1], row[3]): row[4] for row in charted(fold("ORE", INDUSTRY, list(readings)))}
+
+    def test_it_takes_the_accounts_of_the_lines_own_figures(self):
+        """Its line was "managed" throughout: a plain figure beside it hid the three quarters before."""
+        own = reading(*(fact(value=value, scope="Property Loans", period=period, basis="managed")
+                        for value, period in ((20.0, "Q2 FY26"), (21.0, "Q1 FY27"), (22.0, "Q2 FY27"))))
+        self.assertEqual(self.series(own, call(self.moved(23.0, "Q3 FY26"))),
+                         {("Property Loans", "Q2 FY26"): 20.0, ("Property Loans", "Q3 FY26"): 23.0,
+                          ("Property Loans", "Q1 FY27"): 21.0, ("Property Loans", "Q2 FY27"): 22.0})
+
+    def test_it_never_replaces_the_lines_own_figure(self):
+        """"3.4 lakh crores" on the call stood in for the deck's Rs 3,41,415 crore."""
+        own = reading(fact(value=22.43, scope="Property Loans"))
+        self.assertEqual(self.series(own, call(self.moved(22.0, "Q2 FY27"))), {("Property Loans", "Q2 FY27"): 22.43})
+
+    def test_a_company_called_limited_is_the_company(self):
+        own = reading(fact(value=70.1, scope="Adani Power Limited"), fact(value=62.8, period="Q2 FY26"))
+        out = fold("ADANIPOWER", INDUSTRY, [own])
+        self.assertEqual({row[1] for row in charted(out)}, {""})
+
+
 class LatestWordTests(unittest.TestCase):
     """Lloyds' deck aimed at 8,000-10,000 tonnes of copper; six days on its call said 5,850 (Q2 FY27)."""
 
