@@ -120,7 +120,7 @@ jobs:
         run: python -m workers.promise_measures --minutes 25
 
       - name: Name the plans on the Growth plans card
-        # Free models only: OpenRouter's, and Cloudflare's while those are busy (workers/plan_names.py).
+        # Cloudflare's model, a dollar at most for good, then OpenRouter's free ones (workers/plan_names.py).
         if: ${{ !cancelled() && !inputs.dry_run && !inputs.publish_all }}
         continue-on-error: true
         timeout-minutes: 15

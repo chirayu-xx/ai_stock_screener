@@ -1,6 +1,6 @@
 // The Overview's Growth plans card (NSE): what the last call changed, the biggest plan ahead, and whether the company
 // keeps its dates. Where a plan stands is commitments.mjs's to say; its short name, whether it is growth and its weight are a
-// free model's (workers/plan_names.py). A plan with no name yet shows its own words.
+// model's (workers/plan_names.py). A plan with no name yet shows its own words.
 
 import { dueEnd, slip, standing } from "./commitments.mjs";
 
