@@ -103,7 +103,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_a_plan_is_asked_once_and_again_when_its_words_change(self):
         held = {}
-        ledgers = {"A": [entry("A-1"), entry("A-2", status="done"), entry("A-3", type="guidance")]}
+        ledgers = {"A": [entry("A-1"), entry("A-2", status="done", last_call="2026-08-04"), entry("A-3", type="guidance")]}
         self.assertEqual([one["id"] for _, one in worker.waiting(ledgers, held)], ["A-1"])
         self.assertEqual(worker.run(ledgers, held, {}, mock.Mock(answer=mock.Mock(return_value={0: self.GIVEN}))), {"A"})
         self.assertEqual(worker.waiting(ledgers, held), [])
@@ -111,6 +111,10 @@ class WorkerTests(unittest.TestCase):
         changed = [entry("A-1", title="Tirupati washing machine plant of 0.5 million units")]
         self.assertEqual(len(worker.waiting({"A": changed}, held)), 1)
         self.assertNotIn("name", worker.with_names(changed, held["A"])[0], "a name is of the words it was given for")
+
+    def test_a_plan_the_last_call_said_was_done_is_named_for_the_card_shows_it(self):
+        ledger = [entry("A-1", status="done"), entry("A-2", status="dropped"), entry("A-3", status="done", last_call="2026-08-04")]
+        self.assertEqual([one["id"] for _, one in worker.waiting({"A": ledger}, {})], ["A-1", "A-2"])
 
     def test_nobody_to_ask_changes_nothing_and_stops_the_run(self):
         held = {"A": {"symbol": "A", "plans": {"A-0": {"title": "Old", **self.GIVEN}}}}

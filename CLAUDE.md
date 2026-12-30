@@ -691,7 +691,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   "Unanswered". Nothing scores it.
 - **The Growth plans card's names are a model's, everything else on it is the ledger's.** `workers/plan_names.py` (a
   step of the Commitments ledger workflow) asks once for each open plant or launch: a short name, whether it is growth, its
-  weight 1-5, forty a request, of Cloudflare's Llama 3.3 70B (Workers Paid; owner, 30 Dec 2026; $0.003 a request, all 6,636
+  weight 1-5, forty a request, of Cloudflare's Llama 3.3 70B (Workers Paid; owner, 30 Dec 2026; $0.003 a request, all 7,071
   open plans about $0.50) and, while it refuses or once `MOST_SPENT` ($1, for good; the count is `live/NSE/plan-names-spent.json`) is
   used, of OpenRouter's free models. A name with a word or number its plan has not is cut at its comma or dropped. Kept in R2
   `live/NSE/plan-names.json`, put on the plans by `publish_ledgers`; the browser works the card out of the Timeline's object.

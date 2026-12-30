@@ -70,9 +70,11 @@ class Models:
 
 
 def waiting(ledgers: dict[str, list[dict[str, Any]]], held: dict[str, dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
-    """The open plans with no answer for the words they have now, the companies whose calls are newest first."""
+    """The plans the card can show with no answer for the words they have now, the companies whose calls are newest first:
+    the open ones, and those the last call said were done or dropped."""
+    last = {symbol: max((entry["last_call"] for entry in ledger), default="") for symbol, ledger in ledgers.items()}
     found = [(symbol, entry) for symbol, ledger in ledgers.items() for entry in ledger
-             if entry["type"] in KINDS and entry["status"] not in CLOSED
+             if entry["type"] in KINDS and (entry["status"] not in CLOSED or entry["last_call"] == last[symbol])
              and ((held.get(symbol) or {}).get("plans", {}).get(entry["id"]) or {}).get("title") != entry["title"]]
     newest: dict[str, str] = {}
     for symbol, entry in found:
