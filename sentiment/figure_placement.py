@@ -242,18 +242,24 @@ class Question:
 def questions(reading: Mapping[str, Any], text: str, body: Mapping[str, Any] | None, symbol: str,
               drivers: list[dict[str, Any]], promises: Iterable[dict[str, Any]] = ()) -> list[Question]:
     """What is still to be asked about a document's figures."""
-    named, by_key = by_name(drivers), {driver["key"]: driver for driver in drivers}
     facts = [fact for fact in placeable(reading, symbol, drivers) if waiting(fact)]
-    lines, asked = memory(body, facts, symbol, drivers), []
+    lines = memory(body, facts, symbol, drivers)
     # Figures one model has answered about are asked apart from another's: together neither could give the second opinion.
     answered: dict[tuple[str, ...], list[dict[str, Any]]] = {}
     for fact in facts:
         answered.setdefault(tuple(_answered_by(fact)), []).append(fact)
-    for group in answered.values():
-        for some, pieces in passages(group, text, reading["source"]):
-            keys = {(driver["key"], part_of(fact, symbol, driver)[0]) for fact in some
-                    if (driver := charts_of(fact, named, by_key)[1])}
-            asked.append(Question(symbol, str(reading["filed_on"])[:10], some, shown_lines(lines, keys), list(promises), pieces))
+    return [one for group in answered.values() for one in about(group, reading, text, lines, symbol, drivers, promises)]
+
+
+def about(facts: list[dict[str, Any]], reading: Mapping[str, Any], text: str, lines: list[Line], symbol: str,
+          drivers: list[dict[str, Any]], promises: Iterable[dict[str, Any]] = ()) -> list[Question]:
+    """The requests that ask about these figures of a document, each with the passage it stands in and the lines that fit."""
+    named, by_key = by_name(drivers), {driver["key"]: driver for driver in drivers}
+    asked = []
+    for some, pieces in passages(facts, text, reading["source"]):
+        keys = {(driver["key"], part_of(fact, symbol, driver)[0]) for fact in some
+                if (driver := charts_of(fact, named, by_key)[1])}
+        asked.append(Question(symbol, str(reading["filed_on"])[:10], some, shown_lines(lines, keys), list(promises), pieces))
     return asked
 
 
