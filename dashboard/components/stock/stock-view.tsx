@@ -36,6 +36,7 @@ import { StockTabs } from "@/components/stock/stock-tabs";
 import { EarningsCalls } from "@/components/stock/earnings-calls";
 import { Timeline } from "@/components/stock/timeline";
 import { CALLS_TAB } from "@/lib/call-highlights.mjs";
+import { BusinessCard } from "@/components/stock/business-card";
 import { GrowthCard } from "@/components/stock/growth-card";
 import { TIMELINE_TAB } from "@/lib/commitments.mjs";
 import { PriceChart } from "@/components/stock/price-chart";
@@ -861,14 +862,15 @@ export function StockView({
                     </Panel>
                   ) : null}
 
-                  {/* As many in a row as fit, so three cards or four leave no gap: the last is there only for a company with plans. */}
-                  <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,16.5rem),1fr))]">
+                  {/* As many in a row as fit, so three cards or four leave no gap; five are three and two. The last two are there only for a company with plans or drivers. */}
+                  <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,16.5rem),1fr))] lg:has-[>:nth-child(5)]:[grid-template-columns:repeat(6,minmax(0,1fr))] lg:has-[>:nth-child(5)]:[&>*]:col-span-2 lg:has-[>:nth-child(5)]:[&>:nth-child(n+4)]:col-span-3">
                     {factorModel ? (
                       <TrendCard row={row} asOf={row.price_bar_as_of ?? run.price_bar_as_of} />
                     ) : null}
                     {latestCalls ? <CallCard symbol={row.symbol} panels={callTabs} /> : <PanelSkeleton lines={2} />}
                     <ExpectationsCard data={expectations} market={market} />
                     <GrowthCard symbol={row.symbol} market={market} />
+                    <BusinessCard symbol={row.symbol} market={market} />
                   </div>
                 </>
               ),

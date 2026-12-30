@@ -244,6 +244,11 @@ Reuse these before writing a new one.
   the company's plants and launches, as the figure (`3 pushed later, 2 done`), at most three of them, then the biggest
   ahead and how many dates it moved beside the usual share. Colour only on what moved or was done. No plan, no card.
   Its icon button opens the Timeline tab. Rules in `lib/growth-card.mjs`.
+- **Drivers and segments card** (`components/stock/business-card.tsx`, stock page Overview, NSE): the company's first
+  operating figure large with its change on a year ago, at most three more, then sales by segment as thin grey bars (the
+  largest three, the rest as one). Green or red as on the Drivers table. Its title says what it holds; neither, no card.
+  Its icon button opens the Financials tab on the same view. A card opens a tab with `useOpenStockTab`, never a link.
+  Rules in `lib/business-card.mjs`.
 - **Drivers and Segments** (`components/stock/business-views.tsx`, the Financials tab's statement switch,
   NSE): Drivers is the company's operating figures as a table like the statements', newest period right
   and in bold, a part of the company picked by segments (a dropdown past six) and a length of period by segments, and a YoY column green or
