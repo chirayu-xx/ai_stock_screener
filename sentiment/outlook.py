@@ -812,15 +812,15 @@ def _quota_spent(response) -> bool:
     return False
 
 
-def _post(session, provider: Provider, body: dict[str, Any], timeout: int, *, sleep=time.sleep):
-    for attempt in range(RATE_LIMIT_RETRIES + 1):
+def _post(session, provider: Provider, body: dict[str, Any], timeout: int, *, sleep=time.sleep, retries: int = RATE_LIMIT_RETRIES):
+    for attempt in range(retries + 1):
         response = session.post(
             provider.url,
             headers={"Authorization": f"Bearer {provider.api_key}", "Content-Type": "application/json"},
             json=body,
             timeout=timeout,
         )
-        if response.status_code != 429 or attempt == RATE_LIMIT_RETRIES or _quota_spent(response):
+        if response.status_code != 429 or attempt == retries or _quota_spent(response):
             break
         sleep(_retry_after(response) * (attempt + 1))
     if response.status_code == 429 and _quota_spent(response):

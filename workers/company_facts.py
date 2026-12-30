@@ -80,6 +80,8 @@ NAMES_MINUTES = 20
 PLACE_MINUTES = 40
 #: Who places a figure (`sentiment.figure_placement`), in turn: free, thinking, and none a GLM, which is what read them.
 PLACERS = ("particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free", SECOND_FREE_MODEL)
+#: How long a placer whose pool was full is passed over: the others are asked meanwhile.
+PLACER_PAUSE_SECONDS = 20
 #: Asked only within ``--place-max-cost``, and only what no free model answered this long after it was read.
 PAID_PLACER = "deepseek/deepseek-v4.1-flash"
 PAID_AFTER = timedelta(hours=3)
@@ -289,7 +291,7 @@ class Placers:
     """The models that place figures: free ones in turn, and a paid one for what they left, within its budget."""
 
     def __init__(self, session, free, paid=None, max_cost: float = 0.0, request=figure_placement.request_placements):
-        self.free = [Reader(session, provider, provider, 0.0, second=provider, request=request, busy_pause=BUSY_PAUSE_SECONDS)
+        self.free = [Reader(session, provider, provider, 0.0, second=provider, request=request, busy_pause=PLACER_PAUSE_SECONDS)
                      for provider in free]
         self.session, self.paid, self.max_cost, self.request = session, paid, max_cost, request
         self.spent, self.asked = 0.0, 0

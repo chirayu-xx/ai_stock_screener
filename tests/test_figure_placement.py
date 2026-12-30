@@ -327,8 +327,9 @@ class PlaceTests(unittest.TestCase):
 
     def test_the_second_opinion_is_another_models(self):
         said = call(plan())
-        counts = self.place(self.placers({"one:free": "Pellets", "two:free": "Pellets"}), said, books())
-        self.assertEqual((counts["moved"], said["facts"][0]["placed"]["by"]), (1, ["one:free", "two:free"]))
+        self.place(self.placers({"one:free": "Pellets", "two:free": "Pellets"}), said, books())
+        placed = said["facts"][0]["placed"]
+        self.assertEqual((placed["does"], placed["by"]), ("moved", ["one:free", "two:free"]))
 
     def test_a_busy_pool_passes_the_question_on_and_is_left_alone(self):
         self.place(self.placers({"one:free": Busy(), "two:free": "iron ore"}), call(plan()), books())

@@ -253,7 +253,7 @@ def heard(asked: Question) -> set[str]:
 def request_placements(session, provider, asked: Question) -> tuple[dict[int, dict[str, Any]], dict[str, Any]]:
     """``(answers by the figure's place in the question, usage)``."""
     body = request_body(provider, asked.messages(), schema=SCHEMA, name="figure_placement", max_tokens=OUTPUT_TOKENS, thinking=True)
-    reply, usage = _post(session, provider, body, TIMEOUT_SECONDS)
+    reply, usage = _post(session, provider, body, TIMEOUT_SECONDS, retries=0)  # another model is asked sooner than this one again
     said = {int(row["id"]) - 1: row for row in reply.get("figures") or [] if isinstance(row, dict) and str(row.get("id", "")).isdigit()}
     missing = sum(number not in said for number in range(len(asked.facts)))
     if missing > MOST_UNANSWERED * len(asked.facts):
