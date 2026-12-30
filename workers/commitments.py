@@ -362,12 +362,14 @@ def publish_highlights(repository, symbols: list[str], feed: dict[str, list[str]
 
 def publish_ledgers(repository, symbols: list[str], feed: dict[str, list[str]] | None = None) -> int:
     """Rewrite each company's commitments object (the stock page's Timeline) from its stored ledger; how many were written."""
-    written = 0
+    from workers.plan_names import OBJECT, with_names  # it publishes through here
+
+    written, names = 0, repository.live_rows(OBJECT) or {}
     for start in range(0, len(symbols), PUBLISH_CHUNK):
         for row in repository.commitment_timelines(symbols[start:start + PUBLISH_CHUNK]):
             days = held_days(row["call_dates"], (feed or {}).get(row["symbol"], []))
             written += repository.put_commitments_object(
-                row["symbol"], redated(row["ledger"], days), sorted(days.values()))
+                row["symbol"], redated(with_names(row["ledger"], names.get(row["symbol"])), days), sorted(days.values()))
     return written
 
 
