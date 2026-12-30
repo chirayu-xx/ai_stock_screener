@@ -26,11 +26,11 @@ MOST_UNANSWERED = 0.1
 PROMPT = """You read one filing an Indian listed company made to the stock exchange and list what it announces that \
 could change the size of the company's business. Return JSON only.
 
-items: one for each separate thing announced, usually one. Give an empty list for anything else: a merger or transfer \
-between companies of one group, a guarantee, a loan, a fund raise, a court or tax order, an appointment, a result, a \
+items: one for each separate thing announced, usually one; two plants or products with a size each are two. Give an \
+empty list for anything else: a merger or transfer between companies of one group, a new subsidiary set up, a guarantee, a loan, a fund raise, a court or tax order, an appointment, a result, a \
 meeting, an award, a rating, a conference.
 Each item is one of:
-- order: the company or its subsidiary won, received or signed a contract to supply or serve a customer. Not an order \
+- order: the company or its subsidiary won, received or signed a contract to supply or serve a customer, a service agreement of some years included. Not an order \
 it placed with a supplier, nor a government's approval to buy (an "Acceptance of Necessity") or a bid still open.
 - capacity: a new plant, line, mine, project, branch, store or hospital planned, being built or started, or an existing \
 one made bigger.
@@ -53,7 +53,7 @@ own project is worth is not the order's value.
 - yearly: what it brings a year, only if the filing prints a yearly figure ("Annual Fixed Charge ... Rs 351.3 crore").
 - lasts: how long the contract runs or is to be carried out over ("40 years", "18 months").
 - due: when supply starts, the plant opens or the deal closes ("within 36 months of the PPA", "Q1 FY28"). \
-Not the day a contract is to be signed.
+Not the day a contract is to be signed. Copy both ends of a period: "June 2026 to August 2026".
 - adds: the size added, with its unit ("30 mtpa", "324 MW", "60 beds").
 - today: the existing capacity of the same thing, with its unit.
 - becomes: the size it will have afterwards, when printed: of "from 5,25,000 MTPA to 5,75,000 MTPA", today is \
@@ -116,13 +116,19 @@ def _ask(session, provider, prompt: str, said: str, schema: dict[str, Any], name
     return _post(session, provider, request_body(provider, messages, schema=schema, name=name, max_tokens=OUTPUT_TOKENS), TIMEOUT_SECONDS, retries=0)
 
 
-def request_items(session, provider, asked: Filing) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """The items a filing's text states, each figure checked against it, and what the request used."""
+def request_answers(session, provider, asked: Filing) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """What a model says a filing states, in its own words, and what the request used."""
     said = f"Company: {asked.symbol}\nFiled: {asked.filed[:10]}\nHeading: {asked.heading}\n\nFiling:\n{asked.text[:FILING_CHARS]}"
     reply, usage = _ask(session, provider, PROMPT, said, SCHEMA, "growth_items")
     if not isinstance(reply.get("items"), list):
         raise ExtractionError("no list of items in the reply")
-    return checked(reply["items"], asked.text, asked.filed), usage
+    return reply["items"], usage
+
+
+def request_items(session, provider, asked: Filing) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """The items a filing's text states, each figure checked against it, and what the request used."""
+    answers, usage = request_answers(session, provider, asked)
+    return checked(answers, asked.text, asked.filed), usage
 
 
 def request_headings(session, provider, asked: Headings) -> tuple[set[int], dict[str, Any]]:

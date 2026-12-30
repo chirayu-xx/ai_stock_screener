@@ -1864,7 +1864,8 @@
     "kind": "order",
     "stage": "signed",
     "amount": 50550050,
-    "months": 36
+    "months": 36,
+    "by": "2026-10-01"
    }
   ]
  },
@@ -1978,7 +1979,8 @@
     "kind": "order",
     "stage": "awarded",
     "amount": 154100000.0,
-    "by": "2026-08-31"
+    "by": "2026-08-31",
+    "adds": 1662
    }
   ]
  },
@@ -2067,7 +2069,8 @@
     "kind": "order",
     "stage": "signed",
     "amount": 37900000.0,
-    "months": 5.1
+    "months": 5.1,
+    "by": "2027-05-20"
    }
   ]
  },
@@ -2147,6 +2150,10 @@
    {
     "kind": "capacity",
     "stage": "started"
+   },
+   {
+    "kind": "capacity",
+    "stage": "ended"
    }
   ]
  },
@@ -2227,7 +2234,11 @@
    {
     "kind": "capacity",
     "stage": "started",
-    "today": 4800
+    "today": 4800,
+    "becomes": 4800,
+    "used": 51.88,
+    "amount": 15000000.0,
+    "by": "2026-08-18"
    }
   ]
  },
@@ -2244,7 +2255,9 @@
    {
     "kind": "capacity",
     "stage": "building",
-    "amount": 20000000000.0
+    "amount": 20000000000.0,
+    "adds": 60000,
+    "today": 170000
    }
   ]
  },
@@ -2501,6 +2514,12 @@
    {
     "kind": "tie_up",
     "stage": "agreed"
+   },
+   {
+    "kind": "capacity",
+    "stage": "planned",
+    "amount": 1180000000.0,
+    "by": "2026-12-31"
    }
   ]
  }

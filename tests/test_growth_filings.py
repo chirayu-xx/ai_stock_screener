@@ -31,7 +31,7 @@ class FigureTests(unittest.TestCase):
             ("30 mtpa – by way of 4 greenfield locations with an aggregate capacity of 12.6 mtpa", (30e6, 30e6, "tonnes/annum")),
             ("70,419 sq. ft.", (70419, 70419, "sq ft")), ("10,000-pallet facility", (10000, 10000, "pallet facility")),
             ("340 to 350 lakhs tyres per annum (Approx)", (34e6, 35e6, "tyres/annum")), ("145280 desks", (145280, 145280, "desks")),
-            ("5% - 6% (approx.)", (5, 6, "%")), ("5,25,000 MTPA", (525_000, 525_000, "tonnes/annum")), ("7.5 MT", (7.5e6, 7.5e6, "tonnes")), ("72,000 metric tons boards per annum", (72_000, 72_000, "tonnes/annum")), ("5,300 Square Feet approximately", (5300, 5300, "sq ft")), ("208000 MTPA", (208_000, 208_000, "tonnes/annum")),
+            ("5% - 6% (approx.)", (5, 6, "%")), ("5,25,000 MTPA", (525_000, 525_000, "tonnes/annum")), ("7.5 MT", (7.5e6, 7.5e6, "tonnes")), ("INR 150 Crore Manufacturing capacity", (1.5e9, 1.5e9, "INR")), ("Approximately INR 50 crore of additional output", (5e8, 5e8, "INR")), ("72,000 metric tons boards per annum", (72_000, 72_000, "tonnes/annum")), ("5,300 Square Feet approximately", (5300, 5300, "sq ft")), ("208000 MTPA", (208_000, 208_000, "tonnes/annum")),
         ):
             with self.subTest(text=text):
                 found = size(text)
@@ -56,7 +56,7 @@ class FigureTests(unittest.TestCase):
         for text, expected in (
             ("The new capacity will be commissioned in phases between FY29 and FY31", {"by": "2031-03-31"}),
             ("The start of production is envisaged in Q1 of financial year 2027-28.", {"by": "2027-06-30"}),
-            ("BY DECEMBER 2026 END", {"by": "2026-12-31"}), ("by 30th June, 2027", {"by": "2027-06-30"}), ("31.03.2027", {"by": "2027-03-31"}),
+            ("BY DECEMBER 2026 END", {"by": "2026-12-31"}), ("by 30th June, 2027", {"by": "2027-06-30"}), ("June 2026 to August 2026", {"by": "2026-08-31"}), ("31.03.2027", {"by": "2027-03-31"}),
             ("January 31, 2027 or such later date as agreed", {"by": "2027-01-31"}), ("second half of FY28", {"by": "2028-03-31"}),
             ("3 years, up to 31 March 2029", {"by": "2029-03-31"}), ("in CY27", {"by": "2027-12-31"}), ("Delivery to be completed by July 18,2027", {"by": "2027-07-18"}), ("18th July,2027", {"by": "2027-07-18"}), ("during 2027", {"by": "2027-03-31"}), ("Not Applicable", {}), ("in due course", {}),
         ):
@@ -176,8 +176,16 @@ class AnswerTests(unittest.TestCase):
 
     def test_a_figure_is_found_whole_with_the_word_it_counts(self):
         self.assertTrue(printed("250 beds", self.TEXT))
-        for wrong in ("50 beds", "5% stake", "51.3 crore", "250 rooms", ""):
+        for wrong in ("50 beds", "5% stake", "51.3 crore", "250 rooms", "35 crore", "4 years", ""):
             self.assertFalse(printed(wrong, self.TEXT), wrong)
+
+    def test_the_words_around_a_figure_may_differ_the_figure_may_not(self):
+        text = ("an order valued at Rs. 100.53 Crores (lncl. GST); award of Rs. 10,27,28,092/- (Ten Crore ...) excluding GST; a new seven-year agreement; "
+                "Clinkerisation Capacity of 3.3 MTPA and Cement Grinding Capacity of 1.1 MTPA")
+        for right in ("Rs. 100.53 Crores (Incl. GST)", "Rs. 10,27,28,092 excluding GST", "seven years", "3.3 MTPA clinker, 1.1 MTPA cement"):
+            self.assertTrue(printed(right, text), right)
+        for wrong in ("Rs. 100.5 Crores", "Rs. 0.53 Crores", "Rs. 27,28,092", "Rs. 10,27,28,093", "six years", "3.3 MTPA clinker, 2.1 MTPA cement", "excluding GST of some kind"):
+            self.assertFalse(printed(wrong, text), wrong)
 
     def test_a_year_of_it_given_as_the_whole_too_is_the_years(self):
         [item] = checked([self.answer(amount="₹351.3 crore", yearly="₹351.3 crore")], self.TEXT, "2026-07-18")

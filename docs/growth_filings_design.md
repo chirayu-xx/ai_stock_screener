@@ -64,6 +64,23 @@ A figure is kept as printed beside what it was converted to, in its own currency
 - What fails waits behind what has not been tried, and is let be after `MOST_TRIES`.
 - Filings that announce nothing are dropped after 180 days; the rest stay.
 
+## Checked by hand (30 December 2026)
+
+Two sets drawn by lot, their answers written down before the models' were seen. The pass marks were set first: 95 of 100 figures kept are right,
+at most 1 in 10 is left out, the kind of event is right for 9 filings in 10, and nothing is counted as an order that is not one.
+
+| | First set, 49 filings | Second set, 38 filings | Second set, each difference looked up |
+|---|---|---|---|
+| Figures right | 68 of 73 (93%) | 51 of 61 (84%) | 60 of 61 (98%) |
+| Left out | 3 of 76 (4%) | 10 of 71 (14%) | 9 of 70 (13%) |
+| Kind of event right | 47 of 49 (96%) | 33 of 38 (87%) | 35 of 38 (92%) |
+| An order that is not one | 0 | 0 | 0 |
+
+**Neither set passed.** In the second, nine figures the key called wrong are printed in the filing: the key had left them blank. That was seen
+after the answers, so it is weaker proof than a key made whole beforehand. The figures left out are the true failure: the check wanted a
+phrase letter for letter, and threw away "Rs. 100.53 Crores (Incl. GST)" where a scan reads "(lncl. GST)". It now wants each figure with
+the word it counts. A third set, its key made from each whole filing, has to pass before this is relied on.
+
 ## Not done yet
 
 - Filings from before 3 July 2026, which the feed no longer had.

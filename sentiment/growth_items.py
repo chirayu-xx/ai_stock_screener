@@ -53,6 +53,9 @@ def _said(text: Any) -> str:
 
 # --- figures ---------------------------------------------------------------
 
+#: Currencies the figures converter has no name for, by their codes (in capitals: "CAD", never "cad").
+_CODES = "(?-i:AED|AUD|BDT|BRL|CAD|CHF|CNY|DZD|GBP|HKD|IDR|JPY|KES|KRW|LKR|MYR|NGN|NPR|OMR|PLN|QAR|RMB|RUB|SAR|SEK|SGD|THB|TRY|VND|ZAR)"
+_CURRENCY = rf"(?:₹|\brs\b\.?|\binr\b|\brupees\b|\bus\s?\$|\$|\busd\b|€|\beur(?:os?)?\b|£|¥|\b{_CODES}\b)"
 _SCALE = r"(?:lakhs?\s+crores?|crores?|crs?|lakhs?|lacs?|millions?|mn|billions?|bn)"
 _SIZE = re.compile(rf"({_NUMBER}(?:\s*%?\s*(?:-|–|to)\s*{_NUMBER})?)\+?\s*[-–]?\s*((?:{_SCALE}\b\.?\s*)?)([^\d,;:(]{{0,40}})", re.IGNORECASE)
 _SQUARE_FEET = re.compile(r"\bsq(?:uare|\.)?\s*(?:ft|feet|foot)\b\.?", re.IGNORECASE)
@@ -65,10 +68,12 @@ _UNIT_ENDS = re.compile(
 
 def size(text: Any) -> dict[str, Any] | None:
     """The first quantity in ``text`` with its unit: "30 mtpa by way of 4 locations" is 30 mtpa. None where it gives none."""
-    said = _said(text)
-    found = _SIZE.search(_SQUARE_FEET.sub("sq ft", said))
+    said = _SQUARE_FEET.sub("sq ft", _said(text))
+    found = _SIZE.search(said)
     if not found:
         return None
+    if re.search(rf"{_CURRENCY}\s*~?\s*$", said[:found.start(1)], re.IGNORECASE):
+        return money(said)  # a capacity told in rupees of output: "INR 150 Crore Manufacturing capacity" (Naman, 19 Aug 2026)
     unit = "%" if found.group(3).startswith("%") else _UNIT_ENDS.sub("", found.group(3)).strip(" .-")
     read = converted(found.group(1), f"{found.group(2)} {unit}") if unit else None
     if read is None:
@@ -82,9 +87,6 @@ def size(text: Any) -> dict[str, Any] | None:
     return {"text": said[:TEXT_CHARS], "low": low, "high": high, "unit": counted}
 
 
-#: Currencies the figures converter has no name for, by their codes (in capitals: "CAD", never "cad").
-_CODES = "(?-i:AED|AUD|BDT|BRL|CAD|CHF|CNY|DZD|GBP|HKD|IDR|JPY|KES|KRW|LKR|MYR|NGN|NPR|OMR|PLN|QAR|RMB|RUB|SAR|SEK|SGD|THB|TRY|VND|ZAR)"
-_CURRENCY = rf"(?:₹|\brs\b\.?|\binr\b|\brupees\b|\bus\s?\$|\$|\busd\b|€|\beur(?:os?)?\b|£|¥|\b{_CODES}\b)"
 _MONEY = re.compile(
     rf"{_CURRENCY}\s*~?\s*{_NUMBER}(?:\s*(?:-|–|to)\s*(?:{_CURRENCY}\s*)?{_NUMBER})?\s*(?:/-|\+)?(?:\s*(?:{_SCALE}|m)\b)?"
     rf"|{_NUMBER}\+?\s*{_SCALE}\b(?:\s*(?:us dollars?|dollars?|usd|euros?|eur|rupees|inr))?", re.IGNORECASE)
@@ -370,19 +372,28 @@ def confirmed(items: list[dict[str, Any]], pdf: str) -> bool:
 
 # --- a model's answer ------------------------------------------------------
 
-#: A figure and the one word it counts: "250 beds" is printed where the filing says "a 250-bed hospital".
-_COUNTED = re.compile(r"(\d[\d ]*(?:\.\d+)?) ?([a-z]{3,}?)s?")
+#: A figure with the word that follows it: "100.53 crores", "250 beds", "seven years", "15%".
+_COUNTED = re.compile(rf"(?<![a-z0-9.])(\d[\d ]*(?:\.\d+)?|{'|'.join(sorted(set(_COUNTS) - {'a', 'an'}, key=len, reverse=True))})(?![\d.]) ?(%|[a-z]+)?")
 
 
 def printed(words: Any, text: str) -> bool:
-    """Whether the filing prints ``words``, whole: "5%" is not found in "15%". A table may break a line inside them."""
+    """Whether the filing prints ``words``: the phrase itself, or every figure in it with the word it counts.
+
+    The words around a figure may differ: "Rs. 100.53 Crores (Incl. GST)" was thrown away because a scan reads
+    "(lncl. GST)" (Kernex, 14 Jul 2026). A figure is found whole: "5%" is not in "15%", nor "50 beds" in "250 beds"."""
     said, whole = _normalise(words), _normalise(text)
     if not said:
         return False
-    if f" {said} " in f" {whole} " or (len(said) > 12 and said.replace(" ", "") in whole.replace(" ", "")):
+    if f" {said} " in f" {whole} ":
         return True
-    counted = _COUNTED.fullmatch(said)
-    return counted is not None and re.search(rf"(?<![\d.] )(?<![\d.]){re.escape(counted[1].strip())} ?{counted[2]}", whole) is not None
+    counted = _COUNTED.findall(said)
+    return bool(counted) and all(_counted_in(number.strip(), word, whole) for number, word in counted)
+
+
+def _counted_in(number: str, word: str, whole: str) -> bool:
+    """A figure as the filing prints it. One of four digits or more is known by itself; a shorter one by its word too."""
+    follows = "" if len(re.sub(r"\D", "", number)) >= 4 else rf" ?{re.escape(word[:3])}"
+    return re.search(rf"(?<![a-z0-9.])(?<!\d ){re.escape(number)}(?![\d.]){follows}", whole) is not None
 
 
 def checked(answers: Any, text: str, filed: str) -> list[dict[str, Any]]:

@@ -7,7 +7,9 @@ nothing. ``group`` says how a filing came to the sheet: "study" and "pair" were 
 
     python -m tools.growth_filings_trial fetch --out texts.json                      # from NSE's archive, which refuses a home line
     python -m tools.growth_filings_trial read --texts texts.json --out answers.json  # one free request a filing
-    python -m tools.growth_filings_trial score --answers answers.json                # no request
+    python -m tools.growth_filings_trial score --texts texts.json --answers answers.json   # no request
+
+``read`` keeps a model's own words, so a change to the code that converts and checks them is scored again without asking.
 
 Nothing is stored. ``read`` needs ``OPENROUTER_API_KEY`` and goes on from the answers already in ``--out``.
 """
@@ -51,13 +53,13 @@ def fetch(sheet: list[dict[str, Any]], out: Path) -> None:
 def read(sheet: list[dict[str, Any]], texts: dict[str, str], out: Path, minutes: float) -> None:
     import requests
 
-    from sentiment.growth_filings import Filing, request_items
+    from sentiment.growth_filings import Filing, request_answers
     from sentiment.llm_provider import OPENROUTER, resolve_provider
     from workers.company_facts import Placers
     from workers.growth_filings import MODELS
 
     provider, session = resolve_provider(OPENROUTER), requests.Session()
-    models = Placers(session, [replace(provider, model=model) for model in MODELS], request=request_items)
+    models = Placers(session, [replace(provider, model=model) for model in MODELS], request=request_answers)
     answers = json.loads(out.read_text()) if out.exists() else {}
     until = time.monotonic() + minutes * 60
 
@@ -65,7 +67,7 @@ def read(sheet: list[dict[str, Any]], texts: dict[str, str], out: Path, minutes:
         asked = Filing(filing["symbol"], filing["date"], f"{filing['subject']}. {filing['summary']}", texts[filing["url"]])
         while time.monotonic() < until:
             if answered := models.answer(asked, set(), False):
-                return filing["url"], {"model": answered[0], "items": answered[1]}
+                return filing["url"], {"model": answered[0], "said": answered[1]}
             time.sleep(10)
         return filing["url"], None
 
@@ -94,12 +96,14 @@ def compared(said: dict[str, Any], truth: dict[str, Any]) -> Counter:
     return counts
 
 
-def score(sheet: list[dict[str, Any]], answers: dict[str, Any], groups: list[str]) -> Counter:
+def score(sheet: list[dict[str, Any]], answers: dict[str, Any], texts: dict[str, str]) -> Counter:
+    from sentiment.growth_items import checked
+
     counts: Counter = Counter()
     for filing in sheet:
-        if filing.get("truth") is None or filing["group"] not in groups or filing["url"] not in answers:
+        if filing.get("truth") is None or filing["url"] not in answers:
             continue
-        items = answers[filing["url"]]["items"]
+        items = checked(answers[filing["url"]]["said"], texts[filing["url"]], filing["date"])
         # "tie_up|acquisition": a venture that buys a plant is either, and right as either.
         truth = [{**item, "kind": next((kind for kind in item["kind"].split("|") if kind in {one["kind"] for one in items}), item["kind"].split("|")[0])}
                  for item in filing["truth"]]
@@ -131,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         os.environ.setdefault("OUTLOOK_PROVIDER", "openrouter")
         read(sheet, json.loads(args.texts.read_text()), args.out, args.minutes)
     else:
-        print(dict(score(sheet, json.loads(args.answers.read_text()), args.groups)))
+        print(dict(score(sheet, json.loads(args.answers.read_text()), json.loads(args.texts.read_text()))))
     return 0
 
 
