@@ -95,6 +95,8 @@ _SALES = {name for name, line in _FILED_LINES.items() if line == "revenue"} | {"
 _FILED_LINES |= dict.fromkeys(("total income", "sales", "net sales", "net revenue", "net revenue from operations",
                                "operating revenue", "income from operations", "total income from operations"), "revenue")
 _SUMMED = ("revenue", "other_income", "operating_profit", "net_profit")
+#: Units of figures worked out from the accounts, which differ from one version of them to another.
+_OF_THE_ACCOUNTS = {"%", "bps", "x", "days", "any money"}
 _PLAIN_BASIS = {"", "consolidated", "reported", "consolidated, reported"}
 _FILLER = re.compile(r"\(.*?\)|\b(?:number of|total number of|as of date|end of period|for the (?:quarter|period|year))\b")
 _PERIOD = re.compile(r"^\s*(?:(Q[1-4]|HY?[12]|[12]HY?|3M|6M|9M|12M)\s*)?(F|H)Y\s*['’]?\s*(?:20)?(\d\d)\s*E?\s*$", re.IGNORECASE)
@@ -290,6 +292,16 @@ def _span(period: str) -> tuple[date, date]:
     return starts[0], starts[1] - timedelta(days=1)
 
 
+def same_end(period: str, other: str) -> bool:
+    """Whether two periods end the same day: a margin "by the year's end" is the year's and its last quarter's."""
+    return _span(period)[1] == _span(other)[1]
+
+
+def sums_a_period(driver: dict[str, Any]) -> bool:
+    """Whether a driver adds up over its period, as tonnes sold do and a margin, a price or a bed count do not."""
+    return "in the period" in driver["means"] and driver["unit"] not in ("%", "bps", "x", "days") and "/" not in driver["unit"]
+
+
 def _over_by(period: str, filed_on: str, level: bool) -> bool:
     """Whether a document filed on a day can hold the period's actual figure.
 
@@ -379,8 +391,10 @@ def _names_the_line(part: str, driver: dict[str, Any]) -> bool:
     return part in {part_name(name) for name in (*driver["names"], driver["label"])}
 
 
-def _scope(fact: dict[str, Any], symbol: str, driver: dict[str, Any]) -> tuple[str, str]:
-    """``(part, as it was written)`` a figure is about."""
+def part_of(fact: dict[str, Any], symbol: str, driver: dict[str, Any]) -> tuple[str, str]:
+    """``(part, as it was written)`` a figure is about, "" for the whole company: the line it was placed on, else as read."""
+    if "part" in (placed := fact.get("placed") or {}):
+        return part_name(placed["part"], symbol), placed["part"]
     written = _owner(fact)
     if (part := part_name(written, symbol)) and not _names_the_line(part, driver):
         return part, written
@@ -503,8 +517,11 @@ def _near(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return agree(a, b) or apart <= NEAR * max(abs(a["low"]), abs(b["low"])) or apart <= 1.01 * max(_step(a), _step(b))
 
 
-def _settled(by_document: dict[int, list[dict[str, Any]]], readings: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _settled(by_document: dict[int, list[dict[str, Any]]], readings: list[dict[str, Any]], planned: bool = False) -> dict[str, Any] | None:
     """The first document's one value, or None where another of the same quarter contradicts it.
+
+    A plan is management's latest word: where two documents of a quarter differ, the later one's stands once it was
+    placed. Lloyds' deck aimed at 8,000-10,000 tonnes of copper and its call, six days on, at 5,850 (Q2 FY27).
 
     A later quarter's document restates; one of the same quarter does not. Park's deck gave 68% occupancy, a
     competitor's, and its call 56% (Q2 FY27). Of 1,110 figures two documents of a quarter both gave, 18 differed so.
@@ -514,6 +531,10 @@ def _settled(by_document: dict[int, list[dict[str, Any]]], readings: list[dict[s
         return None
     (first, shown), *others = values
     quarter = quarter_reported(readings[first]["filed_on"])
+    if planned:
+        latest, word = max(values, key=lambda value: readings[value[0]]["filed_on"])
+        if word["placed"] and readings[latest]["filed_on"] > readings[first]["filed_on"]:
+            return word
     return None if any(quarter_reported(readings[number]["filed_on"]) == quarter and not _near(shown, point)
                        for number, point in others) else shown
 
@@ -561,6 +582,8 @@ def _another_versions(slots: dict[tuple, dict[int, list[dict[str, Any]]]]) -> li
 _OTHER_MEASURE = re.compile(r"\boperating ebitda\b|\bindustry\b|\bpeers?\b|\bcompetitors?\b|\bprivate (?:sector )?(?:players|insurers|banks)\b|\bto (?:equity|net ?worth)\b", re.IGNORECASE)
 #: How far a level or a share moved, not where it stands: "market share gain over LY" (LT Foods), "capacity added" (Balu Forge).
 _CHANGED = re.compile(r"\b(?:gain|change|added|additions?|reduction|increase|decrease|opened|openings?|incremental|growth)\b", re.IGNORECASE)
+#: What is not there yet: the drivers `is_pipeline` tells by their label.
+_COMING = re.compile(r"\b(?:planned|being built|pipeline|launche[sd])\b", re.IGNORECASE)
 _FROM_A_PART = re.compile(r"\b(?:from|via|through) (?!operations\b|continuing\b|ordinary\b)", re.IGNORECASE)
 
 
@@ -777,9 +800,8 @@ def _of_another_span(fact: dict[str, Any], driver: dict[str, Any]) -> bool:
         return bool(_OVER_A_QUARTER.search(name)) or (not re.search(r"\byoy\b", name) and bool(_OVER_A_QUARTER.search(quote)))
     if driver["key"] == "order_inflow" and _ONE_ORDER.search(re.split(r"\bincluding\b", quote)[0]):
         return True
-    a_sum = "in the period" in driver["means"] and driver["unit"] not in ("%", "bps", "x", "days") and "/" not in driver["unit"]
     named = any(_OF_A_MONTH.search(said) for said in driver["names"])
-    return a_sum and not named and bool(_OF_A_MONTH.search(name) or _SAID_OF_A_MONTH.search(quote))
+    return sums_a_period(driver) and not named and bool(_OF_A_MONTH.search(name) or _SAID_OF_A_MONTH.search(quote))
 
 
 def _of_another_measure(fact: dict[str, Any], driver: dict[str, Any], part: str) -> bool:
@@ -798,27 +820,51 @@ def _of_another_measure(fact: dict[str, Any], driver: dict[str, Any], part: str)
     return not part and bool(_FROM_A_PART.search(fact["metric"])) and not any(_FROM_A_PART.search(name) for name in driver["names"])
 
 
+def by_name(drivers: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """The drivers each listed name may mean. A mill's "sales volume" is yarn in tonnes and fabric in metres: one name,
+    two charts, told apart by the unit."""
+    named: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for driver in drivers:
+        for name in {metric_name(name) for name in driver["names"]}:
+            named[name].append(driver)
+    return named
+
+
+def charts_of(fact: dict[str, Any], named: dict[str, list[dict[str, Any]]],
+              by_key: dict[str, dict[str, Any]]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """``(listed, driver)``: the driver whose list holds the figure's name, and the one it is charted under: where it was
+    placed (`sentiment.figure_placement`), else that, else the chart its reader put it on or its name was sorted into."""
+    listed = next((d for d in named.get(metric_name(fact["metric"]), ()) if in_unit(fact, d["unit"]) is not None), None)
+    placed = by_key.get((fact.get("placed") or {}).get("driver"))
+    if placed is not None and in_unit(fact, placed["unit"]) is not None:
+        return placed, placed
+    return listed, listed or by_key.get(fact.get("chart") or fact.get("driver"))
+
+
+def is_pipeline(driver: dict[str, Any]) -> bool:
+    """Whether a driver counts what is coming (planned beds, capacity being built, launches) or a change, so that a
+    figure "added" is its own."""
+    return bool(_COMING.search(driver["label"]) or _CHANGED.search(driver["label"]))
+
+
 def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str, Any]], held: dict[str, int]):
     """Each slot's statements by document; a slot is driver, part, basis, actual or not, period.
 
     A part is left out where no quote names it and its every figure is the whole company's: under its India
     heading Marico writes "EBITDA margin expanded to 18.2%", the group's (Q2 FY27). One quarter alike is chance.
     """
-    # A mill's "sales volume" is yarn in tonnes and fabric in metres: one name, two charts, told apart by the unit.
-    named: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for driver in drivers:
-        for name in {metric_name(name) for name in driver["names"]}:
-            named[name].append(driver)
-    by_key = {driver["key"]: driver for driver in drivers}
+    named, by_key = by_name(drivers), {driver["key"]: driver for driver in drivers}
     spelt: dict[str, Counter] = defaultdict(Counter)
     slots: dict[tuple, dict[int, list[dict[str, Any]]]] = defaultdict(lambda: defaultdict(list))
     stated, metrics = [], []
     for number, reading in enumerate(readings):
         for fact in reading["facts"]:
-            listed = next((d for d in named.get(metric_name(fact["metric"]), ()) if in_unit(fact, d["unit"]) is not None), None)
-            # The chart its reader put it on, or that its name was sorted into since (`sentiment.figure_names`).
-            driver = listed or by_key.get(fact.get("chart") or fact.get("driver"))
+            listed, driver = charts_of(fact, named, by_key)
             if driver is None or fact["held"] not in (None, "no unit"):
+                continue
+            placed = fact.get("placed") or {}
+            if placed.get("does") in ("held", "asked"):  # its own passage says otherwise, or a second model is still to say
+                held["not its line"] += 1
                 continue
             value = in_unit(fact, driver["unit"])
             if value is None:
@@ -829,9 +875,9 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             if not _possible(value, driver) or (not _CHANGED.search(driver["label"]) and _fall_read_as_loss(fact)):
                 held["not possible"] += 1
                 continue
-            planned = fact["kind"] != "actual"
+            planned = placed.get("kind", fact["kind"]) != "actual"
             period = period_name(fact["period"])
-            part, written = _scope(fact, symbol, driver)
+            part, written = part_of(fact, symbol, driver)
             if driver.get("parts_only") and (part in ("", "other") or _SHARE_OF_A_PART.search(fact["quote"])):
                 held["another measure"] += 1  # the company's own sales are its quarterly results
                 continue
@@ -864,6 +910,7 @@ def _points(readings: list[dict[str, Any]], symbol: str, drivers: list[dict[str,
             stated.append((certain, written, slot, number, not part or bool(set(part.split()) & set(part_name(fact["quote"]).split())), {
                 "low": value[0], "high": value[1], "figure": str(fact["figure"]), "source": number,
                 "page": fact.get("page"), "quote": " ".join(str(fact["quote"]).split())[:MAX_QUOTE],
+                "placed": placed.get("does") in ("kept", "moved"),
                 # A driver stated in either currency says which.
                 **({"currency": fact["base_unit"]} if driver["unit"] == "any money" else {}),
             }))
@@ -947,6 +994,22 @@ def _at_two_heights(series: dict[tuple, list[dict[str, Any]]], levels: set[str])
     return wrong
 
 
+def _standalone_too(driver: dict[str, Any], scope: str, basis: str, series: dict[tuple, list[dict[str, Any]]]) -> list[dict[str, Any]]:
+    """The periods only a line's "standalone" figures cover, where the line counts things and not money.
+
+    The parent's margin is not the group's, but its iron ore is the group's iron ore: Lloyds' call gave the quarter's 3.95
+    million tonnes under its standalone results, and the deck's one yearly figure hid it (Q2 FY27). None where the two
+    differ on a period both have; the whole company's must agree on one, since a subsidiary may make the rest.
+    """
+    if basis or driver["unit"] in _OF_THE_ACCOUNTS or driver["unit"].startswith(("INR", "USD")):
+        return []
+    plain, own = ({p["period"]: p for p in series.get((driver["key"], scope, b), ())} for b in ("", "standalone"))
+    both = plain.keys() & own.keys()
+    if any(not agree(plain[period], own[period]) for period in both) or not (scope or both):
+        return []
+    return [point for period, point in own.items() if period not in plain]
+
+
 def _one_part_twice(parts: list[dict[str, Any]], symbol: str) -> list[dict[str, Any]]:
     """The parts with one that goes by a longer name joined to the same one: "Warora" and "Warora Power Project".
 
@@ -984,7 +1047,7 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
     readings = sorted(readings, key=lambda r: (r["filed_on"], r["source_id"]), reverse=True)
     readings.sort(key=lambda r: SOURCE_ORDER.index(r["source"]))
     held = {"two values": 0, "out of line": 0, "not possible": 0, "not as filed": 0, "another's slide": 0,
-            "another version's": 0, "another measure": 0, "not over": 0, "part over whole": 0, "stale": 0}
+            "another version's": 0, "another measure": 0, "not over": 0, "part over whole": 0, "stale": 0, "not its line": 0}
     filed = _filed_periods(filings)
     for reading in of_another_size(readings, symbol, filings):
         readings.remove(reading)
@@ -1001,7 +1064,7 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
     units = {driver["key"]: driver["unit"] for driver in drivers}
     labels = {driver["key"]: driver["label"] for driver in drivers}
     for (key, scope, basis, planned, period), by_document in _points(readings, symbol, drivers, held).items():
-        point = _settled(by_document, readings)
+        point = _settled(by_document, readings, planned)
         if point is None:
             held["two values"] += 1
         elif key == "ebitda_margin" and not scope and not planned and not _as_filed(point, period, filed):
@@ -1043,7 +1106,8 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
             bases = sorted((b for k, s, b in series if (k, s) == (driver["key"], scope)), key=lambda b: (b != "", b))
             basis = next((b for b in bases if series[driver["key"], scope, b]), None)
             if basis is not None:
-                points = sorted(series[driver["key"], scope, basis], key=lambda p: period_key(p["period"]))
+                points = [*series[driver["key"], scope, basis], *_standalone_too(driver, scope, basis, series)]
+                points.sort(key=lambda p: period_key(p["period"]))
                 parts.append({"scope": scope, "basis": basis or None, "points": points})
         if parts:
             parts = _one_part_twice(parts, symbol)
@@ -1051,6 +1115,8 @@ def fold(symbol: str, industry: str | None, readings: list[dict[str, Any]],
             out.append({k: driver[k] for k in ("key", "label", "unit", "better")} | {"parts": parts})
     if not out and not plans:
         return None
+    for point in [p for driver in out for part in driver["parts"] for p in part["points"]] + plans:
+        point.pop("placed", None)
     return {
         "symbol": symbol, "group": name, "drivers": out, "planned": plans, "held": held,
         "sources": [{"kind": r["source"], "id": r["source_id"], "filed_on": r["filed_on"]} for r in readings],
