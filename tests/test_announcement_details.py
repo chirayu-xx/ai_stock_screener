@@ -11,6 +11,9 @@ from screener.announcement_detail import (
     per_share_rupees,
     quoted_amount,
 )
+from storage.d1_layout import SCHEMA_DIR
+from storage.dashboard_repository import DashboardRepository
+from tests.test_d1_transcripts import sqlite_session
 from workers import announcement_details as worker
 
 
@@ -372,6 +375,30 @@ project valued at ₹1,157.77 crore for 1,504 residential quarters across 11 tow
                 self.assertEqual((stored["detail"], stored["direction"], stored["event"]), ("", 0, None))
                 fetch.assert_not_called()
                 self.assertEqual(session.post.call_count, 1, "the small model only")
+
+    def test_a_label_says_which_reader_gave_it(self):
+        repo = self.repo([self.row("UNIDT", "https://x/u.pdf")])
+        session = mock.Mock()
+        session.post.return_value = Response(200, {"result": {"response": '{"line": "Won order from ONGC", "event": "order_win"}'}})
+        with mock.patch.object(worker, "filing_text", return_value="Receipt of order from ONGC. " * 10):
+            worker.run(repo, now=self.NOW, session=session, environ=self.ENV)
+        (stored,) = repo.describe_company_announcements.call_args.args[0]
+        self.assertEqual(stored["classifier_version"], worker.CLASSIFIER_VERSION, "stored by an older one, read by this")
+
+    def test_an_older_readers_labels_are_read_again_and_this_ones_are_not(self):
+        # Subex's order for its fraud-detection software stood as "Fraud" from 9 Oct 2026.
+        session, db = sqlite_session((SCHEMA_DIR / "company_announcements.sql").read_text())
+        repo = DashboardRepository("https://example.test", "key", market="NSE")
+        repo.session = session
+        rows = {"old": ("fraud", 2, "Won deal for fraud software"), "new": ("fraud", worker.CLASSIFIER_VERSION, "Hit by a fraud"), "win": ("order_win", 2, "Won order")}
+        repo.upsert_company_announcements([{**self.row(name.upper(), f"https://x/{name}.pdf"), "event": event, "classifier_version": version, "detail": line}
+                                           for name, (event, version, line) in rows.items()])
+        with mock.patch.object(DashboardRepository, "from_environment", return_value=repo), mock.patch.object(worker, "run") as run:
+            worker.main(["--read-again", "fraud", "--dry-run"])
+            self.assertEqual(repo.announcements_to_describe(9), [], "a dry run changes nothing")
+            worker.main(["--read-again", "fraud"])
+        run.assert_not_called()
+        self.assertEqual([row["symbol"] for row in repo.announcements_to_describe(9)], ["OLD"])
 
     def test_no_token_reads_nothing(self):
         repo = self.repo([])

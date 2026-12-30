@@ -19,6 +19,7 @@ from typing import Any
 
 from screener.announcement_detail import rupee_amounts
 from screener.business_figures import in_unit
+from screener.numeric import round_half_up
 from sentiment.commitments import due_end
 from sentiment.company_facts import amount as converted
 from sentiment.outlook import _normalise
@@ -137,7 +138,7 @@ def months(text: Any) -> float | None:
     more = re.compile(r"\s*(?:,|and|&)?\s*").match(said, found.end())
     joined = _SPAN.match(said, more.end())
     smaller = joined and _IN_MONTHS[joined.group(2).lower()] < _IN_MONTHS[found.group(2).lower()]
-    return round(_span(found) + (_span(joined) if smaller else 0), 1)
+    return round_half_up(_span(found) + (_span(joined) if smaller else 0), 1)
 
 
 #: A whole date, and which of its parts is the year, the month and the day.
@@ -168,7 +169,7 @@ _ENDS_ON = re.compile(r"\b(?:up\s?to|until|till|by|before|end(?:s|ing)|expir\w+)
 
 
 def _after(start: date, span: float) -> str:
-    return (start + timedelta(days=round(span * 365 / 12))).isoformat()
+    return (start + timedelta(days=int(round_half_up(span * 365 / 12, 0)))).isoformat()
 
 
 def when(text: Any, filed: str | None = None) -> dict[str, str]:
@@ -300,7 +301,7 @@ def _capacity_form(fields: dict[str, str], filed: str) -> dict[str, Any]:
 
 def _owned(text: str) -> float | None:
     value = _number(text)
-    return None if value is None else round(value * 100 if value <= 1 else value, 4)
+    return None if value is None else round_half_up(value * 100 if value <= 1 else value, 4)
 
 
 def _finished(said: str, filed: str) -> bool:

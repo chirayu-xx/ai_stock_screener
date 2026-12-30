@@ -26,11 +26,11 @@ on:
         required: false
         default: "0"
       mode:
-        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, put stored figures on their companies' own lines and rebuild (free models), take that back for the companies named, or read every waiting annual report for research spend
+        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, put stored figures on their companies' own lines and rebuild (free models), take that back for the companies named, read every waiting annual report for research spend, or read growth filings alone (limit is then the PDFs a model may read)
         required: false
         default: read
         type: choice
-        options: [read, dry-run, publish-all, recheck, names, place, unplace, research, growth-texts]
+        options: [read, dry-run, publish-all, recheck, names, place, unplace, research, growth]
 
 permissions:
   contents: read
@@ -38,7 +38,7 @@ permissions:
 concurrency:
   # One run at a time: two would read the same document twice.
   # The research fill reads no document of theirs, so it does not hold them up.
-  group: ${{ inputs.mode == 'research' && 'research-spend' || inputs.mode == 'growth-texts' && 'growth-texts' || 'company-facts' }}
+  group: ${{ inputs.mode == 'research' && 'research-spend' || 'company-facts' }}
   cancel-in-progress: false
 
 jobs:
@@ -97,8 +97,20 @@ jobs:
           BOUNDS: ${{ inputs.mode == 'research' && '--limit 3000 --minutes 85' || '--limit 40' }}
         run: python -m workers.research_spend ${BOUNDS} ${SYMBOLS:+--symbols $SYMBOLS}
 
+      # What orders, plants and deals filed at the exchange state, kept for good (workers/growth_filings.py): NSE's
+      # forms by code, PDFs by the free models. Before the calls and decks, and bounded, so neither waits long.
+      - name: Read growth filings
+        if: ${{ inputs.mode == 'read' || inputs.mode == 'growth' }}
+        continue-on-error: ${{ inputs.mode == 'read' }}
+        timeout-minutes: 15
+        env:
+          TABLE_BACKEND_D1: growth_filings,company_announcements,${{ vars.TABLE_BACKEND_D1 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BOUNDS: ${{ inputs.mode == 'growth' && format('--limit {0}', inputs.limit) || '' }}
+        run: python -m workers.growth_filings ${BOUNDS}
+
       - name: Read calls and decks
-        if: ${{ inputs.mode != 'research' && inputs.mode != 'growth-texts' }}
+        if: ${{ inputs.mode != 'research' && inputs.mode != 'growth' }}
         timeout-minutes: 80
         env:
           TABLE_BACKEND_D1: fact_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
@@ -114,15 +126,3 @@ jobs:
         run: |
           python -m workers.company_facts --limit "$LIMIT" --max-cost "$MAX_COST" ${MODE} \
             ${SYMBOLS:+--symbols $SYMBOLS}
-
-      - name: Fetch the growth filings sheet
-        if: ${{ inputs.mode == 'growth-texts' }}
-        timeout-minutes: 15
-        run: python -m tools.growth_filings_trial fetch --out "$RUNNER_TEMP/texts.json"
-
-      - uses: actions/upload-artifact@v6
-        if: ${{ inputs.mode == 'growth-texts' }}
-        with:
-          name: growth-texts
-          path: ${{ runner.temp }}/texts.json
-          retention-days: 3

@@ -13,6 +13,7 @@ Start with the pipelines guide; the rest is grouped by what you want to know.
 - [Announcement categories](announcement_categories.md): how NSE announcements are sorted
 - [Company figures](company_facts_design.md): operating figures read from calls and decks
 - [Figure accuracy](figure_accuracy_design.md): how each figure is put on the right product, and the hand checks
+- [Growth filings](growth_filings_design.md): what orders, plants and deals filed at the exchange state, kept for good
 - [Industries](industries_design.md): industry and sub-industry pages
 - [No published ranking](no_published_ranking.md): why viewers see "Your score" and not the model's rank
 

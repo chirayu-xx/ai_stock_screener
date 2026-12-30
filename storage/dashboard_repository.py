@@ -1670,6 +1670,17 @@ class DashboardRepository:
             }),
         ) or []
 
+    def read_announcements_again(self, events: list[str], older_than: int) -> None:
+        """Put the described announcements under these events back in line, where a reader before ``older_than`` labelled them."""
+        self._request(
+            "PATCH",
+            "company_announcements",
+            params=self._scoped({"event": f"in.({','.join(events)})", "classifier_version": f"lt.{older_than}", "url": "not.is.null"}),
+            json={"detail": None},
+            headers={"Prefer": "return=minimal"},
+            retries=2,
+        )
+
     def describe_company_announcements(self, rows: list[dict[str, Any]]) -> int:
         """Store each row's ``detail`` and ``value_cr``: the one write that changes a stored announcement."""
         for chunk in chunked(rows, 500):

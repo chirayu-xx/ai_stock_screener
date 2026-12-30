@@ -12,6 +12,10 @@ and described as above when it names one. A row whose filing has no text (a scan
 beyond its heading is stored with an empty line and not asked again. Display evidence: nothing
 scores it.
 
+A label is given once, so one an older reader got wrong stays: until 26 Dec 2026 words decided, and Subex's order for
+its fraud-detection software stood as "Fraud" (9 Oct 2026). ``--read-again fraud`` puts the filings such a reader
+labelled so back in line; what this reader labels is not put back again.
+
 Workers AI's free allowance is 10,000 neurons a day; a filing costs about 60
 (42 measured on 30 filings of 7-12 Dec 2026, and the event list's ~600 tokens since), so ~160 a day. A weekday brings 27-44
 (median and most, 13 Nov-12 Dec 2026), so until ``BACKLOG_FROM_HOUR`` UTC only the last
@@ -43,6 +47,7 @@ from screener.announcement_detail import (
     quoted_amount,
 )
 from screener.announcements import (
+    CLASSIFIER_VERSION,
     HEADING_EVENTS,
     MODEL_LABELS,
     Reading,
@@ -369,7 +374,8 @@ def run(repo, *, now: datetime, budget: int = BUDGET, session=None, environ=os.e
     for row in described:
         logger.info("  %s %s: %s", row["symbol"], row.get("event"), row["detail"] or "(nothing)")
     if described and not dry_run:
-        repo.describe_company_announcements(described)
+        # The label is this reader's now, whichever set it before: `--read-again` leaves it alone.
+        repo.describe_company_announcements([{**row, "classifier_version": CLASSIFIER_VERSION} for row in described])
         announcements.publish_object(repo, described, now=now)
         announcements.publish_days(repo, described, now=now)
     return len(described)
@@ -380,12 +386,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--market", default="NSE")
     parser.add_argument("--budget", type=int, default=BUDGET)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--read-again", nargs="+", metavar="EVENT", choices=sorted(MODEL_LABELS),
+                        help="put the filings an older reader gave these labels back in line, and read none now")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     from storage.dashboard_repository import DashboardRepository
 
     repo = DashboardRepository.from_environment(args.market)
     if repo.market != "NSE":
+        return 0
+    if args.read_again:
+        if not args.dry_run:
+            repo.read_announcements_again(args.read_again, CLASSIFIER_VERSION)
+        logger.info("Labels to be read again: %s%s", ", ".join(args.read_again), " (dry run)" if args.dry_run else "")
         return 0
     try:
         run(repo, now=datetime.now(UTC), budget=args.budget, dry_run=args.dry_run)

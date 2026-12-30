@@ -68,7 +68,7 @@ class FigureTests(unittest.TestCase):
         self.assertEqual(when("within 12 months of the PPA"), {})
         # RPP Infra: "30 months ... the scheduled date of commencement is 02.04.2027" ended the day it began.
         self.assertEqual(when("30 months from commencement. The scheduled date of commencement is 02.04.2027", FILED),
-                         {"from": "2027-04-02", "by": "2029-09-30"})
+                         {"from": "2027-04-02", "by": "2029-10-01"})
 
 
 class FormTests(unittest.TestCase):
