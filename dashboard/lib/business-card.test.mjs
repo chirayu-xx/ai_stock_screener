@@ -36,3 +36,24 @@ test("one segment is no split, and a company that states neither has no card", (
   assert.equal(businessCard({ sources: [], drivers: [] }, null), null);
   assert.equal(businessCard(null, null), null);
 });
+
+const NOW = Date.UTC(2026, 11, 30);
+const plan = (key, scope, period, value, unit = "count") => ({ driver: key, label: key, unit, scope, period, low: value, high: value, figure: "f", source: 0, page: null, quote: "q" });
+
+test("plans are one a driver, three at most: what it builds before a ratio, the company's before a part's, the soonest first", () => {
+  const planned = [plan("Margin", "", "Q4 FY27", 20, "%"), plan("Planned rooms", "goa hotel", "FY28", 90), plan("Stores", "East", "FY27", 40), plan("Stores", "", "FY28", 700), plan("Price", "", "Q4 FY27", 9, "INR/kg"), plan("Capacity", "", null, 1e6, "tonnes/annum")];
+  const card = businessCard({ sources: [], drivers: [], planned }, null, NOW);
+  assert.deepEqual(card.planned.map((one) => [one.name, one.part, one.period]), [["Stores", null, "FY28"], ["Rooms", "Goa hotel", "FY28"], ["Capacity", null, null]]);
+  assert.deepEqual([card.title, card.opens, card.figures.length], ["Drivers", "drivers", 0]);
+});
+
+test("a driver and its planned twin are one subject", () => {
+  const planned = [plan("Capacity", "", null, 80), plan("Planned capacity", "UAE", null, 3), plan("Rooms planned", "", "FY28", 380), plan("Rooms", "", null, 5500)];
+  assert.deepEqual(businessCard({ sources: [], drivers: [], planned }, null, NOW).planned.map((one) => [one.name, one.text]), [["Rooms", "380"], ["Capacity", "80"]]);
+});
+
+test("plans take the place of the fourth figure", () => {
+  const drivers = "abcde".split("").map((key) => driver(key, [point("Q2 FY27", 5)]));
+  assert.equal(businessCard({ sources: [], drivers, planned: [plan("Stores", "", "FY28", 700)] }, null, NOW).figures.length, 3);
+  assert.equal(businessCard({ sources: [], drivers, planned: [plan("Stores", "", "FY26", 700)] }, null, NOW).figures.length, 4);
+});
