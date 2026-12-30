@@ -1,6 +1,6 @@
 # Figure accuracy: system design
 
-30 Dec 2026. Proposed, not built. Diagrams: open [figure_accuracy_design.html](figure_accuracy_design.html) in a
+30 Dec 2026. Built on the branch `feat/company-memory`, not live. Diagrams: open [figure_accuracy_design.html](figure_accuracy_design.html) in a
 browser. It changes how [Company figures](company_facts_design.md) are read.
 
 ## 1. The cause
@@ -21,21 +21,28 @@ business kept as two.
 
 ## 2. Evidence
 
-The same free model, Nvidia's, was asked about five known mistakes: without the company's lines it caught 2, with them 4.
+Hand checks of 30 Dec 2026, on the branch's own code and free models. The rules to pass were written before each run, and
+figures were labelled without seeing what the models had said.
 
-| Free models, with the company's lines | Seen while designing | Never seen before |
-|---|---|---|
-| Wrong figures caught by the first model | 9 of 10 | 1 of 2 |
-| Good figures left alone or merged correctly | 28 of 29 | 30 of 35 |
-| Good figures hidden or moved wrongly | 1 of 29 at most | 3 of 35, and 2 not settled |
-| Misleading or outdated figures caught | 1 of 10 | 2 of 3 |
+| | Needed | First test | Repeat, new calls | Repeat, once its bug was fixed |
+|---|---|---|---|---|
+| Wrong figures no longer shown | half | 1 of 3 | 4 of 4 | 4 of 4 |
+| The 15 wrong figures known by then | half | | 12 of 15 | |
+| Wrong among actuals shown | at most 2% | 0% | 0% | 0% |
+| Good figures lost | at most 3% | 3.4% | 3.6% | 0% |
+| **Verdict** | | **failed** | **failed, by one rule** | passes |
 
-- It put Lloyds' 9.5 Mt on pellets, read "high 40s" as 47-49, and saw that "another 1 lakh ton" is an addition.
-- It joined "HRRL" to "Rajasthan refinery" and "FACOR" to "Ferrochrome", which comparing words cannot do.
-- M&M's "92" was placed on the line that already says "FY28 plan: 92k", which shows the scale was lost.
-
-**This is promising and not yet proof.** The unseen set held only two wrong figures. The rules for what each answer does
-(section 4) were written after its answers were read. Section 9 sets the test that decides.
+- The first test drew 147 of 249 figures from 32 documents. Six of the eight good figures lost were last year's, said
+  beside this year's: "over" was held against an actual. Nothing asked whether an amount was a pace.
+- The repeat took 24 calls nobody had opened (23 finished) and labelled 77 of their 116 figures: all 17 changed, and 60
+  others. Four good figures waited for a second opinion nobody could give, since figures two models had been surprised by
+  were asked together. Asked apart, two requests settled all four. The last column is the same figures after that fix, so
+  it is weaker proof than a third fresh sample would be.
+- Three of the four wrong ones were put right and not only hidden: Persistent's "16 to 17%" is its EBIT margin and was
+  shown as EBITDA; Emmvee's 89% and "close to 90%" are its cell plant's and were shown as the whole company's.
+- Of the 15 known ones, seven were held, five hid until a second model answers, and three stay up: Adani Power's
+  7,450 MW (both models doubted it and named different places), M&M's "92" and Lloyds' slurry pipeline.
+- In the 120 figures drawn at random for the first test, 3 of 75 plans were wrong and none of 45 actuals.
 
 ## 3. Flow
 
@@ -47,8 +54,8 @@ flowchart LR
     C --> K{Code proves:<br/>printed? converts?<br/>fits the line?}
     K -->|fits| S[Settle: one value<br/>a line and period]
     K -->|surprise| B[Second model,<br/>same memory]
-    B -->|both say so| S
-    B -->|they differ| H[Held]
+    B -->|no objection,<br/>or the same move| S
+    B -->|both object| H[Held]
     F[Filings, ledger] --> S
     S --> M
     S --> P[(R2 file)] --> W[Stock page]
@@ -64,64 +71,65 @@ flowchart LR
 | Settle | The one place that decides a value; keeps every claim | Changed: today's `fold` |
 | Audit | Re-reads a random sample each week | New |
 
-## 4. How a figure is read
+## 4. What is built
 
-The model gets the memory (up to 40 lines, each with its last six figures), the ledger's open promises, and the document
-in numbered sentences. It gives closed answers:
+Two steps instead of one new reader. Today's reader (`sentiment/company_facts.py`) still finds the figures; a second
+reading, `sentiment/figure_placement.py`, says whose each one is. So the 2,899 stored documents need no reading again.
+
+- **The memory is the company's published file**, `business/NSE/{SYMBOL}.json`: every line with its settled figures, up to
+  40 of them and six figures each, with the ledger's last 30 promises. No new table.
+- **What is asked about:** every plan, and what a call says of today. A deck's own figures were checked by where they
+  stand on the slide, and are left alone.
+- **What the model reads:** of a call, the 5,000 characters before the figures and 2,500 after, up to six figures a
+  request; of a deck, the slide. The whole call with every request was refused by the free pools.
+- **What it never sees:** how the figure was read before. It answers from closed lists:
 
 ```json
-{"line": "L4", "line_sentence": 37, "is": "total", "spans": "year",
- "period": "FY28", "state": "aim", "figure": "9.5 million tons"}
+{"line": "L4", "sentence": 37, "is": "total", "spans": "year", "period": "FY28", "state": "aim", "low": 9.5, "high": 9.5}
 ```
 
-`is` is total, added or change. `spans` is month, quarter, half year, year or point. `state` is aim, reached, replaced or
-over. The model points and copies; code converts, compares and decides:
+`is`: total, added, change or pace. `spans`: month, quarter, half year, year or point. `state`: aim, reached, replaced, over
+or supposed. The model points; code compares and decides:
 
-| Answer | What code does |
+| The model's answer | What happens |
 |---|---|
-| A line the company has | The figure goes there; a repeat of a figure already there drops out |
-| No line fits | A new line, only when the cited sentence names it |
-| "added" or "change" on a total's line | Not that line's level: held |
-| A month or quarter offered as a longer period | Kept under the period it covers |
-| "replaced" or "over" | The older target ends; the newer one stands |
-| "reached" | Shown as what it is, not as a plan |
+| Agrees with how it was read | Kept, at once |
+| Another line, which has that very figure | Moved there, at once: one thing under two names |
+| Another line, or an objection | Hidden, and a second model is asked |
+| The second model says the same | Moved, or held for good with the reasons |
+| The second model does not | Kept |
 
-**Surprise.** How far plans usually stand from a line's latest figure is measured across all companies: today the middle
-90% of volume and money plans are 0.25 to 3.2 times it, and of margins -6 to +10 points. A figure outside that range is
-not wrong; it is asked about twice. The range is recalculated from the data, not typed in.
+The answer stays on the stored figure (`placed`), so it is asked about once, and again only if the question changes.
 
-## 5. Data
+Two rules of the fold came with it. A plan is management's latest word: a placed later document's target replaces an older
+one. And tonnes or counts said of the standalone company fill the periods a line lacks, never money or margins: that
+returned Lloyds' volumes, 36 figures of 8 companies, and removed none.
 
-| Store | Key | Holds |
-|---|---|---|
-| D1 `company_lines` (new) | market, symbol, line_id | Measure, name shown, other names, unit, whether standalone and consolidated differ |
-| D1 `fact_readings` (exists) | document | Each claim gains `line_id`, the sentence numbers and the closed answers |
-| R2 `business/NSE/{SYMBOL}.json` (exists) | symbol | What the page reads |
+## 5. How it runs
 
-Claims are only added, never overwritten, so a better rule needs no new reading. A line id never changes; a merge records
-the old id as another name. Standalone and consolidated apply to money lines alone: tonnes are tonnes, which is what hid
-Lloyds' volumes.
+`python -m workers.company_facts --place`, or the Company figures workflow's `place` mode, by hand. Three free models take
+turns (`PLACERS`); one whose pool is full is passed over for 20 seconds. None is a GLM, which is what read the figures. A
+paid model, DeepSeek Flash, is asked only within `--place-max-cost`, which is 0, and only three hours after the reading.
 
 ## 6. Scale
 
 | | |
 |---|---|
-| Work for a new document | One company's memory; nothing else is touched |
-| In parallel | Companies side by side; one company's documents in date order |
-| New documents | 1,735 in November; up to 180 in a day |
-| Extra tokens for the memory | About 1,500 a request |
-| Moving today's figures over | About 1,400 requests to settle lines, and 1,000 to place the plans |
+| Work for a new document | One company's figures; nothing else is touched |
+| In parallel | Companies side by side, and a document's questions side by side |
+| Requests | About 6 a call, and 1 in 4 of those again for a second model |
+| All stored calls and decks with plans | Roughly 7,000 requests: 10 days or more of free quota |
+| Speed seen | 4 to 6 requests a minute on 30 Dec 2026, the free pools being often full |
 
-Free models are asked first, for three hourly runs; then a paid one, under a limit of $0.05 a day that is off until the
-owner sets it. The move takes about a week of free requests, as pools allow. The first thing to run short is free pool
-time in results season. The signal is the age of the oldest unread document.
+That is more than the 2,400 requests first thought, because a call needs several. The plans alone, which hold nearly all the
+mistakes, are the part to do first. The first thing to run short is free pool time.
 
 ## 7. Decisions
 
 | Decision | Solves | Worsens | Change it when |
 |---|---|---|---|
-| Memory given to the reader, not only a check afterwards | The cause; one reading does the work | A wrong line in the memory misleads later readings | The audit finds one mistake repeated in a line |
-| Lines with fixed ids | Duplicates, renamed products, broken history | A settling pass for 1,437 companies | Over 2% of merges are wrong |
+| A second reading with the memory, not a new first reader | Stored documents need no reading again | Two readings of each figure | The audit finds figures the first reading never found |
+| The published file is the memory | No new table; what the site shows is what the model is told | A wrong line in it can mislead later readings | The audit finds one mistake repeated in a line |
 | Second model only on surprises | Few extra requests | A plausible mistake passes | The audit finds over 2% wrong among figures that fitted |
 | Hold only when both models object | Good figures stay up | A mistake one model saw can stay | Same |
 | The ledger stays a separate reading | A real second witness | Calls are read twice | The two agree on over 99% |
@@ -130,31 +138,25 @@ time in results season. The signal is the age of the oldest unread document.
 
 | Failure | Result |
 |---|---|
-| Free pools busy | The document waits, then the paid model reads it within the limit |
+| Free pools busy | The figure stays as it was, and is asked about next run |
 | Second model does not answer | The surprise stays held; the line's older figures stay up |
 | Memory is wrong | Claims are kept, so the line is corrected and refolded without reading again |
 | New version is worse | The test set runs before release; the old files stay in place |
-| A company with no history | No memory yet: its first document is read twice |
+| A company with no history | The passage and the promises alone; a figure neither model can place is held |
 
-## 9. Build order and the test that decides
+## 9. What is left
 
-| Step | What | Released |
+| Step | What | State |
 |---|---|---|
-| 1 | Company memory: settle today's 15,728 lines, and refold | After its merges are sampled |
-| 2 | The reader with memory, on a branch beside the old one | No |
-| 3 | **The test** | Decides |
-| 4 | Move the plans, then the actuals; switch new documents over | Only if step 3 passes |
-| 5 | Weekly audit | With step 4 |
-
-**The test, fixed now:** 150 figures nobody has looked at, with 30 or more taken from those the old and new readers differ
-on, labelled before the new answers are opened. It passes if the new reader has at most half the old one's wrong figures,
-at most 2% wrong among actuals, and loses at most 3% of the good ones.
+| 1 | Placing with the company's memory, a second model, the fold's two rules | Built, tested, on the branch |
+| 2 | A first run on real data for a few companies, looked at on the site | Waits for the owner |
+| 3 | The backlog, plans first; then new documents each hour | After step 2 |
+| 4 | Weekly audit: 60 random figures read again, and a kind that goes bad is hidden | Not built |
 
 ## 10. Not solved
 
-- **Outdated targets.** Only 1 of 10 seen while designing was caught. A slide's 8,000-10,000 t of copper is replaced on
-  the call, in another document: only settling across documents in date order can see it. That part is untested.
-- **"What if" answers.** Kaynes' 17.5% margin was hypothetical, and both models took it as real.
-- **One request a document.** The trial sent one figure a request. Whole documents may be read less well.
+- **Both models doubt a figure but name different places:** it is kept. Holding it instead would have caught Adani Power's.
+- **A right number under the wrong heading:** a pipeline that moves ore is listed as capacity, and is one of a kind.
+- **One request a document's figures** can miss a target replaced elsewhere in the call; the passage is 7,500 characters.
 - **Pictures.** Text inside images is still not read.
-- **A wrong move.** SG Mart's 7%, for profiles alone, was moved to the whole company.
+- **The sample is small:** 4 wrong figures in the repeat. The weekly audit is what would show the true rate.
