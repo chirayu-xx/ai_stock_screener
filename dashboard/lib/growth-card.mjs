@@ -1,0 +1,75 @@
+// The Overview's Growth plans card (NSE): what the last call changed, the plan due next, and whether the company
+// keeps its dates. Where a plan stands is commitments.mjs's to say; its short name and whether it is growth are a
+// model's (workers/plan_names.py). A plan with no name yet shows its own words.
+
+import { dueEnd, slip, standing } from "./commitments.mjs";
+
+/** @typedef {import("./commitments.mjs").Commitment & {name?: string | null, growth?: boolean}} Plan */
+
+const KINDS = new Set(["capacity", "launch"]);
+/** Of 504 companies with three dated plans or more, half had moved a quarter of them later (30 Dec 2026). */
+export const USUALLY = "Usually 1 in 4";
+const USUAL = 0.25;
+/** In the order a reader needs them: what went wrong, what was done, what is new. */
+const CHANGES = [
+  ["dropped", "dropped", "negative"],
+  ["later", "pushed later", "caution"],
+  ["kept", "done", "positive"],
+  ["sooner", "sooner", "positive"],
+  ["raised", "made bigger", "positive"],
+  ["cut", "made smaller", "caution"],
+  ["new", "new", "neutral"],
+];
+const LINES = 3;
+const span = (due) => /^[QH]|^FY|^9M/.exec(String(due ?? ""))?.[0] ?? null;
+
+/** Its date before the last call's, where both name the same length of time: "FY28" to "Q3 FY27" may be no move at all. */
+function before(plan) {
+  const [was, is] = plan.checks.slice(-2);
+  return is && span(was.due) && span(was.due) === span(is.due) && was.due !== is.due ? was.due : null;
+}
+
+function change(plan, calls) {
+  if (calls.length < 2 || plan.last_call !== calls[calls.length - 1]) return null;
+  const key = standing(plan, calls);
+  if ((key === "later" || key === "sooner") && !before(plan)) return null;
+  return CHANGES.some(([known]) => known === key) ? key : null;
+}
+
+/** The end of the period a plan is due in; one with no date comes last. */
+const dueBy = (plan) => Number(dueEnd(plan.due, plan.last_call) ?? Infinity);
+const sooner = (a, b) => (dueBy(a) === dueBy(b) ? 0 : dueBy(a) - dueBy(b));
+
+/**
+ * @param {Plan[]} rows the ledger, @param {string[]} calls its calls, oldest first, @param {number} now
+ * @returns {{headline: {text: string, tone: string}[], call: string, lines: {id: string, name: string, key: string, was: string | null, due: string | null, tone: string}[],
+ *   next: {name: string, due: string} | null, moved: {of: number, late: number, tone: string} | null} | null} null where there is nothing to show
+ */
+export function growthCard(rows, calls, now) {
+  const plans = (rows ?? []).filter((plan) => KINDS.has(plan.type) && plan.growth !== false);
+  if (!plans.length || !calls?.length) return null;
+  const name = (plan) => plan.name ?? plan.title;
+  const changed = CHANGES.map(([key, words, tone]) => ({ key, words, tone, plans: plans.filter((plan) => change(plan, calls) === key).sort(sooner) })).filter((one) => one.plans.length);
+  const ahead = plans.filter((plan) => !plan.checks.some((check) => check.status === "done" || check.status === "dropped") && Number(dueEnd(plan.due, plan.last_call) ?? 0) >= now);
+  const next = ahead.sort(sooner)[0];
+  const dated = plans.filter((plan) => plan.due && plan.checks.length > 1);
+  const late = dated.filter((plan) => slip(plan) > 0).length;
+  if (!changed.length && !next) return null;
+  return {
+    headline: changed.length ? changed.slice(0, 2).map((one) => ({ text: `${one.plans.length} ${one.words}`, tone: one.tone })) : [{ text: "No change", tone: "neutral" }],
+    call: calls[calls.length - 1],
+    lines: changed.flatMap((one) => one.plans.map((plan) => ({ id: plan.id, name: name(plan), key: one.key, was: before(plan), due: plan.due, tone: one.tone }))).slice(0, LINES),
+    next: next ? { name: name(next), due: next.due } : null,
+    // Two plans say nothing of a habit.
+    moved: dated.length > 2 ? { of: dated.length, late, tone: !late ? "positive" : late / dated.length > USUAL * 1.5 ? "caution" : "neutral" } : null,
+  };
+}
+
+/** What stands beside a changed plan: "Q3 → Q4 FY27", "Done", "New". */
+export function changeText({ key, was, due }) {
+  if (key === "later" || key === "sooner") {
+    const [a, b] = [/^([QH]\d) (FY\d\d)$/.exec(was ?? ""), /^([QH]\d) (FY\d\d)$/.exec(due ?? "")];
+    return a && b && a[2] === b[2] ? `${a[1]} → ${due}` : `${was} → ${due}`;
+  }
+  return { kept: "Done", dropped: "Dropped", raised: "Bigger", cut: "Smaller", new: "New" }[key];
+}

@@ -448,6 +448,9 @@ class PublishTests(unittest.TestCase):
                 return [{"symbol": s, "ledger": [entry], "call_dates": ["2026-07-28", "2026-05-18"]}
                         for s in symbols if s == "ABC"]
 
+            def live_rows(self, name):
+                return {}
+
             def put_commitments_object(self, symbol, ledger, call_dates):
                 self.objects[symbol] = (ledger, call_dates)
                 return True
@@ -473,6 +476,9 @@ class PublishTests(unittest.TestCase):
         class Repo(Published):
             def commitment_timelines(self, symbols):
                 return [{"symbol": "ABC", "ledger": [entry], "call_dates": ["2026-11-12"]}]
+
+            def live_rows(self, name):
+                return {}
 
             def put_commitments_object(self, symbol, ledger, call_dates):
                 self.objects["ledger"] = (ledger, call_dates)
