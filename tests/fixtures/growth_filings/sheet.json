@@ -7,7 +7,8 @@
   "summary": "Receipt of final order issued by Hon ble National Company Law Tribunal in respect of Scheme of Amalgamation of ARCL and MCL and JRDL with JSW Steel Limited.",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "JSWSTEEL",
@@ -17,7 +18,8 @@
   "summary": "a press release dated July 03, 2026, titled \"JSW Steel Begins Work on Rayalaseema Steel Project in Andhra Pradesh\".",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TATAPOWER",
@@ -27,7 +29,8 @@
   "summary": "Acquisition",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TATAPOWER",
@@ -37,7 +40,8 @@
   "summary": "a press release dated July 30, 2026, titled \"Tata Power Renewables Marks a Major milestone with Groundbreaking of 800 MW RE Project in Andhra Pradesh\".",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TATAPOWER",
@@ -47,7 +51,8 @@
   "summary": "Bagging/Receiving of orders/contracts.",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "CARYSIL",
@@ -57,7 +62,8 @@
   "summary": "Agreement",
   "category": "tie_ups",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "HAL",
@@ -67,7 +73,8 @@
   "summary": "General Updates",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "WABAG",
@@ -77,7 +84,8 @@
   "summary": "Approval for acquisition of further 50% equity stake in WABAG Belhasa JV W.L.L, Bahrain, a Joint Venture Company",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "WABAG",
@@ -87,7 +95,8 @@
   "summary": "Approval for establishment of Municipal Water Infrastructure Investment Platform, Equity Investment and execution of Definitive Agreements",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "WABAG",
@@ -97,7 +106,8 @@
   "summary": "Acquisition (including agreement to acquire)",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "WABAG",
@@ -107,7 +117,8 @@
   "summary": "Acquisition (including agreement to acquire)",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "WABAG",
@@ -117,7 +128,8 @@
   "summary": "Acquisition of to be incorporated companies",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "ADANIPORTS",
@@ -127,7 +139,8 @@
   "summary": "Disclosure under Regulation 30 of the SEBI (Listing Obligations and Disclosure Requirements) Regulations, 2015 ( SEBI Listing Regulations ), regarding an agreement to acquire 100% stake in Evos B.V.",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "ADANIPORTS",
@@ -137,7 +150,8 @@
   "summary": "receipt of Letter of Award (LOA) for development and operations of two dry bulk berths at Paradip Port, Odisha.",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "SNOWMAN",
@@ -147,7 +161,8 @@
   "summary": "a press release dated July 15, 2026, titled \"Snowman Logistics to establish a 10,000-pallet facility in Hyderabad\".",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "M&M",
@@ -157,7 +172,8 @@
   "summary": "Approval for Sale, Transfer & Disposal of Company s Truck and Bus Division to SML Mahindra Limited, on a slump sale basis under Business Transfer Agreement",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "M&M",
@@ -167,7 +183,8 @@
   "summary": "Approval for Sale, Transfer & Disposal of Company s Truck and Bus Division to SML Mahindra Limited, on a slump sale basis under Business Transfer Agreement",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "M&M",
@@ -177,7 +194,8 @@
   "summary": "Sale or disposal",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "BELRISE",
@@ -187,7 +205,8 @@
   "summary": "in terms of recommendation of audit committee the Board of Directors of the Company in its meeting held on December 18, 2026 has approved the acquisition of Audeline Investments, S.L., by Belrise UK Holdings Limited a step down wholly owned subsidiary of Belrise Industries Limited ( Company ).",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "BELRISE",
@@ -197,7 +216,8 @@
   "summary": "a press release dated December 18, 2026, titled \"Press Release Acquisition of Audeline Investments, S.L., by Belrise UK Holdings Limited a wholly owned step down subsidiary of the Company through Share Purchase Agreement. \".",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "BELRISE",
@@ -207,7 +227,8 @@
   "summary": "General Updates on issuance of corporate guarantee for the acquisition of 100% of the issued share capital of the Audeline Investments, S.L., ( Target ) by Belrise UK Holdings Limited ( Acquirer ) a step down wholly owned subsidiary of the Company.",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "BELRISE",
@@ -217,7 +238,8 @@
   "summary": "Giving guarantees in favour of Baraboo River, S.L., Mr. José Manuel Carmona Moraza, Mrs. María de los Ángeles Castaño and Capza 5 Equity, S.L.P., (collectively referred to as the Sellers ) as security for payment of consideration and other payment obligations for the acquisition of 100% of the issued share capital of the Audeline Investments, S.L., ( Target ) by Belrise UK Holdings Limited ( Acquirer ) a step down wholly owned subsidiary of the Company",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "BELRISE",
@@ -227,7 +249,8 @@
   "summary": "Giving of guarantees or indemnity (Sub-para 11-Para B)",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "SUNPHARMA",
@@ -237,7 +260,8 @@
   "summary": "a press release dated October 01, 2026, titled \"New LEQSELVI® (deuruxolitinib) Two-YearData in Severe Alopecia Areata Showed Sustained Efficacy and Safety at EADV Congress 2026\".",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "RAINBOW",
@@ -247,7 +271,8 @@
   "summary": "execution of lease agreement with APCRDA for development of a children s hospital at Amravati, Andhra Pradesh'.",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "JSLL",
@@ -257,7 +282,8 @@
   "summary": "Disclosure pursuant to Regulation 30 of the SEBI (Listing Obligations and Disclosure Requirements) Regulations, 2015 (\"SEBI Listing Regulations\")-Proposal for Establishment of a New Hospital Facility at Kalyani, West Bengal",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "JSLL",
@@ -267,7 +293,8 @@
   "summary": "Disclosure pursuant to Regulation 30 of the SEBI (Listing Obligations and Disclosure Requirements) Regulations, 2015 Proposal for Establishment of a New Hospital Facility at Bareilly, Uttar Pradesh.",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "ETERNAL",
@@ -277,7 +304,8 @@
   "summary": "acquisition of shares of Vivish Technologies Private Limited and sale of shares of Adonmo Private Limited.",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "NAZARA",
@@ -287,7 +315,8 @@
   "summary": "Nazara Technologies Limited informs the Exchange regarding ''Disclosure under Regulation 30 of the SEBI (LODR) Regulations, 2015 which is self explanatory.",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TCS",
@@ -297,7 +326,8 @@
   "summary": "Acquisition",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TCS",
@@ -307,7 +337,8 @@
   "summary": "a press release dated August 24, 2026, titled \"TCS and Porsche AG Partner to Accelerate the Future of AI-Powered Mobility\".",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TCS",
@@ -317,7 +348,8 @@
   "summary": "Bagging/Receiving of orders/contracts",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TCS",
@@ -327,7 +359,8 @@
   "summary": "Acquisition",
   "category": "deals",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TCS",
@@ -337,7 +370,8 @@
   "summary": "a press release dated October 01, 2026, titled \"Best Buy s Global Capability Center in India to transition to TCS\".",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TCS",
@@ -347,7 +381,8 @@
   "summary": "Press Release -MyState Limited selects TCS BaNCSTM to transform core banking operations'.",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "BHARTIARTL",
@@ -357,7 +392,8 @@
   "summary": "a press release dated October 07, 2026, titled \"Airtel offers Free International Roaming on All Postpaid Plans\".",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "HFCL",
@@ -367,7 +403,8 @@
   "summary": "Intimation for entering into a long term supply agreement with a customer for supply of Optical Fiber Cables (OFC), worth USD 244 million approx. equivalent to Rs.2329 Crore approx. (approximately INR Two Thousand Three Hundred Twenty Nine Crore)",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "DLF",
@@ -377,7 +414,8 @@
   "summary": "Press Release",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "RVNL",
@@ -387,7 +425,8 @@
   "summary": "Disclosure under Regulation 30 of SEBI (LODR) Regulations, 2015- Letter of Award from SJVN Thermal Private Limited (a wholly owned subsidiary of SJVN Limited)",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "GPIL",
@@ -397,7 +436,8 @@
   "summary": "General Updates regarding receipt of \"Consent to Operate\" the enhanced capacity of Steel Melting Shop (SMS) from 5,25,000 MTPA to 5,75,000 MTPA.",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "ULTRACEMCO",
@@ -407,7 +447,8 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "ULTRACEMCO",
@@ -417,7 +458,8 @@
   "summary": "Capacity addition (Sub-para 3-Para B)",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "ULTRACEMCO",
@@ -427,7 +469,8 @@
   "summary": "Capacity addition (Sub-para 3-Para B)",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "SOLARINDS",
@@ -437,7 +480,8 @@
   "summary": "receipt of export order for Supply of Defence Products of INR 3400 Crores.",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "SOLARINDS",
@@ -447,7 +491,8 @@
   "summary": "Bagging/Receiving of orders/contracts (Sub-para 4-Para B)",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "SUBEXLTD",
@@ -457,7 +502,8 @@
   "summary": "Subex secured a contract with a major mobile network operator in the Asia Pacific region",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "SUBEXLTD",
@@ -467,7 +513,8 @@
   "summary": "Subex Secures Strategic AI Agents Contract with a Tier-1 African Telecom Operator",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TATAPOWER",
@@ -477,7 +524,8 @@
   "summary": "Bagging/Receiving of orders/contracts",
   "category": "orders",
   "event": "order_win",
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "TATAPOWER",
@@ -487,7 +535,8 @@
   "summary": "a press release dated December 03, 2026, titled \"Press Release\".",
   "category": "other",
   "event": null,
-  "group": "study"
+  "group": "study",
+  "truth": null
  },
  {
   "symbol": "SILGO",
@@ -497,7 +546,8 @@
   "summary": "the Report under Regulation 10(6) of the SEBI (Substantial Acquisition of Shares and Takeovers) Regulations, 2011",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "TPLPLASTEH",
@@ -507,7 +557,8 @@
   "summary": "the approval of the scheme of amalgamation (merger by absorption) of the Company with TTL and their respective shareholders and creditors.",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "RUCHIRA",
@@ -517,7 +568,8 @@
   "summary": "Disclosure Pursuant To Regulation 29(2) Of SEBI (Substantial Acquisition Of Shares And Takeovers) Regulation, 2011",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "GPIL",
@@ -527,7 +579,16 @@
   "summary": "Acquisition",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "agreed",
+    "amount": 276000000.0,
+    "adds": 40,
+    "by": "2028-03-31"
+   }
+  ]
  },
  {
   "symbol": "HITECHCORP",
@@ -537,7 +598,8 @@
   "summary": "Update on Delisting",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "PPLPHARMA",
@@ -547,7 +609,13 @@
   "summary": "Exercise of call option for acquisition of additional equity stake in Yapan Bio PrivateLimited'.",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "agreed"
+   }
+  ]
  },
  {
   "symbol": "EUROPRATIK",
@@ -557,7 +625,15 @@
   "summary": "a press release dated September 23, 2026, titled \"For acquisition of controlling stake of 56% in Fabwood Solutions LLP, which shall eventually own the business of M/s. Fab Wood\".",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "agreed",
+    "amount": 427000000.0,
+    "by": "2026-10-08"
+   }
+  ]
  },
  {
   "symbol": "ASHIANA",
@@ -567,7 +643,14 @@
   "summary": "Intimation under Regulation 30 of the Securities Exchange Board of India (Listing Obligation and Disclosure Requirements) Regulations, 2015 ( LODR Regulations ) about acquisition of Land in Gurugram (Haryana)",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "tie_up",
+    "stage": "agreed",
+    "adds": 725000
+   }
+  ]
  },
  {
   "symbol": "TVSMOTOR",
@@ -577,7 +660,15 @@
   "summary": "Acquisition",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "completed",
+    "amount": 1200000.0,
+    "by": "2026-12-10"
+   }
+  ]
  },
  {
   "symbol": "FIRSTCRY",
@@ -587,7 +678,16 @@
   "summary": "acquisition of additional stake in Better & Brighter Homecare Private Limited by Globalbees Brands Private Limited, material subsidiary of the Company.",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "completed",
+    "amount": 162600000.0,
+    "sales": 88300000.0,
+    "by": "2026-11-03"
+   }
+  ]
  },
  {
   "symbol": "BAJAJFINSV",
@@ -597,7 +697,15 @@
   "summary": "subscription of warrants convertible into equivalent number of Equity Shares for an aggregate consideration not exceeding Rs. 5,800 Crore by way of preferential issue by Bajaj Finance Limited.",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "agreed",
+    "amount": 58000000000.0,
+    "sales": 698507900000.0
+   }
+  ]
  },
  {
   "symbol": "FORTIS",
@@ -607,7 +715,16 @@
   "summary": "a press release dated October 28, 2026, titled \"Fortis acquires 110-bedded Suguna Hospital, Rajajinagar, Bengaluru for approx. INR 277 Crs; facility provides further potential to scale up to 150 beds\".",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "completed",
+    "amount": 2770000000.0,
+    "sales": 497990000.0,
+    "adds": 110
+   }
+  ]
  },
  {
   "symbol": "RAMCOCEM",
@@ -617,7 +734,8 @@
   "summary": "Pronouncement of order by the Honourable National Company Law Tribunal, Chennai Bench in the matter of Scheme of Amalgamation of Ramco Windfarms Limited with The Ramco Cements Limited",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "VENTIVE",
@@ -627,7 +745,8 @@
   "summary": "VENTIVE: Scheme of Amalgamation Intimation regarding proposed appeal",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "HFCL",
@@ -637,7 +756,8 @@
   "summary": "Disclosures under Regulation 29(2) of SEBI (Substantial Acquisition of Shares and Takeovers) Regulations, 2011'.",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "DABUR",
@@ -647,7 +767,8 @@
   "summary": "Update on Effective Date of the Scheme of Amalgamation between Sesa Care Private Limited and Dabur India Limited",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "TVSHLTD",
@@ -657,7 +778,8 @@
   "summary": "Acquisition",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "CHOICEIN",
@@ -667,7 +789,26 @@
   "summary": "Acquisition of \"M/s Truestock Universe Private Limited\" and \"M/s. Quanthm Bit Works Private Limited\" by the Company and sale of Investment in \"SKP Green Ventures Private Limited\" by our Material Subsidiary.",
   "category": "deals",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "completed",
+    "amount": 10000,
+    "sales": 10355000.0
+   },
+   {
+    "kind": "acquisition",
+    "stage": "completed",
+    "amount": 10000
+   },
+   {
+    "kind": "sale",
+    "stage": "completed",
+    "amount": 12750000.0,
+    "sales": 41067000.0
+   }
+  ]
  },
  {
   "symbol": "ARIS",
@@ -677,7 +818,15 @@
   "summary": "Bagging/Receiving of orders/contracts",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "months": 36,
+    "by": "2026-09-15"
+   }
+  ]
  },
  {
   "symbol": "MCLOUD",
@@ -687,7 +836,15 @@
   "summary": "a press release dated August 13, 2026, titled \"Magellanic Cloud Limited Wholly Owned Subsidiary Provigil Surveillance Limited Receive Letter of Acceptance (LOA) from Dedicated Freight Corridor Corporation of India Limited (DFCCIL) Worth &#8377;3.73 Crore\".",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "awarded",
+    "amount": 37300000.0,
+    "months": 60
+   }
+  ]
  },
  {
   "symbol": "SOUTHWEST",
@@ -697,7 +854,15 @@
   "summary": "Update on receipt of Letter of Award from CMPDI '.",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "awarded",
+    "amount": 66400000.0,
+    "months": 5.9
+   }
+  ]
  },
  {
   "symbol": "HCL-INSYS",
@@ -707,7 +872,15 @@
   "summary": "HCL Infosystems Limited has informed the Stock Exchange that HCL Infotech Limited, Wholly Owned Subsidiary has received the change request order",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 1385100000.0,
+    "by": "2027-07-18"
+   }
+  ]
  },
  {
   "symbol": "SICALLOG",
@@ -717,7 +890,15 @@
   "summary": "Receiving of Letter of Acceptance",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "awarded",
+    "amount": 5347308872,
+    "months": 60
+   }
+  ]
  },
  {
   "symbol": "CYIENT",
@@ -727,7 +908,16 @@
   "summary": "Bagging/Receiving of orders/contracts",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 145000000.0,
+    "months": 60,
+    "by": "2027-03-01"
+   }
+  ]
  },
  {
   "symbol": "JNPR",
@@ -737,7 +927,15 @@
   "summary": "a press release dated December 29, 2026, titled \"Juniper Green Energy Crosses 7 GWp of Contracted Capacity with Signing of 300 MW Hybrid PPA with SJVN\".",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "adds": 300,
+    "months": 300
+   }
+  ]
  },
  {
   "symbol": "OMPOWER",
@@ -747,7 +945,15 @@
   "summary": "Bagging/Receiving of orders/contracts",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "awarded",
+    "amount": 127840976,
+    "months": 24
+   }
+  ]
  },
  {
   "symbol": "PATELENG",
@@ -757,7 +963,14 @@
   "summary": "Bagging/Receiving of orders/contracts.",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "lowest_bidder",
+    "amount": 45340000000.0
+   }
+  ]
  },
  {
   "symbol": "MARUSHIKA",
@@ -767,7 +980,15 @@
   "summary": "Awarding of order(s)/contract(s)",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "awarded",
+    "amount": 300000000.0,
+    "months": 360
+   }
+  ]
  },
  {
   "symbol": "ZENTEC",
@@ -777,7 +998,15 @@
   "summary": "Bagging/Receiving of orders/contracts",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 2950000000.0,
+    "months": 12
+   }
+  ]
  },
  {
   "symbol": "AFCONS",
@@ -787,7 +1016,14 @@
   "summary": "the press release with respect to new order of Rs. 900 cr secured by the Company. The order mentioned in the enclosed press release have been received in the normal course of business.",
   "category": "orders",
   "event": "order_win",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 9000000000.0
+   }
+  ]
  },
  {
   "symbol": "AEGISVOPAK",
@@ -797,7 +1033,16 @@
   "summary": "Capacity addition at Pipavav by Aegis Terminal (Pipavav) Limited (ATPL), subsidiary company.",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "completed",
+    "amount": 5250000000.0,
+    "adds": 36000,
+    "by": "2026-08-24"
+   }
+  ]
  },
  {
   "symbol": "IFGLEXPOR",
@@ -807,7 +1052,16 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "amount": 172000,
+    "yearly": 2000000.0,
+    "adds": 2000
+   }
+  ]
  },
  {
   "symbol": "EMIL",
@@ -817,7 +1071,15 @@
   "summary": "Commencement of commercial production/operations",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "adds": 5300,
+    "by": "2026-12-12"
+   }
+  ]
  },
  {
   "symbol": "BIRLANU",
@@ -827,7 +1089,18 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "planned",
+    "amount": 1670000000.0,
+    "adds": 72000,
+    "today": 132000,
+    "used": 80,
+    "by": "2028-08-05"
+   }
+  ]
  },
  {
   "symbol": "GALLANTT",
@@ -837,7 +1110,37 @@
   "summary": "General Updates - Commencement of commercial operation of various units of the Company at Gorakhpur under expansion.",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "today": 892000,
+    "becomes": 990000,
+    "adds": 98000
+   },
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "today": 602250,
+    "becomes": 800250,
+    "adds": 198000
+   },
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "today": 528000,
+    "becomes": 785000,
+    "adds": 257000
+   },
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "today": 78.5,
+    "becomes": 100,
+    "adds": 21.5
+   }
+  ]
  },
  {
   "symbol": "JNPR",
@@ -847,7 +1150,15 @@
   "summary": "commissioning of additional capacity",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "adds": 35,
+    "becomes": 175
+   }
+  ]
  },
  {
   "symbol": "GOACARBON",
@@ -857,7 +1168,8 @@
   "summary": "resumption of operations at the Company's Bilaspur Plant.",
   "category": "capacity",
   "event": "operations_resumed",
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "SAMBHV",
@@ -867,7 +1179,17 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "planned",
+    "amount": 1480000000.0,
+    "adds": 14400,
+    "becomes": 14400,
+    "by": "2028-03-31"
+   }
+  ]
  },
  {
   "symbol": "CGPOWER",
@@ -877,7 +1199,8 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": null
  },
  {
   "symbol": "DIACABS",
@@ -887,7 +1210,15 @@
   "summary": "commissioning of a copper wire drawing and copper cable manufacturing line",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "adds": 1500,
+    "by": "2026-08-20"
+   }
+  ]
  },
  {
   "symbol": "ELLEN",
@@ -897,7 +1228,16 @@
   "summary": "Commencement of commercial production/operations",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "adds": 325,
+    "months": 180,
+    "by": "2026-09-25"
+   }
+  ]
  },
  {
   "symbol": "AARTIPHARM",
@@ -907,7 +1247,16 @@
   "summary": "Capacity Addition'.",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "planned",
+    "amount": 1490000000.0,
+    "adds": 405,
+    "by": "2027-08-07"
+   }
+  ]
  },
  {
   "symbol": "RPTECH",
@@ -917,7 +1266,15 @@
   "summary": "execution of Share Purchase Agreement and Shareholders Agreement on November 24, 2026, for strategic sale of 26% shareholding of subsidiary company : Rashi Semiconductor Solutions Private Limited to Restar Corporation, Japan, as per details attached",
   "category": "tie_ups",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "sale",
+    "stage": "agreed",
+    "amount": 280862585,
+    "by": "2026-12-07"
+   }
+  ]
  },
  {
   "symbol": "JSLL",
@@ -927,7 +1284,13 @@
   "summary": "update on Execution of Room Block & Services License Agreement through Establishment of Integrated Wellness Centre at Ajna Resorts, Manali, HP",
   "category": "tie_ups",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "tie_up",
+    "stage": "agreed"
+   }
+  ]
  },
  {
   "symbol": "BIKEWO",
@@ -937,7 +1300,8 @@
   "summary": "Intimation of BikeWo Business Forum 2026 - Q3 , Strategic business and technology collaboration initiatives'.",
   "category": "tie_ups",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "63MOONS",
@@ -947,7 +1311,8 @@
   "summary": "Agreements",
   "category": "tie_ups",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "JWL",
@@ -957,7 +1322,13 @@
   "summary": "a press release dated November 23, 2026, titled \"Jupiter Wagons to manufacture metro trains and propulsion systems in India through joint venture with Korea s Woojin Industrial Systems\".",
   "category": "tie_ups",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "tie_up",
+    "stage": "agreed"
+   }
+  ]
  },
  {
   "symbol": "GATECHDVR",
@@ -967,7 +1338,15 @@
   "summary": "Memorandum of Understanding/Agreements'.",
   "category": "tie_ups",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": [
+   {
+    "kind": "tie_up",
+    "stage": "agreed",
+    "amount": 150000000.0,
+    "by": "2028-09-30"
+   }
+  ]
  },
  {
   "symbol": "VESUVIUS",
@@ -977,7 +1356,8 @@
   "summary": "the execution of the co-operation agreement entered into by Vesuvius plc, the ultimate holding company of the Company.",
   "category": "tie_ups",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "ICICILIFE",
@@ -987,7 +1367,8 @@
   "summary": "disclosure under Regulation 30, 30A and 51 of the Securities and Exchange Board of India (Listing Obligations and Disclosure Requirements) Regulations, 2015.",
   "category": "tie_ups",
   "event": null,
-  "group": "random"
+  "group": "random",
+  "truth": []
  },
  {
   "symbol": "RPPINFRA",
@@ -997,7 +1378,8 @@
   "summary": "Bagging/Receiving of orders/contracts",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "RPPINFRA",
@@ -1007,7 +1389,8 @@
   "summary": "Bagging/Receiving of orders/contracts (Sub-para 4-Para B)",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "SUNLITE",
@@ -1017,7 +1400,8 @@
   "summary": "Approval for investment in proposed Rights Issue of Sunlite Aluminium Private Limited, anunlisted Wholly Owned Subsidiary of the Company",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "SUNLITE",
@@ -1027,7 +1411,8 @@
   "summary": "Acquisition (including agreement to acquire)",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "AARVI",
@@ -1037,7 +1422,8 @@
   "summary": "Bagging/Receiving of orders/contracts",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "AARVI",
@@ -1047,7 +1433,8 @@
   "summary": "Bagging/Receiving of orders/contracts (Sub-para 4-Para B)",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "UNIDT",
@@ -1057,7 +1444,8 @@
   "summary": "Awarding of order(s)/contract(s)-(Sub-para 4-Para B)",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "UNIDT",
@@ -1067,7 +1455,8 @@
   "summary": "Awarding of order(s)/contract(s)",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "RITES",
@@ -1077,7 +1466,8 @@
   "summary": "RITES emerges as Lowest Bidder (L-1) in tender floated by THDC India Limited.",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "RITES",
@@ -1087,7 +1477,8 @@
   "summary": "Bagging/Receiving of orders/contracts (Sub-para 4-Para B)",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "MINDACORP",
@@ -1097,7 +1488,8 @@
   "summary": "Memorandum of Understanding/Agreements",
   "category": "tie_ups",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "MINDACORP",
@@ -1107,7 +1499,8 @@
   "summary": "",
   "category": "tie_ups",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "WELCORP",
@@ -1117,7 +1510,8 @@
   "summary": "Bagging/Receiving of orders/contracts - Welspun Corp Bags Prestigious Order Worth approx. &#8377;2,200 Crore to Supply Line Pipes in the USA",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "WELCORP",
@@ -1127,7 +1521,8 @@
   "summary": "Bagging/Receiving of orders/contracts (Sub-para 4-Para B)",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "TVSMOTOR",
@@ -1137,7 +1532,8 @@
   "summary": "update on Acquisition",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "TVSMOTOR",
@@ -1147,7 +1543,8 @@
   "summary": "Update-Acquisition/Scheme/Sale/Disposal-XBRL",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "CUB",
@@ -1157,7 +1554,8 @@
   "summary": "Agreements",
   "category": "tie_ups",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "CUB",
@@ -1167,7 +1565,8 @@
   "summary": "",
   "category": "tie_ups",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "EXCELSOFT",
@@ -1177,7 +1576,8 @@
   "summary": "Investment in the Wholly Owned Subsidiary",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "EXCELSOFT",
@@ -1187,7 +1587,8 @@
   "summary": "Acquisition (including agreement to acquire)",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "JNPR",
@@ -1197,7 +1598,8 @@
   "summary": "execution of Power Purchase Agreement with Gujarat Urja Vikas Nigam Limited",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "JNPR",
@@ -1207,7 +1609,8 @@
   "summary": "Bagging/Receiving of orders/contracts (Sub-para 4-Para B)",
   "category": "orders",
   "event": "order_win",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "WEL",
@@ -1217,7 +1620,8 @@
   "summary": "the allotment of 1,30,837 CCPS by Shalimar Paints Limited to the Company.",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "WEL",
@@ -1227,7 +1631,8 @@
   "summary": "Acquisition (including agreement to acquire)",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "TVSMOTOR",
@@ -1237,7 +1642,8 @@
   "summary": "Acquisition (including agreement to acquire)",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "DCMSHRIRAM",
@@ -1247,7 +1653,8 @@
   "summary": "Update-Acquisition/Scheme/Sale/Disposal-XBRL",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "DCMSHRIRAM",
@@ -1257,7 +1664,8 @@
   "summary": "Acquisition",
   "category": "deals",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "DEVX",
@@ -1267,7 +1675,8 @@
   "summary": "Disclosure Under Regulation 30 Of SEBI (Listing Obligations And Disclosure Requirements) Regulations, 2015 - Capacity Addition",
   "category": "capacity",
   "event": "capacity_expansion",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "DEVX",
@@ -1277,7 +1686,8 @@
   "summary": "Capacity addition (Sub-para 3-Para B)",
   "category": "capacity",
   "event": "capacity_expansion",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "SATKARTAR",
@@ -1287,7 +1697,8 @@
   "summary": "the proposal to establish a new 10- bedded Ayurveda Hospital and Wellness Centre in Mohali, Punjab",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "SATKARTAR",
@@ -1297,7 +1708,8 @@
   "summary": "Capacity addition (Sub-para 3-Para B)",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "ENDURANCE",
@@ -1307,7 +1719,8 @@
   "summary": "Capacity addition (Sub-para 3-Para B)",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "ENDURANCE",
@@ -1317,7 +1730,8 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "MGSL",
@@ -1327,7 +1741,8 @@
   "summary": "appointment of Investors Relations Agency of the Company.",
   "category": "tie_ups",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "MGSL",
@@ -1337,7 +1752,8 @@
   "summary": "",
   "category": "tie_ups",
   "event": null,
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "BIGBLOC",
@@ -1347,7 +1763,8 @@
   "summary": "Capacity addition (Sub-para 3-Para B)",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "BIGBLOC",
@@ -1357,7 +1774,8 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "TVSSRICHAK",
@@ -1367,7 +1785,8 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "TVSSRICHAK",
@@ -1377,7 +1796,8 @@
   "summary": "Capacity addition (Sub-para 3-Para B)",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "WEWORK",
@@ -1387,7 +1807,8 @@
   "summary": "Capacity addition",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
  },
  {
   "symbol": "WEWORK",
@@ -1397,6 +1818,690 @@
   "summary": "Capacity addition (Sub-para 3-Para B)",
   "category": "capacity",
   "event": "capacity_added",
-  "group": "pair"
+  "group": "pair",
+  "truth": null
+ },
+ {
+  "symbol": "CESC",
+  "date": "2026-12-02",
+  "url": "https://nsearchives.nseindia.in/corporate/CESC_02122026231430_1.pdf",
+  "subject": "Awarding of order(s)/contract(s)",
+  "summary": "Awarding of order(s)/contract(s)",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": []
+ },
+ {
+  "symbol": "APTECHT",
+  "date": "2026-08-25",
+  "url": "https://nsearchives.nseindia.in/corporate/APTECHT_25082026175649_Disc-Reg30LODR-_Work_order_-25082026.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 72300000.0,
+    "by": "2026-09-30"
+   }
+  ]
+ },
+ {
+  "symbol": "SILVERTUC",
+  "date": "2026-09-22",
+  "url": "https://nsearchives.nseindia.in/corporate/SILVERTUC_22092026180420_ReceiptofOrder.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 50550050,
+    "months": 36
+   }
+  ]
+ },
+ {
+  "symbol": "ROSSTECH",
+  "date": "2026-12-10",
+  "url": "https://nsearchives.nseindia.in/corporate/9886945009_10122026194443_Receipt_of_Order_SE_Intimation.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "receipt of order from an overseas customer in the Semiconductor segment",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 6700000.0,
+    "months": 12
+   }
+  ]
+ },
+ {
+  "symbol": "TECHERA",
+  "date": "2026-09-04",
+  "url": "https://nsearchives.nseindia.in/corporate/TECHERA_04092026172100_NSE_order_announcement.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 70259.28,
+    "months": 1
+   },
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 84000,
+    "months": 3
+   }
+  ]
+ },
+ {
+  "symbol": "KERNEX",
+  "date": "2026-07-14",
+  "url": "https://nsearchives.nseindia.in/corporate/KERNEX_14072026113830_Intimation_ICF_13072026.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 1005300000.0,
+    "by": "2028-03-31"
+   }
+  ]
+ },
+ {
+  "symbol": "IDEAFORGE",
+  "date": "2026-09-30",
+  "url": "https://nsearchives.nseindia.in/corporate/IDEAFORGE_30092026153333_Intimation_Reg_30_Reciept_of_order.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 236200000.0,
+    "months": 6
+   }
+  ]
+ },
+ {
+  "symbol": "EMSLIMITED",
+  "date": "2026-08-19",
+  "url": "https://nsearchives.nseindia.in/corporate/EMSLIMITED_19082026190746_Intimation_Lowest_Bidder_Kota.pdf",
+  "subject": "General Updates",
+  "summary": "Receipt of Lowest Bidder (L-1) Status received from Public Health Engineering Department, Government of Rajasthan for construction work of 190 Crores",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "lowest_bidder",
+    "amount": 1908627000.0,
+    "months": 24
+   }
+  ]
+ },
+ {
+  "symbol": "KOTYARK",
+  "date": "2026-08-05",
+  "url": "https://nsearchives.nseindia.in/corporate/KOTYARK_05082026140859_OMC_BPCL_HPCL.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "awarded",
+    "amount": 154100000.0,
+    "by": "2026-08-31"
+   }
+  ]
+ },
+ {
+  "symbol": "GREENLEAF",
+  "date": "2026-12-17",
+  "url": "https://nsearchives.nseindia.in/corporate/GREENLEAF_17122026142557_Receipt_of_Work_Order-_17122026.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 10000000.0,
+    "months": 3
+   }
+  ]
+ },
+ {
+  "symbol": "ADANIPOWER",
+  "date": "2026-10-14",
+  "url": "https://nsearchives.nseindia.in/corporate/ADANIPOWER_14102026105706_APLLoAfromUttarakhand13102026.pdf",
+  "subject": "General Updates",
+  "summary": "Letter of Award",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "awarded",
+    "adds": 1234,
+    "months": 300
+   }
+  ]
+ },
+ {
+  "symbol": "CEINSYS",
+  "date": "2026-10-01",
+  "url": "https://nsearchives.nseindia.in/corporate/CEINSYSTECH_01102026174455_SEIntimationofReceiptofExtensionofWorkOrder.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts - Intimation of Extension of Letter of Award from MSRDC Tunnels Limited",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 102728092,
+    "by": "2027-03-31"
+   }
+  ]
+ },
+ {
+  "symbol": "KEC",
+  "date": "2026-10-24",
+  "url": "https://nsearchives.nseindia.in/corporate/KEC_24102026093524_PressRelease.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "KEC wins Substantial Orders of Rs. 2,872 crores from PGCIL",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 28720000000.0
+   }
+  ]
+ },
+ {
+  "symbol": "ANLON",
+  "date": "2026-12-16",
+  "url": "https://nsearchives.nseindia.in/corporate/ANLON_16122026125421_Regulation_30_reliance_signed.pdf",
+  "subject": "Bagging/Receiving of orders/contracts",
+  "summary": "Bagging/Receiving of orders/contracts",
+  "category": "orders",
+  "event": "order_win",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "amount": 37900000.0,
+    "months": 5.1
+   }
+  ]
+ },
+ {
+  "symbol": "BCLIND",
+  "date": "2026-07-13",
+  "url": "https://nsearchives.nseindia.in/corporate/BCLIND_13072026111921_Commisioning_of_150_KLPD_Ethanol_Plant__1___1_.pdf",
+  "subject": "Capacity addition",
+  "summary": "Capacity addition",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "adds": 150,
+    "becomes": 550
+   }
+  ]
+ },
+ {
+  "symbol": "AEROFLEX",
+  "date": "2026-10-14",
+  "url": "https://nsearchives.nseindia.in/corporate/AEROFLEXINDIA_14102026112339_outcomesigned.pdf",
+  "subject": "Outcome of Board Meeting",
+  "summary": "Considered and approved the Company s further expansion plans, including the capacity enhancement in SS Hose & Braiding Division and Liquid Cooling SFN Skid Assemblies Division",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": null
+ },
+ {
+  "symbol": "SULA",
+  "date": "2026-11-05",
+  "url": "https://nsearchives.nseindia.in/corporate/SULA_05112026180103_SE_intimation_BM_outcome_05112026.pdf",
+  "subject": "Capacity addition",
+  "summary": "Capacity addition",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "planned"
+   }
+  ]
+ },
+ {
+  "symbol": "DANISH",
+  "date": "2026-12-29",
+  "url": "https://nsearchives.nseindia.in/corporate/DANISH_29122026141607_Press_Release_DANISH.pdf",
+  "subject": "Press Release",
+  "summary": "a press release dated December 29, 2026, titled \"Commencement of Commercial Production at its Wholly Owned Subsidiary, Danish Transformer India Private Limited \".",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "adds": 5000,
+    "by": "2026-12-30"
+   }
+  ]
+ },
+ {
+  "symbol": "KCP",
+  "date": "2026-11-27",
+  "url": "https://nsearchives.nseindia.in/corporate/radhika_27112026113155_SE_Railwaysidingupdate271126.pdf",
+  "subject": "General Updates",
+  "summary": "Gati Shaki Multi Modal Cargo Terminal Commissioning and Closure of Arakkonam Packaging Plant",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started"
+   }
+  ]
+ },
+ {
+  "symbol": "PPL",
+  "date": "2026-08-14",
+  "url": "https://nsearchives.nseindia.in/corporate/PPL_14082026143108_PPL_Results_30062026.pdf",
+  "subject": "Capacity addition",
+  "summary": "Capacity addition",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "planned",
+    "amount": 1000000000.0,
+    "adds": 26400,
+    "today": 26400,
+    "used": 76.4,
+    "by": "2027-03-31"
+   }
+  ]
+ },
+ {
+  "symbol": "DALBHARAT",
+  "date": "2026-12-01",
+  "url": "https://nsearchives.nseindia.in/corporate/DALBHARAT_01122026170204_DBLcommProd01122026.pdf",
+  "subject": "Commencement of commercial production/operations",
+  "summary": "Commencement of commercial production/operations",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "adds": 3300000.0,
+    "by": "2026-12-01"
+   },
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "adds": 1100000.0,
+    "by": "2026-12-01"
+   }
+  ]
+ },
+ {
+  "symbol": "ABDL",
+  "date": "2026-09-11",
+  "url": "https://nsearchives.nseindia.in/corporate/ABDINDIA_11092026170419_Capacity_Expansion_-_MAILLP_sd.pdf",
+  "subject": "Capacity addition",
+  "summary": "Capacity Expansion",
+  "category": "capacity",
+  "event": "capacity_expansion",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "planned",
+    "amount": 1150000000.0,
+    "adds": 3000000.0,
+    "by": "2027-12-31"
+   }
+  ]
+ },
+ {
+  "symbol": "BULKCORP",
+  "date": "2026-08-18",
+  "url": "https://nsearchives.nseindia.in/corporate/BULKCORP_18082026123632_Intimation_setting_up_of_Production_Unit.pdf",
+  "subject": "Capacity addition",
+  "summary": "Capacity addition",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "started",
+    "today": 4800
+   }
+  ]
+ },
+ {
+  "symbol": "ESCORTS",
+  "date": "2026-08-19",
+  "url": "https://nsearchives.nseindia.in/corporate/ESCORTS2_19082026150138_EKL-2026-08-19_Press_Release_signed.pdf",
+  "subject": "Press Release",
+  "summary": "a press release dated August 19, 2026, titled \"Escorts Kubota holds Groundbreaking of New Greenfield Manufacturing Plant in Uttar Pradesh\".",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "building",
+    "amount": 20000000000.0
+   }
+  ]
+ },
+ {
+  "symbol": "NAMAN",
+  "date": "2026-08-19",
+  "url": "https://nsearchives.nseindia.in/corporate/NAMAN_19082026000648_outcome_CR_Signed.pdf",
+  "subject": "General Updates",
+  "summary": "Capacity Addition.",
+  "category": "capacity",
+  "event": "capacity_added",
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "capacity",
+    "stage": "planned",
+    "amount": 40000000.0,
+    "today": 1500000000.0,
+    "adds": 500000000.0,
+    "used": 100,
+    "by": "2026-12-18"
+   },
+   {
+    "kind": "capacity",
+    "stage": "planned",
+    "amount": 120000000.0,
+    "today": 1500000000.0,
+    "adds": 1000000000.0,
+    "used": 100,
+    "by": "2026-12-18"
+   }
+  ]
+ },
+ {
+  "symbol": "RANEHOLDIN",
+  "date": "2026-10-22",
+  "url": "https://nsearchives.nseindia.in/corporate/RANEHOLDIN_22102026114254_RHL_ZLRAI_Investment_Oct2026_SD.pdf",
+  "subject": "Acquisition",
+  "summary": "The Finance Committee of the Board of Directors of the Company at their meeting held today, have, inter alia, approved further investment of equity in the joint venture M/s. ZF LIFETEC Rane Automotive India Private Limited. The meeting concluded at 11:15 AM",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "agreed",
+    "amount": 808500000.0,
+    "sales": 11805500000.0,
+    "by": "2026-10-31"
+   }
+  ]
+ },
+ {
+  "symbol": "PHOENIXLTD",
+  "date": "2026-09-10",
+  "url": "https://nsearchives.nseindia.in/corporate/PHOENIXLTD_10092026164716_PMLEffectivedateintimation_10092026_sd.pdf",
+  "subject": "Amalgamation/Merger",
+  "summary": "effective date of scheme of merger and amalgamation between subsidiary companies.",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": []
+ },
+ {
+  "symbol": "HSCL",
+  "date": "2026-08-25",
+  "url": "https://nsearchives.nseindia.in/corporate/HSCL_25082026194208_HSCLUpdateoninvestmentinSicona25082026.pdf",
+  "subject": "Acquisition",
+  "summary": "Update on investment in Sicona Battery Technologies Pty Ltd",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "amount": 1694000.0
+   }
+  ]
+ },
+ {
+  "symbol": "DONEAR",
+  "date": "2026-11-27",
+  "url": "https://nsearchives.nseindia.in/corporate/DONEAR_27112026122527_DLL_Incorporation_Reg_30_SD.pdf",
+  "subject": "Acquisition",
+  "summary": "incorporation of its wholly owned subsidiary i.e ' Donear Lifestyle Limited'.",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": []
+ },
+ {
+  "symbol": "HCLTECH",
+  "date": "2026-07-16",
+  "url": "https://nsearchives.nseindia.in/corporate/HCLTECH_16072026154616_Intimation-StockExchanges-Guardian.pdf",
+  "subject": "Press Release",
+  "summary": "a press release dated July 16, 2026, titled \"Release - HCLTech and Guardian Sign New Expanded Partnership for AI-powered Modernization Across Technology and Operations\" along with a disclosure in terms of Regulation 30(4) of the SEBI (Listing Obligations and Disclosures Requirements) Regulations 2015 regarding acquisition of stake in Guardian India Operations Private Limited i",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "order",
+    "stage": "signed",
+    "months": 84
+   },
+   {
+    "kind": "acquisition",
+    "stage": "agreed",
+    "amount": 10500000.0,
+    "by": "2026-08-01"
+   }
+  ]
+ },
+ {
+  "symbol": "SMCGLOBAL",
+  "date": "2026-10-01",
+  "url": "https://nsearchives.nseindia.in/corporate/SMCGLOBAL_01102026142702_SK_Offset_Reg30_LODR_Intimation.pdf",
+  "subject": "Acquisition",
+  "summary": "Acquisition",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "completed",
+    "sales": 670000000.0
+   }
+  ]
+ },
+ {
+  "symbol": "TRIDENT",
+  "date": "2026-08-17",
+  "url": "https://nsearchives.nseindia.in/corporate/TRIDENT_17082026202449_Intimation_Signed.pdf",
+  "subject": "Acquisition",
+  "summary": "update on Incorporation",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": []
+ },
+ {
+  "symbol": "TATASTEEL",
+  "date": "2026-08-14",
+  "url": "https://nsearchives.nseindia.in/corporate/NIDHIFADNAVIS_14082026123548_BSENSE.pdf",
+  "subject": "Diversification/Disinvestment",
+  "summary": "divestment of entire stake held in Jamshedpur Football and Sporting Private Limited, wholly owned subsidiary",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "sale",
+    "stage": "agreed",
+    "amount": 100,
+    "sales": 322300000.0,
+    "by": "2026-08-31"
+   }
+  ]
+ },
+ {
+  "symbol": "TORNTPHARM",
+  "date": "2026-09-28",
+  "url": "https://nsearchives.nseindia.in/corporate/TORNTPHARM_28092026120242_SE_intimation_reg_30.pdf",
+  "subject": "Acquisition",
+  "summary": "Acquisition - Disclosure pursuant to Regulation 30 read with Schedule III of SEBI (Listing Obligations and Disclosure Requirements) Regulations, 2015 ( Listing Regulations )",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "stage": "agreed",
+    "amount": 118790100
+   }
+  ]
+ },
+ {
+  "symbol": "PITTIENG",
+  "date": "2026-09-08",
+  "url": "https://nsearchives.nseindia.in/corporate/PITTIENG_08092026190745_NCLTORDER.pdf",
+  "subject": "Amalgamation/Merger",
+  "summary": "Scheme of Amalgamation approved by the Hon''ble NCLT",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": []
+ },
+ {
+  "symbol": "NAHARINDUS",
+  "date": "2026-08-05",
+  "url": "https://nsearchives.nseindia.in/corporate/NAHARINDUS_05082026174030_NIEL_EMERALDsigned.pdf",
+  "subject": "General Updates",
+  "summary": "General Updates - Intimation of Acquisition of 100% Equity Shares of Emerald Logipark Private Limited.",
+  "category": "deals",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "acquisition",
+    "amount": 100000
+   }
+  ]
+ },
+ {
+  "symbol": "BETA",
+  "date": "2026-11-19",
+  "url": "https://nsearchives.nseindia.in/corporate/BETA_19112026112645_press_release_final.pdf",
+  "subject": "Press Release",
+  "summary": "a press release dated November 19, 2026, titled \"Beta Drugs Limited ( Beta ) forms Oncology Joint Venture withIMGSA Groupe SPA ( IMGSA )\".",
+  "category": "tie_ups",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "tie_up|acquisition",
+    "stage": "agreed",
+    "amount": 8700000.0
+   }
+  ]
+ },
+ {
+  "symbol": "CMRGREEN",
+  "date": "2026-11-06",
+  "url": "https://nsearchives.nseindia.in/corporate/CMRGREEN_06112026151056_IntimationofoutcomeFR.pdf",
+  "subject": "Agreements",
+  "summary": "Purchase of Corporate Office Premises.",
+  "category": "tie_ups",
+  "event": null,
+  "group": "fresh",
+  "truth": null
+ },
+ {
+  "symbol": "CURRENT",
+  "date": "2026-07-21",
+  "url": "https://nsearchives.nseindia.in/corporate/CURRENTINFRA_21072026181602_INTIMATION_HDFC.pdf",
+  "subject": "Agreements",
+  "summary": "Agreements",
+  "category": "tie_ups",
+  "event": null,
+  "group": "fresh",
+  "truth": []
+ },
+ {
+  "symbol": "GRWRHITECH",
+  "date": "2026-09-23",
+  "url": "https://nsearchives.nseindia.in/corporate/GRWRHITECH_23092026102246_Reg_-_30_-_Press_Release.pdf",
+  "subject": "Press Release",
+  "summary": "a press release dated September 23, 2026, titled \"Press Release - Garware Hi-Tech Films and Lubrizol sign MoU to collaborate on advanced TPU-based film solutions",
+  "category": "tie_ups",
+  "event": null,
+  "group": "fresh",
+  "truth": [
+   {
+    "kind": "tie_up",
+    "stage": "agreed"
+   }
+  ]
  }
 ]

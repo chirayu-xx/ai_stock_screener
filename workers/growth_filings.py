@@ -53,12 +53,16 @@ PRUNE_DAYS = 14
 RUN_MINUTES = 10
 WORKERS = 4
 PAGES = 8
-HEADING_CHARS = 220
+HEADING_CHARS, OPENING_CHARS = 220, 500
 #: Free, in turn: the first to answer is heard.
 MODELS = ("particle-ai/particle-1:free", "z-ai/glm-5.3:free", "nvidia/nemotron-3.5-super-vl:free")
-#: A heading of these words alone says nothing.
-_BARE = re.compile(r"\W*(?:general|company|business|other)?\s*(?:updates?|press release|intimation|disclosure|announcement)?"
-                   r"(?:\s*(?:under|pursuant to|of) regulation 30.*)?\W*", re.IGNORECASE)
+#: A heading of these words alone says nothing, nor does a press release titled "Press Release".
+_NOTHING_SAID = r"(?:general|company|business|other|media)?\s*(?:updates?|(?:press )?release|intimation|disclosure|announcement)?"
+_BARE = re.compile(rf"\W*{_NOTHING_SAID}(?:\s*(?:under|pursuant to|of) regulation 30.*)?\W*"
+                   rf"|\W*a press release dated [\w\s,]*?(?:titled\W*{_NOTHING_SAID})?\W*", re.IGNORECASE)
+#: The regulation every letter opens with, and the letter's own words about itself.
+_BOILERPLATE = re.compile(r"(?:pursuant to|in terms of|in compliance with|disclosure under|under|intimation under|ref\w*\W+)\s*(?:the )?(?:provisions of )?"
+                          r"regulations? 30.{0,220}?(?:regulations?,? ?2015|schedule iii)\W*(?:as amended)?(?:\s*\([^)]*\))?", re.IGNORECASE)
 
 
 def taken_in(rows: list[dict[str, Any]], *, unsorted_since: str) -> list[dict[str, Any]]:
@@ -160,7 +164,7 @@ class Run:
 
     def forms(self, rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[tuple[dict[str, Any], str]]]:
         """The forms code can read, read; and those it does not know, with their text."""
-        read, unknown = [], []
+        read, unknown, said = [], [], {}
         for row, xml in zip(rows, self._opened(rows), strict=True):
             if xml is None:
                 read.append(_again(row))
@@ -168,8 +172,12 @@ class Run:
             items = read_form(xml, row["announced_at"])
             if items is None:
                 unknown.append((row, form_words(xml)))
+            elif first := next((seq_id for seq_id, same in said.get(_event(row), []) if same == items), None):
+                self.counts["filed twice"] += 1  # UltraTech's 30 mtpa, twice within the hour (14 Dec 2026)
+                read.append(_done(row, [], f"same as {first}"))
             else:
                 self.counts["read from the form"] += 1
+                said.setdefault(_event(row), []).append((row["seq_id"], items))
                 read.append(_done(row, items, "form"))
         return read, unknown
 
@@ -236,9 +244,9 @@ def heading_line(row: dict[str, Any], opening: str | None = None) -> str:
     heading = f"{row['symbol']}: {row['heading'][:HEADING_CHARS]}"
     if not opening:
         return heading
-    subject = re.search(r"\b(?:sub(?:ject)?|re)\s*[.:–-]+\s*", opening, re.IGNORECASE)
+    subject = re.search(r"\bsub(?:ject)?\s*[.:–-]+\s*", opening, re.IGNORECASE)
     start = subject.end() if subject else opening.lower().find("dear ")
-    return f"{heading} | {opening[max(0, start):][:HEADING_CHARS]}"
+    return f"{heading} | {' '.join(_BOILERPLATE.sub(' ', opening[max(0, start):][:3 * OPENING_CHARS]).split())[:OPENING_CHARS]}"
 
 
 def request(session, provider, asked: question.Filing | question.Headings):

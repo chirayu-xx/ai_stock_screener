@@ -55,6 +55,7 @@ def _said(text: Any) -> str:
 
 _SCALE = r"(?:lakhs?\s+crores?|crores?|crs?|lakhs?|lacs?|millions?|mn|billions?|bn)"
 _SIZE = re.compile(rf"({_NUMBER}(?:\s*%?\s*(?:-|–|to)\s*{_NUMBER})?)\+?\s*[-–]?\s*((?:{_SCALE}\b\.?\s*)?)([^\d,;:(]{{0,40}})", re.IGNORECASE)
+_SQUARE_FEET = re.compile(r"\bsq(?:uare|\.)?\s*(?:ft|feet|foot)\b\.?", re.IGNORECASE)
 _WEIGHTS = ("tonnes", "tonnes/annum", "mt", "mt/annum", "million tonnes")
 #: Where a unit stops and the sentence goes on: "30 mtpa by way of", "10 beds in Ludhiana".
 _UNIT_ENDS = re.compile(
@@ -65,7 +66,7 @@ _UNIT_ENDS = re.compile(
 def size(text: Any) -> dict[str, Any] | None:
     """The first quantity in ``text`` with its unit: "30 mtpa by way of 4 locations" is 30 mtpa. None where it gives none."""
     said = _said(text)
-    found = _SIZE.search(said)
+    found = _SIZE.search(_SQUARE_FEET.sub("sq ft", said))
     if not found:
         return None
     unit = "%" if found.group(3).startswith("%") else _UNIT_ENDS.sub("", found.group(3)).strip(" .-")
@@ -73,6 +74,7 @@ def size(text: Any) -> dict[str, Any] | None:
     if read is None:
         return None
     low, high, counted = read
+    counted = re.sub(r"^tonnes\b.*?(/annum)?$", r"tonnes\1", counted)  # "tonnes boards/annum"
     # "5,25,000 MTPA" is metric tonnes and "30 MTPA" million ones: the figures' own rule tells them apart.
     yearly = "tonnes/annum" if counted.endswith("/annum") else "tonnes"
     if weighed := counted in _WEIGHTS and in_unit({"value_low": low, "value_high": high, "base_unit": counted}, yearly):
@@ -80,12 +82,12 @@ def size(text: Any) -> dict[str, Any] | None:
     return {"text": said[:TEXT_CHARS], "low": low, "high": high, "unit": counted}
 
 
-_CURRENCY = r"(?:₹|\brs\b\.?|\binr\b|\brupees\b|\bus\s?\$|\$|\busd\b|€|\beur(?:os?)?\b|£|\bgbp\b|\baed\b|\bsgd\b|\bsar\b|\bjpy\b|¥)"
+#: Currencies the figures converter has no name for, by their codes (in capitals: "CAD", never "cad").
+_CODES = "(?-i:AED|AUD|BDT|BRL|CAD|CHF|CNY|DZD|GBP|HKD|IDR|JPY|KES|KRW|LKR|MYR|NGN|NPR|OMR|PLN|QAR|RMB|RUB|SAR|SEK|SGD|THB|TRY|VND|ZAR)"
+_CURRENCY = rf"(?:₹|\brs\b\.?|\binr\b|\brupees\b|\bus\s?\$|\$|\busd\b|€|\beur(?:os?)?\b|£|¥|\b{_CODES}\b)"
 _MONEY = re.compile(
-    rf"{_CURRENCY}\s*~?\s*{_NUMBER}(?:\s*(?:-|–|to)\s*(?:{_CURRENCY}\s*)?{_NUMBER})?(?:\s*/-)?(?:\s*(?:{_SCALE}|m)\b)?"
-    rf"|{_NUMBER}\s*{_SCALE}\b(?:\s*(?:us dollars?|dollars?|usd|euros?|eur|rupees|inr))?", re.IGNORECASE)
-#: Currencies the figures converter has no name for.
-_OTHER_CURRENCIES = (("GBP", r"£|\bgbp"), ("AED", r"\baed"), ("SGD", r"\bsgd"), ("SAR", r"\bsar"), ("JPY", r"¥|\bjpy"))
+    rf"{_CURRENCY}\s*~?\s*{_NUMBER}(?:\s*(?:-|–|to)\s*(?:{_CURRENCY}\s*)?{_NUMBER})?\s*(?:/-|\+)?(?:\s*(?:{_SCALE}|m)\b)?"
+    rf"|{_NUMBER}\+?\s*{_SCALE}\b(?:\s*(?:us dollars?|dollars?|usd|euros?|eur|rupees|inr))?", re.IGNORECASE)
 
 
 def money(text: Any) -> dict[str, Any] | None:
@@ -98,7 +100,8 @@ def money(text: Any) -> dict[str, Any] | None:
     read = converted(figure, "")
     if read is None:
         return None
-    code = next((code for code, pattern in _OTHER_CURRENCIES if re.search(pattern, figure, re.IGNORECASE)), None)
+    named = re.search(_CODES, figure)
+    code = named.group(0) if named else {"£": "GBP", "¥": "JPY"}.get(figure[0])
     return {"text": said[:TEXT_CHARS], "low": read[0], "high": read[1], "unit": code or read[2] or "INR"}
 
 
@@ -119,7 +122,7 @@ def percent(text: Any) -> dict[str, Any] | None:
 # --- time ------------------------------------------------------------------
 
 _COUNTS = {word: number for number, word in enumerate(["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"], 1)} | {
-    "fifteen": 15, "eighteen": 18, "twenty": 20, "twenty-four": 24, "thirty": 30, "thirty-six": 36}
+    "a": 1, "an": 1, "fifteen": 15, "eighteen": 18, "twenty": 20, "twenty-four": 24, "thirty": 30, "thirty-six": 36}
 _SPAN = re.compile(rf"\b(\d+(?:\.\d+)?|{'|'.join(sorted(_COUNTS, key=len, reverse=True))})\s*(?:\([\w\s-]+\)\s*)?-?\s*(year|yr|month|week|day)s?\b", re.IGNORECASE)
 _IN_MONTHS = {"year": 12.0, "yr": 12.0, "month": 1.0, "week": 12 / 52, "day": 12 / 365}
 
@@ -145,8 +148,8 @@ def months(text: Any) -> float | None:
 _DATES = (
     (re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b"), (1, 2, 3)),
     (re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-](20\d\d)\b"), (3, 2, 1)),
-    (re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+{_MONTH},?\s+(20\d\d)\b", re.IGNORECASE), (3, 2, 1)),
-    (re.compile(rf"{_MONTH}\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(20\d\d)\b", re.IGNORECASE), (3, 1, 2)),
+    (re.compile(rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+{_MONTH},?\s*(20\d\d)\b", re.IGNORECASE), (3, 2, 1)),
+    (re.compile(rf"{_MONTH}\s+(\d{{1,2}})(?:st|nd|rd|th)?(?:,\s*|\s+)(20\d\d)\b", re.IGNORECASE), (3, 1, 2)),
 )
 _MONTH_YEAR = re.compile(rf"{_MONTH}['’,\s-]*(20\d\d)\b", re.IGNORECASE)
 _FISCAL = re.compile(r"\b(?:(?:financial|fiscal)\s+year|F\.?\s?Y\.?)\s*(?:20)?\d\d\s*[-–/]\s*(?:20)?(\d\d)\b", re.IGNORECASE)

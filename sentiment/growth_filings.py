@@ -37,7 +37,8 @@ one made bigger.
 - acquisition: it buys a business or a stake in one.
 - sale: it sells a business, a unit or a stake in one.
 - tie_up: a partnership, licence, distribution or development agreement with another company, with no order in it.
-Orders given one total are one item with the total. Never list a total and also its parts.
+Orders given one total are one item with the total. Never list a total and also its parts. Where the filing adds to \
+something announced before, give what this filing adds, not the two together. Work that starts again after a stop is no item.
 
 Copy every figure, date and period character for character as printed, with its currency and unit. Work nothing out, \
 convert nothing. Leave a field "" when the filing does not state it.
@@ -47,7 +48,8 @@ started (it is open or producing), delayed, ended. acquisition and sale: \
 agreed, completed, delayed, ended. tie_up: agreed, ended.
 - what: the product, plant, project or business, in at most 12 of your own words.
 - who: the customer, seller, buyer, partner or business bought.
-- amount: the whole value of the order, the investment in the plant, or the price of the business.
+- amount: the whole value of the order, the investment in the plant, or the price of the business. What the customer's \
+own project is worth is not the order's value.
 - yearly: what it brings a year, only if the filing prints a yearly figure ("Annual Fixed Charge ... Rs 351.3 crore").
 - lasts: how long the contract runs or is to be carried out over ("40 years", "18 months").
 - due: when supply starts, the plant opens or the deal closes ("within 36 months of the PPA", "Q1 FY28"). \

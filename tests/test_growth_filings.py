@@ -31,7 +31,7 @@ class FigureTests(unittest.TestCase):
             ("30 mtpa – by way of 4 greenfield locations with an aggregate capacity of 12.6 mtpa", (30e6, 30e6, "tonnes/annum")),
             ("70,419 sq. ft.", (70419, 70419, "sq ft")), ("10,000-pallet facility", (10000, 10000, "pallet facility")),
             ("340 to 350 lakhs tyres per annum (Approx)", (34e6, 35e6, "tyres/annum")), ("145280 desks", (145280, 145280, "desks")),
-            ("5% - 6% (approx.)", (5, 6, "%")), ("5,25,000 MTPA", (525_000, 525_000, "tonnes/annum")), ("7.5 MT", (7.5e6, 7.5e6, "tonnes")), ("208000 MTPA", (208_000, 208_000, "tonnes/annum")),
+            ("5% - 6% (approx.)", (5, 6, "%")), ("5,25,000 MTPA", (525_000, 525_000, "tonnes/annum")), ("7.5 MT", (7.5e6, 7.5e6, "tonnes")), ("72,000 metric tons boards per annum", (72_000, 72_000, "tonnes/annum")), ("5,300 Square Feet approximately", (5300, 5300, "sq ft")), ("208000 MTPA", (208_000, 208_000, "tonnes/annum")),
         ):
             with self.subTest(text=text):
                 found = size(text)
@@ -43,7 +43,7 @@ class FigureTests(unittest.TestCase):
         for text, expected in (
             ("INR 3400 Crores", (34e9, "INR")), ("Rs. 111,52,18,251 (Rupees One Hundred ...)", (1115218251, "INR")), ("12.53 Crore", (125.3e6, "INR")),
             ("Expected Annual Revenue: ~INR 47.00 crore", (470e6, "INR")), ("€ 1.25 billion", (1.25e9, "EUR")), ("USD 7,500, in cash", (7500, "USD")),
-            ("AED 2.5 million", (2.5e6, "AED")), ("Euro 31,273,000 (as per Audited ...)", (31273000, "EUR")),
+            ("AED 2.5 million", (2.5e6, "AED")), ("AUD 16,94,000, the last tranche", (1694000, "AUD")), ("£1.2 million", (1.2e6, "GBP")), ("USD 145+ Million", (145e6, "USD")), ("₹100+ Crores", (1e9, "INR")), ("Euro 31,273,000 (as per Audited ...)", (31273000, "EUR")),
         ):
             with self.subTest(text=text):
                 found = money(text)
@@ -51,14 +51,14 @@ class FigureTests(unittest.TestCase):
         self.assertIsNone(money("Not ascertainable as depends on the future cargo"))
 
     def test_a_length_and_a_day(self):
-        self.assertEqual([months(text) for text in ("5 years", "18 (eighteen) months", "2 years and 6 months", "Two Years", "March 2027")],
-                         [60, 18, 30, 24, None])
+        self.assertEqual([months(text) for text in ("5 years", "18 (eighteen) months", "2 years and 6 months", "Two Years", "within a year", "March 2027")],
+                         [60, 18, 30, 24, 12, None])
         for text, expected in (
             ("The new capacity will be commissioned in phases between FY29 and FY31", {"by": "2031-03-31"}),
             ("The start of production is envisaged in Q1 of financial year 2027-28.", {"by": "2027-06-30"}),
             ("BY DECEMBER 2026 END", {"by": "2026-12-31"}), ("by 30th June, 2027", {"by": "2027-06-30"}), ("31.03.2027", {"by": "2027-03-31"}),
             ("January 31, 2027 or such later date as agreed", {"by": "2027-01-31"}), ("second half of FY28", {"by": "2028-03-31"}),
-            ("3 years, up to 31 March 2029", {"by": "2029-03-31"}), ("in CY27", {"by": "2027-12-31"}), ("during 2027", {"by": "2027-03-31"}), ("Not Applicable", {}), ("in due course", {}),
+            ("3 years, up to 31 March 2029", {"by": "2029-03-31"}), ("in CY27", {"by": "2027-12-31"}), ("Delivery to be completed by July 18,2027", {"by": "2027-07-18"}), ("18th July,2027", {"by": "2027-07-18"}), ("during 2027", {"by": "2027-03-31"}), ("Not Applicable", {}), ("in due course", {}),
         ):
             with self.subTest(text=text):
                 self.assertEqual(when(text, FILED), expected)
@@ -300,6 +300,20 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual((stored["https://x/plant.pdf"]["items"], stored["https://x/bare.pdf"]["items"]), ([self.ORDER], []))
         self.assertTrue(all(row["queue"] is None for row in stored.values()))
 
+    def test_a_heading_that_says_nothing_is_followed_by_what_the_letter_says(self):
+        bare = ("General Updates", "Press Release", "Updates.", 'a press release dated December 03, 2026, titled "Press Release".', "a press release dated October 10, 2026.",
+                "Disclosure under Regulation 30 of the SEBI (Listing Obligations) Regulations, 2015", ".")
+        for heading in bare:
+            self.assertTrue(worker._BARE.fullmatch(heading), heading)
+        for heading in ("Opening of new store", 'a press release dated July 15, 2026, titled "New 10,000-pallet facility"', "General Updates - new plant at Pune"):
+            self.assertFalse(worker._BARE.fullmatch(heading), heading)
+        letter = ("To NSE. Sub: Press Release. Dear Sir, Pursuant to Regulation 30 of the SEBI (Listing Obligations and Disclosure Requirements) Regulations, 2015 "
+                  "(\"Listing Regulations\"), we enclose a press release: Joint platform to invest Rs. 3,750 crore in the IREO land.")
+        line = worker.heading_line({"symbol": "DLF", "heading": "Press Release"}, letter)
+        self.assertTrue(line.startswith("DLF: Press Release | "))
+        self.assertIn("invest Rs. 3,750 crore in the IREO land", line)
+        self.assertNotIn("Listing Obligations", line)
+
     def test_a_form_is_read_by_code_and_its_pdf_by_nobody(self):
         day = "2026-12-29T10:00:00+05:30"
         self.announced(("A", "https://x/f.xml", day, "orders", "Order"), ("A", "https://x/f.pdf", day, "orders", "Order"), ("A", "https://x/other.pdf", day, "orders", "Order"))
@@ -311,6 +325,14 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual({key: row["read_by"] for key, row in stored.items()},
                          {"https://x/f.xml": "form", "https://x/f.pdf": "same as https://x/f.xml", "https://x/other.pdf": "free"})
         self.assertEqual(models.asked, 1)
+
+    def test_a_form_filed_twice_is_kept_once(self):
+        day = "2026-12-29T10:00:00+05:30"
+        self.announced(*(("A", f"https://x/{n}.xml", day, "orders", "Order") for n in range(3)))
+        worker.take(self.repo, self.NOW)
+        forms = [form(("NameOfTheEntityAwardingTheOrdersOrContracts", "ONGC"), ("BroadConsiderationForTheOrdersOrContracts", f"Rs. {crore} crore")) for crore in (95, 95, 12)]
+        self.run_once(Models(), {f"https://x/{n}.xml": xml for n, xml in enumerate(forms)})
+        self.assertEqual(sorted(len(row["items"]) for row in self.stored().values()), [0, 1, 1], "two orders of one day are two")
 
     def test_one_pdf_filed_under_two_headings_is_read_once(self):
         day = "2026-12-29T10:00:00+05:30"
