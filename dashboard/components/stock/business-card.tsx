@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 const TONE = { good: "text-positive", bad: "text-negative", none: "text-muted-foreground" } as const;
 
-/** The company's own operating figures and where its sales come from (NSE), from what the Financials tab's Drivers and
+/** The company's own operating figures, what it plans for them and where its sales come from (NSE), from what the Financials tab's Drivers and
  * Segments read. Nothing is shown until there is something to say. */
 export function BusinessCard({ symbol, market }: { symbol: string; market: Market }) {
   const { file, segments } = useBusiness(market, symbol);
@@ -53,8 +53,27 @@ export function BusinessCard({ symbol, market }: { symbol: string; market: Marke
           ))}
         </dl>
       ) : null}
-      {card.segments.length ? (
+      {card.planned.length ? (
         <div className={cn("mt-4 text-sm", lead && "border-t border-border/60 pt-4")}>
+          <p className="text-xs text-muted-foreground">Planned</p>
+          <dl className="mt-2 space-y-2">
+            {card.planned.map((plan) => (
+              <div key={plan.key} className="flex items-baseline justify-between gap-3">
+                <dt className="min-w-0">
+                  {plan.name}
+                  {plan.part ? <span className="line-clamp-1 text-xs text-muted-foreground" title={plan.part}>{plan.part}</span> : null}
+                </dt>
+                <dd className="tabular shrink-0 text-right font-medium">
+                  {plan.text}
+                  {plan.period ? <span className="block text-xs font-normal text-muted-foreground">{plan.period}</span> : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : null}
+      {card.segments.length ? (
+        <div className={cn("mt-4 text-sm", (lead || card.planned.length > 0) && "border-t border-border/60 pt-4")}>
           <p className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
             Sales by segment <span className="tabular">{card.period}</span>
           </p>

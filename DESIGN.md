@@ -245,7 +245,8 @@ Reuse these before writing a new one.
   due next and how many dates it moved beside the usual share. Colour only on what moved or was done. No plan, no card.
   Its icon button opens the Timeline tab. Rules in `lib/growth-card.mjs`.
 - **Drivers and segments card** (`components/stock/business-card.tsx`, stock page Overview, NSE): the company's first
-  operating figure large with its change on a year ago, at most three more, then sales by segment as thin grey bars (the
+  operating figure large with its change on a year ago, at most three more (two where it has plans), then what is planned,
+  one line a driver and three at most, what it builds or sells before a ratio, then sales by segment as thin grey bars (the
   largest three, the rest as one). Green or red as on the Drivers table. Its title says what it holds; neither, no card.
   Its icon button opens the Financials tab on the same view. A card opens a tab with `useOpenStockTab`, never a link.
   Rules in `lib/business-card.mjs`.

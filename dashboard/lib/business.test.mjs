@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { croreColumn, driversView, figureText, filedPeriod, financialsViews, hasDrivers, plansView, segmentsView, sourceOf, yearChange, yearEarlier } from "./business.mjs";
+import { croreColumn, driversView, figureText, filedPeriod, financialsViews, hasDrivers, periodEnd, plansAhead, plansView, segmentsView, sourceOf, yearChange, yearEarlier } from "./business.mjs";
 
 const at = (period, low, more = {}) => ({ period, low, high: low, figure: String(low), source: 0, page: 20, quote: `row ${low}`, ...more });
 const driver = (key, unit, better, ...parts) => ({ key, label: key, unit, better, parts: parts.map(([scope, ...points]) => ({ scope, basis: null, points })) });
@@ -158,4 +158,27 @@ test("Drivers and Segments follow Quarterly results, and only where there is som
   assert.deepEqual(financialsViews(statements, { drivers: [], planned: [] }, segments), ["quarterly", "segments", "profit_loss", "balance_sheet", "cash_flow"]);
   // A company with annual statements only still gets its Drivers first.
   assert.deepEqual(financialsViews(["profit_loss"], KIMS, null), ["drivers", "profit_loss"]);
+});
+
+const PLAN = { driver: "capacity", label: "Capacity", unit: "tonnes/annum", source: 0, page: 1, quote: "q", figure: "f" };
+const plan = (scope, period, low, more = {}) => ({ ...PLAN, scope, period, low, high: low, ...more });
+const ahead = (...planned) => plansAhead({ drivers: [], sources: KIMS.sources, planned }, Date.UTC(2026, 11, 30)).map((one) => [one.scope, one.period, one.text]);
+
+test("a period ends when its India fiscal quarter does", () => {
+  const day = (period) => new Date(periodEnd(period)).toISOString().slice(0, 10);
+  assert.deepEqual(["Q1 FY27", "H1 FY27", "9M FY27", "Q4 FY27", "FY27"].map(day), ["2026-06-30", "2026-09-30", "2026-12-31", "2027-03-31", "2027-03-31"]);
+  assert.deepEqual([periodEnd(null), periodEnd("CY27")], [null, null]);
+});
+
+test("a plan whose period is over, or whose figure lost its scale, is not ahead; a target of nothing is", () => {
+  assert.deepEqual(ahead(plan("Coils", null, 0.36), plan("Pipes", "H1 FY27", 14400), plan("Pipes", "Q3 FY27", 14400)), [["Pipes", "Q3 FY27", "14,400 TPA"]]);
+  assert.deepEqual(ahead(plan("", "FY27", 0, { driver: "net_debt", unit: "INR" })), [["", "FY27", "₹0"]]);
+});
+
+test("a plan said twice is one, the telling with a date kept; another phase, another figure or the whole company is another plan", () => {
+  assert.deepEqual(ahead(plan("seamless pipes", null, 14400), plan("stainless steel seamless pipe plant", "FY28", 14400)), [["stainless steel seamless pipe plant", "FY28", "14,400 TPA"]]);
+  assert.equal(ahead(plan("Goa", "FY28", 100), plan("Goa Phase 2", "FY28", 100)).length, 2);
+  assert.equal(ahead(plan("Goa", "FY28", 100), plan("Goa", "FY29", 100)).length, 2);
+  assert.equal(ahead(plan("", "FY28", 100), plan("Goa", "FY28", 100)).length, 2);
+  assert.equal(ahead(plan("Goa", "FY28", 100), plan("Goa", "FY28", 200)).length, 2);
 });
