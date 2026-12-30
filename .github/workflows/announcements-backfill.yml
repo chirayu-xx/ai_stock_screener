@@ -21,6 +21,10 @@ on:
         required: false
         default: false
         type: boolean
+      read_again:
+        description: Instead, put the filings an older reader gave these labels back in line to be read (space-separated events, e.g. fraud)
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -68,7 +72,17 @@ jobs:
             echo "D1_HISTORY_ID=${{ vars.D1_HISTORY_ID }}"
           } >> "$GITHUB_ENV"
 
+      - name: Read labels again
+        if: ${{ inputs.read_again }}
+        timeout-minutes: 5
+        env:
+          TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}
+          EVENTS: ${{ inputs.read_again }}
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python -m workers.announcement_details --market NSE ${DRY_RUN} --read-again ${EVENTS}
+
       - name: Backfill announcements
+        if: ${{ !inputs.read_again }}
         timeout-minutes: 10
         env:
           TABLE_BACKEND_D1: company_announcements,${{ vars.TABLE_BACKEND_D1 }}

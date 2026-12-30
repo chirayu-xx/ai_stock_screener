@@ -689,6 +689,15 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   read calls: the Concalls icon and "Read the call" show for those alone. The latest waiting calls are read first.
   "Past due" needs a call after the date that still speaks of it; a date no later call mentions is
   "Unanswered". Nothing scores it.
+- **What orders, plants and deals filed at the exchange state is in D1's `growth_filings`, kept for good; nothing scores
+  or shows it yet.** `workers/growth_filings.py` (a step of the Company figures workflow; mode `growth` runs it alone)
+  copies them from `company_announcements`, which drops a filing after 180 days, sorts the "other" headings sixty a
+  request, and reads each filing once into items (`sentiment/growth_items.py`: size, length, stage, today's capacity and
+  what is added, a bought business's turnover). NSE's structured form is read by code (`read_form`); a PDF whose form
+  states the same sums is not read; any other PDF is read by a free model (`sentiment/growth_filings.py`), which copies
+  what is printed while code converts it and holds what the page does not print. Free models only. A wrong announcement
+  label an older reader gave is put back in line by `python -m workers.announcement_details --read-again EVENT` (the
+  Announcements backfill workflow's `read_again`). Design: `docs/growth_filings_design.md`.
 - **How right the Drivers tab is, is measured over every company, never one at a time** (owner, 30 Dec 2026).
   `workers/figure_audit.py` (`--due`, a step of the hourly Company figures run) puts every figure through
   `screener/figure_checks.py` once a day, no model: `backed` (another document, its quarters' sum, the filing),

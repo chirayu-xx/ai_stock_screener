@@ -26,11 +26,11 @@ on:
         required: false
         default: "0"
       mode:
-        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, put stored figures on their companies' own lines and rebuild (free models), take that back for the companies named, read every waiting annual report for research spend, or check every company's figures by code and score a random sample now (the dry run stores nothing and keeps what it found with the run)
+        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, put stored figures on their companies' own lines and rebuild (free models), take that back for the companies named, read every waiting annual report for research spend, or read growth filings alone (limit is then the PDFs a model may read)
         required: false
         default: read
         type: choice
-        options: [read, dry-run, publish-all, recheck, names, place, unplace, research, audit, audit-dry-run]
+        options: [read, dry-run, publish-all, recheck, names, place, unplace, research, growth, audit, audit-dry-run]
 
 permissions:
   contents: read
@@ -97,8 +97,20 @@ jobs:
           BOUNDS: ${{ inputs.mode == 'research' && '--limit 3000 --minutes 85' || '--limit 40' }}
         run: python -m workers.research_spend ${BOUNDS} ${SYMBOLS:+--symbols $SYMBOLS}
 
+      # What orders, plants and deals filed at the exchange state, kept for good (workers/growth_filings.py): NSE's
+      # forms by code, PDFs by the free models. Before the calls and decks, and bounded, so neither waits long.
+      - name: Read growth filings
+        if: ${{ inputs.mode == 'read' || inputs.mode == 'growth' }}
+        continue-on-error: ${{ inputs.mode == 'read' }}
+        timeout-minutes: 15
+        env:
+          TABLE_BACKEND_D1: growth_filings,company_announcements,${{ vars.TABLE_BACKEND_D1 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BOUNDS: ${{ inputs.mode == 'growth' && format('--limit {0}', inputs.limit) || '' }}
+        run: python -m workers.growth_filings ${BOUNDS}
+
       - name: Read calls and decks
-        if: ${{ inputs.mode != 'research' && !startsWith(inputs.mode, 'audit') }}
+        if: ${{ inputs.mode != 'research' && inputs.mode != 'growth' && !startsWith(inputs.mode, 'audit') }}
         timeout-minutes: 80
         env:
           TABLE_BACKEND_D1: fact_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
