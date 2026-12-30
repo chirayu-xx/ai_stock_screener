@@ -347,6 +347,15 @@ class PlaceTests(unittest.TestCase):
         placed = said["facts"][0]["placed"]
         self.assertEqual((placed["does"], placed["by"]), ("moved", ["one:free", "two:free"]))
 
+    def test_figures_two_models_were_surprised_by_are_asked_apart(self):
+        """Asked together, both models had been heard, and four good figures waited for ever (30 Dec 2026)."""
+        doubt = {"version": placing.VERSION, "does": "asked", "said": {"against": ["added"], "elsewhere": False, "to": {}}}
+        said = call(plan(placed={**doubt, "by": ["one:free"]}),
+                    plan(8e6, period="FY27", figure="8 million tons", quote="This year, our volume should touch about 8 million tons.",
+                         placed={**doubt, "by": ["two:free"]}))
+        counts = self.place(self.placers({"one:free": "iron ore", "two:free": "iron ore"}), said, books())
+        self.assertEqual((counts["kept"], sorted(self.asked)), (3, ["one:free", "one:free", "two:free"]))
+
     def test_a_busy_pool_passes_the_question_on_and_is_left_alone(self):
         self.place(self.placers({"one:free": Busy(), "two:free": "iron ore"}), call(plan()), books())
         self.assertEqual(self.asked.count("one:free"), 1)

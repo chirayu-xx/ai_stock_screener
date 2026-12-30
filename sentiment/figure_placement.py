@@ -125,6 +125,11 @@ def waiting(fact: Mapping[str, Any]) -> bool:
     return placed.get("version") != VERSION or placed["does"] == "asked"
 
 
+def _answered_by(fact: Mapping[str, Any]) -> list[str]:
+    placed = fact.get("placed") or {}
+    return placed["by"] if placed.get("version") == VERSION else []
+
+
 def memory(body: Mapping[str, Any] | None, facts: Iterable[Mapping[str, Any]], symbol: str,
            drivers: list[dict[str, Any]]) -> list[Line]:
     """The company's lines: its published file's, and those only the asked figures would make.
@@ -240,16 +245,21 @@ def questions(reading: Mapping[str, Any], text: str, body: Mapping[str, Any] | N
     named, by_key = by_name(drivers), {driver["key"]: driver for driver in drivers}
     facts = [fact for fact in placeable(reading, symbol, drivers) if waiting(fact)]
     lines, asked = memory(body, facts, symbol, drivers), []
-    for some, pieces in passages(facts, text, reading["source"]):
-        keys = {(driver["key"], part_of(fact, symbol, driver)[0]) for fact in some
-                if (driver := charts_of(fact, named, by_key)[1])}
-        asked.append(Question(symbol, str(reading["filed_on"])[:10], some, shown_lines(lines, keys), list(promises), pieces))
+    # Figures one model has answered about are asked apart from another's: together neither could give the second opinion.
+    answered: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for fact in facts:
+        answered.setdefault(tuple(_answered_by(fact)), []).append(fact)
+    for group in answered.values():
+        for some, pieces in passages(group, text, reading["source"]):
+            keys = {(driver["key"], part_of(fact, symbol, driver)[0]) for fact in some
+                    if (driver := charts_of(fact, named, by_key)[1])}
+            asked.append(Question(symbol, str(reading["filed_on"])[:10], some, shown_lines(lines, keys), list(promises), pieces))
     return asked
 
 
 def heard(asked: Question) -> set[str]:
-    """The models that have already answered about any of a question's figures: a second opinion is another's."""
-    return {model for fact in asked.facts if (fact.get("placed") or {}).get("version") == VERSION for model in fact["placed"]["by"]}
+    """The models that have already answered about a question's figures: a second opinion is another's."""
+    return {model for fact in asked.facts for model in _answered_by(fact)}
 
 
 def request_placements(session, provider, asked: Question) -> tuple[dict[int, dict[str, Any]], dict[str, Any]]:
