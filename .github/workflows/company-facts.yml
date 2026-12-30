@@ -30,7 +30,7 @@ on:
         required: false
         default: read
         type: choice
-        options: [read, dry-run, publish-all, recheck, names, place, unplace, research]
+        options: [read, dry-run, publish-all, recheck, names, place, unplace, research, growth-texts]
 
 permissions:
   contents: read
@@ -38,7 +38,7 @@ permissions:
 concurrency:
   # One run at a time: two would read the same document twice.
   # The research fill reads no document of theirs, so it does not hold them up.
-  group: ${{ inputs.mode == 'research' && 'research-spend' || 'company-facts' }}
+  group: ${{ inputs.mode == 'research' && 'research-spend' || inputs.mode == 'growth-texts' && 'growth-texts' || 'company-facts' }}
   cancel-in-progress: false
 
 jobs:
@@ -98,7 +98,7 @@ jobs:
         run: python -m workers.research_spend ${BOUNDS} ${SYMBOLS:+--symbols $SYMBOLS}
 
       - name: Read calls and decks
-        if: ${{ inputs.mode != 'research' }}
+        if: ${{ inputs.mode != 'research' && inputs.mode != 'growth-texts' }}
         timeout-minutes: 80
         env:
           TABLE_BACKEND_D1: fact_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
@@ -114,3 +114,15 @@ jobs:
         run: |
           python -m workers.company_facts --limit "$LIMIT" --max-cost "$MAX_COST" ${MODE} \
             ${SYMBOLS:+--symbols $SYMBOLS}
+
+      - name: Fetch the growth filings sheet
+        if: ${{ inputs.mode == 'growth-texts' }}
+        timeout-minutes: 15
+        run: python -m tools.growth_filings_trial fetch --out "$RUNNER_TEMP/texts.json"
+
+      - uses: actions/upload-artifact@v6
+        if: ${{ inputs.mode == 'growth-texts' }}
+        with:
+          name: growth-texts
+          path: ${{ runner.temp }}/texts.json
+          retention-days: 3
