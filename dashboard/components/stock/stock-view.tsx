@@ -36,6 +36,7 @@ import { StockTabs } from "@/components/stock/stock-tabs";
 import { EarningsCalls } from "@/components/stock/earnings-calls";
 import { Timeline } from "@/components/stock/timeline";
 import { CALLS_TAB } from "@/lib/call-highlights.mjs";
+import { GrowthCard } from "@/components/stock/growth-card";
 import { TIMELINE_TAB } from "@/lib/commitments.mjs";
 import { PriceChart } from "@/components/stock/price-chart";
 import { StockChart } from "@/components/stock/stock-chart";
@@ -860,12 +861,14 @@ export function StockView({
                     </Panel>
                   ) : null}
 
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  {/* As many in a row as fit, so three cards or four leave no gap: the last is there only for a company with plans. */}
+                  <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,16.5rem),1fr))]">
                     {factorModel ? (
                       <TrendCard row={row} asOf={row.price_bar_as_of ?? run.price_bar_as_of} />
                     ) : null}
                     {latestCalls ? <CallCard symbol={row.symbol} panels={callTabs} /> : <PanelSkeleton lines={2} />}
                     <ExpectationsCard data={expectations} market={market} />
+                    <GrowthCard symbol={row.symbol} market={market} />
                   </div>
                 </>
               ),

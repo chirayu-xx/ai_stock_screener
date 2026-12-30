@@ -689,6 +689,11 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   read calls: the Concalls icon and "Read the call" show for those alone. The latest waiting calls are read first.
   "Past due" needs a call after the date that still speaks of it; a date no later call mentions is
   "Unanswered". Nothing scores it.
+- **The Growth plans card's names are a free model's, everything else on it is the ledger's.** `workers/plan_names.py` (a
+  step of the Commitments ledger workflow) asks once for each open plant or launch: a short name, whether it is growth, its
+  weight 1-5, forty a request, of OpenRouter's free models and, while all are busy, twice a run at most of Cloudflare's
+  (its allowance is the announcements'). A name with a word or number its plan has not is dropped. Kept in R2
+  `live/NSE/plan-names.json`, put on the plans by `publish_ledgers`; the browser works the card out of the Timeline's object.
 - **Company documents are links to the exchange's archive, one row each.**
   `workers/company_documents.py` writes `company_documents` (NSE): investor
   presentations, transcripts, recording notices and credit ratings classified from
