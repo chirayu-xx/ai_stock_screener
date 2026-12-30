@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { SegmentedControl } from "@/components/segmented-control";
-import { DriversView, SegmentsView, type Segments } from "@/components/stock/business-views";
-import { readObject } from "@/lib/browser-objects";
-import { financialsViews, segmentsView } from "@/lib/business.mjs";
-import { createClient } from "@/lib/supabase/client";
+import { DriversView, SegmentsView } from "@/components/stock/business-views";
+import { useStockTabParams } from "@/components/stock/stock-tabs";
+import { useBusiness } from "@/components/stock/use-business";
+import { financialsViews } from "@/lib/business.mjs";
 import { formatDate, MISSING } from "@/lib/format";
 import { availableViews, buildView, periodLabel, VIEWS } from "@/lib/financials.mjs";
 import type { Market } from "@/lib/markets";
@@ -16,7 +16,6 @@ import type { FinancialStatementsRow } from "@/lib/queries";
 
 type StatementKey = keyof typeof VIEWS;
 type ViewKey = StatementKey | "drivers" | "segments";
-type BusinessFile = Parameters<typeof DriversView>[0]["file"];
 
 const LABELS: Record<ViewKey, { label: string; short: string }> = {
   ...VIEWS,
@@ -24,28 +23,6 @@ const LABELS: Record<ViewKey, { label: string; short: string }> = {
   segments: { label: "Segments", short: "Segments" },
 };
 
-/** NSE only: the company's operating figures (R2) and its newest segment table (D1 filing_details), read after paint. */
-function useBusiness(market: Market, symbol: string) {
-  const [file, setFile] = useState<BusinessFile | null>(null);
-  const [segments, setSegments] = useState<Segments | null>(null);
-  useEffect(() => {
-    if (market.code !== "NSE") return;
-    let live = true;
-    readObject<BusinessFile>(market.code, "business", symbol).then((object) => live && setFile(object));
-    createClient()
-      .from("filing_details")
-      .select("period_end, is_consolidated, period_days, segments")
-      .eq("market", "NSE")
-      .eq("symbol", symbol.toUpperCase())
-      .order("period_end", { ascending: false })
-      .limit(2)
-      .then(({ data }) => live && setSegments(data?.length ? (segmentsView(data) as Segments | null) : null));
-    return () => {
-      live = false;
-    };
-  }, [market.code, symbol]);
-  return { file, segments };
-}
 
 type Column = { period: string; label: string; source: number | null };
 
@@ -135,6 +112,13 @@ export function Financials({
     [data, file, segments],
   );
   const [view, setView] = useState<ViewKey | null>(views[0] ?? null);
+  // A card that opened this tab says which statement it is of; the viewer's own pick after that stands.
+  const opened = useStockTabParams();
+  const [followed, setFollowed] = useState<typeof opened | null>(null);
+  if (opened !== followed) {
+    setFollowed(opened);
+    if (opened.view) setView(opened.view as ViewKey);
+  }
   const current = view && views.includes(view) ? view : (views[0] ?? null);
 
   if (!current) {

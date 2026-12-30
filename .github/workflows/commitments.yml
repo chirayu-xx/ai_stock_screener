@@ -118,3 +118,14 @@ jobs:
           TABLE_BACKEND_D1: commitment_ledgers,filing_details,fact_readings,${{ vars.TABLE_BACKEND_D1 }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: python -m workers.promise_measures --minutes 25
+
+      - name: Name the plans on the Growth plans card
+        # Cloudflare's model, a dollar at most for good, then OpenRouter's free ones (workers/plan_names.py).
+        if: ${{ !cancelled() && !inputs.dry_run && !inputs.publish_all }}
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          TABLE_BACKEND_D1: commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          WORKERS_AI_API_TOKEN: ${{ secrets.WORKERS_AI_API_TOKEN }}
+        run: python -m workers.plan_names
