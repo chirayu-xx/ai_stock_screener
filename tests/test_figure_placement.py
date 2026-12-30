@@ -152,6 +152,16 @@ class ObjectionTests(unittest.TestCase):
             with self.subTest(said):
                 self.assertEqual(self.against(plan(), **said), against)
 
+    def test_last_years_figure_is_over_and_right(self):
+        """Six of the eight good figures the first hand check lost were the year before's, said beside this year's (30 Dec 2026)."""
+        for state in ("over", "reached", "replaced"):
+            self.assertEqual(self.against(tonnes(3e7, "iron ore", "H1 FY26"), state=state, spans="half year"), [], state)
+
+    def test_an_exit_rate_is_not_what_the_year_adds_up_to(self):
+        self.assertEqual(self.against(plan(period="FY27"), **{"is": "pace"}), ["a pace"])
+        margin = fact(value=30.0, period="FY27", kind="guidance")
+        self.assertEqual(self.against(margin, "ebitda_margin", low=30, **{"is": "pace"}), [])
+
     def test_a_months_or_a_quarters_sum_is_no_longer_periods(self):
         self.assertEqual(self.against(plan(period="H2 FY27"), spans="quarter"), ["a quarter's"])
         self.assertEqual(self.against(plan(period="Q3 FY27"), spans="month"), ["a month's"])
@@ -217,6 +227,12 @@ class SettleTests(unittest.TestCase):
         self.assertEqual((placed["does"], placed["why"]), ("held", ["over", "replaced"]))
         self.assertNotIn(9.5e6, {row[-1] for row in plans(said, books())})
         self.assertEqual(fold("ORE", INDUSTRY, [said, books()])["held"]["not its line"], 1)
+
+    def test_two_models_move_a_figure_to_the_measure_both_name(self):
+        said = call(plan())
+        question = asked_of(said, books(), reading(fact("dispatch", 4e6, "tonnes", "iron ore", "Q1 FY27")))
+        settle(question, *[answer(question, "iron ore", "offtake")] * 2)
+        self.assertIn(("offtake", "iron ore", "FY28", 9.5e6), plans(said, books()))
 
     def test_a_figure_that_fits_no_line_for_either_is_held(self):
         question = asked_of(call(plan()), books())

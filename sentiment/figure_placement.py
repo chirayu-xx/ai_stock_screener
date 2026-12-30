@@ -44,7 +44,7 @@ BEFORE, AFTER = 5_000, 2_500
 #: Figures further apart than this are asked about in requests of their own.
 APART = 6_000
 OUTPUT_TOKENS = 12_000
-TIMEOUT_SECONDS = 150
+TIMEOUT_SECONDS = 240
 #: A share stated two points apart is one share, rounded; "high 40s" read as 40 is not.
 SHARE_POINTS = 2.5
 MOST_UNANSWERED = 0.1
@@ -58,19 +58,21 @@ You get the company's lines (each a measure of the whole company or of one part,
 open promises, the document with numbered sentences, and the figures to place. Take the figures one at a time. Work each \
 out from the document, and use the known figures as a sense check: a figure usually continues the line whose size it fits.
 
-- line: the id of the line it belongs to, or "none". When its sentence names no product, look at the question or the \
-sentences before it. One product can go by two names.
+- line: the id of the line it belongs to, or "none". Both halves must be right: whose figure it is, and what it counts. \
+When its sentence names no product, look at the question or the sentences before it. One product can go by two names. The \
+sales an order book will bring are not an order book, and a line's level is not how fast it grows.
 - sentence: the number of the sentence that shows whose figure it is.
 - is: "total" (the line's whole level or amount), "added" (comes on top of what is there), "change" (points or percent \
-more or less than before).
+more or less than before), "pace" (a yearly rate reached or to be reached at some moment, as an exit or run rate is, and \
+not what the whole period adds up to).
 - spans: "month", "quarter", "half year", "year", or "point" for a level, a rate or a margin. A sum told for each quarter \
 is "quarter".
 - period: "Q3 FY27", "H2 FY27", "FY28", or "not said". FY27 is April 2026 to March 2027.
 - state: "aim" (planned, targeted, signed or being built, not reached), "reached" (already so when the document was \
-filed), "replaced" (the document gives a newer figure in its place), "over" (its period had ended), "supposed" (what \
+filed), "replaced" (the document gives a newer figure in its place), "over" (a target whose period had ended), "supposed" (what \
 would have been, or would be if something else held).
-- low, high: the figure in plain numbers as printed, without its unit; the same twice when it is one number. "High 40s" \
-is 47 to 49."""
+- low, high: the figure in plain numbers as printed, without its unit; the same twice when it is one number or an open \
+end ("less than 10%" is 10 and 10). "High 40s" is 47 to 49."""
 
 SCHEMA: dict[str, Any] = {
     "type": "object", "additionalProperties": False, "required": ["figures"], "properties": {"figures": {
@@ -80,7 +82,7 @@ SCHEMA: dict[str, Any] = {
                 "id": {"type": "integer"},
                 "line": {"type": "string"},
                 "sentence": {"type": "integer"},
-                "is": {"type": "string", "enum": ["total", "added", "change"]},
+                "is": {"type": "string", "enum": ["total", "added", "change", "pace"]},
                 "spans": {"type": "string", "enum": [*_MONTHS, "point"]},
                 "period": {"type": "string"},
                 "state": {"type": "string", "enum": ["aim", "reached", "replaced", "over", "supposed"]},
@@ -269,9 +271,12 @@ def objections(fact: Mapping[str, Any], answer: Mapping[str, Any], driver: dict[
     a_sum = sums_a_period(driver)
     if answer.get("is") in ("added", "change") and not is_pipeline(driver):
         against.append(str(answer["is"]))
+    if a_sum and answer.get("is") == "pace":
+        against.append("a pace")
     if a_sum and period and _MONTHS.get(str(answer.get("spans")), 99) < _LENGTH[period[0]]:
         against.append(f"a {answer['spans']}'s")
-    if answer.get("state") in ("replaced", "over", "supposed"):
+    # Last year's figure beside this one's is over, reached and replaced, and as right as ever: an actual is past.
+    if answer.get("state") == "supposed" or (fact["kind"] != "actual" and answer.get("state") in ("replaced", "over")):
         against.append(str(answer["state"]))
     if answer.get("state") == "reached" and fact["kind"] != "actual" and not is_pipeline(driver):
         against.append("reached")
@@ -283,8 +288,8 @@ def objections(fact: Mapping[str, Any], answer: Mapping[str, Any], driver: dict[
 
 
 def _elsewhere(fact: Mapping[str, Any], line: Line | None, driver: dict[str, Any], part: str) -> bool:
-    """Whether a figure was put on another line: of another part, or of none the company has."""
-    if line is None:
+    """Whether a figure was put on another line: of another part or measure, or of none the company has."""
+    if line is None or line.driver["key"] != driver["key"]:
         return True
     words, ours = set(line.part.split()), set(part.split())
     return words != ours and not words & ours
