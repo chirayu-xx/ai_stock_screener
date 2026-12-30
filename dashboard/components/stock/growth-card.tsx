@@ -1,9 +1,9 @@
 "use client";
 
 import { ListChevronsUpDown } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Panel } from "@/components/stock/field-list";
+import { useOpenStockTab } from "@/components/stock/stock-tabs";
 import { TIMELINE_TAB, type Commitment } from "@/lib/commitments.mjs";
 import { formatDate } from "@/lib/format";
 import { changeText, growthCard, USUALLY } from "@/lib/growth-card.mjs";
@@ -18,6 +18,7 @@ const TONE: Record<string, string> = { positive: "text-positive", negative: "tex
 export function GrowthCard({ symbol, market }: { symbol: string; market: Market }) {
   const [stored, setStored] = useState<{ rows: Commitment[]; call_dates: string[] } | null>(null);
   const [now] = useState(() => Date.now());
+  const openTab = useOpenStockTab();
   useEffect(() => {
     let live = true;
     if (market.code === "NSE") {
@@ -37,14 +38,15 @@ export function GrowthCard({ symbol, market }: { symbol: string; market: Market 
       className="relative"
       info={<p>Plants and launches the company spoke of on its calls. Dates are its own; the short names, and which plan is the biggest, are an AI&apos;s.</p>}
     >
-      <Link
-        href={`?tab=${TIMELINE_TAB}`}
+      <button
+        type="button"
+        onClick={() => openTab?.(TIMELINE_TAB)}
         aria-label={`All plans and promises of ${symbol}`}
         title="All plans"
         className="touch-target absolute top-4 right-4 grid size-9 place-items-center rounded-full bg-foreground/10 text-foreground ring-1 ring-border hover:bg-foreground/20 sm:top-5 sm:right-5"
       >
         <ListChevronsUpDown className="size-4" aria-hidden />
-      </Link>
+      </button>
       <p className="mt-3 text-lg font-semibold tracking-tight text-balance">
         {card.headline.map((part, n) => (
           <span key={part.text}>

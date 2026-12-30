@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { changeText, growthCard } from "./growth-card.mjs";
@@ -39,4 +40,10 @@ test("no growth plan, no card; a plan not judged yet still counts", () => {
   assert.equal(growthCard([plan("it", ["Q4 FY27", "Q4 FY27"], { growth: false }), plan("g", ["FY27"], { type: "guidance" })], CALLS, NOW), null);
   assert.equal(growthCard(undefined, CALLS, NOW), null);
   assert.ok(growthCard([plan("a", ["Q4 FY27", "Q4 FY27"])], CALLS, NOW));
+});
+
+test("a card on the stock page opens a tab through the page, never by a link: the page reads its address once", () => {
+  const folder = new URL("../components/stock/", import.meta.url);
+  const linked = readdirSync(folder).filter((file) => /href=\{?["'`]\?tab=/.test(readFileSync(new URL(file, folder), "utf8")));
+  assert.deepEqual(linked, []);
 });
