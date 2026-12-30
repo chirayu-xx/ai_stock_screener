@@ -108,9 +108,9 @@ def run(ledgers, held: dict[str, dict[str, Any]], industries: dict[str, str], mo
 
 
 def with_names(ledger: list[dict[str, Any]], row: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """A ledger's plans with the name, growth and weight given to the words they still have."""
+    """A ledger's plans with the name and growth given to the words they still have."""
     plans = (row or {}).get("plans", {})
-    return [entry | {field: answer[field] for field in ("name", "growth", "weight")}
+    return [entry | {field: answer[field] for field in ("name", "growth")}
             if (answer := plans.get(entry["id"])) and answer["title"] == entry["title"] else entry for entry in ledger]
 
 

@@ -1,7 +1,7 @@
-"""A short name for each plan a company has made, whether it is growth, and how much it could change the company.
+"""A short name for each plan a company has made, and whether it is growth.
 
 The words of a call ("Tirupati washing machine capacity addition of 0.3 million units and front-loader launch") are too long
-for a card. A model shortens and weighs them, forty a request; sizes, dates and what became of a plan are never asked
+for a card. A model shortens them, forty a request; sizes, dates and what became of a plan are never asked
 of it, the ledger has them. A name the plan does not bear out is dropped, and the card shows the plan's own words.
 """
 
@@ -28,9 +28,8 @@ name: 2 to 5 words and at most 32 characters that tell a reader who has not seen
 plant it is for. Use only words the plan itself has. Add the place after a comma only when the plan \
 names one ("Copper recycling plant, Mandvi"); otherwise no place at all, not even the country. Leave out sizes, dates and the company's own name.
 growth: true when it adds something the company can sell or serve more customers with; false for a software rollout, an agreement \
-still to be found, a target or a routine step.
-weight: 1 to 5, how much it could change the size of this company: 5 a large new plant or business, 1 a small step."""
-_PLAN = {"id": {"type": "integer"}, "name": {"type": "string"}, "growth": {"type": "boolean"}, "weight": {"type": "integer"}}
+still to be found, a target or a routine step."""
+_PLAN = {"id": {"type": "integer"}, "name": {"type": "string"}, "growth": {"type": "boolean"}}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["plans"], "properties": {"plans": {"type": "array", "items": {
     "type": "object", "additionalProperties": False, "required": list(_PLAN), "properties": _PLAN}}}}
 
@@ -85,9 +84,7 @@ def answers(reply: Any, asked: Plans) -> dict[int, dict[str, Any]]:
         place = row.get("id", 0) - 1 if isinstance(row, dict) and isinstance(row.get("id"), int) else -1
         if 0 <= place < len(asked.rows) and isinstance(row.get("growth"), bool):
             symbol, _, title, *_ = asked.rows[place]
-            name, weight = unnamed(row.get("name"), symbol, title), row.get("weight")
-            found[place] = {"name": kept(name, title), "growth": row["growth"],
-                            "weight": min(5, max(1, weight)) if isinstance(weight, int) else 1}
+            found[place] = {"name": kept(unnamed(row.get("name"), symbol, title), title), "growth": row["growth"]}
     if len(asked.rows) - len(found) > MOST_UNANSWERED * len(asked.rows):
         raise ExtractionError(f"{len(found)} of {len(asked.rows)} plans were answered")
     return found
@@ -103,7 +100,7 @@ def request_names(session, provider, asked: Plans) -> tuple[dict[int, dict[str, 
 
 def ask_cloudflare(session, account: str, token: str, asked: Plans) -> tuple[dict[int, dict[str, Any]], float]:
     """Cloudflare's model, and what the answer cost in dollars. Always there, where OpenRouter's free pools are often full."""
-    shape = '\nReply with JSON only: {"plans": [{"id": 1, "name": "", "growth": true, "weight": 3}]}'
+    shape = '\nReply with JSON only: {"plans": [{"id": 1, "name": "", "growth": true}]}'
     response = session.post(f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{CLOUDFLARE_MODEL}", headers={"Authorization": f"Bearer {token}"},
                             json={"messages": [{"role": "system", "content": PROMPT + shape}, {"role": "user", "content": asked.text()}],
                                   "max_tokens": OUTPUT_TOKENS, "temperature": 0}, timeout=TIMEOUT_SECONDS)

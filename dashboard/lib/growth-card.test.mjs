@@ -20,12 +20,17 @@ test("leads with what the last call changed, worst first, two kinds at most", ()
 test("a year told to the quarter is no move", () => {
   const card = growthCard([plan("a", ["FY28", "Q1 FY28"])], CALLS, NOW);
   assert.deepEqual(card.headline, [{ text: "No change", tone: "neutral" }]);
-  assert.equal(card.biggest.due, "Q1 FY28");
+  assert.equal(card.next.due, "Q1 FY28");
 });
 
-test("the biggest ahead is the heaviest, then the soonest, never one already due", () => {
-  const rows = [plan("past", ["Q1 FY27", "Q1 FY27"], { weight: 5 }), plan("far", ["FY29", "FY29"], { weight: 4 }), plan("near", ["Q4 FY27", "Q4 FY27"], { weight: 4 }), plan("small", ["Q4 FY27", "Q4 FY27"], { weight: 1 })];
-  assert.equal(growthCard(rows, CALLS, NOW).biggest.name, "Plan near in its own words");
+test("the plan due next is the soonest, never one already due or done", () => {
+  const rows = [plan("past", ["Q1 FY27", "Q1 FY27"]), plan("far", ["FY29", "FY29"]), plan("near", ["Q4 FY27", "Q4 FY27"]), plan("done", ["Q3 FY27", "Q3 FY27"], {}, { status: "done" }), plan("undated", [null, null])];
+  assert.equal(growthCard(rows, CALLS, NOW).next.name, "Plan near in its own words");
+});
+
+test("of more changes than fit, the soonest due are shown, one with no date last", () => {
+  const card = growthCard([plan("undated", [null]), plan("d", ["FY30"]), plan("c", ["Q2 FY28"]), plan("a", ["Q4 FY27"]), plan("b", ["Q1 FY28"])], CALLS, NOW);
+  assert.deepEqual([card.headline[0].text, ...card.lines.map((line) => line.id)], ["5 new", "a", "b", "c"]);
 });
 
 test("a habit needs three dated plans, and is set against the usual", () => {
@@ -46,4 +51,11 @@ test("a card on the stock page opens a tab through the page, never by a link: th
   const folder = new URL("../components/stock/", import.meta.url);
   const linked = readdirSync(folder).filter((file) => /href=\{?["'`]\?tab=/.test(readFileSync(new URL(file, folder), "utf8")));
   assert.deepEqual(linked, []);
+});
+
+test("a card with a button in its corner has no info toggle, which is drawn in the same corner", () => {
+  const folder = new URL("../components/stock/", import.meta.url);
+  const both = readdirSync(folder).filter((file) => readFileSync(new URL(file, folder), "utf8").split("<Panel").slice(1)
+    .some((panel) => /^\s[^]*?\binfo=/.test(panel.split(/<(?:button|Button|PanelSheet|Link)\b/)[0]) && /<(?:button|Button)\b[^]*?absolute top-4 right-4/.test(panel)));
+  assert.deepEqual(both, []);
 });

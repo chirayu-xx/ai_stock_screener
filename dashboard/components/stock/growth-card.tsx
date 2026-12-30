@@ -1,6 +1,6 @@
 "use client";
 
-import { ListChevronsUpDown } from "lucide-react";
+import { ChartNoAxesGantt } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Panel } from "@/components/stock/field-list";
 import { useOpenStockTab } from "@/components/stock/stock-tabs";
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 
 const TONE: Record<string, string> = { positive: "text-positive", negative: "text-negative", caution: "text-caution", neutral: "text-foreground" };
 
-/** What the last call changed of a company's plants and launches, the biggest ahead and whether it keeps its dates (NSE).
+/** What the last call changed of a company's plants and launches, the one due next and whether it keeps its dates (NSE).
  * Read in the browser after the page is drawn, from the Timeline tab's own object; nothing is shown until there is something to say. */
 export function GrowthCard({ symbol, market }: { symbol: string; market: Market }) {
   const [stored, setStored] = useState<{ rows: Commitment[]; call_dates: string[] } | null>(null);
@@ -33,11 +33,7 @@ export function GrowthCard({ symbol, market }: { symbol: string; market: Market 
   const card = useMemo(() => (stored ? growthCard(stored.rows, stored.call_dates, now) : null), [stored, now]);
   if (!card) return null;
   return (
-    <Panel
-      title="Growth plans"
-      className="relative"
-      info={<p>Plants and launches the company spoke of on its calls. Dates are its own; the short names, and which plan is the biggest, are an AI&apos;s.</p>}
-    >
+    <Panel title="Growth plans" className="relative">
       <button
         type="button"
         onClick={() => openTab?.(TIMELINE_TAB)}
@@ -45,7 +41,7 @@ export function GrowthCard({ symbol, market }: { symbol: string; market: Market 
         title="All plans"
         className="touch-target absolute top-4 right-4 grid size-9 place-items-center rounded-full bg-foreground/10 text-foreground ring-1 ring-border hover:bg-foreground/20 sm:top-5 sm:right-5"
       >
-        <ListChevronsUpDown className="size-4" aria-hidden />
+        <ChartNoAxesGantt className="size-4" aria-hidden />
       </button>
       <p className="mt-3 text-lg font-semibold tracking-tight text-balance">
         {card.headline.map((part, n) => (
@@ -69,12 +65,12 @@ export function GrowthCard({ symbol, market }: { symbol: string; market: Market 
         </ul>
       ) : null}
       <dl className="mt-4 space-y-3 border-t border-border/60 pt-4 text-sm">
-        {card.biggest ? (
+        {card.next ? (
           <div className="flex items-baseline justify-between gap-4">
-            <dt className="shrink-0 text-muted-foreground">Biggest ahead</dt>
+            <dt className="shrink-0 text-muted-foreground">Next due</dt>
             <dd className="min-w-0 text-right font-semibold">
-              <span className="line-clamp-2">{card.biggest.name}</span>
-              <span className="tabular block text-xs font-normal text-muted-foreground">{card.biggest.due}</span>
+              <span className="line-clamp-2">{card.next.name}</span>
+              <span className="tabular block text-xs font-normal text-muted-foreground">{card.next.due}</span>
             </dd>
           </div>
         ) : null}

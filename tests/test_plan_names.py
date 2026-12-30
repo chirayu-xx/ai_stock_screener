@@ -30,10 +30,10 @@ class NameTests(unittest.TestCase):
                                                           "Company B (industry not known):", "2. GenAI rollout | no size | due not said"])
 
     def test_a_bad_name_is_dropped_its_judgement_kept(self):
-        said = answers({"plans": [{"id": 1, "name": "Dishwashers", "growth": True, "weight": 9}, {"id": 2, "name": "GenAI rollout", "growth": False, "weight": 1}, {"id": 7}]}, self.ASKED)
-        self.assertEqual(said, {0: {"name": None, "growth": True, "weight": 5}, 1: {"name": "GenAI rollout", "growth": False, "weight": 1}})
+        said = answers({"plans": [{"id": 1, "name": "Dishwashers", "growth": True}, {"id": 2, "name": "GenAI rollout", "growth": False}, {"id": 7}]}, self.ASKED)
+        self.assertEqual(said, {0: {"name": None, "growth": True}, 1: {"name": "GenAI rollout", "growth": False}})
         with self.assertRaises(ExtractionError):
-            answers({"plans": [{"id": 1, "name": "x", "growth": True, "weight": 1}]}, self.ASKED)
+            answers({"plans": [{"id": 1, "name": "x", "growth": True}]}, self.ASKED)
 
     def test_an_ending_the_plan_does_not_say_is_cut_off(self):
         for said, name in (("Washing machine launch, India", "Washing machine launch"), ("Washing machine capacity, Tirupati, India", "Washing machine capacity, Tirupati"),
@@ -43,15 +43,15 @@ class NameTests(unittest.TestCase):
     def test_the_companys_own_name_is_taken_off(self):
         asked = Plans((("PVRINOX", "Cinemas", "Open ~100 new screens in FY27", "", ""),))
         for said, name in (("PVRINOX open screens", "Open screens"), ("pvrinox's open screens", "Open screens"), ("PVRINOX screens", None), ("PVRINOX new screens", "New screens")):
-            self.assertEqual(answers({"plans": [{"id": 1, "name": said, "growth": True, "weight": 2}]}, asked)[0]["name"], name)
+            self.assertEqual(answers({"plans": [{"id": 1, "name": said, "growth": True}]}, asked)[0]["name"], name)
 
     def test_a_project_called_by_the_companys_name_keeps_it(self):
         asked = Plans((("PRESTIGE", "Realty", "Prestige Place Hyderabad mixed-use launch", "", ""),))
-        self.assertEqual(answers({"plans": [{"id": 1, "name": "Prestige Place, Hyderabad", "growth": True, "weight": 2}]}, asked)[0]["name"], "Prestige Place, Hyderabad")
+        self.assertEqual(answers({"plans": [{"id": 1, "name": "Prestige Place, Hyderabad", "growth": True}]}, asked)[0]["name"], "Prestige Place, Hyderabad")
 
     def test_cloudflare_is_read_with_words_around_its_json_and_its_cost_told(self):
         session = mock.Mock()
-        session.post.return_value.json.return_value = {"result": {"response": 'Here: {"plans": [{"id": 1, "name": "Tirupati launch", "growth": true, "weight": 3}, {"id": 2, "name": "GenAI rollout", "growth": false, "weight": 1}]}',
+        session.post.return_value.json.return_value = {"result": {"response": 'Here: {"plans": [{"id": 1, "name": "Tirupati launch", "growth": true}, {"id": 2, "name": "GenAI rollout", "growth": false}]}',
                                                                            "usage": {"prompt_tokens": 1_000_000, "completion_tokens": 1_000_000}}}
         said, cost = ask_cloudflare(session, "acct", "tok", self.ASKED)
         self.assertEqual(said[0]["name"], "Tirupati launch")
@@ -59,7 +59,7 @@ class NameTests(unittest.TestCase):
 
 
 class ModelsTests(unittest.TestCase):
-    GIVEN = {0: {"name": "Tirupati launch", "growth": True, "weight": 3}}
+    GIVEN = {0: {"name": "Tirupati launch", "growth": True}}
     ASKED = Plans((("A", "", TITLE, "", ""),))
 
     def free(self, said=GIVEN):

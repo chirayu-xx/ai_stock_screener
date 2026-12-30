@@ -1,10 +1,10 @@
-// The Overview's Growth plans card (NSE): what the last call changed, the biggest plan ahead, and whether the company
-// keeps its dates. Where a plan stands is commitments.mjs's to say; its short name, whether it is growth and its weight are a
+// The Overview's Growth plans card (NSE): what the last call changed, the plan due next, and whether the company
+// keeps its dates. Where a plan stands is commitments.mjs's to say; its short name and whether it is growth are a
 // model's (workers/plan_names.py). A plan with no name yet shows its own words.
 
 import { dueEnd, slip, standing } from "./commitments.mjs";
 
-/** @typedef {import("./commitments.mjs").Commitment & {name?: string | null, growth?: boolean, weight?: number}} Plan */
+/** @typedef {import("./commitments.mjs").Commitment & {name?: string | null, growth?: boolean}} Plan */
 
 const KINDS = new Set(["capacity", "launch"]);
 /** Of 504 companies with three dated plans or more, half had moved a quarter of them later (30 Dec 2026). */
@@ -36,28 +36,30 @@ function change(plan, calls) {
   return CHANGES.some(([known]) => known === key) ? key : null;
 }
 
-const heavier = (a, b) => (b.weight ?? 0) - (a.weight ?? 0);
+/** The end of the period a plan is due in; one with no date comes last. */
+const dueBy = (plan) => Number(dueEnd(plan.due, plan.last_call) ?? Infinity);
+const sooner = (a, b) => (dueBy(a) === dueBy(b) ? 0 : dueBy(a) - dueBy(b));
 
 /**
  * @param {Plan[]} rows the ledger, @param {string[]} calls its calls, oldest first, @param {number} now
  * @returns {{headline: {text: string, tone: string}[], call: string, lines: {id: string, name: string, key: string, was: string | null, due: string | null, tone: string}[],
- *   biggest: {name: string, due: string} | null, moved: {of: number, late: number, tone: string} | null} | null} null where there is nothing to show
+ *   next: {name: string, due: string} | null, moved: {of: number, late: number, tone: string} | null} | null} null where there is nothing to show
  */
 export function growthCard(rows, calls, now) {
   const plans = (rows ?? []).filter((plan) => KINDS.has(plan.type) && plan.growth !== false);
   if (!plans.length || !calls?.length) return null;
   const name = (plan) => plan.name ?? plan.title;
-  const changed = CHANGES.map(([key, words, tone]) => ({ key, words, tone, plans: plans.filter((plan) => change(plan, calls) === key).sort(heavier) })).filter((one) => one.plans.length);
+  const changed = CHANGES.map(([key, words, tone]) => ({ key, words, tone, plans: plans.filter((plan) => change(plan, calls) === key).sort(sooner) })).filter((one) => one.plans.length);
   const ahead = plans.filter((plan) => !plan.checks.some((check) => check.status === "done" || check.status === "dropped") && Number(dueEnd(plan.due, plan.last_call) ?? 0) >= now);
-  const biggest = ahead.sort((a, b) => heavier(a, b) || Number(dueEnd(a.due, a.last_call)) - Number(dueEnd(b.due, b.last_call)))[0];
+  const next = ahead.sort(sooner)[0];
   const dated = plans.filter((plan) => plan.due && plan.checks.length > 1);
   const late = dated.filter((plan) => slip(plan) > 0).length;
-  if (!changed.length && !biggest) return null;
+  if (!changed.length && !next) return null;
   return {
     headline: changed.length ? changed.slice(0, 2).map((one) => ({ text: `${one.plans.length} ${one.words}`, tone: one.tone })) : [{ text: "No change", tone: "neutral" }],
     call: calls[calls.length - 1],
     lines: changed.flatMap((one) => one.plans.map((plan) => ({ id: plan.id, name: name(plan), key: one.key, was: before(plan), due: plan.due, tone: one.tone }))).slice(0, LINES),
-    biggest: biggest ? { name: name(biggest), due: biggest.due } : null,
+    next: next ? { name: name(next), due: next.due } : null,
     // Two plans say nothing of a habit.
     moved: dated.length > 2 ? { of: dated.length, late, tone: !late ? "positive" : late / dated.length > USUAL * 1.5 ? "caution" : "neutral" } : null,
   };
