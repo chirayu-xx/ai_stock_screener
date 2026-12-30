@@ -1969,7 +1969,7 @@ class DashboardRepository:
     def fact_readings(self, symbol: str) -> list[dict[str, Any]]:
         """Every reading of one company's documents."""
         rows = self._request("GET", "fact_readings", params=self._scoped(
-            {"select": "source,source_id,filed_on,facts", "symbol": f"eq.{symbol}"}), retries=2) or []
+            {"select": "source,source_id,filed_on,read_at,facts", "symbol": f"eq.{symbol}"}), retries=2) or []
         return [row | {"facts": _json_list(row["facts"])} for row in rows]
 
     def store_fact_reading(self, reading: dict[str, Any]) -> None:

@@ -22,6 +22,8 @@ Usage::
     python -m workers.company_facts --publish-all              # re-fold after a dictionary edit; reads nothing
     python -m workers.company_facts --recheck                  # stored figures through today's checks; asks no model
     python -m workers.company_facts --names                    # sort the stored names, then re-fold; reads no document
+    python -m workers.company_facts --place --symbols LLOYDSME # put stored figures on the company's own lines, then re-fold
+    python -m workers.company_facts --unplace --symbols LLOYDSME  # take that back: every figure as it was read
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from typing import Any
 from screener import planned_figures
 from screener.business_figures import (
     business_name,
+    drivers_of,
     fold,
     group_of,
     names_a_driver,
@@ -51,6 +54,7 @@ from screener.business_figures import (
     uncharted,
     with_its_businesses,
 )
+from sentiment import figure_placement
 from sentiment.company_facts import PROMPT_VERSION, UNREAD, parts, read_part, slide_text, verified_facts
 from sentiment.figure_names import question, request_names, settle
 from sentiment.llm_provider import OPENROUTER, resolve_provider
@@ -74,6 +78,14 @@ SINCE_DAYS = 90
 RUN_MINUTES = 45
 #: For sorting names, after the reading: a company takes two requests of seconds each.
 NAMES_MINUTES = 20
+PLACE_MINUTES = 40
+#: Who places a figure (`sentiment.figure_placement`), in turn: free, thinking, and none a GLM, which is what read them.
+PLACERS = ("particle-ai/particle-1:free", "nvidia/nemotron-3.5-super-vl:free", SECOND_FREE_MODEL)
+#: How long a placer whose pool was full is passed over: the others are asked meanwhile.
+PLACER_PAUSE_SECONDS = 20
+#: Asked only within ``--place-max-cost``, and only what no free model answered this long after it was read.
+PAID_PLACER = "deepseek/deepseek-v4.1-flash"
+PAID_AFTER = timedelta(hours=3)
 MAX_DECK_PAGES = 150
 #: Measures a document must name before it is read with another business's list too: words alone are weaker than figures.
 TELLING_WORDS = 3
@@ -276,6 +288,108 @@ def settle_names(repository, reader: Reader, symbols, industries: dict[str, str]
     return counts
 
 
+class Placers:
+    """The models that place figures: free ones in turn, and a paid one for what they left, within its budget."""
+
+    def __init__(self, session, free, paid=None, max_cost: float = 0.0, request=figure_placement.request_placements):
+        self.free = [Reader(session, provider, provider, 0.0, second=provider, request=request, busy_pause=PLACER_PAUSE_SECONDS)
+                     for provider in free]
+        self.session, self.paid, self.max_cost, self.request = session, paid, max_cost, request
+        self.spent, self.asked = 0.0, 0
+
+    def answer(self, asked, but: set[str], pay: bool) -> tuple[str, dict[int, dict[str, Any]]] | None:
+        """``(model, answers)`` of the first model that answers and is not in ``but``, those already heard on these figures."""
+        for reader in self.free:
+            model = reader.paid.model
+            if model in but:
+                continue
+            try:
+                answers, _ = reader.one_free(reader.paid, asked)
+                self.asked += 1
+                return model, answers
+            except FreePoolBusy:
+                continue
+            except Exception as exc:  # this model's failure is the next one's turn
+                self.asked += 1
+                logger.warning("%s: %s failed (%s)", asked.symbol, model, str(exc)[:200])
+        if not pay or self.paid is None or self.paid.model in but or self.spent >= self.max_cost:
+            return None
+        try:
+            answers, usage = self.request(self.session, self.paid, asked)
+        except Exception as exc:
+            self.spent += getattr(exc, "cost_usd", 0.0)
+            logger.warning("%s: %s failed (%s)", asked.symbol, self.paid.model, str(exc)[:200])
+            return None
+        self.spent += float((usage or {}).get("cost") or 0.0)
+        return self.paid.model, answers
+
+
+def place(repository, placers: Placers, symbols, industries: dict[str, str], text_of, *, workers: int = DEFAULT_WORKERS,
+          free_left: int | None = None, deadline: float | None = None) -> dict[str, int]:
+    """Put the figures of each company's calls, and the plans of its decks, on its own lines; oldest document first, so
+    that what one settles is known to the next. Companies side by side."""
+    counts: Counter = Counter()
+
+    def spent() -> bool:
+        out = free_left is not None and placers.asked >= free_left - FREE_RESERVE
+        return out or (deadline is not None and time.monotonic() > deadline)
+
+    def company(symbol: str) -> Counter:
+        did: Counter = Counter()
+        if spent() or (group := group_of(industries.get(symbol))) is None:
+            return did
+        readings = repository.fact_readings(symbol)
+        filings = repository.quarterly_filings([symbol]).get(symbol, [])
+        promises = repository.commitment_ledgers([symbol]).get(symbol, [])
+        drivers = drivers_of(with_its_businesses(group, said_by(readings)))
+        for reading in sorted(readings, key=lambda r: (r["filed_on"], r["source_id"])):
+            if not any(map(figure_placement.waiting, figure_placement.placeable(reading, symbol, drivers))):
+                continue
+            try:
+                text = text_of(symbol, reading)
+            except Exception as exc:  # the archive refused it: asked for again next run
+                did["documents not to be had"] += 1
+                logger.warning("%s %s not placed: %s", symbol, reading["source_id"], str(exc)[:200])
+                continue
+            pay = datetime.now(UTC) - datetime.fromisoformat(reading["read_at"]) > PAID_AFTER
+            for _ in range(2):  # a first model, and a second about what surprised it
+                body = fold(symbol, industries.get(symbol), readings, filings)
+                asked = figure_placement.questions(reading, text, body, symbol, drivers, promises)
+                # One document's questions share one memory, so none waits for another.
+                heard = list(asking.map(
+                    lambda one, pay=pay: None if spent() else placers.answer(one, figure_placement.heard(one), pay), asked))
+                for one, said in zip(asked, heard, strict=True):
+                    for number, answer in (said[1] if said else {}).items():
+                        if number < len(one.facts):
+                            figure_placement.settle(one.facts[number], answer, one, said[0], drivers)
+                if any(heard):
+                    repository.store_settled_facts(symbol, reading)
+            did["documents"] += 1
+            did.update((fact.get("placed") or {}).get("does", "left") for fact in figure_placement.placeable(reading, symbol, drivers))
+        return did
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool, ThreadPoolExecutor(max_workers=max(1, workers)) as asking:
+        for symbol, answered in [(symbol, pool.submit(company, symbol)) for symbol in sorted(symbols)]:
+            try:
+                counts.update(answered.result())
+            except Exception as exc:  # one company's failure is left for the next run
+                counts["failed"] += 1
+                logger.error("%s figures not placed: %s", symbol, str(exc)[:300])
+    return dict(counts)
+
+
+def unplace(repository, symbols) -> int:
+    """Take back every placing of these companies' figures: each is again as it was read. How many documents changed."""
+    changed = 0
+    for symbol in sorted(symbols):
+        for reading in repository.fact_readings(symbol):
+            if any("placed" in fact for fact in reading["facts"]):
+                facts = [{name: value for name, value in fact.items() if name != "placed"} for fact in reading["facts"]]
+                repository.store_settled_facts(symbol, {**reading, "facts": facts})
+                changed += 1
+    return changed
+
+
 def run(documents, repository, reader: Reader, text_of, *, limit: int, workers: int = DEFAULT_WORKERS,
         free_left: int | None = None, deadline: float | None = None) -> tuple[dict[str, int], set[str]]:
     """``(counts, symbols read)`` after reading up to ``limit`` documents; ``text_of`` gives one's text and, for a deck,
@@ -338,8 +452,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="list what a run would read; read nothing")
     parser.add_argument("--publish-all", action="store_true", help="rebuild every company's file; read nothing")
     parser.add_argument("--recheck", action="store_true", help="check stored decks' figures again, then rebuild; asks no model")
+    parser.add_argument("--place", action="store_true", help="put stored figures on their companies' own lines, then rebuild")
+    parser.add_argument("--unplace", action="store_true", help="take back the placing of --symbols' figures, then rebuild")
+    parser.add_argument("--place-max-cost", type=float, default=0.0, help="US$ the paid model may spend placing figures this run")
     parser.add_argument("--names", action="store_true", help="sort stored names into charts, then rebuild; read no document")
     args = parser.parse_args(argv)
+    if args.unplace and not args.symbols:
+        parser.error("--unplace takes back only the companies named by --symbols")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     import requests
@@ -352,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     transcripts = SupabaseRepository.from_environment(args.market)
     industries = {row["symbol"]: business_name(row["symbol"], row.get("basic")) for row in (dashboard.nse_sectors_object() or {}).get("rows") or []}
     session = requests.Session()
-    paid = None if args.publish_all or args.dry_run or args.recheck else resolve_provider(OPENROUTER)
+    paid = None if args.publish_all or args.dry_run or args.recheck or args.unplace else resolve_provider(OPENROUTER)
     symbols = {s for s in (args.symbols or industries) if group_of(industries.get(s))}
 
     def sort_names(companies) -> None:
@@ -372,13 +491,29 @@ def main(argv: list[str] | None = None) -> int:
         text, slides = deck(url)
         return charted_slides(text, lists_of(symbol, text)), slides
 
-    if args.publish_all or args.names or args.recheck:
+    if args.publish_all or args.names or args.recheck or args.place or args.unplace:
         symbols &= dashboard.fact_companies()  # most of the exchange has nothing stored
     if args.names:
         sort_names(symbols)
     if args.recheck:
         logger.info("Checked again: %s", recheck(dashboard, symbols, slides_of, workers=args.workers))
-    if args.publish_all or args.names or args.recheck:
+    if args.place:
+        stored = {call["id"]: call for call in filed_calls(transcripts)}
+
+        def said_in_full(_symbol: str, reading) -> str:
+            if reading["source"] == "presentation":
+                return deck(reading["source_id"])[0]
+            if not (text := transcripts.restore_transcript_text(stored[reading["source_id"]])):
+                raise ValueError("transcript text is not in storage")
+            return text
+
+        placers = Placers(session, [replace(paid, model=model) for model in PLACERS], replace(paid, model=PAID_PLACER), args.place_max_cost)
+        logger.info("Placed: %s", place(dashboard, placers, symbols, industries, said_in_full, workers=args.workers,
+                                        free_left=free_requests_left(session, paid), deadline=started + PLACE_MINUTES * 60))
+        logger.info("Placing cost $%.4f", placers.spent)
+    if args.unplace:
+        logger.info("Took back the placing of %d documents' figures", unplace(dashboard, symbols))
+    if args.publish_all or args.names or args.recheck or args.place or args.unplace:
         logger.info("Published %d companies' files", publish(dashboard, symbols, industries))
         return 0
     since = (datetime.now(UTC).date() - timedelta(days=SINCE_DAYS)).isoformat()

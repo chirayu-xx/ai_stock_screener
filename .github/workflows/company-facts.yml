@@ -26,11 +26,11 @@ on:
         required: false
         default: "0"
       mode:
-        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, or read every waiting annual report for research spend
+        description: read documents, list what a run would read, rebuild every file after a dictionary edit, check stored figures again, sort stored names into charts and rebuild, put stored figures on their companies' own lines and rebuild (free models), take that back for the companies named, or read every waiting annual report for research spend
         required: false
         default: read
         type: choice
-        options: [read, dry-run, publish-all, recheck, names, research]
+        options: [read, dry-run, publish-all, recheck, names, place, unplace, research]
 
 permissions:
   contents: read
@@ -101,7 +101,7 @@ jobs:
         if: ${{ inputs.mode != 'research' }}
         timeout-minutes: 80
         env:
-          TABLE_BACKEND_D1: fact_readings,${{ vars.TABLE_BACKEND_D1 }}
+          TABLE_BACKEND_D1: fact_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
           # The deck list too is read from D1. This job writes none of the tables the shared "dual" list names,
           # and a table may stand in one list only.
           TABLE_BACKEND_DUAL: ""

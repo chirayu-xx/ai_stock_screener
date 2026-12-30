@@ -440,9 +440,9 @@ class WorkflowTests(unittest.TestCase):
         env = {name: re.sub(r"\$\{\{ vars\.(\w+) \}\}", lambda m: shared[m[1]], own.get(name, value))
                for name, value in shared.items()}
         modes = table_modes(env)
-        self.assertEqual({t: modes[t] for t in ("fact_readings", "company_documents", "transcripts",
+        self.assertEqual({t: modes[t] for t in ("fact_readings", "commitment_ledgers", "company_documents", "transcripts",
                                                 "transcript_documents", "quarterly_filings")},
-                         {"fact_readings": "d1", "company_documents": "dual_d1", "transcripts": "dual_d1",
+                         {"fact_readings": "d1", "commitment_ledgers": "d1", "company_documents": "dual_d1", "transcripts": "dual_d1",
                           "transcript_documents": "dual_d1", "quarterly_filings": "dual_d1"})
 
 

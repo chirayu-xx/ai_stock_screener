@@ -384,6 +384,7 @@ def _clean(fact: dict[str, Any]) -> dict[str, Any]:
     chart = fact.get("chart")
     # A stored figure checked again keeps the chart and part its name was settled as.
     kept = {name: fact.get(name) for name in ("named", "driver", "part")} if fact.get("named") else {}
+    kept |= {"placed": fact["placed"]} if fact.get("placed") else {}
     return {**text, **kept, "negative": fact.get("negative") is True, "basis": text["basis"] or None, "period": text["period"] or None,
             **({"chart": chart} if isinstance(chart, str) else {})}
 
