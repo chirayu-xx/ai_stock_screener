@@ -1947,6 +1947,44 @@ class DashboardRepository:
             self._request("POST", f"{table}?on_conflict={key}", json=self._stamped([row]),
                           headers={"Prefer": "resolution=merge-duplicates,return=minimal"}, retries=2)
 
+    # -- growth filings (D1 only: workers/growth_filings.py) ------------------
+
+    def newest_growth_filing(self) -> str | None:
+        """When the newest filing taken in was made, or None: where the next run goes on from."""
+        rows = self._request("GET", "growth_filings", params=self._scoped(
+            {"select": "announced_at", "order": "announced_at.desc", "limit": "1"}), retries=2)
+        return rows[0]["announced_at"] if rows else None
+
+    def take_growth_filings(self, rows: list[dict[str, Any]]) -> None:
+        """Put filings in line to be read; one already there is left as it is."""
+        for chunk in chunked(rows, 500):
+            self._request("POST", "growth_filings?on_conflict=market,symbol,seq_id", json=self._stamped(chunk),
+                          headers={"Prefer": "resolution=ignore-duplicates,return=minimal"}, retries=2)
+
+    def waiting_growth_filings(self, queue: str, limit: int) -> list[dict[str, Any]]:
+        """The filings waiting in a line ("sort", "read"): those never tried first, then the newest."""
+        return self._request("GET", "growth_filings", params=self._scoped(
+            {"select": "symbol,seq_id,announced_at,category,heading,url,queue,tries", "queue": f"eq.{queue}",
+             "order": "tries.asc,announced_at.desc", "limit": str(limit)}), retries=2) or []
+
+    def growth_filings(self, symbol: str) -> list[dict[str, Any]]:
+        """One company's filings, oldest first, those read with what they state."""
+        rows = self._request("GET", "growth_filings", params=self._scoped(
+            {"select": "symbol,seq_id,announced_at,category,heading,url,queue,tries,items,read_by", "symbol": f"eq.{symbol}",
+             "order": "announced_at.asc"}), retries=2) or []
+        return [row | {"items": None if row["items"] is None else _json_list(row["items"])} for row in rows]
+
+    def store_growth_filings(self, rows: list[dict[str, Any]]) -> None:
+        """Write filings as they now stand: read, sorted, or tried once more."""
+        for chunk in chunked(rows, 200):
+            self._request("POST", "growth_filings?on_conflict=market,symbol,seq_id", json=self._stamped(chunk),
+                          headers={"Prefer": "resolution=merge-duplicates,return=minimal"}, retries=2)
+
+    def prune_growth_filings(self, since: str, before: str) -> None:
+        """Drop the filings made between two dates (YYYY-MM-DD) that announce nothing; the rest are kept for good."""
+        self._request("DELETE", f"growth_filings?announced_at=gte.{since}", params=self._scoped(
+            {"announced_at": f"lt.{before}", "items": "eq.[]"}), headers={"Prefer": "return=minimal"}, retries=2)
+
     # -- company figures (D1 and R2 only: workers/company_facts.py) -----------
 
     def dated_documents(self, kind: str, since: str) -> list[dict[str, Any]]:

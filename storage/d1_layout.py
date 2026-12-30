@@ -27,7 +27,7 @@ TABLES: dict[str, str] = {
             "transcript_documents", "transcript_sentiments", "transcript_outlooks",
             "transcript_filings", "transcript_filing_documents", "estimate_history", "red_flag_snapshots", "fii_dii_flows", "ipo_issues",
             "company_announcements", "commitment_readings", "commitment_ledgers",
-            "filing_details", "fact_readings", "bank_quality",
+            "filing_details", "fact_readings", "bank_quality", "growth_filings",
         ),
         "evidence",
     ),
@@ -50,6 +50,7 @@ HAND_LAID = {
     "filing_details": SCHEMA_DIR / "filing_details.sql",
     "fact_readings": SCHEMA_DIR / "fact_readings.sql",
     "bank_quality": SCHEMA_DIR / "bank_quality.sql",
+    "growth_filings": SCHEMA_DIR / "growth_filings.sql",
 }
 EXTRA_COLUMN = "extra"
 SKIPPED_COLUMNS = {"screener_snapshot": {"payload"}}
