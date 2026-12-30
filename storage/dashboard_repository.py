@@ -926,6 +926,16 @@ class DashboardRepository:
     def put_live_rows(self, name: str, rows: dict[str, dict[str, Any]]) -> bool:
         return self._cloudflare_put(name, [rows[symbol] for symbol in sorted(rows)])
 
+    def live_object(self, name: str) -> dict[str, Any] | None:
+        """``live/{market}/{name}.json`` whole, with when it was written; None when R2 is off or it is absent. Unreadable raises."""
+        store = self._cloudflare()
+        body = store.get(self._live_path(name)) if store is not None else None
+        return json.loads(body) if body else None
+
+    def put_figure_scores(self, rows: list[dict[str, Any]]) -> bool:
+        """``live/{market}/figure-scores.json``: one row a week, how many of a random sample of figures were right."""
+        return self._cloudflare_put("figure-scores", rows)
+
     # What NSE's archive feeds listed (workers/nse_feeds.py): R2 only, one object per feed.
     def feed_object(self, feed: str) -> list[dict[str, Any]] | None:
         """The feed's kept items; None when R2 is off, [] when the object is absent. Unreadable raises."""

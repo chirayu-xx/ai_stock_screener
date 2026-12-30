@@ -30,7 +30,7 @@ on:
         required: false
         default: read
         type: choice
-        options: [read, dry-run, publish-all, recheck, names, place, unplace, research, growth]
+        options: [read, dry-run, publish-all, recheck, names, place, unplace, research, growth, audit, audit-dry-run]
 
 permissions:
   contents: read
@@ -110,7 +110,7 @@ jobs:
         run: python -m workers.growth_filings ${BOUNDS}
 
       - name: Read calls and decks
-        if: ${{ inputs.mode != 'research' && inputs.mode != 'growth' }}
+        if: ${{ inputs.mode != 'research' && inputs.mode != 'growth' && !startsWith(inputs.mode, 'audit') }}
         timeout-minutes: 80
         env:
           TABLE_BACKEND_D1: fact_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
@@ -126,3 +126,25 @@ jobs:
         run: |
           python -m workers.company_facts --limit "$LIMIT" --max-cost "$MAX_COST" ${MODE} \
             ${SYMBOLS:+--symbols $SYMBOLS}
+
+      # How right the figures are over every company (workers/figure_audit.py): checked by code once a day, a random
+      # sample looked at again by the free models once a week. It changes no figure and no page.
+      - name: Audit figures
+        if: ${{ inputs.mode == 'read' || startsWith(inputs.mode, 'audit') }}
+        continue-on-error: ${{ inputs.mode == 'read' }}
+        timeout-minutes: 40
+        env:
+          TABLE_BACKEND_D1: fact_readings,commitment_ledgers,${{ vars.TABLE_BACKEND_D1 }}
+          TABLE_BACKEND_DUAL: ""
+          TABLE_BACKEND_DUAL_D1: company_documents,${{ vars.TABLE_BACKEND_DUAL_D1 }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          BOUNDS: ${{ inputs.mode == 'read' && '--due' || inputs.mode == 'audit' && '--score' || '--dry-run' }}
+        run: python -m workers.figure_audit ${BOUNDS} --out "$RUNNER_TEMP/figure-audit.json"
+
+      - uses: actions/upload-artifact@v6
+        if: ${{ startsWith(inputs.mode, 'audit') }}
+        with:
+          name: figure-audit
+          path: ${{ runner.temp }}/figure-audit.json
+          retention-days: 14
+          if-no-files-found: ignore

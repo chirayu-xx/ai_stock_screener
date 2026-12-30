@@ -698,6 +698,14 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   what is printed while code converts it and holds what the page does not print. Free models only. A wrong announcement
   label an older reader gave is put back in line by `python -m workers.announcement_details --read-again EVENT` (the
   Announcements backfill workflow's `read_again`). Design: `docs/growth_filings_design.md`.
+- **How right the Drivers tab is, is measured over every company, never one at a time** (owner, 30 Dec 2026).
+  `workers/figure_audit.py` (`--due`, a step of the hourly Company figures run) puts every figure through
+  `screener/figure_checks.py` once a day, no model: `backed` (another document, its quarters' sum, the filing),
+  `doubted` (`DOUBTS`) or `alone`, into R2 `live/NSE/figure-audit.json`; `--place` takes companies in its order, worst
+  first. Once a week a random sample of all figures is looked at again by the free placers, wrong only when two say so,
+  into `live/NSE/figure-scores.json`: that number, not one company's page, says what to fix next. A doubt never hides or
+  changes a figure. A new kind of mistake is one check there, measured on all companies first. Design:
+  `docs/figure_audit_design.md`.
 - **The Growth plans card's names are a model's, everything else on it is the ledger's.** `workers/plan_names.py` (a
   step of the Commitments ledger workflow) asks once for each open plant or launch, and each the last call closed: a short name and
   whether it is growth, forty a request (never how big it is: the card shows the plan due next, a date; owner, 30 Dec 2026), of Cloudflare's Llama 3.3 70B (Workers Paid; owner, 30 Dec 2026; $0.003 a request, all 7,071
