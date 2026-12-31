@@ -69,20 +69,6 @@ test("money says what it is of, or is left out", () => {
   for (const metric of [null, "plant commissioning", "a measure told in far too many words for a card"]) assert.equal(money(metric), null);
 });
 
-test("a plan the model says was cut leads, with both figures; one it says nothing of is not called smaller", () => {
-  const was = { value_low: 9557, value_high: 9557, unit: "MW" }, is = { value_low: 8000, value_high: 8000, unit: "MW" };
-  const cut = plan("cut", ["FY27", "FY27"], { name: "Capacity addition", ...is, resized: "smaller" });
-  Object.assign(cut.checks[0], was);
-  Object.assign(cut.checks[1], is);
-  const late = plan("late", ["Q3 FY27", "Q4 FY27"]);
-  const card = growthCard([late, cut], CALLS, NOW);
-  assert.deepEqual(card.headline[0], { text: "1 made smaller", tone: "caution" });
-  assert.deepEqual([card.lines[0].detail, changeText(card.lines[0])], ["9,557 MW → 8,000 MW · FY27", "Smaller"]);
-  assert.deepEqual(growthCard([{ ...cut, resized: undefined }], CALLS, NOW).headline[0].text, "No change");
-  assert.equal(growthCard([{ ...cut, resized: "bigger" }], CALLS, NOW).lines[0].key, "raised");
-  assert.equal(growthCard([{ ...cut, resized: "smaller", checks: [cut.checks[0], { ...cut.checks[1], status: "done" }] }], CALLS, NOW).lines[0].key, "kept", "what is finished was not cut");
-});
-
 test("a plant told by its cost is a plan once judged growth; a year's budget is not", () => {
   const spending = (more) => plan("saudi", ["Q2 FY27", "Q1 FY28"], { type: "capex", name: "Saudi plant", ...more }, { status: "delayed" });
   assert.equal(growthCard([spending({ growth: true })], CALLS, NOW).lines[0].name, "Saudi plant");

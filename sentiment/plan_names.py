@@ -41,7 +41,6 @@ class Plans:
 
     rows: tuple[tuple[str, str, str, str, str], ...]
     symbol: str = "plans"
-    prompt, schema, example = PROMPT, SCHEMA, '{"plans": [{"id": 1, "name": "", "growth": true}]}'
 
     def text(self) -> str:
         said, company = [], None
@@ -51,9 +50,6 @@ class Plans:
                 company = symbol
             said.append(f"{number}. {title} | {size or 'no size'} | due {due or 'not said'}")
         return "\n".join(said)
-
-    def answers(self, reply: Any) -> dict[int, dict[str, Any]]:
-        return answers(reply, self)
 
 
 def _stems(text: str) -> set[str]:
@@ -95,18 +91,19 @@ def answers(reply: Any, asked: Plans) -> dict[int, dict[str, Any]]:
     return found
 
 
-def request_names(session, provider, asked) -> tuple[dict[int, Any], dict[str, Any]]:
-    """One of OpenRouter's free models, asked ``Plans`` or ``plan_changes.Changes``."""
-    body = request_body(provider, [{"role": "system", "content": asked.prompt}, {"role": "user", "content": asked.text()}],
-                        schema=asked.schema, name="plan_names", max_tokens=OUTPUT_TOKENS)
+def request_names(session, provider, asked: Plans) -> tuple[dict[int, dict[str, Any]], dict[str, Any]]:
+    """One of OpenRouter's free models."""
+    body = request_body(provider, [{"role": "system", "content": PROMPT}, {"role": "user", "content": asked.text()}],
+                        schema=SCHEMA, name="plan_names", max_tokens=OUTPUT_TOKENS)
     reply, usage = _post(session, provider, body, TIMEOUT_SECONDS, retries=0)
-    return asked.answers(reply), usage
+    return answers(reply, asked), usage
 
 
-def ask_cloudflare(session, account: str, token: str, asked) -> tuple[dict[int, Any], float]:
+def ask_cloudflare(session, account: str, token: str, asked: Plans) -> tuple[dict[int, dict[str, Any]], float]:
     """Cloudflare's model, and what the answer cost in dollars. Always there, where OpenRouter's free pools are often full."""
+    shape = '\nReply with JSON only: {"plans": [{"id": 1, "name": "", "growth": true}]}'
     response = session.post(f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{CLOUDFLARE_MODEL}", headers={"Authorization": f"Bearer {token}"},
-                            json={"messages": [{"role": "system", "content": f"{asked.prompt}\nReply with JSON only: {asked.example}"}, {"role": "user", "content": asked.text()}],
+                            json={"messages": [{"role": "system", "content": PROMPT + shape}, {"role": "user", "content": asked.text()}],
                                   "max_tokens": OUTPUT_TOKENS, "temperature": 0}, timeout=TIMEOUT_SECONDS)
     response.raise_for_status()
     result = response.json()["result"]
@@ -114,4 +111,4 @@ def ask_cloudflare(session, account: str, token: str, asked) -> tuple[dict[int, 
     cost = (usage["prompt_tokens"] * CLOUDFLARE_PRICE[0] + usage["completion_tokens"] * CLOUDFLARE_PRICE[1]) / 1_000_000
     if isinstance(said, str):
         said = json.loads(found.group(0)) if (found := re.search(r"\{.*\}", said, re.S)) else {}
-    return asked.answers(said), cost
+    return answers(said, asked), cost

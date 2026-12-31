@@ -242,7 +242,7 @@ Reuse these before writing a new one.
   promise opens its quotes in a PanelSheet. Rules in `lib/commitments.mjs`.
 - **Growth plans card** (`components/stock/growth-card.tsx`, stock page Overview, NSE): what the last call changed of
   the company's plants and launches, as the figure (`3 pushed later, 2 done`), at most three of them, soonest due first, each with its
-  size in small grey under its name (`80,000 units per month`; both figures where it was cut or raised) and, on a new or resized one, when it is due, then the plan due next and how many dates it moved beside the usual share. Colour only on what moved or was done. No plan, no card.
+  size in small grey under its name (`80,000 units per month`) and, on a new one, when it is due, then the plan due next and how many dates it moved beside the usual share. Colour only on what moved or was done. No plan, no card.
   Its icon button opens the Timeline tab. Rules in `lib/growth-card.mjs`.
 - **Drivers and segments card** (`components/stock/business-card.tsx`, stock page Overview, NSE): the company's first
   operating figure large with its change on a year ago, at most three more (two where it has plans), then what is planned,
