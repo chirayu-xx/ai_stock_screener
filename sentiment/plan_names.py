@@ -28,7 +28,8 @@ name: 2 to 5 words and at most 32 characters that tell a reader who has not seen
 plant it is for. Use only words the plan itself has. Add the place after a comma only when the plan \
 names one ("Copper recycling plant, Mandvi"); otherwise no place at all, not even the country. Leave out sizes, dates and the company's own name.
 growth: true when it adds something the company can sell or serve more customers with; false for a software rollout, an agreement \
-still to be found, a target or a routine step."""
+still to be found, a target or a routine step. A plan told by its cost is growth when it names what is built ("Saudi plant, Rs 15 crore"); \
+a year's or a programme's spending as a whole, upkeep, or land alone is not."""
 _PLAN = {"id": {"type": "integer"}, "name": {"type": "string"}, "growth": {"type": "boolean"}}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["plans"], "properties": {"plans": {"type": "array", "items": {
     "type": "object", "additionalProperties": False, "required": list(_PLAN), "properties": _PLAN}}}}

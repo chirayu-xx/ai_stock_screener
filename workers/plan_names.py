@@ -1,7 +1,7 @@
 """Names the plans on the stock page's Growth plans card, once each.
 
-``python -m workers.plan_names`` (a step of the Commitments ledger workflow, hourly) takes each company's open plants and
-launches that have no answer yet, or whose words have changed, and asks Cloudflare's model, a third of a cent for forty.
+``python -m workers.plan_names`` (a step of the Commitments ledger workflow, hourly) takes each company's open plants,
+launches and projects told by their cost that have no answer yet, or whose words have changed, and asks Cloudflare's model, a third of a cent for forty.
 ``MOST_SPENT`` is all it may ever cost; past it, or while Cloudflare refuses, OpenRouter's free models are asked. The answers
 are kept in ``live/NSE/plan-names.json`` and the companies named are published again (`workers.commitments.publish_ledgers`
 puts the names on their plans). Nobody to ask, the card keeps what it has.
@@ -24,7 +24,7 @@ from sentiment.plan_names import Plans, ask_cloudflare, request_names
 logger = logging.getLogger(__name__)
 
 OBJECT, SPENT = "plan-names", "plan-names-spent"
-KINDS = frozenset({"capacity", "launch"})
+KINDS = frozenset({"capacity", "launch", "capex"})
 CLOSED = frozenset({"done", "dropped"})
 A_REQUEST, REQUESTS, SIDE_BY_SIDE = 40, 40, 4
 #: Dollars: all that naming may ever cost, and the most one request can (its whole output used).
