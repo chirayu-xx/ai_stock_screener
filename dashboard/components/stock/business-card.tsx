@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ChartNoAxesColumn } from "lucide-react";
 
 import { Panel } from "@/components/stock/field-list";
@@ -19,18 +19,30 @@ export function BusinessCard({ symbol, market }: { symbol: string; market: Marke
   const openTab = useOpenStockTab();
   const card = useMemo(() => businessCard(file, segments), [file, segments]);
   if (!card) return null;
+  return (
+    <Drivers
+      card={card}
+      action={
+        <button
+          type="button"
+          onClick={() => openTab?.("financials", { view: card.opens })}
+          aria-label={`All ${card.title.toLowerCase()} of ${symbol}`}
+          title={`All ${card.title.toLowerCase()}`}
+          className="touch-target absolute top-4 right-4 grid size-9 place-items-center rounded-full bg-foreground/10 text-foreground ring-1 ring-border hover:bg-foreground/20 sm:top-5 sm:right-5"
+        >
+          <ChartNoAxesColumn className="size-4" aria-hidden />
+        </button>
+      }
+    />
+  );
+}
+
+/** The card as drawn, over figures already read; the landing page's example has no `action`. */
+export function Drivers({ card, action }: { card: Omit<NonNullable<ReturnType<typeof businessCard>>, "opens">; action?: ReactNode }) {
   const [lead, ...others] = card.figures;
   return (
     <Panel title={card.title} className="relative">
-      <button
-        type="button"
-        onClick={() => openTab?.("financials", { view: card.opens })}
-        aria-label={`All ${card.title.toLowerCase()} of ${symbol}`}
-        title={`All ${card.title.toLowerCase()}`}
-        className="touch-target absolute top-4 right-4 grid size-9 place-items-center rounded-full bg-foreground/10 text-foreground ring-1 ring-border hover:bg-foreground/20 sm:top-5 sm:right-5"
-      >
-        <ChartNoAxesColumn className="size-4" aria-hidden />
-      </button>
+      {action}
       {lead ? (
         <>
           <p className="tabular mt-3 flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tracking-tight">

@@ -10,11 +10,8 @@ import { test } from "node:test";
 const OWN_TABLE = new Set([
   "app/(app)/[market]/(tools)/ipos/[symbol]/page.tsx",
   "app/(app)/[market]/health/page.tsx",
-  "app/page.tsx",
   "components/indices/index-ranking.tsx",
   "components/ipos/ipos-view.tsx",
-  "components/landing/hero-grid.tsx",
-  "components/landing/market-glance.tsx",
   "components/market/fii-dii-flows.tsx",
   "components/market/fpi-sector-flows.tsx",
   "components/market/market-flows.tsx",

@@ -198,16 +198,7 @@ function CallBody({
         ) : null}
       </p>
 
-      {lead ? (
-        <article className="space-y-2">
-          <span className="text-xs text-muted-foreground">{lead.tag}</span>
-          <h3 className="text-lg leading-snug font-semibold tracking-tight text-balance">
-            <ToneDot tone={lead.tone} />
-            {lead.caption}
-          </h3>
-          <blockquote className="text-sm leading-relaxed text-muted-foreground">&ldquo;{lead.quote}&rdquo;</blockquote>
-        </article>
-      ) : null}
+      {lead ? <LeadHighlight item={lead} /> : null}
 
       {pool.length ? (
         <section className="space-y-3">
@@ -232,7 +223,7 @@ function CallBody({
             ))}
           </div>
           {scope === "call" ? (
-            <List items={shown} tagged={topic === null} />
+            <HighlightList items={shown} tagged={topic === null} />
           ) : (
             topicThread(rows, topic).map((row: CallRow) => (
               <div key={row.call_date} className="space-y-1.5">
@@ -240,7 +231,7 @@ function CallBody({
                   {dayLabel(row.call_date)} call
                   <ThreadMove points={points} row={row} />
                 </h4>
-                <List items={row.highlights} tagged={topic === null} />
+                <HighlightList items={row.highlights} tagged={topic === null} />
               </div>
             ))
           )}
@@ -293,8 +284,22 @@ function ToneDot({ tone }: { tone?: Highlight["tone"] }) {
   );
 }
 
+/** The statement a call leads with, and its words. */
+export function LeadHighlight({ item }: { item: Highlight }) {
+  return (
+    <article className="space-y-2">
+      <span className="text-xs text-muted-foreground">{item.tag}</span>
+      <h3 className="text-lg leading-snug font-semibold tracking-tight text-balance">
+        <ToneDot tone={item.tone} />
+        {item.caption}
+      </h3>
+      <blockquote className="text-sm leading-relaxed text-muted-foreground">&ldquo;{item.quote}&rdquo;</blockquote>
+    </article>
+  );
+}
+
 /** A list's rows; `tagged` false when one topic is filtered, so no row repeats it. */
-function List({ items, tagged }: { items: Highlight[]; tagged: boolean }) {
+export function HighlightList({ items, tagged }: { items: Highlight[]; tagged: boolean }) {
   return (
     <ul className="divide-y divide-border/70 overflow-hidden rounded-lg ring-1 ring-border">
       {items.map((item, index) => (

@@ -82,7 +82,7 @@ export async function verifyLoginCode(_prev: CodeState, formData: FormData): Pro
     return { status: "error", message: "That code is wrong or has expired. Codes last 15 minutes and work once." };
   }
   await enforceTrialGuard(supabase);
-  redirect("/screener");
+  redirect(safeNext(formData.get("next")));
 }
 
 /** The Continue page's button: spends the link's one-time token only when pressed. */

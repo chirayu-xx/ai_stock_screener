@@ -20,7 +20,7 @@ const INITIAL: LoginState = { status: "idle" };
  * out. It is drawn as a note above the field rather than as a field error:
  * nothing they typed was wrong, so the input is not marked invalid for it.
  */
-export function LoginForm({ notice, trial = false }: { notice: string | null; trial?: boolean }) {
+export function LoginForm({ notice, trial = false, next = null }: { notice: string | null; trial?: boolean; next?: string | null }) {
   // Explicit type arguments: inferring from the initial value widens `status`
   // to string and loses the discriminated union.
   const [state, formAction, pending] = useActionState<LoginState, FormData>(
@@ -43,6 +43,7 @@ export function LoginForm({ notice, trial = false }: { notice: string | null; tr
           ) : null}
         </div>
         <input type="hidden" name="email" value={state.email ?? ""} />
+        <input type="hidden" name="next" value={next ?? ""} />
         <div className="space-y-2">
           <Label htmlFor="code">6-digit code</Label>
           <Input
