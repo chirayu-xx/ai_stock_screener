@@ -336,11 +336,11 @@ export const PLANS = {
   headline: [{ text: "3 new", tone: "neutral" }],
   call: "2026-11-05",
   lines: [
-    { id: "oncology", name: "Secunderabad oncology hospital", key: "new", was: null, due: "Mar 2028", tone: "neutral" },
-    { id: "beds", name: "400 to 500 more beds", key: "new", was: null, due: "Mar 2029", tone: "neutral" },
-    { id: "chennai", name: "300-bed Chennai hospital", key: "new", was: null, due: "Mar 2029", tone: "neutral" },
+    { id: "oncology", name: "Secunderabad oncology hospital", detail: null, key: "new", was: null, due: "Mar 2028", tone: "neutral" },
+    { id: "beds", name: "More beds", detail: "400 to 500 over 24 months", key: "new", was: null, due: "Mar 2029", tone: "neutral" },
+    { id: "chennai", name: "Chennai hospital", detail: "300 beds", key: "new", was: null, due: "Mar 2029", tone: "neutral" },
   ],
-  next: { name: "Secunderabad expansion", due: "By Sep 2027" },
+  next: { name: "Secunderabad expansion", size: null, due: "By Sep 2027" },
   moved: null,
 };
 
