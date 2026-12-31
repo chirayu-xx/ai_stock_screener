@@ -56,8 +56,11 @@ export function GrowthCard({ symbol, market }: { symbol: string; market: Market 
         <ul className="mt-3 space-y-2 text-sm">
           {card.lines.map((line) => (
             <li key={line.id} className="flex items-baseline justify-between gap-3">
-              <span className="line-clamp-2 min-w-0" title={line.name}>
-                {line.name}
+              <span className="min-w-0">
+                <span className="line-clamp-2" title={line.name}>
+                  {line.name}
+                </span>
+                {line.detail ? <span className="tabular block text-xs text-muted-foreground">{line.detail}</span> : null}
               </span>
               <span className={cn("tabular shrink-0 font-medium", TONE[line.tone])}>{changeText(line)}</span>
             </li>
@@ -70,7 +73,10 @@ export function GrowthCard({ symbol, market }: { symbol: string; market: Market 
             <dt className="shrink-0 text-muted-foreground">Next due</dt>
             <dd className="min-w-0 text-right font-semibold">
               <span className="line-clamp-2">{card.next.name}</span>
-              <span className="tabular block text-xs font-normal text-muted-foreground">{card.next.due}</span>
+              <span className="tabular block text-xs font-normal text-muted-foreground">
+                {card.next.size ? `${card.next.size} · ` : null}
+                {card.next.due}
+              </span>
             </dd>
           </div>
         ) : null}

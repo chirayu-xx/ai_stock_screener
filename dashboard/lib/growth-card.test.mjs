@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { changeText, growthCard } from "./growth-card.mjs";
+import { changeText, growthCard, sizeText } from "./growth-card.mjs";
 
 const CALLS = ["2026-08-05", "2026-11-05"];
 const NOW = Date.UTC(2026, 11, 30);
@@ -45,6 +45,34 @@ test("no growth plan, no card; a plan not judged yet still counts", () => {
   assert.equal(growthCard([plan("it", ["Q4 FY27", "Q4 FY27"], { growth: false }), plan("g", ["FY27"], { type: "guidance" })], CALLS, NOW), null);
   assert.equal(growthCard(undefined, CALLS, NOW), null);
   assert.ok(growthCard([plan("a", ["Q4 FY27", "Q4 FY27"])], CALLS, NOW));
+});
+
+test("a plan is shown with its size, which is never a share, a length of time or a number its words already say", () => {
+  const sized = (low, high, unit, more = {}) => sizeText({ ...plan("a", ["FY28"]), name: "Chetak capacity", value_low: low, value_high: high, unit, ...more });
+  assert.equal(sized(80000, 80000, "units per month"), "80,000 units per month");
+  assert.equal(sized(3.5, 4, "GW"), "3.5–4 GW");
+  assert.equal(sized(25, 25, "US$ million", { metric: "annual supplies" }), "US$ 25 million annual supplies");
+  for (const unit of ["%", "x", "months", null]) assert.equal(sized(70, 70, unit), null, unit);
+  assert.equal(sized(2.3, 1.6, "MTPA"), null, "two parts of one plan are not a range");
+  assert.equal(sized(null, null, "MTPA"), null);
+  assert.equal(sized(9557, 9557, "MW", { name: null, title: "Capacity addition of 9,557 MW" }), null);
+});
+
+test("a new plan says when it is due, so two of one name are told apart; a moved date is told once, beside it", () => {
+  const card = growthCard([plan("a", ["FY28"], { name: "Data centre" }), plan("b", ["FY30"], { name: "Data centre" }), plan("c", ["Q3 FY27", "Q4 FY27"], { name: "Plant" })], CALLS, NOW);
+  assert.deepEqual(card.lines.map((line) => line.detail), [null, "FY28", "FY30"]);
+});
+
+test("money says what it is of, or is left out", () => {
+  const money = (metric) => sizeText({ ...plan("a", ["FY28"]), name: "Dharwad plant", value_low: 150, value_high: 200, unit: "Rs crore", metric });
+  assert.equal(money("peak annual revenue"), "₹150–200 Cr peak annual revenue");
+  for (const metric of [null, "plant commissioning", "a measure told in far too many words for a card"]) assert.equal(money(metric), null);
+});
+
+test("a plant told by its cost is a plan once judged growth; a year's budget is not", () => {
+  const spending = (more) => plan("saudi", ["Q2 FY27", "Q1 FY28"], { type: "capex", name: "Saudi plant", ...more }, { status: "delayed" });
+  assert.equal(growthCard([spending({ growth: true })], CALLS, NOW).lines[0].name, "Saudi plant");
+  for (const growth of [false, undefined]) assert.equal(growthCard([spending({ growth })], CALLS, NOW), null);
 });
 
 test("a card on the stock page opens a tab through the page, never by a link: the page reads its address once", () => {

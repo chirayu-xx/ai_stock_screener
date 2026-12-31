@@ -116,6 +116,10 @@ class WorkerTests(unittest.TestCase):
         ledger = [entry("A-1", status="done"), entry("A-2", status="dropped"), entry("A-3", status="done", last_call="2026-08-04")]
         self.assertEqual([one["id"] for _, one in worker.waiting({"A": ledger}, {})], ["A-1", "A-2"])
 
+    def test_a_plant_told_by_its_cost_is_judged_too(self):
+        ledger = [entry("A-1", type="capex", title="Saudi plant, Rs 15 crore"), entry("A-2", type="target")]
+        self.assertEqual([one["id"] for _, one in worker.waiting({"A": ledger}, {})], ["A-1"])
+
     def test_nobody_to_ask_changes_nothing_and_stops_the_run(self):
         held = {"A": {"symbol": "A", "plans": {"A-0": {"title": "Old", **self.GIVEN}}}}
         models = mock.Mock(answer=mock.Mock(return_value=None))

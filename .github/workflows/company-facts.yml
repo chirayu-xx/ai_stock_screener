@@ -100,6 +100,7 @@ jobs:
       # What orders, plants and deals filed at the exchange state, kept for good (workers/growth_filings.py): NSE's
       # forms by code, PDFs by the free models. Before the calls and decks, and bounded, so neither waits long.
       - name: Read growth filings
+        id: growth_filings
         if: ${{ inputs.mode == 'read' || inputs.mode == 'growth' }}
         continue-on-error: ${{ inputs.mode == 'read' }}
         timeout-minutes: 15
@@ -148,3 +149,11 @@ jobs:
           path: ${{ runner.temp }}/figure-audit.json
           retention-days: 14
           if-no-files-found: ignore
+
+      # The filings step lets the calls and decks be read when it fails, so its failure is told here: with its table
+      # missing it failed every hour behind a green run (30-31 Dec 2026).
+      - name: Fail if the growth filings were not read
+        if: ${{ !cancelled() && steps.growth_filings.outcome == 'failure' }}
+        run: |
+          echo "::error::Read growth filings failed; the rest of this run went on without it"
+          exit 1

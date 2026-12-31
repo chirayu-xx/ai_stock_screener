@@ -87,6 +87,8 @@ export function figure(low, high, unit) {
   if (unit === "Rs crore") return `₹${range} Cr${plus}`;
   if (unit === "%") return `${range}%${plus}`;
   if (unit === "x") return `${range}×${plus}`;
+  const [, currency, scale] = /^(US\$|[A-Z]{3}) (million|billion)$/.exec(unit ?? "") ?? [];
+  if (currency) return `${currency} ${range}${plus} ${scale}`;
   return unit ? `${range}${plus} ${unit}` : `${range}${plus}`;
 }
 

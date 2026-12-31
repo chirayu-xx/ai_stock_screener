@@ -707,11 +707,14 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   changes a figure. A new kind of mistake is one check there, measured on all companies first. Design:
   `docs/figure_audit_design.md`.
 - **The Growth plans card's names are a model's, everything else on it is the ledger's.** `workers/plan_names.py` (a
-  step of the Commitments ledger workflow) asks once for each open plant or launch, and each the last call closed: a short name and
+  step of the Commitments ledger workflow) asks once for each open plant, launch or project told by its cost (`capex`, on the card only once judged growth), and each the last call closed: a short name and
   whether it is growth, forty a request (never how big it is: the card shows the plan due next, a date; owner, 30 Dec 2026), of Cloudflare's Llama 3.3 70B (Workers Paid; owner, 30 Dec 2026; $0.003 a request, all 7,071
   open plans about $0.50) and, while it refuses or once `MOST_SPENT` ($1, for good; the count is `live/NSE/plan-names-spent.json`) is
   used, of OpenRouter's free models. A name with a word or number its plan has not is cut at its comma or dropped. Kept in R2
   `live/NSE/plan-names.json`, put on the plans by `publish_ledgers`; the browser works the card out of the Timeline's object.
+  A size on the card is the ledger's own figure. A plan whose figure moved is not called bigger or smaller: it is as often one
+  phase, what is done so far or the rest of the year, and models asked to tell them apart were right on 70-78% of their claims, or,
+  both agreeing, found one change in six (31 Dec 2026, two wordings, 163 cases).
   Beside it, the Drivers and segments card (`dashboard/lib/business-card.mjs`) shows what the Financials tab's Drivers and Segments
   hold, read once for both (`components/stock/use-business.ts`).
 - **Company documents are links to the exchange's archive, one row each.**
