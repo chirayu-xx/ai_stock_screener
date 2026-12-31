@@ -34,11 +34,15 @@ class ChangesTests(unittest.TestCase):
         for said in ('1. NTPC: FY27 capacity addition', 'call before: 9557 MW, due FY27: "Our target remains."', 'last call: 8000 MW, due FY27: "We are scaling it down."', "9 to 10 stores"):
             self.assertIn(said, text)
 
-    def test_an_answer_against_the_figures_is_not_believed_and_a_missing_one_refuses_the_reply(self):
-        said = {"plans": [{"id": 1, "says": "smaller"}, {"id": 2, "says": "smaller"}]}
-        self.assertEqual(self.ASKED.answers(said), {0: "smaller", 1: "neither"})
+    def test_a_plan_changed_only_where_both_figures_are_its_whole_goal(self):
+        def said(**first):
+            return {"plans": [{"id": 1, "before": "goal", "last": "goal", "same": True} | first, {"id": 2, "before": "goal", "last": "goal", "same": True}]}
+
+        self.assertEqual(self.ASKED.answers(said()), {0: "smaller", 1: "bigger"})
+        for other in ({"last": "part"}, {"last": "done"}, {"before": "rest"}, {"same": False}):
+            self.assertEqual(self.ASKED.answers(said(**other))[0], "neither", other)
         with self.assertRaises(ExtractionError):
-            self.ASKED.answers({"plans": said["plans"][:1]})
+            self.ASKED.answers({"plans": said()["plans"][:1]})
 
 
 class WorkerTests(unittest.TestCase):

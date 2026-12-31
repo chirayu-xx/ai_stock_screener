@@ -713,8 +713,8 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   used, of OpenRouter's free models. A name with a word or number its plan has not is cut at its comma or dropped. Kept in R2
   `live/NSE/plan-names.json`, put on the plans by `publish_ledgers`; the browser works the card out of the Timeline's object.
   A size on the card is the ledger's own figure. A figure that moved is not by itself a cut (half the time it is one phase, or the
-  rest of the year), so the model reads both calls' sentences once a call (`sentiment/plan_changes.py`): only its "bigger" or
-  "smaller", the way the figures went, is shown (31 Dec 2026).
+  rest of the year), so once a call the model says what each of the two figures counts (`sentiment/plan_changes.py`), and code calls the
+  plan bigger or smaller only where both are its whole goal (31 Dec 2026).
   Beside it, the Drivers and segments card (`dashboard/lib/business-card.mjs`) shows what the Financials tab's Drivers and Segments
   hold, read once for both (`components/stock/use-business.ts`).
 - **Company documents are links to the exchange's archive, one row each.**
