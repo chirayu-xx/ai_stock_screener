@@ -167,14 +167,30 @@ export function groupByCallDate(calls) {
  */
 export function callPanelSource(payload, call) {
   const run = payload ?? {};
-  const fromRun = { payload: run, pending: null };
-  const held = isoDate(call?.call_date);
+  const held = readDate(call);
   const scored = isoDate(run.Transcript_Call_Date);
+  const fromRun = { payload: held && held === scored ? onHeldDay(run, call) : run, pending: null };
   // A run can score a call's tone before its outlook is read; the feed's
   // outlook of that same call fills the panel until a run carries one.
   const runHasOutlook = number(run.Transcript_Outlook_Score) !== null;
   if (!held || held < scored || (held === scored && runHasOutlook)) return fromRun;
   return feedPanel(run, call) ?? fromRun;
+}
+
+/**
+ * The date a run knows a feed call by: its transcript's, the day the company filed it. The call's
+ * own `call_date` is the day it was held, up to two weeks earlier; a row stored before the feed
+ * kept both has that alone.
+ */
+function readDate(call) {
+  const held = isoDate(call?.call_date);
+  return held && (isoDate(call.outlook_detail?.Transcript_Read_Date) || held);
+}
+
+/** The run's panel of a call the feed has too, under the day it was held. */
+function onHeldDay(run, call) {
+  const held = isoDate(call.call_date);
+  return held === isoDate(run.Transcript_Call_Date) ? run : { ...run, Transcript_Call_Date: held };
 }
 
 /** "2026-10-12" from a date or timestamp string; "" for anything else. */
@@ -219,12 +235,12 @@ export function callPanels(payload, calls) {
   const earnings = list.find((call) => (call?.kind ?? "earnings") === "earnings") ?? null;
   const investor = list.find((call) => call?.kind === "investor") ?? null;
   const runIsInvestor = Boolean(investor) && isoDate(run.Transcript_Call_Date) !== "" &&
-    isoDate(investor.call_date) === isoDate(run.Transcript_Call_Date);
+    readDate(investor) === isoDate(run.Transcript_Call_Date);
 
   const panels = [];
   const main = runIsInvestor ? feedPanel(run, earnings) : callPanelSource(run, earnings);
   if (main) panels.push({ kind: "earnings", ...main });
-  const extra = runIsInvestor ? { payload: run, pending: null } : feedPanel(run, investor);
+  const extra = runIsInvestor ? { payload: onHeldDay(run, investor), pending: null } : feedPanel(run, investor);
   const since = isoDate(main?.payload?.Transcript_Call_Date);
   if (extra && (runIsInvestor || isoDate(investor.call_date) >= since)) panels.push({ kind: "investor", ...extra });
   // A panel with no outlook to show draws nothing, so it is no tab either.

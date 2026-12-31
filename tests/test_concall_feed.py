@@ -367,7 +367,8 @@ class CallKindTests(unittest.TestCase):
 class FakeRepository:
     market = "NSE"
 
-    def __init__(self, calls, readable=True, reject_stance=False, results=(), held=None):
+    def __init__(self, calls, readable=True, reject_stance=False, results=(), held=None, notices=()):
+        self.notices = notices
         self.calls = calls
         self.held = dict(held or {})
         self.deleted = []
@@ -387,6 +388,12 @@ class FakeRepository:
 
     def snapshot_companies(self):
         return COMPANIES
+
+    def dated_documents(self, kind, since):
+        self.notices_asked = (kind, since)
+        if self.notices is None:
+            raise RuntimeError("relation company_documents does not exist")
+        return [{"symbol": symbol, "url": at, "announced_at": at} for symbol, at in self.notices]
 
     def result_broadcasts_since(self, since):
         self.results_since = since
@@ -467,6 +474,58 @@ class RunTests(unittest.TestCase):
         self.assertEqual(
             run(repository, today=date(2026, 10, 12)), {"calls": 0, "from_recording": 0, "investor": 0, "written": 0}
         )
+
+
+class HeldDayTests(unittest.TestCase):
+    """A call whose recording was not transcribed is dated by the company's notice of the recording."""
+
+    def dates(self, calls, notices, **kwargs):
+        rows = build_feed(calls, COMPANIES, notices={"ALPHA": notices}, **kwargs)
+        return {row["kind"]: row["call_date"] for row in rows}
+
+    def test_the_notice_gives_the_day_and_the_filing_day_is_kept_for_the_page(self):
+        # KIMS, 5 Nov 2026: the recording that evening, the transcript on the 11th.
+        rows = build_feed([call("ALPHA", "2026-11-11", tone=60, outlook=64)], COMPANIES, notices={"ALPHA": ["2026-08-04", "2026-11-05"]})
+        self.assertEqual(rows[0]["call_date"], "2026-11-05")
+        self.assertEqual(rows[0]["outlook_detail"]["Transcript_Call_Date"], "2026-11-05")
+        self.assertEqual(rows[0]["outlook_detail"]["Transcript_Read_Date"], "2026-11-11")
+
+    def test_the_same_notice_twice_is_one_day_and_two_days_are_no_answer(self):
+        calls = [call("ALPHA", "2026-11-11", tone=60)]
+        self.assertEqual(self.dates(calls, ["2026-11-05", "2026-11-05"])["earnings"], "2026-11-05")
+        self.assertEqual(self.dates(calls, ["2026-11-05", "2026-11-10"])["earnings"], "2026-11-11")
+
+    def test_a_notice_too_old_or_after_the_filing_is_another_calls(self):
+        calls = [call("ALPHA", "2026-11-20", tone=60)]
+        self.assertEqual(self.dates(calls, ["2026-11-05"])["earnings"], "2026-11-20")
+        self.assertEqual(self.dates(calls, ["2026-11-06"])["earnings"], "2026-11-06")
+        self.assertEqual(self.dates(calls, ["2026-11-21"])["earnings"], "2026-11-20")
+
+    def test_a_results_calls_notice_does_not_date_the_investor_call_after_it(self):
+        calls = [call("ALPHA", "2026-11-11", tone=60), call("ALPHA", "2026-11-19", tone=55, described="Transcript of investor meet")]
+        results = {"ALPHA": ["2026-11-04"]}
+        self.assertEqual(self.dates(calls, ["2026-11-05"], results=results), {"earnings": "2026-11-05", "investor": "2026-11-19"})
+
+    def test_a_stored_earlier_day_stands(self):
+        held = {("ALPHA", "2026-09-30", "earnings"): "2026-11-05"}
+        calls = [call("ALPHA", "2026-11-11", tone=60)]
+        self.assertEqual(self.dates(calls, ["2026-11-06"], held=held)["earnings"], "2026-11-05")
+        self.assertEqual(self.dates(calls, [], held=held)["earnings"], "2026-11-05")
+
+    def test_the_run_reads_notices_by_their_india_day(self):
+        # 20:16 in India is the same day; 01:00 in India is the next day, not UTC's.
+        repository = FakeRepository(
+            [call("ALPHA", "2026-10-12", tone=60), call("BETA", "2026-10-12", tone=60)],
+            notices=[("ALPHA", "2026-10-06T14:46:44+00:00"), ("BETA", "2026-10-06T19:30:00+00:00")],
+        )
+        run(repository, today=date(2026, 10, 12))
+        self.assertEqual({row["symbol"]: row["call_date"] for row in repository.written[0]}, {"ALPHA": "2026-10-06", "BETA": "2026-10-07"})
+        self.assertEqual(repository.notices_asked, ("recording", "2026-03-12"))
+
+    def test_unreadable_notices_leave_the_filing_day(self):
+        repository = FakeRepository([call("ALPHA", "2026-10-12", tone=60)], notices=None)
+        run(repository, today=date(2026, 10, 12))
+        self.assertEqual(repository.written[0][0]["call_date"], "2026-10-12")
 
 
 if __name__ == "__main__":

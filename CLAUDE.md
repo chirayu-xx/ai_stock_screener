@@ -417,7 +417,11 @@ the scheduled workflows set the same flag.
   text has no speaker labels, so the tone score reads it as one voice -- its
   agreement with the filed transcript's score has not been measured yet.
   `workers/concall_feed.py` derives `concall_feed` (one row per call, no
-  text) for the dashboard's Concalls page. Since 19 Nov 2026 it lives in D1
+  text) for the dashboard's Concalls page. Its `call_date` is the day the call was
+  held: its recording's, or the one day in the two weeks before the filing the company gave
+  notice of a recording (`noticed_on`; `company_documents`). `transcripts.call_date` is the day
+  the transcript was filed, which the row's outlook keeps as `Transcript_Read_Date`: a run knows
+  the call by that date, and the stock page matches the two on it. Since 19 Nov 2026 it lives in D1
   alone: every step that runs the worker sets `TABLE_BACKEND_D1=concall_feed`,
   the D1 backfill no longer copies it (out of `ORDER` in `tools/d1_tables.py`),
   and the dashboard reads it from D1 whatever `TABLE_BACKEND` says

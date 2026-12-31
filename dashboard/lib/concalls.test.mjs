@@ -242,3 +242,36 @@ test("a filter keeps the calls' order, and none keeps them all up to the limit",
   assert.deepEqual(shown({ symbols: ["INFY"] }), ["INFY"]);
   assert.deepEqual(shown({ symbols: [] }), []);
 });
+
+// Held on 5 Nov, its transcript filed on 11 Nov: a run knows the call by the filing (KIMS, 31 Dec 2026).
+const FILED_LATER = {
+  ...NEWER,
+  kind: "earnings",
+  call_date: "2026-11-05",
+  outlook_detail: { ...NEWER.outlook_detail, Transcript_Call_Date: "2026-11-05", Transcript_Read_Date: "2026-11-11" },
+};
+
+test("the run's own panel shows the day the call was held, not the day its transcript was filed", () => {
+  const run = { ...RUN, Transcript_Call_Date: "2026-11-11" };
+  assert.deepEqual(callPanelSource(run, FILED_LATER), { payload: { ...run, Transcript_Call_Date: "2026-11-05" }, pending: null });
+  // Another call's date is left alone.
+  const other = { ...RUN, Transcript_Call_Date: "2026-11-12" };
+  assert.equal(callPanelSource(other, FILED_LATER).payload, other);
+});
+
+test("a call the run scored without an outlook is still filled from the feed when it was filed later", () => {
+  const { payload, pending } = callPanelSource({ Transcript_Call_Date: "2026-11-11" }, FILED_LATER);
+  assert.equal(payload.Transcript_Outlook_Score, 67);
+  assert.equal(payload.Transcript_Call_Date, "2026-11-05");
+  assert.ok(pending);
+});
+
+test("a run that scored an investor call filed later is still that call, on the day it was held", () => {
+  const investor = { ...INVESTOR, outlook_detail: { ...INVESTOR.outlook_detail, Transcript_Read_Date: "2026-12-14" } };
+  const panels = callPanels({ ...RUN, Transcript_Call_Date: "2026-12-14" }, [investor, FILED_LATER]);
+  assert.deepEqual(panels.map((panel) => [panel.kind, panel.payload.Transcript_Call_Date]), [
+    ["earnings", "2026-11-05"],
+    ["investor", "2026-12-10"],
+  ]);
+  assert.equal(panels[1].pending, null);
+});

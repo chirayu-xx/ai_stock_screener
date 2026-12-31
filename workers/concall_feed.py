@@ -9,7 +9,9 @@ One row is one call -- a company's earnings call for a quarter, or its
 investor call in that quarter (`call_kind`). While only the
 recording has been transcribed (`workers/call_recordings.py`) the row reads
 from that and says so; once the company files its transcript, the same row
-reads from the filed text and keeps the day the call was held.
+reads from the filed text and keeps the day the call was held. A call whose
+recording was never transcribed takes that day from the company's own notice
+of the recording (`noticed_on`).
 
 Display evidence only. Nothing scores from this table: the screener reads the
 tone score and the outlook from the transcript tables themselves. The kind is
@@ -30,16 +32,18 @@ import re
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from scoring.transcript_enricher import _outlook_breakdown
 from screener.numeric import round_half_up, safe_float
 from sentiment.outlook import OUTLOOK_VERSION, compare_outlooks, outlook_items, stance_from_score
 from sentiment.promises import ENV_FLAG, flag_on, guidance_dropped, guidance_outcome, promise_record
 from storage.supabase_repository import PREVIOUS_CALL_MIN_GAP_DAYS
-from transcripts.periods import reporting_period_end_for_call
+from transcripts.periods import FILED_WITHIN_DAYS, reporting_period_end_for_call
 from transcripts.recordings import SPEECH_METHOD_PREFIX
 
 logger = logging.getLogger(__name__)
+IST = ZoneInfo("Asia/Kolkata")
 
 #: How far back the page goes: the season in progress and the one before it.
 FEED_DAYS = 200
@@ -246,11 +250,24 @@ def _days_apart(earlier: str, later: str) -> int:
         return -1
 
 
-def first_heard(own: list[str], held: str | None, others: list[str]) -> str:
+def noticed_on(first: str, notices: list[str]) -> str | None:
+    """The day the company told the exchange of the call's recording: the call's own day, or the next.
+
+    None unless exactly one day in the time a transcript takes to be filed has such a notice: with two,
+    either could be another call's. Of 66 calls checked against the date printed in the filed transcript,
+    61 had the notice the same day and 5 the day after (31 Dec 2026).
+    """
+    since = (date.fromisoformat(first) - timedelta(days=FILED_WITHIN_DAYS)).isoformat()
+    days = {day for day in notices if since <= day <= first}
+    return days.pop() if len(days) == 1 else None
+
+
+def first_heard(own: list[str], held: str | None, others: list[str], notices: Iterable[str] = ()) -> str:
     """The day a call was held: the earliest it was heard of.
 
     That is its earliest transcript, or the date its row already carries where
-    that is earlier -- the recording's, whose transcript the filed one replaced.
+    that is earlier -- the recording's, whose transcript the filed one replaced --
+    or the day of its recording's notice (``notices``: the company's, any call's).
     Not when another of the company's calls (``others``) was held from that date
     up to this call's first transcript: the date is that call's. A row keyed
     before calls had a kind carries the earliest of both its quarter's calls,
@@ -258,9 +275,8 @@ def first_heard(own: list[str], held: str | None, others: list[str]) -> str:
     eight more, 12 Dec 2026).
     """
     first = min(own)
-    if held and held < first and not any(held <= other < first for other in others):
-        return held
-    return first
+    heard = [day for day in (held, noticed_on(first, list(notices))) if day and day < first]
+    return min((day for day in heard if not any(day <= other < first for other in others)), default=first)
 
 
 def build_feed(
@@ -270,6 +286,7 @@ def build_feed(
     filings: dict[str, list[dict[str, Any]]] | None = None,
     today: date | None = None,
     results: dict[str, list[str]] | None = None,
+    notices: dict[str, list[str]] | None = None,
 ) -> list[dict[str, Any]]:
     """One row per (symbol, quarter, kind) from the stored transcripts of a window.
 
@@ -287,8 +304,12 @@ def build_feed(
     earnings call. An investor call is compared with the earnings call it
     follows, not the quarter before: what it adds is whether management held
     to what it said at results.
+
+    ``notices`` (symbol -> the days it filed a call's recording) dates a call
+    whose recording was not transcribed (`noticed_on`).
     """
     held = held or {}
+    notices = notices or {}
     results = results or {}
     dated: list[tuple[str, str, dict[str, Any], int | None]] = []
     for transcript in transcripts:
@@ -338,6 +359,7 @@ def build_feed(
                 [str(transcript.get("call_date"))[:10] for transcript in stored],
                 held.get((symbol, quarter, kind)),
                 [day for other, day in days_by_kind[symbol] if other != kind],
+                notices.get(symbol, []),
             ),
             "source": SOURCE_TRANSCRIPT if filed else SOURCE_RECORDING,
             "tone_score": None if tone is None else round_half_up(tone, 2),
@@ -361,6 +383,9 @@ def build_feed(
             _previous_call(earnings, call_date) if row["kind"] == KIND_EARNINGS else _earnings_call_before(earnings, call_date)
         )
         row["outlook_detail"] = outlook_detail(row["call_date"], outlook, previous)
+        if row["outlook_detail"]:
+            # The date a run knows this call by, so the stock page can tell the two are one call.
+            row["outlook_detail"]["Transcript_Read_Date"] = call_date
     if filings is not None:
         _attach_promises(rows, read, filings, today or datetime.now(UTC).date())
     _rank_tone(rows)
@@ -449,7 +474,7 @@ def run(repo, *, today: date | None = None, dry_run: bool = False) -> dict[str, 
             filings = repo.quarterly_filings({str(call.get("symbol") or "").strip().upper() for call in calls})
         except Exception as exc:  # noqa: BLE001 - the feed is written without the promise readings
             logger.warning("%s promise tracking skipped, filings unreadable (%s)", repo.market, exc)
-    rows = build_feed(calls, repo.snapshot_companies(), held, filings, today, _results(repo, since))
+    rows = build_feed(calls, repo.snapshot_companies(), held, filings, today, _results(repo, since), _notices(repo, since))
     counts["calls"] = len(rows)
     counts["from_recording"] = sum(1 for row in rows if row["source"] == SOURCE_RECORDING)
     counts["investor"] = sum(1 for row in rows if row["kind"] == KIND_INVESTOR)
@@ -502,6 +527,21 @@ def _results(repo, since: str) -> dict[str, list[str]] | None:
         if row.get("broadcast_at"):
             results.setdefault(str(row["symbol"]).strip().upper(), []).append(str(row["broadcast_at"])[:10])
     return results
+
+
+def _notices(repo, since: str) -> dict[str, list[str]]:
+    """Symbol -> the India days it filed a call's recording; none where unreadable (NSE alone has them)."""
+    start = (date.fromisoformat(since) - timedelta(days=FILED_WITHIN_DAYS)).isoformat()
+    try:
+        filed = repo.dated_documents("recording", start)
+    except Exception as exc:  # noqa: BLE001 - a call then keeps the day its transcript was filed, as before
+        logger.warning("%s recording notices unreadable (%s); calls keep their filing dates", repo.market, exc)
+        return {}
+    notices: dict[str, list[str]] = {}
+    for row in filed:
+        day = datetime.fromisoformat(str(row["announced_at"])).astimezone(IST).date().isoformat()
+        notices.setdefault(str(row["symbol"]).strip().upper(), []).append(day)
+    return notices
 
 
 # Columns added after the table first shipped, newest first.
