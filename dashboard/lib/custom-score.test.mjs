@@ -146,7 +146,7 @@ test("no advice words anywhere the builder speaks: steps, nudges, readouts and i
   ];
   for (const text of spoken) assert.doesNotMatch(text, advice, text);
   const { readFileSync } = await import("node:fs");
-  for (const file of ["../components/screener/score-builder.tsx", "../components/landing/factor-bar.tsx"]) {
+  for (const file of ["../components/screener/score-builder.tsx", "../components/landing/example.tsx"]) {
     assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), advice, file);
   }
 });

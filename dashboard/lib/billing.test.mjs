@@ -293,9 +293,9 @@ test("the trial's length in words", () => {
   assert.equal(trialName(14), "14-day free trial");
   assert.equal(daysPhrase(1), "1 day");
   assert.equal(daysPhrase(10), "10 days");
-  assert.equal(TRIAL_CTA, "Try Cupel free");
-  assert.equal(trialTerms(7), "7 days · every feature · no card");
-  assert.equal(trialTerms(1), "1 day · every feature · no card");
+  assert.equal(TRIAL_CTA, "Start free");
+  assert.equal(trialTerms(7), "7 days, every feature. No card, no charge after.");
+  assert.equal(trialTerms(1), "1 day, every feature. No card, no charge after.");
 });
 
 describe("startSubscription", () => {

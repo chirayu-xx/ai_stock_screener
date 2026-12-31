@@ -403,11 +403,11 @@ export function daysPhrase(days) {
 }
 
 /** The one label of every button that starts the trial. */
-export const TRIAL_CTA = "Try Cupel free";
+export const TRIAL_CTA = "Start free";
 
-/** What stands under that button: "7 days · every feature · no card". */
+/** What stands under that button. */
 export function trialTerms(days) {
-  return `${daysPhrase(days)} · every feature · no card`;
+  return `${daysPhrase(days)}, every feature. No card, no charge after.`;
 }
 
 /**
@@ -457,21 +457,15 @@ export function customerNeedsName(customer, name, email) {
 }
 
 /**
- * What every plan includes, and in which market: the pricing card lists these
- * (components/billing/plan-includes.tsx). One plan covers both markets, so a
- * feature's markets say where the data exists, not what is paid for.
+ * What the pricing card lists (components/billing/plan-includes.tsx): what other screeners do not
+ * have, by the markets the data exists in; one plan covers both. The rest is one line, PLAN_ALSO.
  */
 export const PLAN_INCLUDES = [
-  { key: "screener", label: "Screener with Your score", markets: ["ind", "us"] },
-  { key: "results", label: "Results as filed", markets: ["ind", "us"] },
-  { key: "calls", label: "Earnings calls", markets: ["ind", "us"] },
-  { key: "charts", label: "Stock pages & charts", markets: ["ind", "us"] },
-  { key: "sectors", label: "Sector heatmap", markets: ["ind", "us"] },
-  { key: "breadth", label: "Market breadth", markets: ["ind", "us"] },
-  { key: "live", label: "Live prices", markets: ["ind", "us"] },
-  { key: "watch", label: "Watchlists & alerts", markets: ["ind", "us"] },
-  { key: "announcements", label: "Announcements, summarised", markets: ["ind"] },
-  { key: "flows", label: "FII / DII & FPI sector flows", markets: ["ind"] },
-  { key: "ipos", label: "IPOs · book & unlisted price", markets: ["ind"] },
-  { key: "holding", label: "Shareholding & deals", markets: ["ind"] },
+  { key: "promises", label: "Promise tracking", markets: ["ind"] },
+  { key: "calls", label: "Call highlights with quotes", markets: ["ind"] },
+  { key: "plans", label: "Growth plans", markets: ["ind"] },
+  { key: "drivers", label: "Drivers & segments", markets: ["ind"] },
+  { key: "industries", label: "Industry rotation", markets: ["ind", "us"] },
+  { key: "score", label: "Cupel's Blend, or your own weights", markets: ["ind", "us"] },
 ];
+export const PLAN_ALSO = "Also included: foreign flows by sector, announcements, stage analysis, relative strength, results, IPOs, shareholding, charts, live prices, watchlists and alerts.";

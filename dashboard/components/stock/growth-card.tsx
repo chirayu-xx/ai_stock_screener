@@ -1,7 +1,7 @@
 "use client";
 
 import { ChartNoAxesGantt } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Panel } from "@/components/stock/field-list";
 import { useOpenStockTab } from "@/components/stock/stock-tabs";
 import { TIMELINE_TAB, type Commitment } from "@/lib/commitments.mjs";
@@ -33,16 +33,28 @@ export function GrowthCard({ symbol, market }: { symbol: string; market: Market 
   const card = useMemo(() => (stored ? growthCard(stored.rows, stored.call_dates, now) : null), [stored, now]);
   if (!card) return null;
   return (
+    <GrowthPlans
+      card={card}
+      action={
+        <button
+          type="button"
+          onClick={() => openTab?.(TIMELINE_TAB)}
+          aria-label={`All plans and promises of ${symbol}`}
+          title="All plans"
+          className="touch-target absolute top-4 right-4 grid size-9 place-items-center rounded-full bg-foreground/10 text-foreground ring-1 ring-border hover:bg-foreground/20 sm:top-5 sm:right-5"
+        >
+          <ChartNoAxesGantt className="size-4" aria-hidden />
+        </button>
+      }
+    />
+  );
+}
+
+/** The card as drawn, over plans already read; the landing page's example has no `action`. */
+export function GrowthPlans({ card, action }: { card: NonNullable<ReturnType<typeof growthCard>>; action?: ReactNode }) {
+  return (
     <Panel title="Growth plans" className="relative">
-      <button
-        type="button"
-        onClick={() => openTab?.(TIMELINE_TAB)}
-        aria-label={`All plans and promises of ${symbol}`}
-        title="All plans"
-        className="touch-target absolute top-4 right-4 grid size-9 place-items-center rounded-full bg-foreground/10 text-foreground ring-1 ring-border hover:bg-foreground/20 sm:top-5 sm:right-5"
-      >
-        <ChartNoAxesGantt className="size-4" aria-hidden />
-      </button>
+      {action}
       <p className="mt-3 text-lg font-semibold tracking-tight text-balance">
         {card.headline.map((part, n) => (
           <span key={part.text}>

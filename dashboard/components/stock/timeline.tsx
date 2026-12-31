@@ -73,10 +73,6 @@ export function Timeline({
   const market = useMarket();
   const [stored, setStored] = useState<{ rows: Ledger; call_dates: string[] } | null | undefined>(undefined);
   const [now] = useState(() => Date.now());
-  const [filter, setFilter] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
-  // Kept while the sheet slides out, so it does not empty on the way.
-  const [shown, setShown] = useState<Row | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -91,13 +87,45 @@ export function Timeline({
   const income = financials?.statements?.quarterly?.income;
   const rows = useMemo(() => (stored ? timelineRows(stored.rows, stored.call_dates, income ?? null) : []), [stored, income]);
   const calls = useMemo(() => stored?.call_dates ?? [], [stored]);
-  // Measured on every promise, so a filter never moves the axis under the reader.
-  const scale = useMemo(() => axis(rows, calls, now), [rows, calls, now]);
 
   if (stored === undefined) return <Skeleton className="h-96 w-full" />;
   if (!rows.length) {
     return <p className="py-6 text-sm text-muted-foreground">No call of {symbol} has been read for promises yet.</p>;
   }
+  return <PromiseBoard rows={rows} calls={calls} now={now} nextResult={nextResult} />;
+}
+
+const same = (text: string) => text;
+/** How the board says a date: the app's financial quarters, unless a page for strangers says them its own way. */
+export type BoardWords = Record<"period" | "due" | "quarter" | "year" | "section", (text: string) => string>;
+const AS_WRITTEN: BoardWords = { period: same, due: same, quarter: same, year: same, section: same };
+
+/** The board itself, over promises already read: the Timeline tab's and the landing page's example. */
+export function PromiseBoard({
+  rows,
+  calls,
+  now,
+  today = "Today",
+  nextResult,
+  axisClassName = "sticky top-14 z-10 md:top-25 xl:top-14",
+  words = AS_WRITTEN,
+}: {
+  rows: Row[];
+  calls: string[];
+  now: number;
+  /** What the line at `now` is called. */
+  today?: string;
+  nextResult?: string | null;
+  /** Where the years stay while the board scrolls; under the app's header, which is two rows from md to xl. */
+  axisClassName?: string;
+  words?: BoardWords;
+}) {
+  const [filter, setFilter] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // Kept while the sheet slides out, so it does not empty on the way.
+  const [shown, setShown] = useState<Row | null>(null);
+  // Measured on every promise, so a filter never moves the axis under the reader.
+  const scale = useMemo(() => axis(rows, calls, now), [rows, calls, now]);
 
   const board = sections(filterRows(rows, filter), calls, now);
   const open = (row: Row) => {
@@ -116,12 +144,12 @@ export function Timeline({
       <Proofs rows={board.flatMap((section) => section.rows)} onOpen={open} />
 
       <div>
-        <Axis scale={scale} now={now} />
+        <Axis scale={scale} now={now} today={today} className={axisClassName} words={words} />
         {board.map((section) => (
           <section key={section.key} aria-labelledby={`timeline-${section.key}`}>
             <div className={GRID}>
               <h3 id={`timeline-${section.key}`} className="flex items-baseline gap-2 pt-6 pb-2 text-sm font-semibold max-md:col-span-2">
-                {section.title}
+                {words.section(section.title)}
                 <span className="tabular font-normal text-muted-foreground">{section.rows.length}</span>
                 {section.key === "next" && nextResult ? (
                   <span className="text-xs font-normal text-muted-foreground">Result {formatDate(nextResult)}</span>
@@ -138,6 +166,7 @@ export function Timeline({
                     scale={scale}
                     now={now}
                     onOpen={open}
+                    words={words}
                   />
                 </li>
               ))}
@@ -152,7 +181,7 @@ export function Timeline({
         title="Promise"
         actions={<SheetClose render={<Button className="h-11 px-5" />}>Done</SheetClose>}
       >
-        {shown ? <History row={shown} calls={calls} /> : null}
+        {shown ? <History row={shown} calls={calls} words={words} /> : null}
       </PanelSheet>
     </div>
   );
@@ -208,29 +237,29 @@ function Proofs({ rows, onOpen }: { rows: Row[]; onOpen: (row: Row) => void }) {
   );
 }
 
-/** The years, this one by its quarters, and today; held under the site's header, which is two rows from md to xl. */
-function Axis({ scale, now }: { scale: Scale; now: number }) {
+/** The years, this one by its quarters, and today. */
+function Axis({ scale, now, today, className, words }: { scale: Scale; now: number; today: string; className: string; words: BoardWords }) {
   const years = scale.columns.filter((column, index) => column.group !== scale.columns[index - 1]?.group);
   return (
-    <div className={cn(GRID, "sticky top-14 z-10 md:top-25 xl:top-14 bg-card")} aria-hidden>
+    <div className={cn(GRID, "bg-card", className)} aria-hidden>
       <div className="relative h-12 text-[11px] text-muted-foreground max-md:col-span-2 md:col-start-2">
         {years.map((column) => (
           <span key={column.group} className="absolute top-1.5 pl-1.5 font-medium text-foreground" style={{ left: percent(column.start) }}>
-            {column.group}
+            {words.year(column.group)}
           </span>
         ))}
         {scale.columns.map((column) =>
           column.label ? (
             <span key={column.start} className="absolute top-6 pl-1.5" style={{ left: percent(column.start) }}>
-              {column.label}
+              {words.quarter(column.label)}
             </span>
           ) : null,
         )}
         <span
-          className="absolute bottom-0 -translate-x-1/2 translate-y-1/2 rounded-full bg-foreground px-1.5 py-px text-[10px] leading-3.5 font-medium text-background"
+          className="absolute bottom-0 -translate-x-1/2 translate-y-1/2 whitespace-nowrap rounded-full bg-foreground px-1.5 py-px text-[10px] leading-3.5 font-medium text-background"
           style={{ left: percent(scale.at(now)) }}
         >
-          Today
+          {today}
         </span>
       </div>
     </div>
@@ -250,7 +279,7 @@ function Lines({ scale, now, className, children }: { scale: Scale; now: number;
   );
 }
 
-function Promised({ row, calls, scale, now, onOpen }: { row: Row; calls: string[]; scale: Scale; now: number; onOpen: (row: Row) => void }) {
+function Promised({ row, calls, scale, now, onOpen, words }: { row: Row; calls: string[]; scale: Scale; now: number; onOpen: (row: Row) => void; words: BoardWords }) {
   const { entry } = row;
   const tone = row.tone as Tone;
   const { word } = STANDING[row.standing as keyof typeof STANDING];
@@ -274,7 +303,7 @@ function Promised({ row, calls, scale, now, onOpen }: { row: Row; calls: string[
 
       <span className="self-center py-2 text-right text-xs max-md:col-start-2 max-md:row-start-1 md:pr-2">
         <span className={cn("block font-medium whitespace-nowrap", tone === "neutral" ? "text-foreground" : TEXT[tone])}>{word}</span>
-        <span className="tabular block text-muted-foreground">{dueText(entry)}</span>
+        <span className="tabular block text-muted-foreground">{words.due(dueText(entry) ?? "")}</span>
       </span>
       <span className="sr-only">Open what was said on each call</span>
     </button>
@@ -341,7 +370,7 @@ function Bar({ row, calls, scale, now }: { row: Row; calls: string[]; scale: Sca
 }
 
 /** One promise call by call, newest first, in management's words. */
-function History({ row, calls }: { row: Row; calls: string[] }) {
+function History({ row, calls, words }: { row: Row; calls: string[]; words: BoardWords }) {
   const { entry } = row;
   const tone = row.tone as Tone;
   const moved = slipText(row.slip);
@@ -353,7 +382,7 @@ function History({ row, calls }: { row: Row; calls: string[] }) {
           <span className={cn("font-medium", tone === "neutral" ? "text-foreground" : TEXT[tone])}>
             {STANDING[row.standing as keyof typeof STANDING].word}
           </span>
-          <span>{dueText(entry)}</span>
+          <span>{words.due(dueText(entry) ?? "")}</span>
           {moved ? <span>{moved} than first said</span> : null}
         </p>
         {row.filed ? (
@@ -371,7 +400,7 @@ function History({ row, calls }: { row: Row; calls: string[] }) {
               <p className="flex flex-wrap items-baseline gap-x-3 text-sm">
                 <span className="font-semibold">{formatDate(call)}</span>
                 {said ? <span className="tabular">{said}</span> : null}
-                {check?.due ? <span className="text-xs text-muted-foreground">Due {check.due}</span> : null}
+                {check?.due ? <span className="text-xs text-muted-foreground">Due {words.period(check.due)}</span> : null}
               </p>
               {check?.quote ? (
                 <blockquote className="text-sm leading-relaxed text-muted-foreground">&ldquo;{check.quote}&rdquo;</blockquote>
