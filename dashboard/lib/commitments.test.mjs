@@ -78,6 +78,7 @@ test("figures carry their unit", () => {
   assert.equal(figure(1500, 1600, "Rs crore"), "₹1,500–1,600 Cr");
   assert.equal(figure(24, null, "%"), "24%+");
   assert.equal(figure(3, 3, "x"), "3×");
+  assert.equal(figure(20, 25, "US$ million"), "US$ 20–25 million");
   assert.equal(figure(null, 5, "MW"), "up to 5 MW");
   assert.equal(figure(null, null, "%"), null);
 });
