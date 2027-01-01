@@ -4,7 +4,7 @@ import { CheckoutButton } from "@/components/billing/checkout-button";
 import { PricingPlans, type PlanPanel } from "@/components/billing/pricing-plans";
 import { Reveal } from "@/components/motion";
 import { buttonVariants } from "@/components/ui/button";
-import { DEFAULT_TRIAL_DAYS, autopayLine, PERIOD_LABEL, TRIAL_CTA, TRIAL_UNAVAILABLE, trialTerms, currentPlanId, lapseReason, perMonthLabel, planTitle, priceLabel, savingPercent } from "@/lib/billing.mjs";
+import { DEFAULT_TRIAL_DAYS, autopayLine, PERIOD_LABEL, TRIAL_CTA, TRIAL_UNAVAILABLE, trialTerms, currentPlanId, lapseReason, perMonthLabel, planTitle, priceLabel, savingPercent, yearPaidMonthly } from "@/lib/billing.mjs";
 import { formatDate } from "@/lib/format";
 import { LEGAL } from "@/lib/legal";
 import type { Plan, Subscription } from "@/lib/plans";
@@ -31,10 +31,8 @@ export function planPanels(plans: Plan[], { email, name = null, kind, subscripti
   // Buying during the trial ends it: the first charge is made now.
   const endsTrial = !lapsed && !current && kind === "trial";
 
-  const saving = savingPercent(
-    plans?.find((plan) => plan.period === "yearly"),
-    plans?.find((plan) => plan.period === "monthly"),
-  );
+  const monthly = plans?.find((plan) => plan.period === "monthly");
+  const saving = savingPercent(plans?.find((plan) => plan.period === "yearly"), monthly);
 
   const panels: PlanPanel[] = plans.map((plan) => {
     const period = PERIOD_LABEL[plan.period] ?? plan.period;
@@ -46,6 +44,7 @@ export function planPanels(plans: Plan[], { email, name = null, kind, subscripti
       note: plan.offer
         ? `${plan.offer.name}: first ${period} only, with UPI Autopay. ${plan.offer.ends_at ? `Until ${formatDate(plan.offer.ends_at)}. ` : ""}Then ${priceLabel(plan.amount_paise)} per ${period}.`
         : null,
+      paidMonthly: yearPaidMonthly(plan, monthly),
       autopay: autopayLine(plan),
       facts: [
         { label: "Billed", value: plan.period === "yearly" ? "Once a year" : "Every month" },

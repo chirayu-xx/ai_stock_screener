@@ -69,6 +69,12 @@ test("money says what it is of, or is left out", () => {
   for (const metric of [null, "plant commissioning", "a measure told in far too many words for a card"]) assert.equal(money(metric), null);
 });
 
+test("a year's budget is no plan, whatever the model judged it; the plant it pays for is", () => {
+  const costed = (name) => growthCard([plan("one", ["FY27", "FY27"], { type: "capex", growth: true, name })], CALLS, NOW);
+  for (const name of ["FY27 capex", "Investment programme", "Construction spend", "SiCSem investment", "Annual budget", null]) assert.equal(costed(name), null, String(name));
+  for (const name of ["New tower crane factory", "R&D centre expansion"]) assert.ok(costed(name), name);
+});
+
 test("a plant told by its cost is a plan once judged growth; a year's budget is not", () => {
   const spending = (more) => plan("saudi", ["Q2 FY27", "Q1 FY28"], { type: "capex", name: "Saudi plant", ...more }, { status: "delayed" });
   assert.equal(growthCard([spending({ growth: true })], CALLS, NOW).lines[0].name, "Saudi plant");

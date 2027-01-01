@@ -18,6 +18,8 @@ export type PlanPanel = {
   badge: "value" | null;
   /** The early-bird sentence, only while the offer is open. */
   note: string | null;
+  /** A year of the monthly plan, in paise, struck beside the yearly price and named for what it is; null for none. */
+  paidMonthly: number | null;
   /** How the plan renews and that it can be cancelled (lib/billing.mjs autopayLine). */
   autopay: string;
   facts: { label: string; value: string }[];
@@ -201,7 +203,7 @@ function PeriodToggle({ panels, selected, onSelect }: { panels: PlanPanel[]; sel
 
 /** One plan's card body. All are mounted; only the active one is seen, read or focusable. */
 function Panel({ panel, active }: { panel: PlanPanel; active: boolean }) {
-  const { plan, isCurrent, badge, note, autopay, facts, action } = panel;
+  const { plan, isCurrent, badge, note, paidMonthly, autopay, facts, action } = panel;
   const period = PERIOD_LABEL[plan.period] ?? plan.period;
   // A plan with an offer opens on its regular price and falls to the offer price: that is the moment.
   const from = plan.offer ? plan.amount_paise : shownPaise(plan);
@@ -229,6 +231,11 @@ function Panel({ panel, active }: { panel: PlanPanel; active: boolean }) {
           <PriceFigure to={shownPaise(plan)} from={from} active={active} className="text-display" />
           <span className="text-sm text-muted-foreground">per {period}</span>
           {plan.offer ? <StruckPrice paise={plan.amount_paise} active={active} /> : null}
+          {paidMonthly ? (
+            <span className="text-sm text-muted-foreground">
+              <StruckPrice paise={paidMonthly} active={active} /> paid monthly
+            </span>
+          ) : null}
         </p>
 
         {plan.offer && note ? (
@@ -313,7 +320,7 @@ function PriceFigure({ to, from, active, className }: { to: number; from: number
   );
 }
 
-/** The regular price, struck through by a line that draws across it. */
+/** The price this one is set against, struck through by a line that draws across it. */
 function StruckPrice({ paise, active }: { paise: number; active: boolean }) {
   const line = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -330,7 +337,7 @@ function StruckPrice({ paise, active }: { paise: number; active: boolean }) {
   }, [active]);
 
   return (
-    <s className="relative text-sm text-muted-foreground no-underline" aria-label={`regular price ${priceLabel(paise)}`}>
+    <s className="relative text-sm text-muted-foreground no-underline" aria-label={`instead of ${priceLabel(paise)}`}>
       {priceLabel(paise)}
       <span ref={line} aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-current" />
     </s>

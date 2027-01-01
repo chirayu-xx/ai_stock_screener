@@ -17,6 +17,7 @@ import {
   perMonthLabel,
   priceLabel,
   savingPercent,
+  yearPaidMonthly,
   hasAccess,
   checkoutAction,
   isUnknownSubscription,
@@ -464,4 +465,15 @@ test("every included feature names a known market and a unique key", async () =>
   const { PLAN_INCLUDES } = await import("./billing.mjs");
   assert.equal(new Set(PLAN_INCLUDES.map((f) => f.key)).size, PLAN_INCLUDES.length);
   assert.ok(PLAN_INCLUDES.every((f) => f.markets.length > 0 && f.markets.every((m) => m === "ind" || m === "us")));
+});
+
+test("the yearly price is set against twelve monthly payments, and only while it is the cheaper way to pay", () => {
+  const yearly = { period: "yearly", amount_paise: 99900 };
+  const monthly = { period: "monthly", amount_paise: 12900 };
+  assert.equal(yearPaidMonthly(yearly, monthly), 154800);
+  // An open offer strikes the plan's own regular price: one struck figure, never two.
+  assert.equal(yearPaidMonthly({ ...yearly, offer: { amount_paise: 69900 } }, monthly), null);
+  assert.equal(yearPaidMonthly(monthly, monthly), null);
+  assert.equal(yearPaidMonthly({ ...yearly, amount_paise: 154800 }, monthly), null, "nothing saved, nothing struck");
+  assert.equal(yearPaidMonthly(yearly, undefined), null);
 });
