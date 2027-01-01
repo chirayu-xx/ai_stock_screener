@@ -7,7 +7,7 @@ import { getPlans } from "@/lib/plans";
 
 /**
  * The landing's pricing section: the same plan card as /pricing (toggle, price
- * count, early-bird countdown, comparison), built by the same function, shown to a
+ * count, comparison), built by the same function, shown to a
  * visitor who is signed out -- its button starts the free trial. Plans are read as
  * the plans table holds them: no amount is written in this file.
  */
