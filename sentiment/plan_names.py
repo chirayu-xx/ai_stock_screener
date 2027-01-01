@@ -68,6 +68,18 @@ def kept(name: str, title: str) -> str | None:
     return name or None
 
 
+_SPENDING = re.compile(r"\b(?:capex|capital expenditure|spend\w*|investments?|budget|outlay|programme)\b", re.IGNORECASE)
+
+
+def names_what_is_built(name: str | None) -> bool:
+    """Whether the name given to a plan told by its cost says what the money builds: "Saudi plant", not "FY27 capex" or no name.
+
+    The model calls a year's budget growth nearly half the time (11 of 24), but then finds nothing to call it by: with this, 0 of 24,
+    and 9 of 15 real projects are kept (31 Dec 2026).
+    """
+    return bool(name) and not _SPENDING.search(name)
+
+
 def unnamed(name: Any, symbol: str, title: str) -> str:
     """A name without the company's own in front, which its page need not say (111 of 235 names, 30 Dec 2026), unless the plan
     says it too: a builder's projects are often called by its name."""
