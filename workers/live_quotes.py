@@ -465,6 +465,7 @@ def run(
         summary["status"] = "dry_run"
     else:
         repo.upsert_live_quotes(rows)
+        fire_watch_alerts(repo)
         cutoff = (now - PRUNE_AFTER).astimezone(UTC).isoformat(timespec="seconds")
         repo.prune_live_quotes(cutoff)
         repo.put_live_quotes_object(rows, cutoff)
@@ -501,6 +502,15 @@ def publish_live_sectors(repo, stocks: list[dict[str, Any]]) -> None:
             repo.put_live_industries_object(live_sector_changes(live_weights(directory, weights), quotes))
     except Exception as exc:  # noqa: BLE001 -- as above
         logger.warning("Live industries not written: %s", exc)
+
+
+def fire_watch_alerts(repo) -> None:
+    """The viewers' price alerts, checked against the quotes just stored: one statement in the
+    database, nothing read back. Never fails the run (the schema may not be applied yet)."""
+    try:
+        repo.fire_watch_alerts()
+    except Exception as exc:  # noqa: BLE001 -- an alert must not cost the quotes
+        logger.warning("Price alerts not checked: %s", exc)
 
 
 def publish_live_market(repo, screened: set[str]) -> None:

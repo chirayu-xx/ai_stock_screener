@@ -4,9 +4,10 @@ import { cache } from "react";
 
 import { countUnread, queryEvents, querySeenAt, type BellState, type EventQuery, type MarketEvent } from "@/lib/bell-reads";
 import { digest, sharedRead } from "@/lib/home-cache";
-import type { MarketCode } from "@/lib/markets";
+import { marketOf, type MarketCode } from "@/lib/markets";
 import { createClient } from "@/lib/supabase/server";
 import { bellState } from "@/lib/notifications.mjs";
+import { alertEvents } from "@/lib/watchlist-news.mjs";
 import { getWatchlists } from "@/lib/watchlists";
 
 /**
@@ -52,6 +53,11 @@ export const getWatchedSymbols = cache(async (market: MarketCode): Promise<strin
   return [...new Set(lists.flatMap((list) => list.symbols))];
 });
 
+/** The viewer's price alerts that were reached lately, as events; from the lists already read. */
+export async function getAlertEvents(market: MarketCode): Promise<MarketEvent[]> {
+  return alertEvents(await getWatchlists(market), marketOf(market));
+}
+
 /**
  * What the header's bell shows. Read in the market layout, which does not
  * re-render on navigation, so this costs its three small reads once per market
@@ -64,5 +70,6 @@ export const getBellState = cache(
       watched: () => getWatchedSymbols(market),
       events: (query) => getEvents(market, query),
       unread: async (seenAt, symbols) => countUnread(await createClient(), market, seenAt, symbols),
+      alerts: () => getAlertEvents(market),
     })) as BellState,
 );

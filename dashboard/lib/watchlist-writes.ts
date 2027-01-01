@@ -4,10 +4,9 @@ import type { Market, MarketCode } from "@/lib/markets";
 import { WATCHLIST_MAX_LISTS, WATCHLIST_MAX_SYMBOLS } from "@/lib/types";
 
 /**
- * Watchlist writes on whichever client the caller has: the server actions'
- * (app/(app)/[market]/watchlists/actions.ts) or the browser's, for Home, a static page
- * that cannot call a server action (lib/static-pages.mjs). `owner_id` is never sent: it
- * defaults to auth.uid() and RLS refuses any other value.
+ * Watchlist writes, from the browser: every page that makes one is static and cannot call a
+ * server action (lib/static-pages.mjs). `owner_id` is never sent: it defaults to auth.uid()
+ * and RLS refuses any other value.
  */
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
@@ -16,27 +15,11 @@ export function cleanSymbol(raw: unknown): string {
   return String(raw ?? "").trim().toUpperCase().slice(0, 32);
 }
 
-/**
- * Bump `updated_at` after a membership change.
- *
- * Deliberately fire-and-forget: the selector orders by this, so a failure means
- * lists appear in a slightly stale order. Failing the whole add because the
- * timestamp did not move would be the wrong trade.
- */
-export async function touchWatchlist(db: SupabaseClient, watchlistId: string): Promise<void> {
-  const { error } = await db
-    .from("watchlists")
-    .update({ updated_at: new Date().toISOString() })
-    .eq("id", watchlistId);
-  if (error) console.error("watchlist touch failed", error.message);
-}
-
-/** Put a symbol on one list, unless the list is full. */
-export async function addSymbol(db: SupabaseClient, watchlistId: string, symbol: string): Promise<ActionResult> {
-  const { count } = await db
-    .from("watchlist_items")
-    .select("symbol", { count: "exact", head: true })
-    .eq("watchlist_id", watchlistId);
+/** Put a symbol on one list, unless the list is full. `size` is the list's, from a caller that holds it: else it is counted. */
+export async function addSymbol(db: SupabaseClient, watchlistId: string, symbol: string, size?: number): Promise<ActionResult> {
+  const count =
+    size ??
+    (await db.from("watchlist_items").select("symbol", { count: "exact", head: true }).eq("watchlist_id", watchlistId)).count;
   if ((count ?? 0) >= WATCHLIST_MAX_SYMBOLS) {
     return { ok: false, error: `That list is full at ${WATCHLIST_MAX_SYMBOLS} symbols.` };
   }
@@ -50,8 +33,6 @@ export async function addSymbol(db: SupabaseClient, watchlistId: string, symbol:
     console.error("addToWatchlist failed", error.message);
     return { ok: false, error: "Could not add to the list." };
   }
-
-  await touchWatchlist(db, watchlistId);
   return { ok: true };
 }
 
@@ -61,34 +42,69 @@ export async function removeSymbol(db: SupabaseClient, watchlistId: string, symb
   if (error) {
     console.error("removeFromWatchlist failed", error.message);
     return { ok: false, error: "Could not remove from the list." };
-  }
-  await touchWatchlist(db, watchlistId);
-  return { ok: true };
+  }  return { ok: true };
 }
 
 export function cleanName(raw: unknown): string {
   return String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 60);
 }
 
+/** What a unique_violation on watchlists_owner_name_idx means to the viewer. */
+function nameError(error: { code?: string; message: string }, name: string, what: string): ActionResult & { ok: false } {
+  if (error.code === "23505") return { ok: false, error: `You already have a list called “${name}”.` };
+  console.error(`${what} the list failed`, error.message);
+  return { ok: false, error: `Could not ${what} the list.` };
+}
+
 /**
- * A new list in one market: a list appears only on its market's tab, so the caller says which.
- * Counted rather than left to a constraint, per market, so filling one tab does not lock the other.
+ * A new list in one market: a list appears only on its market's tab, so the caller says which, and
+ * how many lists it has there (`size`; else they are counted). The cap is per market, so filling
+ * one tab does not lock the other.
  */
-export async function createList(db: SupabaseClient, market: Market, raw: unknown): Promise<ActionResult> {
+export async function createList(
+  db: SupabaseClient,
+  market: Market,
+  raw: unknown,
+  size?: number,
+): Promise<{ ok: true; list: { id: string; name: string; created_at: string } } | { ok: false; error: string }> {
   const name = cleanName(raw);
   if (!name) return { ok: false, error: "Give the list a name." };
-  const { count } = await db.from("watchlists").select("id", { count: "exact", head: true }).eq("market", market.code);
+  const count = size ?? (await db.from("watchlists").select("id", { count: "exact", head: true }).eq("market", market.code)).count;
   if ((count ?? 0) >= WATCHLIST_MAX_LISTS) {
     return { ok: false, error: `You already have ${WATCHLIST_MAX_LISTS} ${market.label} lists. Delete one first.` };
   }
-  const { error } = await db.from("watchlists").insert({ name, market: market.code });
-  if (error) {
-    // 23505 is unique_violation, from watchlists_owner_name_idx: said as the human problem.
-    if (error.code === "23505") return { ok: false, error: `You already have a ${market.label} list called “${name}”.` };
-    console.error("createWatchlist failed", error.message);
-    return { ok: false, error: "Could not create the list." };
-  }
-  return { ok: true };
+  const { data, error } = await db.from("watchlists").insert({ name, market: market.code }).select("id, name, created_at").single();
+  return error ? nameError(error, name, "create") : { ok: true, list: data };
+}
+
+export async function renameList(db: SupabaseClient, id: string, raw: unknown): Promise<ActionResult> {
+  const name = cleanName(raw);
+  if (!name) return { ok: false, error: "Give the list a name." };
+  const { error } = await db.from("watchlists").update({ name }).eq("id", id);
+  return error ? nameError(error, name, "rename") : { ok: true };
+}
+
+/** Delete a list; its stocks go with it (`on delete cascade`). */
+export async function deleteList(db: SupabaseClient, id: string): Promise<ActionResult> {
+  const { error } = await db.from("watchlists").delete().eq("id", id);
+  if (!error) return { ok: true };
+  console.error("deleteList failed", error.message);
+  return { ok: false, error: "Could not delete the list." };
+}
+
+/** Save a stock's note or an alert, one statement for what changed. Null clears it. */
+export async function saveMark(
+  db: SupabaseClient,
+  watchlistId: string,
+  symbol: string,
+  change: { note?: string | null; above?: number | null; below?: number | null },
+): Promise<ActionResult> {
+  const columns = { note: "note", above: "alert_above", below: "alert_below" } as const;
+  const values = Object.fromEntries(Object.entries(change).map(([key, value]) => [columns[key as keyof typeof columns], value]));
+  const { error } = await db.from("watchlist_items").update(values).eq("watchlist_id", watchlistId).eq("symbol", symbol);
+  if (!error) return { ok: true };
+  console.error("saveMark failed", error.message);
+  return { ok: false, error: "note" in change ? "Could not save the note." : "Could not save the alert." };
 }
 
 /**

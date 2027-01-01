@@ -1383,6 +1383,10 @@ class DashboardRepository:
             headers={"Prefer": "return=minimal"},
         )
 
+    def fire_watch_alerts(self) -> None:
+        """Mark each price alert the stored quotes have reached (storage/watchlist_alerts_schema.sql)."""
+        self._request("POST", "rpc/fire_watch_alerts", json={"p_market": self.market})
+
     # -- market calendar --------------------------------------------------
 
     def market_calendar(self, since: str) -> list[dict[str, Any]]:

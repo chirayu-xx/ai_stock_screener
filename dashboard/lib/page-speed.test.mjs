@@ -18,7 +18,7 @@ test("no page breaks the 2 s rule", () => {
 
 test("a new server-rendered page, a page that moved, and a static page without force-static are named", () => {
   const files = [
-    ...SERVER_RENDERED_PAGES.filter((page) => page !== "(app)/[market]/watchlists").map((page) => `${page}/page.tsx`),
+    ...SERVER_RENDERED_PAGES.filter((page) => page !== "(app)/[market]/movers").map((page) => `${page}/page.tsx`),
     "(app)/[market]/brand-new/page.tsx",
     "(static)/[market]/flows/page.tsx",
     "(static)/[market]/page.tsx",
@@ -27,7 +27,7 @@ test("a new server-rendered page, a page that moved, and a static page without f
   const found = speedViolations(files, read);
   assert.equal(found.length, 3);
   assert.match(found[0], /^\(app\)\/\[market\]\/brand-new renders on the server/);
-  assert.match(found[1], /^\(app\)\/\[market\]\/watchlists is no longer server-rendered/);
+  assert.match(found[1], /^\(app\)\/\[market\]\/movers is no longer server-rendered/);
   assert.match(found[2], /^\(static\)\/\[market\] must export dynamic/);
 });
 

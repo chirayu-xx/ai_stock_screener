@@ -5,7 +5,7 @@ import { useTheme } from "next-themes";
 import { LineSeries, LineStyle, createChart, type IChartApi, type UTCTimestamp } from "lightweight-charts";
 import { Check, Loader2, Search, X } from "lucide-react";
 
-import { formatPercent } from "@/lib/format";
+import { formatDate, formatPercent } from "@/lib/format";
 import type { Market } from "@/lib/markets";
 import { decodeSeries } from "@/lib/price-series.mjs";
 import { rebase } from "@/lib/sectors.mjs";
@@ -28,7 +28,7 @@ export const MAX_COMPARE = 5;
  * modes (dataviz validate_palette, 19 Nov 2026). A colour follows the member
  * for as long as it stays selected.
  */
-const COLORS = {
+export const COLORS = {
   light: { index: "#4f46e5", members: ["#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"] },
   dark: { index: "#7478ef", members: ["#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c"] },
 };
@@ -178,6 +178,8 @@ export function CompareLines({
       drawn.set(added, line.key);
     });
     instance.timeScale().fitContent();
+    // A chart made wide and then narrowed keeps its bar width and cuts the newest sessions off.
+    instance.timeScale().subscribeSizeChange(() => instance.timeScale().fitContent());
     instance.subscribeCrosshairMove((param) => {
       if (!param.time || !param.seriesData.size) {
         setHover(null);
@@ -206,7 +208,7 @@ export function CompareLines({
             </li>
           );
         })}
-        <li className="ml-auto text-muted-foreground">{hover ? hover.time : `Change since ${from}`}</li>
+        <li className="ml-auto text-muted-foreground">{hover ? formatDate(hover.time) : `Change since ${formatDate(from)}`}</li>
       </ul>
       <div
         ref={container}

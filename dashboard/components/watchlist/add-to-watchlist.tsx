@@ -16,7 +16,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { createClient } from "@/lib/supabase/client";
-import { readWatchlistMembership, readWatchlists } from "@/lib/watchlist-reads";
+import { listsHolding, readWatchlists } from "@/lib/watchlist-reads";
 import { addSymbol, createList, quickAddToWatchlist, removeSymbol } from "@/lib/watchlist-writes";
 import { WATCHLIST_MAX_LISTS, type Watchlist } from "@/lib/types";
 
@@ -53,10 +53,9 @@ export function AddToWatchlist({
   const [checked, setChecked] = useState<Set<string>>(new Set(memberOf));
   const [shown, setShown] = useState(lists);
   const reload = async () => {
-    const db = createClient();
-    const [fresh, member] = await Promise.all([readWatchlists(db, market.code), readWatchlistMembership(db, market.code, symbol)]);
+    const fresh = await readWatchlists(createClient(), market.code);
     setShown(fresh);
-    setChecked(new Set(member));
+    setChecked(new Set(listsHolding(fresh, symbol)));
   };
 
   const toggle = (list: Watchlist) => {

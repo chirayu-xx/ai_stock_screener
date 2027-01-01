@@ -84,6 +84,14 @@ class FakeRepo:
         self.quotes = rows
         return len(rows)
 
+    alerts = None
+
+    def fire_watch_alerts(self):
+        if self.alerts:
+            raise self.alerts
+        # What was stored when the alerts were checked: they compare with the table.
+        self.checked_against = self.quotes
+
     def put_live_quotes_object(self, rows, before):
         self.quote_objects = getattr(self, "quote_objects", 0) + 1
 
@@ -424,6 +432,19 @@ class RunTests(unittest.TestCase):
         fetch, _ = fetcher({"AAA.NS": quote(101), "BBB.NS": quote(99)})
         run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
         self.assertEqual([(row["slug"], row["d1"]) for row in repo.live_industries], [("gas", 0.5), ("coal", -1.0)])
+
+    def test_checks_price_alerts_against_the_quotes_it_stored(self):
+        repo = FakeRepo(snapshot=["AAA"])
+        fetch, _ = fetcher({"AAA.NS": quote(101)})
+        run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)
+        self.assertEqual([row["symbol"] for row in repo.checked_against], ["AAA"])
+
+    def test_a_failed_alert_check_does_not_cost_the_quotes(self):
+        repo = FakeRepo(snapshot=["AAA"])
+        repo.alerts = RuntimeError("function fire_watch_alerts does not exist")
+        fetch, _ = fetcher({"AAA.NS": quote(101)})
+        self.assertEqual(run(repo, NSE, now=IN_SESSION, fetch_quotes=fetch, fetch_members=must_not_fetch)["status"], "written")
+        self.assertIsNotNone(repo.pruned)
 
     def test_stores_the_live_movers_once_per_run(self):
         repo = FakeRepo(snapshot=["AAA"])

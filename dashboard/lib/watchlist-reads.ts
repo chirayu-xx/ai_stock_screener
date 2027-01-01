@@ -1,64 +1,69 @@
-import type { MarketCode } from "@/lib/markets";
-import type { Reader } from "@/lib/screener-reads";
-import type { Watchlist } from "@/lib/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-/* The viewer's lists, read by the server (lib/watchlists.ts) and in the browser (the stock page). RLS scopes them to the viewer. */
+import type { MarketCode } from "@/lib/markets";
+import type { Watchlist } from "@/lib/types";
+import { underWay } from "@/lib/under-way";
+import { markOf, type Mark } from "@/lib/watchlist-news.mjs";
+
+/* The viewer's lists, read by the server (lib/watchlists.ts) and in the browser. RLS scopes them to the viewer. */
 
 type WatchlistRow = {
   id: string;
   name: string;
   created_at: string;
-  updated_at: string;
-  watchlist_items: Array<{ symbol: string; added_at: string }> | null;
+  watchlist_items: Array<{ symbol: string; added_at: string } & Record<string, unknown>> | null;
 };
 
-export async function readWatchlists(supabase: Reader, market: MarketCode): Promise<Watchlist[]> {
+/** Every list with its stocks, notes and alerts, in one read. Throws when it fails. */
+export async function queryWatchlists(supabase: Pick<SupabaseClient, "from">, market: MarketCode): Promise<Watchlist[]> {
   const { data, error } = await supabase
     .from("watchlists")
-    .select("id, name, created_at, updated_at, watchlist_items(symbol, added_at)")
+    // Every column of an item: the alerts' are there once their schema is applied, and naming them before would fail the read.
+    .select("id, name, created_at, watchlist_items(*)")
     // Lists are scoped to one market: a US list has no meaning on the NSE tab,
     // where its symbols would resolve to different companies or to nothing.
     .eq("market", market)
     .order("created_at", { ascending: true });
+  if (error) throw new Error(`watchlists: ${error.message}`);
 
-  if (error) {
-    console.error("getWatchlists failed", error.message);
+  return ((data ?? []) as unknown as WatchlistRow[]).map((row) => {
+    const items = row.watchlist_items ?? [];
+    return {
+      id: row.id,
+      name: row.name,
+      created_at: row.created_at,
+      symbols: items.map((item) => item.symbol).sort((a, b) => a.localeCompare(b)),
+      addedAt: Object.fromEntries(items.map((item) => [item.symbol, item.added_at])),
+      marks: Object.fromEntries(items.flatMap((item): [string, Mark][] => {
+        const mark = markOf(item);
+        return mark ? [[item.symbol, mark]] : [];
+      })),
+    };
+  });
+}
+
+/** The lists, or none when the read fails, for a page that is not about them. */
+export async function readWatchlists(supabase: Pick<SupabaseClient, "from">, market: MarketCode): Promise<Watchlist[]> {
+  return queryWatchlists(supabase, market).catch((error: unknown) => {
+    console.error("readWatchlists failed", error instanceof Error ? error.message : error);
     return [];
-  }
+  });
+}
 
-  return ((data ?? []) as unknown as WatchlistRow[]).map((row) => ({
-    id: row.id,
-    name: row.name,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    symbols: (row.watchlist_items ?? [])
-      .map((item) => item.symbol)
-      .sort((a, b) => a.localeCompare(b)),
-    addedAt: Object.fromEntries(
-      (row.watchlist_items ?? []).map((item) => [item.symbol, item.added_at]),
-    ),
-  }));
+/** `queryWatchlists`, one read for the header's bell and the page that open together. */
+export function sharedWatchlists(supabase: Pick<SupabaseClient, "from">, market: MarketCode): Promise<Watchlist[]> {
+  return underWay(`watchlists:${market}`, () => queryWatchlists(supabase, market));
+}
+
+/** The ids of the lists holding a symbol: the Watch control's checked state. */
+export function listsHolding(lists: Watchlist[], symbol: string): string[] {
+  return lists.filter((list) => list.symbols.includes(symbol)).map((list) => list.id);
 }
 
 /**
- * Which of the caller's lists contain a given symbol: the Watch control renders its checked
- * state before it is opened. Read through `watchlists` so the ownership policy applies to the parent row.
+ * Pick the list a request is about: the first when none is named, or when the named one is gone,
+ * so a stale bookmark lands somewhere useful.
  */
-export async function readWatchlistMembership(supabase: Reader, market: MarketCode, symbol: string): Promise<string[]> {
-    const { data, error } = await supabase
-      .from("watchlist_items")
-      // The embedded filter narrows to lists in this market. Without it the
-      // Watch control on the US TCS page would show it already checked on an
-      // NSE list holding a different company that shares the ticker.
-      .select("watchlist_id, watchlists!inner(market)")
-      .eq("watchlists.market", market)
-      .eq("symbol", symbol.trim().toUpperCase());
-
-    if (error) {
-      console.error("getWatchlistMembership failed", error.message);
-      return [];
-    }
-    return ((data ?? []) as Array<{ watchlist_id: string }>).map(
-      (row) => row.watchlist_id,
-    );
+export function resolveWatchlist(lists: Watchlist[], requestedId: string | null | undefined): Watchlist | null {
+  return lists.find((list) => list.id === requestedId) ?? lists[0] ?? null;
 }

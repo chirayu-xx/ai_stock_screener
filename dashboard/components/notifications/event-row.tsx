@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { FileText, Megaphone, MessageSquareText, type LucideIcon } from "lucide-react";
+import { BellRing, FileText, Megaphone, MessageSquareText, type LucideIcon } from "lucide-react";
 
 import { MISSING } from "@/lib/format";
 import { marketPath, type Market } from "@/lib/markets";
@@ -11,6 +11,7 @@ const ICONS: Record<string, LucideIcon> = {
   results: FileText,
   transcript: MessageSquareText,
   announcement: Megaphone,
+  price: BellRing,
 };
 
 /**

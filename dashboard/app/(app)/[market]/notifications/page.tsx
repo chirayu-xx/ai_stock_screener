@@ -8,13 +8,14 @@ import { EventRow } from "@/components/notifications/event-row";
 import { MarkNotificationsSeen } from "@/components/notifications/mark-seen";
 import { loadFeedFilters } from "@/lib/feed-filters";
 import { marketFromSlug, marketPath } from "@/lib/markets";
-import { getEvents, getSeenAt } from "@/lib/notifications";
+import { getAlertEvents, getEvents, getSeenAt } from "@/lib/notifications";
 import {
   EVENT_KINDS,
   MARKET_TIME_ZONE,
   eventTime,
   groupByDay,
   isUnread,
+  newestFirst,
 } from "@/lib/notifications.mjs";
 
 export const metadata: Metadata = { title: "Notifications" };
@@ -47,11 +48,14 @@ export default async function NotificationsPage({
     getSeenAt(market.code),
   ]);
 
-  const events = await getEvents(market.code, {
-    symbols: feed.symbols,
-    kinds: feed.filters.facets.kind,
-    limit: FEED_LIMIT,
-  });
+  const kinds = feed.filters.facets.kind;
+  const [recorded, alerts] = await Promise.all([
+    getEvents(market.code, { symbols: feed.symbols, kinds, limit: FEED_LIMIT }),
+    getAlertEvents(market.code),
+  ]);
+  // The viewer's own alerts, whatever the feed covers; a kind picked by name is that kind alone.
+  const own = kinds.length ? [] : alerts.filter((event) => !feed.symbols || feed.symbols.includes(event.symbol));
+  const events = newestFirst([...own, ...recorded]) as typeof recorded;
   const timeZone = MARKET_TIME_ZONE[market.code];
   const base = marketPath(market.slug, "/notifications");
   const groups = groupByDay(events, timeZone);
@@ -97,7 +101,7 @@ export default async function NotificationsPage({
               </ul>
             </section>
           ))}
-          {events.length === FEED_LIMIT ? (
+          {recorded.length === FEED_LIMIT ? (
             <p className="text-center text-xs text-muted-foreground">
               Showing the latest {FEED_LIMIT}. Narrow the filters to see further back.
             </p>

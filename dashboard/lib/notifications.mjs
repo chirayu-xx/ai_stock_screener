@@ -64,6 +64,10 @@ export function describeEvent(event) {
       tone: impactTone(detail.impact),
     };
   }
+  // A level the viewer set on a watched stock (lib/watchlist-news.mjs alertEvents).
+  if (event?.kind === "price") {
+    return { title: `${detail.side === "above" ? "Rose above" : "Fell below"} ${detail.level}`, summary: "Your price alert", tab: null };
+  }
   const kind = String(event?.kind ?? "event").replace(/_/g, " ");
   return { title: kind.charAt(0).toUpperCase() + kind.slice(1), summary: null, tab: null };
 }
@@ -221,6 +225,11 @@ export function excludedKinds(symbols, kinds = []) {
   return WATCHED_ONLY_KINDS.filter((kind) => !kinds.includes(kind));
 }
 
+/** Events of both kinds of read, the feed's and the viewer's alerts, in one order. */
+export function newestFirst(events) {
+  return [...events].sort((a, b) => Date.parse(b.occurred_at) - Date.parse(a.occurred_at));
+}
+
 /** Events in the header's bell. */
 export const BELL_EVENTS = 8;
 
@@ -231,11 +240,17 @@ export const BELL_EVENTS = 8;
  *
  * @param {{ seenAt: () => Promise<string | null>, watched: () => Promise<string[]>,
  *   events: (query: { symbols: string[] | null, limit: number }) => Promise<any[]>,
- *   unread: (seenAt: string | null, symbols: string[] | null) => Promise<number> }} reads
+ *   unread: (seenAt: string | null, symbols: string[] | null) => Promise<number>,
+ *   alerts: () => Promise<any[]> }} reads `alerts` are the viewer's own, read with what they watch.
  */
 export async function bellState(reads) {
-  const [seenAt, watched] = await Promise.all([reads.seenAt(), reads.watched()]);
+  const [seenAt, watched, alerts] = await Promise.all([reads.seenAt(), reads.watched(), reads.alerts()]);
   const symbols = watched.length ? watched : null;
   const [events, unread] = await Promise.all([reads.events({ symbols, limit: BELL_EVENTS }), reads.unread(seenAt, symbols)]);
-  return { events: dedupeEvents(events), unread, seenAt, watching: symbols !== null };
+  return {
+    events: newestFirst([...alerts, ...dedupeEvents(events)]).slice(0, BELL_EVENTS),
+    unread: unread + alerts.filter((event) => isUnread(event, seenAt)).length,
+    seenAt,
+    watching: symbols !== null,
+  };
 }

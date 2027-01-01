@@ -1077,6 +1077,14 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   `isAdmin()` (`dashboard/lib/ratings.mjs` holds the rule, kept equal to the
   SQL by its test). Re-apply the schema file after adding a column to any of
   the three tables, or the view will not carry it.
+- **A watchlist is drawn as an index of its own, and its alerts live on its rows.** `/watchlists` is static
+  (`components/watchlist/`): `lib/watchlist-index.mjs` weighs the list equally, each stock from the day it was added
+  (a removed stock leaves no record, so only those still on it count). The lists, their notes and alerts are one read
+  (`sharedWatchlists`), shared with the bell and the stock page's Watch control: ask it, never the tables again. The
+  run's rows, closes and news are read only for stocks not already held under that run (`useBySymbol`), and a write
+  edits the lists in hand, so nothing is read again after it. Price alerts are columns of `watchlist_items`
+  (`storage/watchlist_alerts_schema.sql`, applied by hand): each quote run calls `fire_watch_alerts`, one statement
+  over a partial index, which clears a level as it is reached and stamps the hit the bell shows (`alertEvents`).
 - **Saved screener views live in the viewer's account.** `saved_views`
   (`storage/saved_views_schema.sql`, applied by hand after `dashboard_schema.sql`,
   whose `dashboard_has_access()` its policy uses) holds at most `SAVED_VIEWS_MAX`
