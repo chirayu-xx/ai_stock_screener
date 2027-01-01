@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The price server behind /api/list-prices (prices-worker.mjs). Deploy it before the site's first
+  // deploy that binds it, and again only when it or lib/list-prices.mjs changes:
+  //   npx wrangler deploy -c wrangler.prices.jsonc
+  "name": "cupel-prices",
+  "main": "prices-worker.mjs",
+  "compatibility_date": "2026-11-01",
+  // No address of its own: it checks no token, the site's Worker does before asking it.
+  "workers_dev": false,
+  "preview_urls": false,
+  "r2_buckets": [{ "binding": "MARKET_DATA", "bucket_name": "market-data", "remote": true }],
+  "durable_objects": { "bindings": [{ "name": "LIST_PRICES", "class_name": "ListPrices" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ListPrices"] }]
+}

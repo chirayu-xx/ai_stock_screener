@@ -199,7 +199,7 @@ export function ListFigure({ board, className }: { board: Board; className?: str
 export function MiniLines({ item, domain, className }: { item: BoardItem; domain?: [number, number]; className?: string }) {
   const { line, benchmarkLine } = item;
   if (item.reading) return <Skeleton className={className} />;
-  if (line.length < 2) return <div className={cn("grid place-items-center text-xs text-muted-foreground", className)}>{line.length ? "Added today" : "No prices"}</div>;
+  if (line.length < 2) return <div className={cn("grid place-items-center text-xs text-muted-foreground", className)}>{line.length ? "Added today" : item.unread ? "Did not load" : "No prices"}</div>;
   const values = [...line, ...benchmarkLine].map((point) => point.value);
   const [low, high] = domain ?? [Math.min(0, ...values), Math.max(0, ...values)];
   const first = Date.parse(line[0].time);

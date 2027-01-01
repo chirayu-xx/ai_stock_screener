@@ -1085,6 +1085,12 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   edits the lists in hand, so nothing is read again after it. Price alerts are columns of `watchlist_items`
   (`storage/watchlist_alerts_schema.sql`, applied by hand): each quote run calls `fire_watch_alerts`, one statement
   over a partial index, which clears a level as it is reached and stamps the hit the bell shows (`alertEvents`).
+  A list's closes are one request, `/api/list-prices` (`lib/list-prices.mjs`): a file a stock, read by the browser, took
+  15 s for 63 stocks (1 Jan 2027). `worker.mjs` checks the token and asks the price server, a Durable Object a market in
+  its own Worker, `cupel-prices` (`prices-worker.mjs`, `wrangler.prices.jsonc`), which reads the same R2 series from Asia
+  and holds them in memory for an hour; it stores nothing. Its own Worker, because one that holds such a class gets no
+  preview URL. Deploy it before the site or a preview that binds it, and when `lib/list-prices.mjs` changes. If it fails,
+  the site's Worker reads the files itself (3-6 s). Time a change to this page with a 63-stock list, the largest real one.
 - **Saved screener views live in the viewer's account.** `saved_views`
   (`storage/saved_views_schema.sql`, applied by hand after `dashboard_schema.sql`,
   whose `dashboard_has_access()` its policy uses) holds at most `SAVED_VIEWS_MAX`

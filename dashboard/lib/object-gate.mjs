@@ -152,7 +152,7 @@ export async function isViewer(request, verify) {
 }
 
 /** The token's viewer (`shellAccess`), or null when it does not verify or grant the dashboard. */
-async function viewerOf(request, verify) {
+export async function viewerOf(request, verify) {
   const token = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
   const claims = token ? await verify(token).catch(() => null) : null;
   const access = shellAccess(claims, "/");

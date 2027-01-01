@@ -1,7 +1,7 @@
 /*
  * The Worker's entry (`main` in wrangler.jsonc and wrangler.preview.jsonc), around the one
  * OpenNext builds. `/api/objects` -- the R2 objects a static page reads in the browser
- * (lib/object-gate.mjs) -- and `/api/candles` (Yahoo's bars, lib/candle-gate.mjs) are answered here, before the Next server loads, so it costs about
+ * (lib/object-gate.mjs) --, `/api/list-prices` (a list's closes, lib/list-prices.mjs) and `/api/candles` (Yahoo's bars, lib/candle-gate.mjs) are answered here, before the Next server loads, so it costs about
  * a millisecond of the Free plan's 10 ms rather than a Next request's 60-600 ms. Everything
  * else goes to OpenNext unchanged, except a signed-in viewer's landing page (sent into the app) and the static pages (scripts/static-pages.mjs): they run
  * the Worker first so a client navigation's RSC request gets the prerendered payload rather than
@@ -11,13 +11,15 @@
 import STATIC_PAGES from "./.open-next/static-pages.json";
 import { CANDLES_PATH, serveCandles } from "./lib/candle-gate.mjs";
 import { D1_PATH, serveD1, tablesCookie } from "./lib/d1-gate.mjs";
+import { LIST_PRICES_PATH, closesReader, serveListPrices } from "./lib/list-prices.mjs";
 import { OBJECTS_PATH, serveObject, tokenVerifier } from "./lib/object-gate.mjs";
 import { landingRedirect } from "./lib/shell-access.mjs";
 import { RSC_VARY, rscAsset, stockShell } from "./lib/static-pages.mjs";
 
 // The Next server is evaluated on the first request that needs it, so a new isolate's first
 // static page, object or candle request does not pay for it. Its Durable Object classes are not
-// re-exported: none is bound (a binding would need `export * from` it again).
+// re-exported: none is bound (a binding would need `export * from` it again). LIST_PRICES is
+// another Worker's (prices-worker.mjs).
 let openNext;
 const nextServer = () =>
   // @ts-expect-error: written by `opennextjs-cloudflare build`, resolved by wrangler.
@@ -32,6 +34,10 @@ const worker = {
     if (pathname === OBJECTS_PATH || pathname === D1_PATH) {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
       return pathname === D1_PATH ? serveD1(request, env, verify, setting, globalThis.caches?.default, ctx) : serveObject(request, env.MARKET_DATA, verify, globalThis.caches?.default, ctx);
+    }
+    if (pathname === LIST_PRICES_PATH) {
+      verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+      return serveListPrices(request, closesReader(env.LIST_PRICES, env.MARKET_DATA), verify);
     }
     if (pathname === CANDLES_PATH) {
       verify ??= tokenVerifier(env.NEXT_PUBLIC_SUPABASE_URL, env.NEXT_PUBLIC_SUPABASE_ANON_KEY);

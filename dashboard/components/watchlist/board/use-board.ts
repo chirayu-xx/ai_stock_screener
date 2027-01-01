@@ -9,14 +9,14 @@ import { useBySymbol } from "@/components/watchlist/board/use-by-symbol";
 import { useWatchlists } from "@/components/watchlist/use-watchlists";
 import { readRecentAnnouncements, type RecentAnnouncement } from "@/lib/announcement-reads";
 import { queryEvents, type MarketEvent } from "@/lib/bell-reads";
-import { readObject } from "@/lib/browser-objects";
+import { readListCloses, readObject } from "@/lib/browser-objects";
 import { addDays, marketToday } from "@/lib/home.mjs";
 import { decodeLines, type LinesObject } from "@/lib/index-lines.mjs";
 import { liveOverlay } from "@/lib/live-quotes.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { rangeStart } from "@/lib/market-breadth.mjs";
 import { pageKey } from "@/lib/page-cache.mjs";
-import { decodeSeries, withTail } from "@/lib/price-series.mjs";
+import { withTail } from "@/lib/price-series.mjs";
 import { rebase } from "@/lib/sectors.mjs";
 import { createClient } from "@/lib/supabase/client";
 import { WATCHLIST_MAX_SYMBOLS, type SnapshotRow, type Watchlist } from "@/lib/types";
@@ -48,7 +48,7 @@ const NEWS_SLOT_MS = 600_000;
 const NEWS_LIMIT = 200;
 
 /** The run's row of each stock, by its primary key: what the table shows beside the prices, and the stage breaks. */
-async function readRows(market: MarketCode, runDate: string, symbols: string[]): Promise<Record<string, BoardRow>> {
+async function readRows(market: MarketCode, runDate: string, symbols: string[]): Promise<Record<string, BoardRow | null>> {
   const { data, error } = await createClient()
     .from("screener_snapshot_visible")
     .select(ROW_COLUMNS)
@@ -56,25 +56,29 @@ async function readRows(market: MarketCode, runDate: string, symbols: string[]):
     .eq("run_date", runDate)
     .in("symbol", symbols);
   if (error) throw new Error(error.message);
-  return Object.fromEntries((data as BoardRow[]).map((row) => [row.symbol, row]));
+  const rows = new Map((data as BoardRow[]).map((row) => [row.symbol, row]));
+  return Object.fromEntries(symbols.map((symbol) => [symbol, rows.get(symbol) ?? null]));
 }
 
-/** Each stock's closes: its stored series (R2), and the sessions since them from the run history, asked for only when there are any. */
+/**
+ * Each stock's closes: its stored series, every stock's in one request, and the sessions since them
+ * from the run history, asked for only when there are any. A stock whose series could not be read
+ * is left out, so it is asked for again; an empty one has none.
+ */
 async function readCloses(market: MarketCode, runDate: string, symbols: string[], addedAt: Record<string, string>): Promise<Record<string, Close[]>> {
-  const sessionsRead = readObject<{ sessions?: string }>(market, "price-calendar").then((calendar) => {
-    if (!calendar?.sessions) throw new Error("no price calendar");
-    return JSON.parse(calendar.sessions) as string[];
-  });
-  // The calendar says where the series end, so their tail is read beside them, not after.
-  const [sessions, tails, ...series] = await Promise.all([
-    sessionsRead,
-    sessionsRead.then((sessions) => readTails(market, sessions.at(-1)!, runDate, symbols)),
-    ...symbols.map((symbol) => readObject<Parameters<typeof decodeSeries>[0]>(market, "price-series", symbol)),
+  const earliest = [addDays(runDate, -CLOSE_DAYS), ...symbols.flatMap((symbol) => addedAt[symbol]?.slice(0, 10) ?? [])].sort()[0];
+  const [{ sessions, closes }, tails] = await Promise.all([
+    // A stock added after a run of holidays counts from the last close before it.
+    readListCloses(market, symbols, addDays(earliest, -10)),
+    // The calendar says where the series end, so their tail is read beside them, not after.
+    readObject<{ sessions?: string }>(market, "price-calendar").then((calendar) => {
+      if (!calendar?.sessions) throw new Error("no price calendar");
+      return readTails(market, (JSON.parse(calendar.sessions) as string[]).at(-1)!, runDate, symbols);
+    }),
   ]);
-  const from = [addDays(runDate, -CLOSE_DAYS), ...symbols.flatMap((symbol) => addedAt[symbol]?.slice(0, 10) ?? [])].sort()[0];
   return Object.fromEntries(
-    symbols.map((symbol, at) => {
-      const stored = (decodeSeries(series[at], sessions).points as Close[]).filter((point) => point.time >= from).map(({ time, close }) => ({ time, close }));
+    Object.entries(closes).map(([symbol, line]) => {
+      const stored = (line ?? []).flatMap((close, at): Close[] => (close === null ? [] : [{ time: sessions[at], close }]));
       return [symbol, withTail(stored, tails.get(symbol) ?? []) as Close[]];
     }),
   );
@@ -166,10 +170,10 @@ export function useBoard(list: Watchlist) {
   const indexNames = useMemo(() => overlays.filter((entry) => entry.kind === "index").map((entry) => entry.name), [overlays]);
   const indexQuoteOf = useLiveQuotes(market.code, indexNames, "index");
 
-  /** Every stock's closes with the live price on the end; null until each has been read. */
+  /** Every stock's closes with the live price on the end; null until each has been asked for. */
   const priced = useMemo(() => {
     const held = closes.values;
-    if (!held || !symbols.every((symbol) => symbol in held)) return null;
+    if (!held || !symbols.every((symbol) => symbol in held || closes.unread.includes(symbol))) return null;
     return Object.fromEntries(
       symbols.map((symbol) => {
         const points = held[symbol] ?? [];
@@ -178,7 +182,7 @@ export function useBoard(list: Watchlist) {
         return [symbol, quote && quote.change_pct !== null && points.length ? [...points, { time: quote.session, close: quote.price }] : points];
       }),
     );
-  }, [closes.values, symbols, quoteOf]);
+  }, [closes.values, closes.unread, symbols, quoteOf]);
 
   const levels = useMemo(
     () =>
@@ -224,6 +228,8 @@ export function useBoard(list: Watchlist) {
         addedOn: addedOn[symbol],
         /** Its closes are still being read: an empty line is not yet a stock with none. */
         reading: priced === null,
+        /** Its closes could not be read: not the same as having none. */
+        unread: closes.unread.includes(symbol),
         price: quote?.price ?? row?.current_price ?? points.at(-1)?.close ?? null,
         day: quote ? quote.change_pct : (row?.pct_change_1d ?? null),
         since,
@@ -233,7 +239,7 @@ export function useBoard(list: Watchlist) {
         benchmarkLine: start ? (rebase(bench, start) as Level[]) : [],
       };
     });
-  }, [symbols, rows, priced, index, levels, benchmark, from, addedOn, quoteOf, runDate, list.marks]);
+  }, [symbols, rows, priced, index, levels, benchmark, from, addedOn, quoteOf, runDate, list.marks, closes.unread]);
 
   const today = marketToday(market);
   const told = useMemo(() => {
