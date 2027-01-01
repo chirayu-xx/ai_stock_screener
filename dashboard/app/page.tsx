@@ -55,7 +55,7 @@ const faq = (trialDays: number) => [
   ["Which markets are covered?", "India (NSE, plus companies listed on BSE alone) and the US, under one subscription. Promise tracking, call highlights, growth plans and drivers cover NSE companies."],
   ["Where does the data come from?", "Quarterly results and shareholding from the exchange's filings, announcements from NSE, FPI flows by sector from NSDL, US statements from SEC EDGAR, prices from Yahoo Finance. Live prices refresh about every five minutes in market hours and are indicative; the daily measurements update after the close."],
   ["How does the free trial work?", `Sign in with your email and get ${daysPhrase(trialDays)} of full access. Nothing is charged when it ends. Subscribing during the trial ends it and starts your plan at once, with the first payment that day, and it is refunded in full within 7 days of a payment.`],
-  ["How do I pay, and can I cancel?", "Payments go through Razorpay by UPI or card, and the early-bird price uses UPI Autopay. Cancel any time from your account. A payment is refunded in full within 7 days; see the Refund policy."],
+  ["How do I pay, and can I cancel?", "Payments go through Razorpay by UPI or card. Cancel any time from your account. A payment is refunded in full within 7 days; see the Refund policy."],
 ];
 
 const ghost = "rounded-md px-2.5 py-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";

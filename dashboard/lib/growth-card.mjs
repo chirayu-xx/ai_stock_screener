@@ -7,8 +7,14 @@ import { dueEnd, figure, slip, standing } from "./commitments.mjs";
 /** @typedef {import("./commitments.mjs").Commitment & {name?: string | null, growth?: boolean}} Plan */
 
 const KINDS = new Set(["capacity", "launch"]);
-/** A plant told by its cost is filed as spending, as a year's whole budget is: only one judged growth is a plan. */
-const isPlan = (plan) => (KINDS.has(plan.type) ? plan.growth !== false : plan.type === "capex" && plan.growth === true);
+/** A name about the spending, not about what is built: "FY27 capex", "Investment programme". */
+const SPENDING = /capex|capital expend|invest|spend|budget|outlay|program/i;
+/**
+ * A plant told by its cost is filed as spending, as a year's whole budget is. It is a plan only when it is judged
+ * growth and its name says what is built: the model alone called 11 of 24 yearly budgets growth (31 Dec 2026).
+ */
+const isPlan = (plan) =>
+  KINDS.has(plan.type) ? plan.growth !== false : plan.type === "capex" && plan.growth === true && Boolean(plan.name) && !SPENDING.test(plan.name);
 /** Of 504 companies with three dated plans or more, half had moved a quarter of them later (30 Dec 2026). */
 export const USUALLY = "Usually 1 in 4";
 const USUAL = 0.25;

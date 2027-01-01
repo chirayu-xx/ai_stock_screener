@@ -276,6 +276,14 @@ export function savingPercent(yearly, monthly) {
   return Math.round((1 - year / month) * 100);
 }
 
+/**
+ * What a year costs when it is paid month by month, in paise: the figure the yearly price is set against.
+ * Null where the yearly plan saves nothing, or has an offer open: its own regular price is struck then.
+ */
+export function yearPaidMonthly(yearly, monthly) {
+  return yearly?.period === "yearly" && !yearly.offer && savingPercent(yearly, monthly) ? 12 * Number(monthly.amount_paise) : null;
+}
+
 /** The monthly equivalent for display: "about" is the caller's word, rounded to whole rupees. */
 export function perMonthLabel(plan) {
   const paise = perMonthPaise(plan);

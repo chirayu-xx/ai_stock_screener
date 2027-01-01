@@ -711,7 +711,7 @@ and described when it names one; a backfilled one is not (owner, 14 Dec 2026); t
   changes a figure. A new kind of mistake is one check there, measured on all companies first. Design:
   `docs/figure_audit_design.md`.
 - **The Growth plans card's names are a model's, everything else on it is the ledger's.** `workers/plan_names.py` (a
-  step of the Commitments ledger workflow) asks once for each open plant, launch or project told by its cost (`capex`, on the card only once judged growth), and each the last call closed: a short name and
+  step of the Commitments ledger workflow) asks once for each open plant, launch or project told by its cost (`capex`, on the card only once judged growth and named for what it builds: `names_what_is_built`, as the model calls a budget growth half the time), and each the last call closed: a short name and
   whether it is growth, forty a request (never how big it is: the card shows the plan due next, a date; owner, 30 Dec 2026), of Cloudflare's Llama 3.3 70B (Workers Paid; owner, 30 Dec 2026; $0.003 a request, all 7,071
   open plans about $0.50) and, while it refuses or once `MOST_SPENT` ($1, for good; the count is `live/NSE/plan-names-spent.json`) is
   used, of OpenRouter's free models. A name with a word or number its plan has not is cut at its comma or dropped. Kept in R2
