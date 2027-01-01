@@ -41,5 +41,7 @@
     { "binding": "D1_EVIDENCE", "database_name": "cupel-evidence", "database_id": "40bd952e-00dd-4377-87c5-f336c1032ef2" },
     { "binding": "D1_HISTORY", "database_name": "cupel-history", "database_id": "4ba446d5-d2c0-4c0d-b0a8-603cb6a0351e" }
   ],
+  // The price server (prices-worker.mjs, wrangler.prices.jsonc): deploy that Worker first.
+  "durable_objects": { "bindings": [{ "name": "LIST_PRICES", "class_name": "ListPrices", "script_name": "cupel-prices" }] },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "cupel-dashboard" }]
 }

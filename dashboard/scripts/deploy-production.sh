@@ -23,6 +23,8 @@ npx opennextjs-cloudflare build > "$log" 2>&1 || { tail -30 "$log"; exit 1; }
 node scripts/static-pages.mjs
 npx wrangler deploy --dry-run > "$log" 2>&1 || { tail -30 "$log"; exit 1; }
 grep "Total Upload" "$log"
+# The price server the site binds (prices-worker.mjs): it must exist before the site names it.
+npx wrangler deploy -c wrangler.prices.jsonc > "$log" 2>&1 || { tail -30 "$log"; exit 1; }
 npx opennextjs-cloudflare deploy > "$log" 2>&1 || { tail -30 "$log"; exit 1; }
 grep -E "Deployed|Current Version" "$log" || { echo "deploy printed no version"; tail -30 "$log"; exit 1; }
 # A cold Worker's first requests are the slow ones: take them here, not on a visitor.

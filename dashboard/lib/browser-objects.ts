@@ -1,3 +1,4 @@
+import { LIST_PRICES_PATH } from "@/lib/list-prices.mjs";
 import { OBJECTS_PATH } from "@/lib/object-gate.mjs";
 import type { MarketCode } from "@/lib/markets";
 import { createClient } from "@/lib/supabase/client";
@@ -21,4 +22,15 @@ export async function readObject<T>(market: MarketCode, name: string, symbol?: s
   } catch {
     return null;
   }
+}
+
+export type ListCloses = { sessions: string[]; closes: Record<string, (number | null)[] | null>; failed: string[] };
+
+/** The closes of a list's stocks from a day on, in one request (lib/list-prices.mjs). Throws when it fails. */
+export async function readListCloses(market: MarketCode, symbols: string[], from: string): Promise<ListCloses> {
+  const { data } = await createClient().auth.getSession();
+  const query = new URLSearchParams({ market, from, symbols: symbols.join(",") });
+  const response = await fetch(`${LIST_PRICES_PATH}?${query}`, { headers: { authorization: `Bearer ${data.session?.access_token}` } });
+  if (!response.ok) throw new Error(`list prices: ${response.status}`);
+  return (await response.json()) as ListCloses;
 }
