@@ -150,6 +150,11 @@ export function marketFromSlug(value: unknown): Market | null {
 }
 
 /** Build an in-market path: `marketPath("us", "/movers")` -> `/us/movers`. */
+/** The market a code names. */
+export function marketOf(code: MarketCode): Market {
+  return MARKET_LIST.find((market) => market.code === code)!;
+}
+
 export function marketPath(slug: MarketSlug, path = ""): string {
   const suffix = path === "/" ? "" : path;
   return `/${slug}${suffix}`;

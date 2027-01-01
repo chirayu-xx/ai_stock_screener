@@ -58,7 +58,9 @@ Order, each measured on a preview before the next:
      IPOs 0.8 s. What is left is the first byte of the first page opened: 0.8-1.0 s on a new connection on
      cupel.in too (0.3-0.4 s of it the connection), whichever page it is.
    - Left: the Screener run as an object (the read plan's fix 8), Home's season card, one IPO's page.
-6. The remaining server-rendered pages in `SERVER_RENDERED_PAGES`.
+6. Done (`feat/watchlist-redesign`, 1 Jan 2027): Watchlists. Its lists are the read the bell already makes; rows, closes
+   and news are kept a stock and read only for those missing (`useBySymbol`).
+7. The remaining server-rendered pages in `SERVER_RENDERED_PAGES`.
 
 Goal: every signed-in page readable in under 2 s, no page able to trip the Worker's 10 ms
 CPU limit (Error 1102), and no loading flash on a page already seen. The Flows page

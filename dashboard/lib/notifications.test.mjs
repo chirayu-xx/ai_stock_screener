@@ -127,6 +127,7 @@ test("the bell is scoped to the viewer's watchlists when they have any, the mark
     watched: async () => watched,
     events: async (query) => (calls.push(["events", query]), [{ id: 1, symbol: "TCS", kind: "results", event_key: "q" }]),
     unread: async (seenAt, symbols) => (calls.push(["unread", seenAt, symbols]), 3),
+    alerts: async () => [],
   });
 
   const watching = await bellState(reads(["TCS", "INFY"]));
@@ -142,6 +143,23 @@ test("the bell is scoped to the viewer's watchlists when they have any, the mark
   const market = await bellState(reads([]));
   assert.deepEqual(calls[0], ["events", { symbols: null, limit: BELL_EVENTS }]);
   assert.equal(market.watching, false);
+});
+
+test("a price alert reached joins the bell in its place, unread until it is opened", async () => {
+  const filed = (id, at) => ({ id, symbol: "TCS", kind: "results", event_key: `q${id}`, detail: { period: `2026-0${id}-30` }, occurred_at: at, detected_at: at });
+  const hit = (at) => ({ id: -1, symbol: "INFY", kind: "price", event_key: at, detail: { side: "above", level: "₹1,700" }, occurred_at: at, detected_at: at });
+  const bell = (at) => bellState({
+    seenAt: async () => "2026-11-20T00:00:00Z",
+    watched: async () => ["TCS", "INFY"],
+    events: async () => [filed(9, "2026-11-22T10:00:00Z"), filed(6, "2026-08-22T10:00:00Z")],
+    unread: async () => 1,
+    alerts: async () => [hit(at)],
+  });
+  const fresh = await bell("2026-11-21T10:00:00+05:30");
+  assert.deepEqual(fresh.events.map((e) => e.id), [9, -1, 6]);
+  assert.equal(fresh.unread, 2);
+  assert.equal((await bell("2026-11-19T10:00:00Z")).unread, 1);
+  assert.deepEqual(describeEvent(hit("x")), { title: "Rose above ₹1,700", summary: "Your price alert", tab: null });
 });
 
 test("the tab title carries the unread count, replaced rather than stacked", () => {

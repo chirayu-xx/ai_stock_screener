@@ -34,22 +34,3 @@ import type { Watchlist } from "@/lib/types";
  * renders the grid from the same data.
  */
 export const getWatchlists = cache(async (market: MarketCode): Promise<Watchlist[]> => readWatchlists(await createClient(), market));
-
-/**
- * Pick the list a request is about.
- *
- * Falls back to the first list rather than erroring on an unknown id, so a
- * stale bookmark or a link to a since-deleted list lands somewhere useful
- * instead of on an error page.
- */
-export function resolveWatchlist(
-  lists: Watchlist[],
-  requestedId: string | undefined,
-): Watchlist | null {
-  if (!lists.length) return null;
-  if (requestedId) {
-    const match = lists.find((list) => list.id === requestedId);
-    if (match) return match;
-  }
-  return lists[0];
-}

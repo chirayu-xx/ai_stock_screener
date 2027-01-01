@@ -9,11 +9,9 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  createWatchlist,
-  deleteWatchlist,
-  renameWatchlist,
-} from "@/app/(app)/[market]/watchlists/actions";
+import { inList, useWatchlists } from "@/components/watchlist/use-watchlists";
+import { createClient } from "@/lib/supabase/client";
+import { cleanName, createList, deleteList, renameList } from "@/lib/watchlist-writes";
 import { WATCHLIST_MAX_LISTS, type Watchlist } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +43,7 @@ export function WatchlistSelector({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const market = useMarket();
+  const { edit } = useWatchlists();
   const [pending, startTransition] = useTransition();
 
   const [creating, setCreating] = useState(false);
@@ -62,51 +61,27 @@ export function WatchlistSelector({
     });
   };
 
-  /**
-   * Run an action and report the outcome.
-   *
-   * Server actions here return a result rather than throwing, so a rejected
-   * write -- a duplicate name, a full list -- arrives as a message to show
-   * rather than an error boundary that loses the page.
-   */
-  const run = (
-    action: (formData: FormData) => Promise<{ ok: boolean; error?: string }>,
-    formData: FormData,
-    onSuccess?: () => void,
-  ) => {
-    startTransition(async () => {
-      const result = await action(formData);
-      if (!result.ok) {
-        toast.error(result.error ?? "That did not work.");
-        return;
-      }
-      onSuccess?.();
-      router.refresh();
-    });
-  };
-
   const submitCreate = () => {
-    const name = draft.trim();
-    if (!name) return;
-    const formData = new FormData();
-    formData.set("name", name);
-    // A list belongs to one market and shows only on that market's tab, so the
-    // action needs to be told which rather than guessing.
-    formData.set("market", market.slug);
-    run(createWatchlist, formData, () => {
+    if (!draft.trim()) return;
+    startTransition(async () => {
+      const result = await createList(createClient(), market, draft, lists.length);
+      if (!result.ok) return void toast.error(result.error);
+      edit((current) => [...current, { ...result.list, symbols: [], addedAt: {}, marks: {} }]);
       setDraft("");
       setCreating(false);
-      toast.success(`Created “${name}”`);
+      toast.success(`Created “${result.list.name}”`);
+      // The next step is filling it, so it is the one shown.
+      select(result.list.id);
     });
   };
 
   const submitRename = () => {
-    const name = draft.trim();
+    const name = cleanName(draft);
     if (!name || !selected) return;
-    const formData = new FormData();
-    formData.set("id", selected.id);
-    formData.set("name", name);
-    run(renameWatchlist, formData, () => {
+    startTransition(async () => {
+      const result = await renameList(createClient(), selected.id, name);
+      if (!result.ok) return void toast.error(result.error);
+      edit(inList(selected.id, (list) => ({ ...list, name })));
       setDraft("");
       setRenaming(false);
       toast.success(`Renamed to “${name}”`);
@@ -115,9 +90,10 @@ export function WatchlistSelector({
 
   const submitDelete = () => {
     if (!selected) return;
-    const formData = new FormData();
-    formData.set("id", selected.id);
-    run(deleteWatchlist, formData, () => {
+    startTransition(async () => {
+      const result = await deleteList(createClient(), selected.id);
+      if (!result.ok) return void toast.error(result.error);
+      edit((current) => current.filter((list) => list.id !== selected.id));
       toast.success(`Deleted “${selected.name}”`);
       // The selected list no longer exists, so drop it from the URL rather than
       // leaving a link to a deleted id in the address bar.

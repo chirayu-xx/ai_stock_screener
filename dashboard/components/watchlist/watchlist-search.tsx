@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -10,10 +9,9 @@ import {
   StockPicker,
   useStockPickerShortcut,
 } from "@/components/screener/stock-picker";
-import {
-  addToWatchlist,
-  removeFromWatchlist,
-} from "@/app/(app)/[market]/watchlists/actions";
+import { inList, useWatchlists } from "@/components/watchlist/use-watchlists";
+import { createClient } from "@/lib/supabase/client";
+import { addSymbol, removeSymbol } from "@/lib/watchlist-writes";
 
 /**
  * Add stocks to the selected list, by ticker or company name.
@@ -30,9 +28,8 @@ import {
  *    are five type-and-enters rather than five reopenings.
  *  * Symbols already on the list carry a tick, and picking one *removes* it. The
  *    control is symmetric, so a mistyped add is undone where it was made.
- *  * The grid is refreshed once on close rather than after every pick. Repainting
- *    100 rows under a dialog that is still open is work nobody sees, and it makes
- *    the next keystroke feel slow.
+ *  * The list takes the changes once, on close, so five additions are one read of
+ *    five stocks rather than five reads, and nothing repaints under the dialog.
  */
 export function WatchlistSearch({
   watchlistId,
@@ -44,7 +41,7 @@ export function WatchlistSearch({
   /** Symbols currently on the list, from the server. */
   present: readonly string[];
 }) {
-  const router = useRouter();
+  const { edit } = useWatchlists();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [busySymbol, setBusySymbol] = useState<string | null>(null);
@@ -57,12 +54,17 @@ export function WatchlistSearch({
 
   const close = useCallback(() => {
     setOpen(false);
-    // One refresh for the whole session of additions.
-    if (dirty) {
-      setDirty(false);
-      router.refresh();
-    }
-  }, [dirty, router]);
+    if (!dirty) return;
+    setDirty(false);
+    const now = new Date().toISOString();
+    edit(
+      inList(watchlistId, (list) => ({
+        ...list,
+        symbols: [...marked].sort((a, b) => a.localeCompare(b)),
+        addedAt: { ...Object.fromEntries([...marked].map((symbol) => [symbol, now])), ...list.addedAt },
+      })),
+    );
+  }, [dirty, edit, marked, watchlistId]);
 
   useStockPickerShortcut(open, setOpen, close);
 
@@ -78,12 +80,8 @@ export function WatchlistSearch({
     });
 
     startTransition(async () => {
-      const formData = new FormData();
-      formData.set("watchlistId", watchlistId);
-      formData.set("symbol", symbol);
-      const result = await (isMember
-        ? removeFromWatchlist(formData)
-        : addToWatchlist(formData));
+      const db = createClient();
+      const result = await (isMember ? removeSymbol(db, watchlistId, symbol) : addSymbol(db, watchlistId, symbol, marked.size));
       setBusySymbol(null);
 
       if (!result.ok) {

@@ -1,12 +1,13 @@
 "use client";
 
 import { useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 
-import { removeFromWatchlist } from "@/app/(app)/[market]/watchlists/actions";
+import { inList, useWatchlists } from "@/components/watchlist/use-watchlists";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { removeSymbol } from "@/lib/watchlist-writes";
 
 /**
  * Remove one symbol from the list being shown.
@@ -27,21 +28,18 @@ export function WatchlistRowAction({
   watchlistId: string;
   symbol: string;
 }) {
-  const router = useRouter();
+  const { edit } = useWatchlists();
   const [pending, startTransition] = useTransition();
 
   const remove = () => {
     startTransition(async () => {
-      const formData = new FormData();
-      formData.set("watchlistId", watchlistId);
-      formData.set("symbol", symbol);
-      const result = await removeFromWatchlist(formData);
+      const result = await removeSymbol(createClient(), watchlistId, symbol);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
       toast.success(`Removed ${symbol}`);
-      router.refresh();
+      edit(inList(watchlistId, (list) => ({ ...list, symbols: list.symbols.filter((entry) => entry !== symbol) })));
     });
   };
 

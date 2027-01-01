@@ -289,6 +289,14 @@ Reuse these before writing a new one.
 - **Dials, ribbons, arrows** (`components/stock/overview-cards.tsx`): one shape
   per idea, the figure inside it, no legend.
 
+- **A list as an index** (`components/watchlist/board/index-first.tsx`): the list's change is the page's one large
+  figure, its gap to the first index beside it in points ("+10.1 pts vs Nifty 50"); `CompareLines` draws the list in
+  indigo and the picks in the categorical colours. One Compare control holds indices and stocks, five at most.
+- **Movers bars** (same file): each stock's share of a total, either side of one rule, the four largest at each end
+  named and the rest one line, so the bars add up to the figure above.
+- **Mini lines** (`MiniLines`, `components/watchlist/board/parts.tsx`): a stock's line since a date, green or red by
+  where it ends, over the index's in grey, from a dashed zero.
+
 ## Do's and Don'ts
 
 Do:

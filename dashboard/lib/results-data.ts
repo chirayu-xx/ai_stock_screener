@@ -12,7 +12,8 @@ import { US_QUARTERS, factsFromObject, inScope, rowsFromObject, shownCount, stor
 import { chosenQuarter, groupByAnnouncedDay, passesGrowth, quarterEnds, quarterLabel, quarterWindow, resultCard } from "@/lib/results.mjs";
 import { eventsFromRows, notDeclared } from "@/lib/upcoming.mjs";
 import type { UpcomingEvent, UpcomingKind, UpcomingRow } from "@/lib/upcoming-reads";
-import { readWatchlists } from "@/lib/watchlist-reads";
+import type { Watchlist } from "@/lib/types";
+import { sharedWatchlists } from "@/lib/watchlist-reads";
 
 /**
  * Everything the Results page shows, read in the browser (docs/static_pages_plan.md) from objects the
@@ -70,7 +71,7 @@ export async function readFacts(market: MarketCode): Promise<Facts | null> {
 
 /** The viewer's lists with anything on them (RLS keeps them the viewer's). */
 export async function readLists(db: Db, market: MarketCode): Promise<List[]> {
-  const lists = await readWatchlists(db, market);
+  const lists = await sharedWatchlists(db, market).catch((): Watchlist[] => []);
   return lists.filter((list) => list.symbols.length).map(({ id, name, symbols }) => ({ id, name, symbols }));
 }
 

@@ -18,7 +18,7 @@ import {
 } from "@/lib/screener-reads";
 import { stockSectorSlug } from "@/lib/sectors.mjs";
 import { MISSING_TABLE } from "@/lib/upcoming-reads";
-import { readWatchlistMembership, readWatchlists } from "@/lib/watchlist-reads";
+import { listsHolding, sharedWatchlists } from "@/lib/watchlist-reads";
 import type { ConcallWithOutlook } from "@/lib/concalls-data";
 import type { DocumentRow } from "@/lib/document-reads";
 import type {
@@ -107,6 +107,8 @@ export async function loadStock(
   const seriesRead = readObject<PriceSeriesRow>(code, "price-series", symbol);
   const sectorSymbolsRead = readObject<SectorSymbols>(code, "sector-symbols");
   const historyRead = readStockHistory(db, code, symbol, admin);
+  // The header's bell reads the same lists: one read for both.
+  const listsRead = sharedWatchlists(db, code).catch((): Watchlist[] => []);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: market.timezone }).format(new Date());
 
   const reads: { [K in keyof StockReads]: Promise<StockReads[K]> } = {
@@ -125,8 +127,8 @@ export async function loadStock(
     sessions: readPriceCalendar(code),
     financials: readFinancialStatements(db, code, symbol),
     latestCalls: readLatestConcalls(db, code, symbol),
-    watchlists: readWatchlists(db, code),
-    watchlistMembership: readWatchlistMembership(db, code, symbol),
+    watchlists: listsRead,
+    watchlistMembership: listsRead.then((lists) => listsHolding(lists, symbol)),
     shareholding: afterRow(() => readShareholding(db, code, symbol)),
     documents: afterRow(() => readCompanyDocuments(db, code, symbol)),
     upcomingResult: afterRow(() => readUpcomingResultDate(db, code, symbol, today)),

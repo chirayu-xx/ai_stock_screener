@@ -1,3 +1,4 @@
+import type { Mark } from "@/lib/watchlist-news.mjs";
 import type { ColumnId, Density } from "@/lib/columns";
 
 export const RATINGS = [
@@ -359,22 +360,12 @@ export type Watchlist = {
   id: string;
   name: string;
   created_at: string;
-  updated_at: string;
-  /** Symbols on the list, ordered as stored. */
+  /** Symbols on the list, A to Z. */
   symbols: string[];
   /** When each symbol was added (ISO timestamp), keyed by symbol. */
   addedAt: Record<string, string>;
-};
-
-/** A watched stock that broke into Stage 3 or 4 after it was added. */
-export type StageBreak = {
-  symbol: string;
-  company: string | null;
-  stage: string;
-  breakdown_date: string;
-  breakdown_age_days: number | null;
-  breakdown_from: string | null;
-  added_at: string;
+  /** The note and price alerts of each stock that has any. */
+  marks: Record<string, Mark>;
 };
 
 /**
