@@ -19,7 +19,7 @@ from typing import Any
 import requests
 
 from screener.numeric import round_half_up
-from sentiment.plan_names import Plans, ask_cloudflare, request_names
+from sentiment.plan_names import Plans, ask_cloudflare, names_what_is_built, request_names
 
 logger = logging.getLogger(__name__)
 
@@ -108,10 +108,14 @@ def run(ledgers, held: dict[str, dict[str, Any]], industries: dict[str, str], mo
 
 
 def with_names(ledger: list[dict[str, Any]], row: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """A ledger's plans with the name and growth given to the words they still have."""
+    """A ledger's plans with the name and growth given to the words they still have; a budget called growth is not."""
     plans = (row or {}).get("plans", {})
-    return [entry | {field: answer[field] for field in ("name", "growth")}
-            if (answer := plans.get(entry["id"])) and answer["title"] == entry["title"] else entry for entry in ledger]
+
+    def told(entry, answer):
+        growth = answer["growth"] and (entry["type"] != "capex" or names_what_is_built(answer["name"]))
+        return entry | {"name": answer["name"], "growth": growth}
+
+    return [told(entry, answer) if (answer := plans.get(entry["id"])) and answer["title"] == entry["title"] else entry for entry in ledger]
 
 
 def main(argv: list[str] | None = None) -> int:

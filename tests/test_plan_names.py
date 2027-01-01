@@ -6,7 +6,7 @@ from unittest import mock
 import requests
 
 from sentiment.outlook import ExtractionError
-from sentiment.plan_names import Plans, answers, ask_cloudflare, borne_out, kept
+from sentiment.plan_names import Plans, answers, ask_cloudflare, borne_out, kept, names_what_is_built
 from workers import plan_names as worker
 
 TITLE = "Tirupati washing machine capacity addition of 0.3 million units and front-loader launch"
@@ -119,6 +119,16 @@ class WorkerTests(unittest.TestCase):
     def test_a_plant_told_by_its_cost_is_judged_too(self):
         ledger = [entry("A-1", type="capex", title="Saudi plant, Rs 15 crore"), entry("A-2", type="target")]
         self.assertEqual([one["id"] for _, one in worker.waiting({"A": ledger}, {})], ["A-1"])
+
+    def test_a_budget_the_model_calls_growth_is_not_shown_as_a_plan(self):
+        said = {"capex": {"Saudi plant": True, "Odisha plywood plant": True, "FY27 capex": False, "Automation investment": False, "Annual Spending": False, None: False},
+                "capacity": {"Plant capex": True, None: True}}
+        for kind, names in said.items():
+            for name, shown in names.items():
+                plan = entry("A-1", type=kind)
+                row = {"plans": {"A-1": {"title": TITLE, "name": name, "growth": True}}}
+                self.assertIs(worker.with_names([plan], row)[0]["growth"], shown, (kind, name))
+        self.assertFalse(names_what_is_built(""))
 
     def test_nobody_to_ask_changes_nothing_and_stops_the_run(self):
         held = {"A": {"symbol": "A", "plans": {"A-0": {"title": "Old", **self.GIVEN}}}}
